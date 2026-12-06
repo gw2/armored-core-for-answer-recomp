@@ -3,6 +3,60 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.0 – 2026-12-06
+
+SYSTEM LINK.
+
+- New: SYSTEM LINK works between two copies of the game. CREATE MATCH makes
+  the room and reaches the LOBBY; ENTER MATCH on the other copy finds it and
+  joins; READY on both starts the mission.
+- What it took. The Armored Core 4 port's network fixes, carried over with
+  For Answer's addresses (`acfa_netlog.cpp`): the Ethernet link is reported
+  present, XNetCreateKey / XNetRegisterKey / the address conversions answer,
+  the console's address and MAC are this PC's, sockets are non-blocking as on
+  the console (WSAEventSelect), the sender's port is read the right way round,
+  broadcasts go out. And one thing of For Answer's own: its matching code
+  (a different library from Armored Core 4's) takes the address 127.0.0.1 for
+  "no address" and then waits for ever in "..Create Session.." without opening
+  a socket. A copy is therefore never given 127.0.0.1.
+- Settings (in `acfa.toml` or on the command line), as in the Armored Core 4
+  port: `acfa_net_ip` (this copy's address; empty: the PC's LAN address),
+  `acfa_net_peers` (addresses the search is sent to instead of a broadcast),
+  `acfa_net_announce`, `acfa_net_link`, `acfa_net_reuse`, `acfa_log_net`
+  (every socket and XNet call, logged), `acfa_xuid_offset` (a different
+  profile ID for a second copy on the same PC).
+- Watched (two copies on one PC, `tools/fa_mp2.ps1`, driven with the mouse):
+  A: MULTIPLAYER, NO on "Load game progress?", SYSTEM LINK, CREATE MATCH (2
+  PLAYERS, BATTLE ROYALE, 5 MIN, regulation 1.40, OLD PEACE CITY), OK: LOBBY
+  with one member. B: SYSTEM LINK, ENTER MATCH: LOBBY with two members. READY
+  on B shows "Ready" on both; READY on A starts the mission on both copies
+  (each shows its own AC, the timer running, and the other player's AP: "2P
+  39016" on A, "1P 39016" on B). Left alone, the five minutes ran out in real
+  time and both copies showed MATCH RESULTS (DRAW, AP 39016 / 39016, MATCH
+  TIME 5:00); OK brought both back to the LOBBY, members still listed.
+  Not watched: two real PCs on a LAN (the broadcast path), more than two
+  players, the other match types, DESIGN / TEAM CHANGE in the lobby, a fight
+  between the two (nobody moved).
+- Known: the MATCH RESULTS screen is not one the mouse code sees, so its OK
+  cannot be clicked (a click there opened the KEY GUIDE instead); A on the
+  pad pressed it.
+- Not done: ONLINE by address and the matchmaking server (the Armored Core 4
+  port's 0.5.1 and later), players 2 to 4 on one PC (SPLIT-SCREEN).
+- New: a menu test suite, `tools/fa_menu_suite.ps1` with its cases in
+  `tests/fa_menu_cases.ps1` (74 checks, about six minutes). It boots to the
+  mission menu with the mouse alone and checks, from what the game reports,
+  that each button of the mission menu, ACSIS, the System menu, VIDEO OPTIONS,
+  KEYBOARD / MOUSE and GAME SETTINGS takes the highlight under the pointer,
+  that the screens open and close, the arrows of the settings rows, the save
+  slots, ASSEMBLE's parts and slots, the wheel, and the two quit questions.
+  It is not every control of every screen yet: the end of the cases file
+  lists what is missing.
+- Fixed (found by the suite): one notch of the wheel moved the highlight
+  three rows.
+- For testing: `tools/fa_mp2.ps1 [-Create]` launches the two copies (A on the
+  player's own data at 127.0.0.2, B on a copy in `C:/Users/GW2/acfa_prof_b`
+  at 127.0.0.3) and brings each to the MULTI menu.
+
 ## 0.4.0 – 2026-12-06
 
 The mouse in the menus (first part).

@@ -1,4 +1,4 @@
-// Armored Core For Answer - network call trace (testing). With acfa_log_net on, every socket and XNet call the game makes is logged
+// Armored Core: For Answer - network call trace and SYSTEM LINK fixes (from the Armored Core 4 port) (testing). With acfa_log_net on, every socket and XNet call the game makes is logged
 // (arguments and result), so SYSTEM LINK can be worked out from facts: what a created match sends, what the game waits for.
 // Read-only: each hook calls the original unchanged.
 
@@ -34,30 +34,30 @@ REXCVAR_DEFINE_BOOL(acfa_net_link, true, "ACFA", "SYSTEM LINK: report an Etherne
 REXCVAR_DEFINE_BOOL(acfa_net_reuse, true, "ACFA", "SYSTEM LINK: bind sockets with address reuse so two copies of the game on one PC can both listen on the game's ports");
 
 REXCVAR_DEFINE_STRING(acfa_net_ip, "", "ACFA",
-                      "SYSTEM LINK: this copy's own IPv4 address (empty: the PC's LAN address). Two copies on one PC use 127.0.0.1 and 127.0.0.2");
+                      "SYSTEM LINK: this copy's own IPv4 address (empty: the PC's LAN address). Two copies on one PC use 127.0.0.2 and 127.0.0.3 (never 127.0.0.1: the game takes it for no address)");
 REXCVAR_DEFINE_STRING(acfa_net_announce, "", "ACFA",
                       "SYSTEM LINK / ONLINE: the address this copy announces in its XNADDR instead of its own (testing: a host behind NAT announces a private address)");
 REXCVAR_DEFINE_STRING(acfa_net_peers, "", "ACFA",
-                      "SYSTEM LINK: comma-separated addresses the session search is sent to instead of a LAN broadcast (empty: broadcast), e.g. 127.0.0.1,127.0.0.2");
+                      "SYSTEM LINK: comma-separated addresses the session search is sent to instead of a LAN broadcast (empty: broadcast), e.g. 127.0.0.2,127.0.0.3");
 
 void AcfaEarlyProfileId();
 
-REX_EXTERN(__imp__sub_828C19E0);  // the game's fatal-assert (formats a message, then stores to address 0)
-REX_EXTERN(__imp__sub_82960568);  // socket(owner, af, type, proto)
-REX_EXTERN(__imp__sub_82960580);  // closesocket(owner, s)
-REX_EXTERN(__imp__sub_829605A0);  // ioctlsocket(owner, s, cmd, argp)
-REX_EXTERN(__imp__sub_829605B8);  // setsockopt(owner, s, level, name, val, len)
-REX_EXTERN(__imp__sub_829605F8);  // getsockname(owner, s, addr, lenp)
-REX_EXTERN(__imp__sub_82960610);  // bind(owner, s, addr, len)
-REX_EXTERN(__imp__sub_82960638);  // recvfrom(owner, s, buf, len, flags, from, fromlenp)
-REX_EXTERN(__imp__sub_82960658);  // sendto(owner, s, buf, len, flags, to, tolen)
-REX_EXTERN(__imp__sub_827B7E18);  // XNetStartup(params)
-REX_EXTERN(__imp__sub_827B7EF8);  // XNetCreateKey(kid, key)
-REX_EXTERN(__imp__sub_827B7F08);  // XNetRegisterKey(kid, key)
-REX_EXTERN(__imp__sub_827B7F28);  // XNetXnAddrToInAddr(xnaddr, kid, inaddr)
-REX_EXTERN(__imp__sub_827B7F40);  // XNetInAddrToXnAddr(inaddr, xnaddr, kid)
-REX_EXTERN(__imp__sub_827B7F98);  // XNetGetTitleXnAddr(xnaddr)
-REX_EXTERN(__imp__sub_827B7FA8);  // XNetGetEthernetLinkStatus()
+REX_EXTERN(__imp__sub_82881A50);  // the game's fatal-assert (formats a message, then stores to address 0)
+REX_EXTERN(__imp__sub_829639B0);  // socket(owner, af, type, proto)
+REX_EXTERN(__imp__sub_829639C8);  // closesocket(owner, s)
+REX_EXTERN(__imp__sub_829639E8);  // ioctlsocket(owner, s, cmd, argp)
+REX_EXTERN(__imp__sub_82963A00);  // setsockopt(owner, s, level, name, val, len)
+REX_EXTERN(__imp__sub_82963A40);  // getsockname(owner, s, addr, lenp)
+REX_EXTERN(__imp__sub_82963A58);  // bind(owner, s, addr, len)
+REX_EXTERN(__imp__sub_82963A80);  // recvfrom(owner, s, buf, len, flags, from, fromlenp)
+REX_EXTERN(__imp__sub_82963AA0);  // sendto(owner, s, buf, len, flags, to, tolen)
+REX_EXTERN(__imp__sub_82779F40);  // XNetStartup(params)
+REX_EXTERN(__imp__sub_8277A010);  // XNetCreateKey(kid, key)
+REX_EXTERN(__imp__sub_8277A020);  // XNetRegisterKey(kid, key)
+REX_EXTERN(__imp__sub_8277A040);  // XNetXnAddrToInAddr(xnaddr, kid, inaddr)
+REX_EXTERN(__imp__sub_8277A058);  // XNetInAddrToXnAddr(inaddr, xnaddr, kid)
+REX_EXTERN(__imp__sub_8277A0C0);  // XNetGetTitleXnAddr(xnaddr)
+REX_EXTERN(__imp__sub_8277A0D0);  // XNetGetEthernetLinkStatus()
 
 namespace {
 bool On() { return REXCVAR_GET(acfa_log_net); }
@@ -97,7 +97,7 @@ void HostOption(uint32_t handle, int level, int name, int value) {
 }
 
 // This copy's IPv4 address (network byte order bytes as a host-order u32, a.b.c.d = 0xAABBCCDD): acfa_net_ip, else the address of
-// the interface the PC would use to reach the LAN, else 127.0.0.1.
+// the interface the PC would use to reach the LAN, else 127.0.0.2.
 uint32_t ParseIp(const std::string& t) {
   in_addr a{};
   if (inet_pton(AF_INET, t.c_str(), &a) == 1) return ntohl(a.s_addr);
@@ -119,7 +119,7 @@ uint32_t LocalIp() {
       if (getsockname(t, reinterpret_cast<sockaddr*>(&me), &ml) == 0) detected = ntohl(me.sin_addr.s_addr);
     }
     closesocket(t);
-    if (!detected) detected = 0x7F000001;
+    if (!detected) detected = 0x7F000002;  // (not 127.0.0.1: see "local station" below)
   }
   return detected;
 }
@@ -170,21 +170,21 @@ void FillXnAddr(uint8_t* base, uint32_t xn, uint32_t ip) {
 }
 }  // namespace
 
-REX_HOOK_RAW(sub_82960568) {
+REX_HOOK_RAW(sub_829639B0) {
   const uint32_t af = ctx.r3.u32, type = ctx.r4.u32, proto = ctx.r5.u32;
-  __imp__sub_82960568(ctx, base);
+  __imp__sub_829639B0(ctx, base);
   if (On()) REXLOG_INFO("[acfa] net: socket(af {}, type {}, proto {}) = {}", af, type, proto, ctx.r3.s32);
 }
 
-REX_HOOK_RAW(sub_82960580) {
+REX_HOOK_RAW(sub_829639C8) {
   const uint32_t s = ctx.r3.u32;
-  __imp__sub_82960580(ctx, base);
+  __imp__sub_829639C8(ctx, base);
   if (On()) REXLOG_INFO("[acfa] net: closesocket({}) = {}", s, ctx.r3.s32);
 }
 
-REX_HOOK_RAW(sub_829605B8) {
+REX_HOOK_RAW(sub_82963A00) {
   const uint32_t s = ctx.r3.u32, level = ctx.r4.u32, name = ctx.r5.u32, val = ctx.r6.u32, len = ctx.r7.u32;
-  __imp__sub_829605B8(ctx, base);
+  __imp__sub_82963A00(ctx, base);
   // The SDK accepts SO_BROADCAST (Xbox 0xFFFF / 0x20) but never sets it on the host socket, so a broadcast send fails with
   // WSAEACCES (10013). Set it here.
   if (level == 0xFFFF && name == 0x20 && val && Be32(base, val)) HostOption(s, SOL_SOCKET, SO_BROADCAST, 1);
@@ -192,35 +192,35 @@ REX_HOOK_RAW(sub_829605B8) {
                         (val && len >= 4) ? Be32(base, val) : 0, len, ctx.r3.s32);
 }
 
-REX_HOOK_RAW(sub_829605A0) {
+REX_HOOK_RAW(sub_829639E8) {
   const uint32_t s = ctx.r3.u32, cmd = ctx.r4.u32, argp = ctx.r5.u32;
-  __imp__sub_829605A0(ctx, base);
+  __imp__sub_829639E8(ctx, base);
   if (On()) REXLOG_INFO("[acfa] net: ioctlsocket({}, cmd {:X}, arg {}) = {}", s, cmd, argp ? Be32(base, argp) : 0, ctx.r3.s32);
 }
 
-REX_HOOK_RAW(sub_82960610) {
+REX_HOOK_RAW(sub_82963A58) {
   const uint32_t s = ctx.r3.u32, addr = ctx.r4.u32;
   if (REXCVAR_GET(acfa_net_reuse)) HostOption(s, SOL_SOCKET, SO_REUSEADDR, 1);
-  // With an explicit address for this copy, sockets bound to "any" are bound to it instead, so two copies on one PC (127.0.0.1 and
-  // 127.0.0.2) each get their own datagrams on the same port numbers.
+  // With an explicit address for this copy, sockets bound to "any" are bound to it instead, so two copies on one PC (127.0.0.2 and
+  // 127.0.0.3) each get their own datagrams on the same port numbers.
   const bool rebind = !REXCVAR_GET(acfa_net_ip).empty() && Be32(base, addr + 4) == 0;
   if (rebind) PutIp(base, addr + 4, LocalIp());
   const int off = AcfaOnlinePortOffset();
   const uint16_t port_before = uint16_t((base[addr + 2] << 8) | base[addr + 3]);
   if (off) { const uint16_t np = Shifted(port_before, off); base[addr + 2] = uint8_t(np >> 8); base[addr + 3] = uint8_t(np); }
-  __imp__sub_82960610(ctx, base);
+  __imp__sub_82963A58(ctx, base);
   if (off) { base[addr + 2] = uint8_t(port_before >> 8); base[addr + 3] = uint8_t(port_before); }
   if (rebind) PutIp(base, addr + 4, 0);
   if (On()) REXLOG_INFO("[acfa] net: bind({}, {}) = {}", s, Addr(base, addr), ctx.r3.s32);
 }
 
-REX_HOOK_RAW(sub_829605F8) {
+REX_HOOK_RAW(sub_82963A40) {
   const uint32_t s = ctx.r3.u32, addr = ctx.r4.u32;
-  __imp__sub_829605F8(ctx, base);
+  __imp__sub_82963A40(ctx, base);
   if (On()) REXLOG_INFO("[acfa] net: getsockname({}) = {} ({})", s, ctx.r3.s32, Addr(base, addr));
 }
 
-REX_HOOK_RAW(sub_82960658) {
+REX_HOOK_RAW(sub_82963AA0) {
   const uint32_t s = ctx.r3.u32, buf = ctx.r4.u32, len = ctx.r5.u32, flags = ctx.r6.u32, to = ctx.r7.u32;
   const bool is_broadcast = to && Be32(base, to + 4) == 0xFFFFFFFFu;
   const uint32_t online_host = AcfaOnlineHostIp();  // ONLINE: the address typed by the player
@@ -253,7 +253,7 @@ REX_HOOK_RAW(sub_82960658) {
     ctx.r3.s64 = sent >= 0 ? sent : -1;
     return;
   }
-  __imp__sub_82960658(ctx, base);
+  __imp__sub_82963AA0(ctx, base);
   int err = ctx.r3.s32 < 0 ? WSAGetLastError() : 0;
   bool proxied = false;
   if (err == WSAEACCES && to) {
@@ -281,9 +281,9 @@ REX_HOOK_RAW(sub_82960658) {
   if (On()) REXLOG_INFO("[acfa] net: sendto({}, {} bytes to {}) = {}{} (host error {}) : {}", s, len, Addr(base, to), ctx.r3.s32, proxied ? " via proxy socket" : "", err, Hex(base, buf, len));
 }
 
-REX_HOOK_RAW(sub_82960638) {
+REX_HOOK_RAW(sub_82963A80) {
   const uint32_t s = ctx.r3.u32, buf = ctx.r4.u32, from = ctx.r7.u32;
-  __imp__sub_82960638(ctx, base);
+  __imp__sub_82963A80(ctx, base);
   const int32_t r = ctx.r3.s32;
   // The SDK stores the sender's port already in network order into a big-endian field, so the game would read it byte-swapped
   // (5003 as 35603). Swap it back.
@@ -298,17 +298,23 @@ REX_HOOK_RAW(sub_82960638) {
   if (On() && r > 0) REXLOG_INFO("[acfa] net: recvfrom({}) = {} bytes from {} : {}", s, r, Addr(base, from), Hex(base, buf, uint32_t(r)));
 }
 
-REX_HOOK_RAW(sub_827B7E18) {
+// The parameters the game last started the network with (XNetStartupParams, 13 bytes), for XNetGetOpt below.
+namespace {
+uint8_t g_startup_params[13] = {13};
+}  // namespace
+
+REX_HOOK_RAW(sub_82779F40) {
   AcfaEarlyProfileId();
   const uint32_t p = ctx.r4.u32;
-  __imp__sub_827B7E18(ctx, base);
+  if (p) std::memcpy(g_startup_params, base + p, sizeof g_startup_params);
+  __imp__sub_82779F40(ctx, base);
   if (On()) REXLOG_INFO("[acfa] net: XNetStartup(params {:X}: {}) = {}", p, Hex(base, p, 12), ctx.r3.s32);
 }
 
 // XNetCreateKey(kid, key): the SDK returns 1 (failure) and leaves both buffers alone, and the game then gives up starting the
 // SYSTEM LINK host ("Failed to start host service", Xbox360SystemLinkSession.cpp line 2395). Fill them with random bytes (a
 // system-link key id has the top nibble 0) and report success.
-REX_HOOK_RAW(sub_827B7EF8) {
+REX_HOOK_RAW(sub_8277A010) {
   const uint32_t kid = ctx.r3.u32, key = ctx.r4.u32;
   const int32_t sdk = ctx.r3.s32;
   if (REXCVAR_GET(acfa_net_link) && kid && key) {
@@ -318,22 +324,22 @@ REX_HOOK_RAW(sub_827B7EF8) {
     for (int i = 0; i < 16; ++i) base[key + i] = uint8_t(rd());
     ctx.r3.s64 = 0;
   } else {
-    __imp__sub_827B7EF8(ctx, base);
+    __imp__sub_8277A010(ctx, base);
   }
   if (On()) REXLOG_INFO("[acfa] net: XNetCreateKey() = {} (kid {}, key {})", ctx.r3.s32, Hex(base, kid, 8), Hex(base, key, 16));
   (void)sdk;
 }
 
-REX_HOOK_RAW(sub_827B7F08) {
+REX_HOOK_RAW(sub_8277A020) {
   const uint32_t kid = ctx.r3.u32, key = ctx.r4.u32;
-  __imp__sub_827B7F08(ctx, base);
+  __imp__sub_8277A020(ctx, base);
   if (REXCVAR_GET(acfa_net_link)) ctx.r3.s64 = 0;
   if (On()) REXLOG_INFO("[acfa] net: XNetRegisterKey(kid {}, key {}) = {}", Hex(base, kid, 8), Hex(base, key, 16), ctx.r3.s32);
 }
 
-REX_HOOK_RAW(sub_827B7F28) {
+REX_HOOK_RAW(sub_8277A040) {
   const uint32_t xn = ctx.r3.u32, kid = ctx.r4.u32, ina = ctx.r5.u32;
-  __imp__sub_827B7F28(ctx, base);
+  __imp__sub_8277A040(ctx, base);
   // The SDK reports failure (1) and leaves the output alone; the address is the XNADDR's own (a LAN or loopback address).
   if (REXCVAR_GET(acfa_net_link) && xn && ina) {
     // ONLINE: the host announces its own (LAN) address, which a player on the internet cannot reach: its address is the one typed.
@@ -343,16 +349,16 @@ REX_HOOK_RAW(sub_827B7F28) {
   if (On()) REXLOG_INFO("[acfa] net: XNetXnAddrToInAddr(xnaddr {}, kid {}) = {} (in_addr {})", Hex(base, xn, 36), Hex(base, kid, 8), ctx.r3.s32, ina ? Hex(base, ina, 4) : "");
 }
 
-REX_HOOK_RAW(sub_827B7F40) {
+REX_HOOK_RAW(sub_8277A058) {
   const uint32_t ina = ctx.r3.u32, xn = ctx.r4.u32;
-  __imp__sub_827B7F40(ctx, base);
+  __imp__sub_8277A058(ctx, base);
   if (REXCVAR_GET(acfa_net_link) && xn) { FillXnAddr(base, xn, ina); ctx.r3.s64 = 0; }
   if (On()) REXLOG_INFO("[acfa] net: XNetInAddrToXnAddr(in_addr {:08X}) = {} (xnaddr {})", ina, ctx.r3.s32, Hex(base, xn, 36));
 }
 
-REX_HOOK_RAW(sub_827B7F98) {
+REX_HOOK_RAW(sub_8277A0C0) {
   const uint32_t xn = ctx.r3.u32;
-  __imp__sub_827B7F98(ctx, base);
+  __imp__sub_8277A0C0(ctx, base);
   if (REXCVAR_GET(acfa_net_link) && xn) {
     const uint32_t announce = ParseIp(REXCVAR_GET(acfa_net_announce));
     FillXnAddr(base, xn, announce ? announce : LocalIp());
@@ -360,8 +366,8 @@ REX_HOOK_RAW(sub_827B7F98) {
   if (On()) REXLOG_INFO("[acfa] net: XNetGetTitleXnAddr() = {:X} (xnaddr {})", ctx.r3.u32, Hex(base, xn, 36));
 }
 
-REX_HOOK_RAW(sub_827B7FA8) {
-  __imp__sub_827B7FA8(ctx, base);
+REX_HOOK_RAW(sub_8277A0D0) {
+  __imp__sub_8277A0D0(ctx, base);
   const uint32_t sdk = ctx.r3.u32;
   // The SDK answers 0 (no cable) and the game then never opens a socket for SYSTEM LINK. Report an active 100 Mbit full-duplex
   // link (XNET_ETHERNET_LINK_ACTIVE 1 | 100MBPS 2 | FULL_DUPLEX 8).
@@ -412,10 +418,104 @@ std::string GuestStr(const uint8_t* base, uint32_t a) {
 }
 }  // namespace
 
-REX_HOOK_RAW(sub_828C19E0) {
+REX_HOOK_RAW(sub_82881A50) {
   if (REXCVAR_GET(acfa_log_net)) {
-    REXLOG_ERROR("[acfa] game assert: format \"{}\" args {} | {} | {}", GuestStr(base, 0x820F30C0), GuestStr(base, ctx.r3.u32),
+    REXLOG_ERROR("[acfa] game assert: format \"{}\" args {} | {} | {}", std::string("(format not looked up)"), GuestStr(base, ctx.r3.u32),
                  GuestStr(base, ctx.r4.u32), GuestStr(base, ctx.r5.u32));
   }
-  __imp__sub_828C19E0(ctx, base);
+  __imp__sub_82881A50(ctx, base);
+}
+
+// --- From the Armored Core 4 port's profile code: the parts SYSTEM LINK needs ---
+
+// WSAEventSelect(socket, event, mask): on the console this also puts the socket in non-blocking mode (the events say when to
+// read). The SDK's version is an empty stub, so the game's sockets stayed blocking, and a recvfrom with no data waited for ever
+// while holding the network lock the main thread needs. This sets non-blocking mode (blocking again for an empty mask) and
+// reports success.
+REX_EXTERN(__imp__sub_82963AC0);  // WSAEventSelect(socket, event, mask)
+REX_EXTERN(__imp__sub_82963AF8);  // WSAWaitForMultipleEvents(count, events, wait_all, timeout, alertable)
+REX_EXTERN(__imp__NetDll_ioctlsocket);
+REX_HOOK_RAW(sub_82963AC0) {
+  const uint32_t socket = ctx.r3.u32, event = ctx.r4.u32, mask = ctx.r5.u32;
+  if (On()) REXLOG_INFO("[acfa] net: WSAEventSelect(socket {:X}, event {:X}, mask {:X})", socket, event, mask);
+  const uint64_t lr = ctx.lr, sp = ctx.r1.u64;
+  const uint32_t scratch = uint32_t(sp) - 0x40;  // below the stack pointer: free while this runs
+  const uint32_t value = mask ? 1 : 0;
+  base[scratch] = uint8_t(value >> 24);
+  base[scratch + 1] = uint8_t(value >> 16);
+  base[scratch + 2] = uint8_t(value >> 8);
+  base[scratch + 3] = uint8_t(value);
+  ctx.r3.u64 = 1;          // caller id
+  ctx.r4.u64 = socket;
+  ctx.r5.u64 = 0x8004667E;  // FIONBIO
+  ctx.r6.u64 = scratch;
+  __imp__NetDll_ioctlsocket(ctx, base);
+  ctx.r1.u64 = sp;
+  ctx.lr = lr;
+  ctx.r3.u64 = 0;          // success
+}
+// WSAWaitForMultipleEvents: the game's network thread polls with a zero timeout in a tight loop, so give the processor a moment
+// each time (the events are never signalled by sockets here anyway).
+REX_HOOK_RAW(sub_82963AF8) {
+  const uint32_t timeout = ctx.r6.u32;
+  __imp__sub_82963AF8(ctx, base);
+  if (timeout == 0) Sleep(2);
+}
+
+// Player 1's profile ID is moved by this much: a second copy of the game on the same PC for SYSTEM LINK tests needs a different
+// one, or the lobby sees the same player twice. The save folder follows the ID. The ID is a private member of the SDK's profile
+// object; it is found by value once, when the network starts.
+REXCVAR_DEFINE_INT32(acfa_xuid_offset, 0, "ACFA", "Added to player 1's profile ID (testing SYSTEM LINK with two copies on one PC)");
+void AcfaEarlyProfileId() {
+  static bool done = false;
+  if (done) return;
+  auto* state = REX_KERNEL_STATE();
+  if (!state || !state->user_profile()) return;
+  done = true;
+  if (!REXCVAR_GET(acfa_xuid_offset)) return;
+  constexpr uint64_t kPlayer1Xuid = 0xB13EBABEBABEBABE;
+  auto* bytes = reinterpret_cast<uint8_t*>(state->user_profile());
+  for (size_t off = 0; off + 8 <= 256; off += 8) {
+    uint64_t value;
+    std::memcpy(&value, bytes + off, 8);
+    if (value == kPlayer1Xuid) {
+      value += uint64_t(int64_t(REXCVAR_GET(acfa_xuid_offset)));
+      std::memcpy(bytes + off, &value, 8);
+      REXLOG_INFO("[acfa] profiles: profile ID moved to {:X}", value);
+      return;
+    }
+  }
+  REXLOG_WARN("[acfa] profiles: could not find the profile ID to move");
+}
+
+// --- Call trace of the session calls (testing; each calls the original unchanged) ---
+#define ACFA_TRACE(addr, name)                                                                                             REX_EXTERN(__imp__sub_##addr);                                                                                           REX_HOOK_RAW(sub_##addr) {                                                                                                 const uint32_t a = ctx.r3.u32, b = ctx.r4.u32, c = ctx.r5.u32, d = ctx.r6.u32, lr = uint32_t(ctx.lr);                   __imp__sub_##addr(ctx, base);                                                                                            if (On()) REXLOG_INFO("[acfa] net: " name "({:X}, {:X}, {:X}, {:X}) = {:X} (lr {:08X})", a, b, c, d, ctx.r3.u32, lr);   }
+// The matching layer (NexusRevolution2; nothing of it pairs with Armored Core 4's code):
+ACFA_TRACE(82693FC0, "match: create start")   // CREATE MATCH's OK, after the regulation is chosen ("..Create Session..")
+ACFA_TRACE(826940E0, "match: join start")     // ENTER MATCH ("Joining Session")
+ACFA_TRACE(829EF148, "link session: make key")  // Xbox360SystemLinkSession: XNetCreateKey, then the host service
+ACFA_TRACE(829EF6F0, "link session: start")
+// The session's start (sub_829EB130, on its own thread) first waits in sub_829E8DD8 for the "local station" the
+// matching manager (0x82DFF840, +0x14) keeps, checking every 1/60 s for ever. The manager makes that object when the
+// SYSTEM LINK screen starts the network (sub_829E4790 > sub_829CDED0 > sub_829CDBB8), and sub_829CDBB8 makes none
+// when this console's address is 127.0.0.1: the wait then never ends and "..Create Session.." stays up with no
+// socket opened. So a copy of the game must not be given 127.0.0.1 (LocalIp above falls back to 127.0.0.2, and the
+// two-copy test uses 127.0.0.2 and 127.0.0.3).
+ACFA_TRACE(829CDED0, "match: local station set")
+
+// XNetGetOpt(option, buffer, length). For Answer's matching library asks for option 1 (the startup parameters) before
+// it will host or join anything, raises the number of keys in them and starts the network again with them
+// (sub_829E4790); until the call works its session start waits for ever ("..Create Session.." stays up, with no
+// socket opened). The SDK does not answer it, so the parameters the game last started the network with are given back.
+REX_EXTERN(__imp__sub_8277A0D8);  // XNetGetOpt
+REX_HOOK_RAW(sub_8277A0D8) {
+  const uint32_t option = ctx.r3.u32, buffer = ctx.r4.u32, length = ctx.r5.u32;
+  __imp__sub_8277A0D8(ctx, base);
+  const int32_t sdk = ctx.r3.s32;
+  if (REXCVAR_GET(acfa_net_link) && sdk != 0 && option == 1 && buffer) {
+    std::memcpy(base + buffer, g_startup_params, sizeof g_startup_params);
+    if (length) { base[length] = 0; base[length + 1] = 0; base[length + 2] = 0; base[length + 3] = sizeof g_startup_params; }
+    ctx.r3.s64 = 0;
+  }
+  if (On()) REXLOG_INFO("[acfa] net: XNetGetOpt(option {}) = {} (SDK said {}; {})", option, ctx.r3.s32, sdk, Hex(base, buffer, 13));
 }

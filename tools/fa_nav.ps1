@@ -87,16 +87,18 @@ function Fa-MousePark { Fa-MouseTo 1270 715 }
 
 # Starts the game and gets to the title menu with the mouse alone: a click
 # skips the opening movie, a click takes PRESS START.
-function Fa-MouseTitle([string[]]$GameArgs = @()) {
-    Get-Process acfa -ErrorAction SilentlyContinue | Stop-Process -Force
-    Nav-Launch (@('--acfa_log_state=true', '--acfa_log_mouse_menu=true') + $GameArgs)
-    if (-not (Fa-WaitLog 'movie open: .*opening' 90)) { return $false }
+function Fa-MouseTitle([string[]]$GameArgs = @(), [switch]$NoLaunch) {
+    if (-not $NoLaunch) {
+        Get-Process acfa -ErrorAction SilentlyContinue | Stop-Process -Force
+        Nav-Launch (@('--acfa_log_state=true', '--acfa_log_mouse_menu=true') + $GameArgs)
+    }
+    if (-not (Fa-WaitLog 'movie open: .*opening' 90 0)) { return $false }
     Start-Sleep -Seconds 3
     Fa-Click 640 360
-    if (-not (Fa-WaitLog 'movie open: .*title_nosound' 20)) { return $false }
+    if (-not (Fa-WaitLog 'movie open: .*title_nosound' 20 0)) { return $false }
     Start-Sleep -Seconds 4
     Fa-Click 900 600
-    if (-not (Fa-WaitLog 'title state 8' 15)) { return $false }
+    if (-not (Fa-WaitLog 'title state 8' 15 0)) { return $false }
     Start-Sleep -Seconds 2
     return $true
 }

@@ -47,4 +47,7 @@ void AcfaSplitProgress(PPCContext&, uint8_t*) {}
 #ifndef ACFA_HAVE_ONLINE
 REXCVAR_DEFINE_BOOL(acfa_online, false, "ACFA", "ONLINE: play over the internet by address (not carried over yet)");
 void AcfaOnlineTick(PPCContext&, uint8_t*) {}
+bool AcfaOnlineActive() { return false; }
+uint32_t AcfaOnlineHostIp() { return 0; }
+int AcfaOnlinePortOffset() { return 0; }
 #endif

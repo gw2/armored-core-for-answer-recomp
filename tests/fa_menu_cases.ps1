@@ -1,0 +1,134 @@
+# The cases of tools\fa_menu_suite.ps1 (Armored Core: For Answer). This file
+# returns a list of groups; a group enters a screen from the mission menu,
+# runs its cases one after the other, and leaves again.
+#
+#   Name        the group's name
+#   Enter       steps to reach the screen from the mission menu
+#   EnterFocus  the control id that must be highlighted once there
+#   Leave       steps back to the mission menu      LeaveFocus: the highlight expected there
+#   Cases       a list of cases:
+#     Name       what is tried
+#     Steps      "hover x,y [ms]; click x,y [ms]; right [ms]; wheel n [ms]; wait ms; pad:<keys>" separated by ';'
+#                (positions in the menu's 1280x720 space; [ms] is the wait after the step)
+#     Focus      the control id that must be highlighted afterwards     NotFocus: an id that must NOT be
+#     LogRx      regular expressions that must match the game's log after the steps     NoLogRx: must not
+#     After      steps to run after the check (to put things back)     AfterFocus: the highlight expected then
+#     Shot       a screenshot name (work\fa_suite_<name>.png) to look at afterwards
+# Crash or assert text in the log fails a case by itself.
+#
+# Ids: mission menu 02BC first mission, 02C6 ACSIS, 02C8 SYSTEM, 02C9 PARTNERSHIP; ACSIS 0384 ASSEMBLE, 0385 TUNE,
+# 0386 STABILIZER, 0387 PAINT, 0388 SHOP, 0389 DESIGN, 038A AC TEST, 038C OPTION; System menu 2328 SAVE GAME,
+# 2329 LOAD GAME, 232A DELETE, 232B GAME SETTINGS, 2401 VIDEO OPTIONS, 2402 KEYBOARD / MOUSE, 232E QUIT TO TITLE,
+# 2400 QUIT TO DESKTOP; the port's pages: rows 2410.., 2430 OK, 2431 DEFAULT; GAME SETTINGS rows 2332 233D 233E 233F
+# 2338, 2341 / 2342 the two storage buttons, 2339 OK, 233A DEFAULT; a prompt's buttons 0001, 0002.
+
+# One hover case per button: Hovers 'SAVE GAME' 2328 250 133 ...
+function Hovers([object[]]$list) {
+    for ($i = 0; $i -lt $list.Count; $i += 4) {
+        @{ Name = "$($list[$i]): the pointer highlights it"; Steps = "hover $($list[$i + 2]),$($list[$i + 3]) 500"; Focus = $list[$i + 1] }
+    }
+}
+$toSystem = 'click 1050,177 3500'
+$toAcsis = 'click 1050,132 5000'
+# A row of the port's pages and of GAME SETTINGS: its arrows are at about 0.355 and 0.87 of its width (75 to 1205).
+$leftArrow = 476; $rightArrow = 1058
+
+@(
+    @{
+        Name = 'Mission menu'
+        Cases = @(Hovers @('ACSIS', '02C6', 1050, 132, 'SYSTEM', '02C8', 1050, 177, 'the first mission', '02BC', 400, 132)) + @(
+            @{ Name = 'PARTNERSHIP (greyed out): the pointer does not highlight it'; Steps = 'hover 1050,177 500; hover 1050,222 600'; Focus = '02C8'; NotFocus = '02C9' }
+            @{ Name = 'the wheel moves the highlight down the side buttons'; Steps = 'hover 1050,132 500; hover 640,690 300; wheel -1 700'; Focus = '02C8' }
+            @{ Name = 'the wheel moves it up again'; Steps = 'wheel 1 700'; Focus = '02C6' }
+        )
+    }
+    @{
+        Name = 'ACSIS'
+        Enter = $toAcsis; EnterFocus = '0384'
+        Leave = 'right 5000'; LeaveFocus = '02C6'
+        Cases = @(Hovers @('TUNE', '0385', 200, 180, 'STABILIZER', '0386', 200, 227, 'PAINT', '0387', 200, 274, 'SHOP', '0388', 200, 321,
+                           'DESIGN', '0389', 200, 368, 'AC TEST', '038A', 200, 415, 'OPTION', '038C', 200, 462, 'ASSEMBLE', '0384', 200, 133)) + @(
+            @{ Name = 'TUNE opens with a click and closes with a right click'; Steps = 'click 200,180 7000'; LogRx = 'press 0385'; After = 'hover 640,690 300; right 6000'; AfterFocus = '0385' }
+            @{ Name = 'STABILIZER opens and closes'; Steps = 'click 200,227 7000'; LogRx = 'press 0386'; After = 'hover 640,690 300; right 6000'; AfterFocus = '0386' }
+            @{ Name = 'SHOP opens and closes'; Steps = 'click 200,321 7000'; LogRx = 'press 0388'; After = 'hover 640,690 300; right 6000'; AfterFocus = '0388' }
+            @{ Name = 'OPTION opens and closes'; Steps = 'click 200,462 7000'; LogRx = 'press 038C'; After = 'hover 640,690 300; right 6000'; AfterFocus = '038C' }
+        )
+    }
+    @{
+        Name = 'ASSEMBLE'
+        Enter = "$toAcsis; click 200,133 8000; hover 640,690 500"
+        Leave = 'hover 640,690 300; right 6000; right 5000'; LeaveFocus = '02C6'
+        Cases = @(
+            @{ Name = 'pointing at the third part selects it (one step down from the equipped one)'; Steps = 'hover 140,350 900'; LogRx = 'grid [0-9A-F]+ by 0,1'; Shot = 'asm_part3' }
+            @{ Name = 'pointing at the second part selects it again'; Steps = 'hover 140,295 900'; LogRx = 'grid [0-9A-F]+ by 0,-1' }
+            @{ Name = 'pointing at a slot does not change the slot'; Steps = 'hover 305,155 900'; NoLogRx = 'grid [0-9A-F]+ by' }
+            @{ Name = 'a click on the third slot goes to it'; Steps = 'click 305,155 1500'; LogRx = 'grid [0-9A-F]+ by 2,0'; Shot = 'asm_slot3' }
+            @{ Name = 'a click on the second slot goes on by one'; Steps = 'click 222,155 1500'; LogRx = 'grid [0-9A-F]+ by 1,0' }
+        )
+    }
+    @{
+        Name = 'System menu'
+        Enter = $toSystem; EnterFocus = '2328'
+        Leave = 'right 4000'; LeaveFocus = '02C8'
+        Cases = @(Hovers @('LOAD GAME', '2329', 250, 187, 'DELETE', '232A', 250, 241, 'GAME SETTINGS', '232B', 250, 295, 'VIDEO OPTIONS', '2401', 250, 349,
+                           'KEYBOARD / MOUSE', '2402', 250, 403, 'QUIT TO TITLE', '232E', 250, 457, 'QUIT TO DESKTOP', '2400', 250, 511, 'SAVE GAME', '2328', 250, 133)) + @(
+            @{ Name = 'the wheel moves the highlight down'; Steps = 'hover 640,690 300; wheel -1 700'; Focus = '2329' }
+            @{ Name = 'the wheel moves it up'; Steps = 'wheel 1 700'; Focus = '2328' }
+            @{ Name = 'QUIT TO DESKTOP asks, and a right click on the question keeps the game'; Steps = 'click 250,511 2500'; LogRx = 'press 2400'; After = 'hover 640,690 300; right 2500'; AfterFocus = '2400'; Shot = 'quit_desktop' }
+            @{ Name = 'QUIT TO TITLE asks, and a right click on the question stays'; Steps = 'click 250,457 2500'; LogRx = 'press 232E'; After = 'hover 640,690 300; right 2500'; AfterFocus = '232E' }
+        )
+    }
+    @{
+        Name = 'VIDEO OPTIONS'
+        Enter = "$toSystem; click 250,349 2500; hover 640,690 500"
+        Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
+        Cases = @(Hovers @('DISPLAY MODE', '2410', 200, 129, 'RESOLUTION', '2411', 200, 170, 'ASPECT RATIO', '2412', 200, 211, 'FIELD OF VIEW', '2413', 200, 252,
+                           'RENDER SCALE', '2414', 200, 293, 'ANTI-ALIASING', '2415', 200, 334, 'TEXTURE FILTERING', '2416', 200, 375, 'VSYNC', '2417', 200, 416,
+                           'FRAME RATE', '2418', 200, 457, 'VARIABLE REFRESH', '2419', 200, 498, 'PERFORMANCE OVERLAY', '241A', 200, 539,
+                           'OK', '2430', 175, 607, 'DEFAULT', '2431', 385, 607)) + @(
+            @{ Name = 'PERFORMANCE OVERLAY: a click on the right arrow steps it'; Steps = "click $rightArrow,539 900"; LogRx = 'right arrow of 241A'; Shot = 'vid_overlay' }
+            @{ Name = 'PERFORMANCE OVERLAY: a click on the left arrow steps it back'; Steps = "click $leftArrow,539 900"; LogRx = 'left arrow of 241A' }
+            @{ Name = 'FIELD OF VIEW: right arrow, then left arrow'; Steps = "click $rightArrow,252 900; click $leftArrow,252 900"; LogRx = 'right arrow of 2413', 'left arrow of 2413' }
+        )
+    }
+    @{
+        Name = 'KEYBOARD / MOUSE'
+        Enter = "$toSystem; click 250,403 2500; hover 640,690 500"
+        Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
+        Cases = @(Hovers @('INPUT DEVICE', '2410', 200, 129, 'MOUSE LOOK', '2411', 200, 170, 'MOUSE SPEED', '2412', 200, 211, 'VERTICAL SPEED', '2413', 200, 252,
+                           'DEAD ZONE FIX', '2414', 200, 293, 'KEY CONFIGURATION', '2415', 200, 334, 'OK', '2430', 175, 607, 'DEFAULT', '2431', 385, 607)) + @(
+            @{ Name = 'MOUSE SPEED: right arrow, then left arrow'; Steps = "click $rightArrow,211 900; click $leftArrow,211 900"; LogRx = 'right arrow of 2412', 'left arrow of 2412' }
+        )
+    }
+    @{
+        Name = 'GAME SETTINGS'
+        Enter = "$toSystem; click 250,295 4000; hover 640,690 500"
+        Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
+        Cases = @(Hovers @('BRIGHTNESS', '2332', 200, 148, 'MUSIC', '233D', 200, 201, 'SOUND EFFECTS', '233E', 200, 254, 'VOICE', '233F', 200, 307,
+                           'VIBRATION', '2338', 200, 360, 'CHANGE DESIGN DATA STORAGE', '2341', 365, 431, 'CHANGE PAINT DATA STORAGE', '2342', 365, 484,
+                           'OK', '2339', 175, 607, 'DEFAULT', '233A', 386, 607))
+    }
+    @{
+        Name = 'LOAD GAME (from the System menu)'
+        Enter = "$toSystem; click 250,187 4000"; EnterFocus = '23F0'
+        Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
+        Cases = @(
+            @{ Name = 'pointing at slot 3 selects it'; Steps = 'hover 640,420 700'; LogRx = 'list 23F0 row 2'; Shot = 'load_row3' }
+            @{ Name = 'pointing at slot 2 selects it'; Steps = 'hover 640,310 700'; LogRx = 'list 23F0 row 1' }
+            @{ Name = 'pointing at slot 4 selects it'; Steps = 'hover 640,530 700'; LogRx = 'list 23F0 row 3' }
+            @{ Name = 'pointing at slot 1 selects it'; Steps = 'hover 640,200 700'; LogRx = 'list 23F0 row 0' }
+        )
+    }
+)
+
+# NOT covered yet (so "every control on every screen" is not reached; see
+# acfa\ROADMAP.md): the title menu and the boot prompts beyond the boot itself;
+# NEW GAME's screens; a mission's briefing, sortie and pause menus; the slots
+# past the fourth and scrolling in LOAD GAME; SAVE GAME and DELETE; applying a
+# change with OK, DEFAULT, and the "abandon changes" question on the settings
+# pages; every value of every setting; KEY CONFIGURATION; GAME SETTINGS'
+# arrows and its storage buttons; equipping a part, the sort list and the view
+# switch in ASSEMBLE; everything inside TUNE, STABILIZER, PAINT, SHOP, DESIGN,
+# AC TEST and OPTION; the MULTI, SYSTEM LINK and LOBBY screens (driven by
+# tools\fa_mp2.ps1 instead); the pad on each of these (tools\fa_goto.ps1 uses
+# it to boot).

@@ -512,7 +512,12 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
   const float mx = (float(g_x.load()) - ox) * kMenuWidth / picture_w, my = (float(g_y.load()) - oy) * kMenuHeight / picture_h;
 
   if (right > 0) QueueKey(kKeyB);
-  for (int i = 0; i < std::min(std::abs(wheel), 3); ++i) QueueKey(wheel > 0 ? kKeyUp : kKeyDown);
+  // (The wheel reports 120 a notch; a finer wheel adds up to notches here. One row a notch, three at most in a tick.)
+  static int wheel_rest = 0;
+  wheel_rest += wheel;
+  const int notches = wheel_rest / 120;
+  wheel_rest -= notches * 120;
+  for (int i = 0; i < std::min(std::abs(notches), 3); ++i) QueueKey(notches > 0 ? kKeyUp : kKeyDown);
 
   const bool moved = g_moved.exchange(false);
   if (!moved && left == 0) return;
