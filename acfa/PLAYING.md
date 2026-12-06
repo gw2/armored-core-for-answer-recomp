@@ -1,0 +1,109 @@
+# Playing Armored Core: For Answer on Windows
+
+This port needs your own copy of the game (Xbox 360, USA). It ships with no
+game code or game files: you build it once from your disc image (see the
+[README](../README.md#armored-core-for-answer)).
+
+It is younger than the Armored Core 4 port. What works and what has only been
+looked at by its own test tools is in [ROADMAP.md](ROADMAP.md); nothing here
+has been played through by a person yet.
+
+## First start
+
+1. Run `run_acfa.bat` (for a Release build, run `acfa.exe` in
+   `acfa/out/build/win-amd64-release`).
+2. A click, or START, skips the intro movie. Click or press START on the title
+   screen.
+3. Your saves and settings are in
+   `%USERPROFILE%\Saved Games\Armored Core For Answer` (`acfa.toml` holds the
+   settings). The game's own folder is only read.
+
+The picture, the keyboard and the mouse are set in the game: SYSTEM, then
+VIDEO OPTIONS or KEYBOARD / MOUSE. A change that needs a restart offers one.
+
+## Regulations
+
+The disc has regulations 1.00 to 1.20. The later ones (1.30, 1.40) were kept on
+the console as a save. If you have yours,
+`python tools/fa_regulation.py <the REGULAT0000 package or a zip of it>` puts
+it where the game finds it, and the game then starts with it.
+
+## Controller
+
+An Xbox-compatible pad works as it did on the console. In SPLIT-SCREEN the
+second pad is player 2: it presses START on the SPLIT SCREEN page to join.
+
+## Mouse in the menus
+
+| Mouse | Does |
+|---|---|
+| Point | Selects |
+| Left click | Presses; on a setting's row, a click on an arrow steps it that way |
+| Right click | Back (B) |
+| Wheel | Up and down |
+| Middle button | Y |
+| Side button, back | X |
+| Side button, forward | START |
+
+In ASSEMBLE and SHOP, pointing at a part selects it and a click on the selected
+part equips or buys it; a click on a slot along the top goes to that slot.
+
+Not everything takes the mouse yet. TUNE's rows, the sort list, PAINT and
+DESIGN's own controls, and the MATCH RESULTS screen need the pad or the
+keyboard; `acfa_mouse_menus = false` in `acfa.toml` turns the mouse off in the
+menus altogether.
+
+## Keyboard
+
+Turn it on in SYSTEM, KEYBOARD / MOUSE, INPUT DEVICE (KEYBOARD, or KEY + CON to
+keep the pad as well). KEY CONFIGURATION changes the keys. The rows there are
+named after the controller's inputs, because what each input does in the game
+is chosen on the game's own CONTROL OPTIONS and KEY ASSIGN screens. The
+standard keys:
+
+| Controller input | Key |
+|---|---|
+| Left stick | W A S D (press: F) |
+| Right stick | Arrow keys, or the mouse with MOUSE LOOK on (press: V or middle button) |
+| A | Right button or Enter |
+| B | R or Backspace |
+| X | Left button |
+| Y | X |
+| Left trigger / right trigger | Space / C |
+| Left bumper / right bumper | Q / E |
+| D-pad | Arrow keys |
+| START | Esc or P |
+| BACK | Tab |
+
+MOUSE LOOK is off until you turn it on. It acts like a very precise right
+stick, so how fast you can turn still depends on your AC's parts. While a menu
+or a question is up (the pause question, say) the pointer is free.
+
+## Window keys
+
+F10 quits. F11 switches between fullscreen and a window. SYSTEM also has QUIT TO
+DESKTOP.
+
+## Multiplayer
+
+There is no Xbox Live, and MULTIPLAYER's ONLINE button is greyed out.
+
+- **SPLIT-SCREEN** works with two pads.
+- **SYSTEM LINK** works between two copies of the game: one chooses CREATE
+  MATCH, the other ENTER MATCH. It has been tested with two copies on one PC
+  only, not between two PCs.
+- **A host that is not on your local network:** there is no screen for this
+  yet. In `acfa.toml`, the joining player sets `acfa_net_peers` to the host's
+  address (`acfa_net_peers = "203.0.113.5"`); ENTER MATCH then searches there
+  instead of on the local network. The host's router has to let the game's UDP
+  ports through to the host's PC (10001 to 10003 and 6001 to 6005 were seen in
+  use), and if the joining player is behind a router too, the host answers the
+  address the joiner's game reports, which `acfa_net_announce` can set to the
+  joiner's public address. None of this has been tried between two PCs: treat
+  it as a starting point. A virtual LAN between the players' PCs avoids the
+  router work.
+
+A copy of the game must not be given the address 127.0.0.1 (`acfa_net_ip`):
+the game takes it for "no network" and CREATE MATCH then never finishes.
+
+Current version: see [VERSION](VERSION) and [CHANGELOG.md](CHANGELOG.md).
