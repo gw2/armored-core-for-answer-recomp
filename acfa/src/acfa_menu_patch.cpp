@@ -865,11 +865,12 @@ bool PatchSystemMenu(Layout& layout, bool video) {
   SystemMenu menu(layout, *dialog);
   if (!menu.Init()) return false;
   if (video) {
-    menu.MoveExitRow(2);
-    if (!menu.CopyExitRow(-2, u"@SysBtnVideo", u"SysTxVideo", u"黒_非選択ボタンV", kAcfaVideoOptionsButtonId,
+    menu.MoveExitRow(3);
+    if (!menu.CopyExitRow(-3, u"@SysBtnVideo", u"SysTxVideo", u"黒_非選択ボタンV", kAcfaVideoOptionsButtonId,
                           u"VIDEO OPTIONS") ||
-        !menu.CopyExitRow(-1, u"@SysBtnInput", u"SysTxInput", u"黒_非選択ボタンI", kAcfaInputOptionsButtonId,
-                          u"KEYBOARD / MOUSE")) {
+        !menu.CopyExitRow(-2, u"@SysBtnInput", u"SysTxInput", u"黒_非選択ボタンI", kAcfaInputOptionsButtonId,
+                          u"KEYBOARD / MOUSE") ||
+        !menu.CopyExitRow(-1, u"@SysBtnNet", u"SysTxNet", u"黒_非選択ボタンN", kAcfaNetworkButtonId, u"NETWORK")) {
       return false;
     }
   }
@@ -1057,7 +1058,7 @@ std::string Upper(std::string s) {
 }
 
 // Bump when the patch changes, so an older patched copy in the cache is rebuilt.
-constexpr char kStamp[] = "acfa-system-menu-patch 7";
+constexpr char kStamp[] = "acfa-system-menu-patch 8";
 
 std::filesystem::path g_game_root;
 

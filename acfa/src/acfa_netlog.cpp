@@ -123,6 +123,27 @@ uint32_t LocalIp() {
   }
   return detected;
 }
+// An address or a name (looked up once and remembered, a name that is not found included).
+uint32_t ResolveHost(const std::string& text) {
+  if (text.empty()) return 0;
+  if (uint32_t v = ParseIp(text)) return v;
+  static std::mutex mutex;
+  static std::vector<std::pair<std::string, uint32_t>> known;
+  std::lock_guard<std::mutex> lock(mutex);
+  for (const auto& [name, ip] : known) if (name == text) return ip;
+  uint32_t found = 0;
+  addrinfo hints{};
+  hints.ai_family = AF_INET;
+  hints.ai_socktype = SOCK_DGRAM;
+  addrinfo* res = nullptr;
+  if (getaddrinfo(text.c_str(), nullptr, &hints, &res) == 0 && res) {
+    found = ntohl(reinterpret_cast<sockaddr_in*>(res->ai_addr)->sin_addr.s_addr);
+    freeaddrinfo(res);
+  }
+  REXLOG_INFO("[acfa] net: {} is {}.{}.{}.{}", text, found >> 24, (found >> 16) & 255, (found >> 8) & 255, found & 255);
+  known.push_back({text, found});
+  return found;
+}
 std::vector<uint32_t> Peers() {
   std::vector<uint32_t> out;
   const std::string cfg = REXCVAR_GET(acfa_net_peers);
@@ -130,7 +151,7 @@ std::vector<uint32_t> Peers() {
   while (i <= cfg.size()) {
     size_t j = cfg.find(',', i);
     if (j == std::string::npos) j = cfg.size();
-    if (uint32_t v = ParseIp(cfg.substr(i, j - i))) out.push_back(v);
+    if (uint32_t v = ResolveHost(cfg.substr(i, j - i))) out.push_back(v);
     i = j + 1;
   }
   return out;
@@ -169,6 +190,14 @@ void FillXnAddr(uint8_t* base, uint32_t xn, uint32_t ip) {
   PutIp(base, xn + 12, ip);
 }
 }  // namespace
+
+// This PC's address as the NETWORK page shows it (what another player types to find a match hosted here).
+std::string AcfaNetLocalAddressText() {
+  const uint32_t ip = LocalIp();
+  char b[32];
+  std::snprintf(b, sizeof b, "%u.%u.%u.%u", ip >> 24, (ip >> 16) & 255, (ip >> 8) & 255, ip & 255);
+  return b;
+}
 
 REX_HOOK_RAW(sub_829639B0) {
   const uint32_t af = ctx.r3.u32, type = ctx.r4.u32, proto = ctx.r5.u32;

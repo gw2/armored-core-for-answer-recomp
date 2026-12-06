@@ -92,16 +92,18 @@ There is no Xbox Live, and MULTIPLAYER's ONLINE button is greyed out.
 - **SYSTEM LINK** works between two copies of the game: one chooses CREATE
   MATCH, the other ENTER MATCH. It has been tested with two copies on one PC
   only, not between two PCs.
-- **A host that is not on your local network:** there is no screen for this
-  yet. In `acfa.toml`, the joining player sets `acfa_net_peers` to the host's
-  address (`acfa_net_peers = "203.0.113.5"`); ENTER MATCH then searches there
-  instead of on the local network. The host's router has to let the game's UDP
-  ports through to the host's PC (10001 to 10003 and 6001 to 6005 were seen in
-  use), and if the joining player is behind a router too, the host answers the
-  address the joiner's game reports, which `acfa_net_announce` can set to the
-  joiner's public address. None of this has been tried between two PCs: treat
-  it as a starting point. A virtual LAN between the players' PCs avoids the
-  router work.
+- **A host that is not on your local network:** the joining player opens
+  SYSTEM, NETWORK (the System menu is on the SYSTEM LINK screen too), sets FIND
+  MATCHES to BY ADDRESS and types the host's address under HOST ADDRESS; ENTER
+  MATCH then looks there instead of on the local network. THIS PC on that page
+  is the address a player on your own network would type. Tested between two
+  copies on one PC only. For a host on the internet, the host's router has to
+  let the game's UDP ports through to the host's PC (10001 to 10003 and 6001
+  to 6005 were seen in use), and if the joining player is behind a router too,
+  the host answers the address the joiner's game reports, which
+  `acfa_net_announce` in `acfa.toml` can set to the joiner's public address.
+  None of that has been tried: treat it as a starting point. A virtual LAN
+  between the players' PCs avoids the router work.
 
 A copy of the game must not be given the address 127.0.0.1 (`acfa_net_ip`):
 the game takes it for "no network" and CREATE MATCH then never finishes.

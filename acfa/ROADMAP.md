@@ -18,7 +18,7 @@ virtual pad. Nothing here has been played by a person yet.
 | 0.3 | In-game video settings | Done: VIDEO OPTIONS, QUIT TO DESKTOP |
 | 0.4 | Graphical enhancements | Field of view, frame rate, performance overlay carried over; only field of view and the FPS readout watched |
 | 0.4.9x | Keyboard, mouse look, mouse menus | Keyboard and mouse look settings and key configuration done (menus watched, missions not); mouse in the menus: buttons, prompts, lists, ASSEMBLE done (0.4.0), the special screens not |
-| 0.5 | Multiplayer over IP | SYSTEM LINK between two copies works: lobby, match, results, back to the lobby (0.5.0); ONLINE by address and the matchmaking server not carried over |
+| 0.5 | Multiplayer over IP | SYSTEM LINK between two copies works: lobby, match, results, back to the lobby (0.5.0); a host can be joined by address from the NETWORK page (0.5.3); ONLINE by address and the matchmaking server not carried over |
 
 ## Done
 
@@ -44,10 +44,11 @@ virtual pad. Nothing here has been played by a person yet.
 - [ ] Mouse on screens whose dialog the port does not find: MATCH RESULTS (its OK needs the pad's A) and probably a mission's result screens. The port reads the top dialog from the lists dialogs are opened on (`AcfaTopDialog`); these screens' dialogs are on none. Tried in 0.5.2 and taken out again: every dialog that exists hands its idle commands on to the router from return address 0x826430BC, which names them all, but the save list's dialog and the message boxes do that while hidden too, and nothing in a dialog's first 0x30 bytes tells shown from hidden (a dialog is not a control: its byte at +0x14 is part of a pointer). What is needed is the place a scene keeps its shown dialogs (the title scene's is at scene + 0x40). Ending a split-screen match from the pause question does not show MATCH RESULTS, so each try costs a whole match.
 - [x] SYSTEM LINK between two copies (0.5.0): CREATE MATCH, ENTER MATCH, lobby, READY, the mission starts on both.
 - [ ] SYSTEM LINK, the rest: a fight between the two copies, more players, the other match types, two real PCs on a LAN; the mouse on MATCH RESULTS.
-- [ ] ONLINE by address and the matchmaking server. For Answer's ONLINE button is greyed out without Xbox Live, and its matching code is a different library from Armored Core 4's (NexusRevolution2: none of its functions pair with AC4's), so the AC4 port's ONLINE code (`acfa_online.cpp`, still AC4's) gives the plan but not the addresses.
+- [x] Joining a host by address (0.5.3): the System menu's NETWORK page sends SYSTEM LINK's search to a typed address. Watched between two copies on one PC.
+- [ ] ONLINE as in the AC4 port (the Xbox Live button, a port setting, hosts behind routers, the matchmaking server). For Answer's ONLINE button is greyed out without Xbox Live, and its matching code is a different library from Armored Core 4's (NexusRevolution2: none of its functions pair with AC4's), so the AC4 port's ONLINE code (`acfa_online.cpp`, still AC4's) gives the plan but not the addresses.
 - [x] SPLIT-SCREEN with two controllers (0.5.2): works as the game is; each controller is its own player. Open: each player's own save (YES on "Load P2 data?"), which in the AC4 port needed player 2 to have a profile of their own.
 - [ ] Storage device options: CHANGE DESIGN / PAINT DATA STORAGE in GAME SETTINGS and the CHANGE STORAGE hints are still shown. Tried in 0.5.1: they do nothing (the list reloads). Removing them is the layout work AC4 got (the hint is `Icon_1` / `Text_1` of the `SaveLoad` dialog in MenuSystem.drb; the buttons are `@BtnDesignStore` / `@BtnPaintStore` of `@GameSettingDlg_xbox`, which the pad's up and down pass through). X on OPTION > REGULATIONS must stay: it reloads the regulation file.
-- [ ] The help line under the System menu keeps the previous row's text on VIDEO OPTIONS and QUIT TO DESKTOP
+- [ ] The help line under the System menu keeps the previous row's text on VIDEO OPTIONS, KEYBOARD / MOUSE, NETWORK and QUIT TO DESKTOP
 - [x] A menu test suite (0.5.0): `tools\fa_menu_suite.ps1`, 74 checks.
 - [ ] The suite, the rest: every control of every screen with a check of what it did. The end of `tests\fa_menu_cases.ps1` lists what is not covered.
 - [ ] Release build (boots to the mission menu, 0.5.2), clean-clone build, player instructions

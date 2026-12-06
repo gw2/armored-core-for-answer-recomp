@@ -3,6 +3,29 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.3 – 2026-12-06
+
+NETWORK: joining a host by address, in the game.
+
+- New: NETWORK in the System menu (below KEYBOARD / MOUSE; the System menu is
+  also on the SYSTEM LINK screen). FIND MATCHES: LOCAL NETWORK or BY ADDRESS;
+  HOST ADDRESS: press A, type the address on the PC's keyboard (digits,
+  letters, dot, hyphen; Enter keeps it, Esc cancels, Backspace deletes); THIS
+  PC: this PC's own address, to tell the other player. OK saves it
+  (`acfa_net_peers`, and `acfa_net_host` remembers the address while FIND
+  MATCHES is LOCAL NETWORK) and it counts from the next ENTER MATCH, with no
+  restart. DEFAULT is the local network. A name works as well as a number
+  (it is looked up once).
+- Watched (two copies on one PC, `tools/fa_mp2.ps1 -Join -TypeAddress`): B,
+  started without any address to search, opens SYSTEM LINK, SYSTEM, NETWORK,
+  sets BY ADDRESS, types 127.0.0.2 (the page shows it, and its own 127.0.0.3
+  under THIS PC), OK, back, ENTER MATCH: the search goes to 127.0.0.2 only and
+  B joins A's lobby (two members). On the player's own settings: typing
+  10.0.0.5 with a Backspace in between, OK (the file had it), then DEFAULT and
+  OK (the file had the empty list again).
+  Not watched: a name instead of a number, two PCs, a host behind a router.
+- The menu suite knows the new row and page: 81 checks, all passing.
+
 ## 0.5.2 – 2026-12-06
 
 SPLIT-SCREEN and the release build, looked at; nothing needed changing.

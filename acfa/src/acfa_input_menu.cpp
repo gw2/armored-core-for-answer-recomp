@@ -23,6 +23,7 @@
 // applies and saves the keys and returns to KEYBOARD / MOUSE.
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -425,5 +426,152 @@ AcfaMenuPage AcfaKeysPage() {
     g_keys = g_keys_at_open;
   };
   page.changed = [] { return g_keys != g_keys_at_open; };
+  return page;
+}
+
+// --- NETWORK -----------------------------------------------------------------------------
+//
+// SYSTEM LINK looks for matches on the local network. A host elsewhere is
+// found by sending the search to its address instead (acfa_net_peers, see
+// acfa_netlog.cpp); this page sets that, so the settings file is not needed.
+// The address is typed on the PC's keyboard, a key at a time through the same
+// "next key" request KEY CONFIGURATION uses.
+
+REXCVAR_DEFINE_STRING(acfa_net_host, "", "ACFA",
+                      "NETWORK page: the host address last typed (kept while FIND MATCHES is LOCAL NETWORK)");
+std::string AcfaNetLocalAddressText();  // acfa_netlog.cpp
+
+namespace {
+
+struct NetSettings {
+  bool by_address = false;
+  std::string host;
+  bool operator==(const NetSettings&) const = default;
+};
+NetSettings g_net, g_net_at_open;
+bool g_typing = false;
+std::string g_typed;  // the address while it is being typed
+
+void AskNextCharacter() {
+  if (!g_host.capture_key) return;
+  g_host.capture_key([](std::string key) {
+    std::lock_guard<std::mutex> lock(g_captured_mutex);
+    g_captured = key.empty() ? std::string("Escape") : std::move(key);
+  });
+}
+
+void StopTyping(bool keep) {
+  if (!g_typing) return;
+  g_typing = false;
+  if (keep) g_net.host = g_typed;
+  if (g_host.cancel_capture) g_host.cancel_capture();
+  std::lock_guard<std::mutex> lock(g_captured_mutex);
+  g_captured.reset();
+}
+
+// What a key adds to an address: a digit, a letter, a dot, a hyphen or a colon ("" for any other key).
+std::string AddressCharacter(std::string key) {
+  const bool shift = key.rfind("Shift+", 0) == 0;
+  if (shift) key = key.substr(6);
+  std::string lower;
+  for (char c : key) lower += char(std::tolower(static_cast<unsigned char>(c)));
+  if (lower.size() == 1 && std::isalnum(static_cast<unsigned char>(lower[0]))) return lower;
+  // (the number pad's keys end in their digit: "Numpad7")
+  if (lower.rfind("num", 0) == 0 && lower.size() > 3 && std::isdigit(static_cast<unsigned char>(lower.back()))) {
+    return std::string(1, lower.back());
+  }
+  if (lower.find("period") != std::string::npos || lower.find("decimal") != std::string::npos || lower == ".") return ".";
+  if (lower.find("minus") != std::string::npos || lower.find("subtract") != std::string::npos || lower == "-") return "-";
+  if (lower.find("semicolon") != std::string::npos || lower.find("colon") != std::string::npos) return shift ? ":" : "";
+  return "";
+}
+
+}  // namespace
+
+AcfaMenuPage AcfaNetworkPage() {
+  AcfaMenuPage page;
+  page.title = "NETWORK";
+  page.buttons_help = "OK keeps these settings. DEFAULT is the local network. B leaves without keeping changes.";
+  page.open = [] {
+    const std::string peers = rex::cvar::GetFlagByName("acfa_net_peers");
+    g_net.by_address = !peers.empty();
+    g_net.host = !peers.empty() ? peers : rex::cvar::GetFlagByName("acfa_net_host");
+    g_net_at_open = g_net;
+    g_typing = false;
+  };
+  page.rows = [] {
+    std::vector<AcfaMenuRow> rows(3);
+    rows[0].label = "FIND MATCHES";
+    rows[0].value = [] { return std::string(g_net.by_address ? "BY ADDRESS" : "LOCAL NETWORK"); };
+    rows[0].help = "Where SYSTEM LINK's ENTER MATCH looks: on your own network, or at the host's address below.";
+    rows[0].step = [](int) {
+      StopTyping(true);
+      g_net.by_address = !g_net.by_address;
+    };
+    rows[1].label = "HOST ADDRESS";
+    rows[1].value = [] {
+      if (g_typing) return g_typed + "_";
+      return g_net.host.empty() ? std::string("NONE") : g_net.host;
+    };
+    rows[1].help = "The host's address for BY ADDRESS. Press A, type it on the keyboard, then Enter.";
+    rows[1].press = [] {
+      if (g_typing) {
+        StopTyping(true);
+      } else if (g_host.capture_key) {
+        g_typing = true;
+        g_typed = g_net.host;
+        AskNextCharacter();
+      }
+      return -1;
+    };
+    rows[2].label = "THIS PC";
+    rows[2].value = [] { return AcfaNetLocalAddressText(); };
+    rows[2].help = "This PC's address on your network: what a player there types to find a match you create.";
+    return rows;
+  };
+  page.poll = [] {
+    std::optional<std::string> key;
+    {
+      std::lock_guard<std::mutex> lock(g_captured_mutex);
+      key.swap(g_captured);
+    }
+    if (!key || !g_typing) return false;
+    std::string lower;
+    for (char c : *key) lower += char(std::tolower(static_cast<unsigned char>(c)));
+    if (lower == "escape") {
+      StopTyping(false);
+    } else if (lower == "return" || lower == "enter") {
+      StopTyping(true);
+    } else {
+      if (lower == "backspace" || lower == "back") {
+        if (!g_typed.empty()) g_typed.pop_back();
+      } else if (g_typed.size() < 40) {
+        g_typed += AddressCharacter(*key);
+      }
+      AskNextCharacter();
+    }
+    return true;
+  };
+  page.help_override = [] { return std::string(g_typing ? "Type the address. Enter keeps it, Esc cancels, Backspace deletes." : ""); };
+  page.ok = [] {
+    StopTyping(true);
+    if (g_net.host.empty()) g_net.by_address = false;  // nowhere to look
+    rex::cvar::SetFlagByName("acfa_net_peers", g_net.by_address ? g_net.host : std::string());
+    rex::cvar::SetFlagByName("acfa_net_host", g_net.host);
+    AcfaSaveSettings({{"acfa_net_peers", "\"" + (g_net.by_address ? g_net.host : std::string()) + "\""},
+                      {"acfa_net_host", "\"" + g_net.host + "\""}});
+    REXLOG_INFO("[acfa] network: matches are looked for {}", g_net.by_address ? "at " + g_net.host : std::string("on the local network"));
+    g_net_at_open = g_net;
+    return false;
+  };
+  page.defaults = [] {
+    StopTyping(false);
+    g_net.by_address = false;
+  };
+  page.revert = [] {
+    StopTyping(false);
+    g_net = g_net_at_open;
+  };
+  page.changed = [] { return !(g_net == g_net_at_open); };
   return page;
 }

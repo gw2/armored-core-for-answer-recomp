@@ -18,7 +18,7 @@
 #
 # Ids: mission menu 02BC first mission, 02C6 ACSIS, 02C8 SYSTEM, 02C9 PARTNERSHIP; ACSIS 0384 ASSEMBLE, 0385 TUNE,
 # 0386 STABILIZER, 0387 PAINT, 0388 SHOP, 0389 DESIGN, 038A AC TEST, 038C OPTION; System menu 2328 SAVE GAME,
-# 2329 LOAD GAME, 232A DELETE, 232B GAME SETTINGS, 2401 VIDEO OPTIONS, 2402 KEYBOARD / MOUSE, 232E QUIT TO TITLE,
+# 2329 LOAD GAME, 232A DELETE, 232B GAME SETTINGS, 2401 VIDEO OPTIONS, 2402 KEYBOARD / MOUSE, 2403 NETWORK, 232E QUIT TO TITLE,
 # 2400 QUIT TO DESKTOP; the port's pages: rows 2410.., 2430 OK, 2431 DEFAULT; GAME SETTINGS rows 2332 233D 233E 233F
 # 2338, 2341 / 2342 the two storage buttons, 2339 OK, 233A DEFAULT; a prompt's buttons 0001, 0002.
 
@@ -71,11 +71,12 @@ $leftArrow = 476; $rightArrow = 1058
         Enter = $toSystem; EnterFocus = '2328'
         Leave = 'right 4000'; LeaveFocus = '02C8'
         Cases = @(Hovers @('LOAD GAME', '2329', 250, 187, 'DELETE', '232A', 250, 241, 'GAME SETTINGS', '232B', 250, 295, 'VIDEO OPTIONS', '2401', 250, 349,
-                           'KEYBOARD / MOUSE', '2402', 250, 403, 'QUIT TO TITLE', '232E', 250, 457, 'QUIT TO DESKTOP', '2400', 250, 511, 'SAVE GAME', '2328', 250, 133)) + @(
+                           'KEYBOARD / MOUSE', '2402', 250, 403, 'NETWORK', '2403', 250, 457, 'QUIT TO TITLE', '232E', 250, 511, 'QUIT TO DESKTOP', '2400', 250, 565,
+                           'SAVE GAME', '2328', 250, 133)) + @(
             @{ Name = 'the wheel moves the highlight down'; Steps = 'hover 640,690 300; wheel -1 700'; Focus = '2329' }
             @{ Name = 'the wheel moves it up'; Steps = 'wheel 1 700'; Focus = '2328' }
-            @{ Name = 'QUIT TO DESKTOP asks, and a right click on the question keeps the game'; Steps = 'click 250,511 2500'; LogRx = 'press 2400'; After = 'hover 640,690 300; right 2500'; AfterFocus = '2400'; Shot = 'quit_desktop' }
-            @{ Name = 'QUIT TO TITLE asks, and a right click on the question stays'; Steps = 'click 250,457 2500'; LogRx = 'press 232E'; After = 'hover 640,690 300; right 2500'; AfterFocus = '232E' }
+            @{ Name = 'QUIT TO DESKTOP asks, and a right click on the question keeps the game'; Steps = 'click 250,565 2500'; LogRx = 'press 2400'; After = 'hover 640,690 300; right 2500'; AfterFocus = '2400'; Shot = 'quit_desktop' }
+            @{ Name = 'QUIT TO TITLE asks, and a right click on the question stays'; Steps = 'click 250,511 2500'; LogRx = 'press 232E'; After = 'hover 640,690 300; right 2500'; AfterFocus = '232E' }
         )
     }
     @{
@@ -98,6 +99,14 @@ $leftArrow = 476; $rightArrow = 1058
         Cases = @(Hovers @('INPUT DEVICE', '2410', 200, 129, 'MOUSE LOOK', '2411', 200, 170, 'MOUSE SPEED', '2412', 200, 211, 'VERTICAL SPEED', '2413', 200, 252,
                            'DEAD ZONE FIX', '2414', 200, 293, 'KEY CONFIGURATION', '2415', 200, 334, 'OK', '2430', 175, 607, 'DEFAULT', '2431', 385, 607)) + @(
             @{ Name = 'MOUSE SPEED: right arrow, then left arrow'; Steps = "click $rightArrow,211 900; click $leftArrow,211 900"; LogRx = 'right arrow of 2412', 'left arrow of 2412' }
+        )
+    }
+    @{
+        Name = 'NETWORK'
+        Enter = "$toSystem; click 250,457 2500; hover 640,690 500"
+        Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
+        Cases = @(Hovers @('FIND MATCHES', '2410', 200, 129, 'HOST ADDRESS', '2411', 200, 170, 'THIS PC', '2412', 200, 211, 'OK', '2430', 175, 607, 'DEFAULT', '2431', 385, 607)) + @(
+            @{ Name = 'FIND MATCHES: right arrow, then left arrow (back to where it was)'; Steps = "click $rightArrow,129 900; click $leftArrow,129 900"; LogRx = 'right arrow of 2410', 'left arrow of 2410'; Shot = 'network' }
         )
     }
     @{
@@ -126,7 +135,8 @@ $leftArrow = 476; $rightArrow = 1058
 # NEW GAME's screens; a mission's briefing, sortie and pause menus; the slots
 # past the fourth and scrolling in LOAD GAME; SAVE GAME and DELETE; applying a
 # change with OK, DEFAULT, and the "abandon changes" question on the settings
-# pages; every value of every setting; KEY CONFIGURATION; GAME SETTINGS'
+# pages; every value of every setting; KEY CONFIGURATION; typing a host address on NETWORK
+# (toolsa_mp2.ps1 -Join -TypeAddress does that); GAME SETTINGS'
 # arrows and its storage buttons; equipping a part, the sort list and the view
 # switch in ASSEMBLE; everything inside TUNE, STABILIZER, PAINT, SHOP, DESIGN,
 # AC TEST and OPTION; the MULTI, SYSTEM LINK and LOBBY screens (driven by

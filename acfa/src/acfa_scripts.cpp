@@ -178,6 +178,9 @@ end
 function MenuSysSelectScene__OnBtnDlg_Input( Self )
 	AcfaVid_OpenPage( Self, $PAGE_INPUT$ );
 end
+function MenuSysSelectScene__OnBtnDlg_Net( Self )
+	AcfaVid_OpenPage( Self, $PAGE_NETWORK$ );
+end
 
 function AcfaVid_Step( Self, Request )
 	if not AcfaVid_Open then
@@ -276,6 +279,7 @@ end
 constexpr char kVideoMessageMap[] = R"lua(
 	Self:Scr_RegisterMessageHandler( 33769 ,   $VIDEO_BUTTON$  ,   "@MenuSystem_$(Platform)" , "OnBtnDlg_Video")
 	Self:Scr_RegisterMessageHandler( 33769 ,   $INPUT_BUTTON$  ,   "@MenuSystem_$(Platform)" , "OnBtnDlg_Input")
+	Self:Scr_RegisterMessageHandler( 33769 ,   $NETWORK_BUTTON$  ,   "@MenuSystem_$(Platform)" , "OnBtnDlg_Net")
 	Self:Scr_RegisterMessageHandler( 33769 ,   $DESKTOP_BUTTON$  ,   "@MenuSystem_$(Platform)" , "OnBtnDlg_Desktop")
 	Self:Scr_RegisterMessageHandler( 33769 ,   $OK_BUTTON$  ,   "@VideoOptionDlg" , "OnVid_OK")
 	Self:Scr_RegisterMessageHandler( 33769 ,   $DEFAULT_BUTTON$  ,   "@VideoOptionDlg" , "OnVid_Default")
@@ -314,6 +318,8 @@ std::string Filled(std::string text) {
   Replace(text, "$DESKTOP_BUTTON$", std::to_string(kAcfaQuitToDesktopButtonId));
   Replace(text, "$VIDEO_BUTTON$", std::to_string(kAcfaVideoOptionsButtonId));
   Replace(text, "$INPUT_BUTTON$", std::to_string(kAcfaInputOptionsButtonId));
+  Replace(text, "$NETWORK_BUTTON$", std::to_string(kAcfaNetworkButtonId));
+  Replace(text, "$PAGE_NETWORK$", std::to_string(kAcfaMenuOpOpen * 1000 + kAcfaPageNetwork));
   Replace(text, "$OK_BUTTON$", std::to_string(kAcfaMenuOkButtonId));
   Replace(text, "$DEFAULT_BUTTON$", std::to_string(kAcfaMenuDefaultButtonId));
   Replace(text, "$FIRST_ROW$", std::to_string(kAcfaMenuRowButtonBase));

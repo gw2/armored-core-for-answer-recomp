@@ -20,7 +20,7 @@ inline constexpr uint32_t kAcfaMenuRowButtonBase = 0x2410;  // row i's button id
 inline constexpr uint32_t kAcfaMenuOkButtonId = 0x2430, kAcfaMenuDefaultButtonId = 0x2431;
 
 // The pages.
-inline constexpr int kAcfaPageVideo = 0, kAcfaPageInput = 1, kAcfaPageKeys = 2, kAcfaPageCount = 3;
+inline constexpr int kAcfaPageVideo = 0, kAcfaPageInput = 1, kAcfaPageKeys = 2, kAcfaPageNetwork = 3, kAcfaPageCount = 4;
 
 struct AcfaMenuRow {
   std::string label;                  // as shown, plain ASCII
@@ -50,6 +50,7 @@ struct AcfaMenuPage {
 AcfaMenuPage AcfaVideoPage();
 AcfaMenuPage AcfaInputPage();
 AcfaMenuPage AcfaKeysPage();
+AcfaMenuPage AcfaNetworkPage();
 
 // What the script asks for: request = operation * 1000 + argument. The answer
 // is a text; *flag is the yes / no answer where one is asked for.

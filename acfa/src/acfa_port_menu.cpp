@@ -22,6 +22,7 @@ AcfaMenuPage& Page() {
     g_pages[kAcfaPageVideo] = AcfaVideoPage();
     g_pages[kAcfaPageInput] = AcfaInputPage();
     g_pages[kAcfaPageKeys] = AcfaKeysPage();
+    g_pages[kAcfaPageNetwork] = AcfaNetworkPage();
     g_pages_made = true;
   }
   return g_pages[g_page];
