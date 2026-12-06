@@ -1,0 +1,11 @@
+# Armored Core: For Answer (title 465307DA). ReXGlue v0.10.1 project manifest.
+
+[project]
+name = "acfa"
+sdk_version = "0.10.1"
+game_root = "../game_fa"
+
+[entrypoint]
+file_path = "../game_fa/default.xex"
+out_directory_path = "generated/default"
+includes = ["acfa_functions.toml"]

@@ -1,0 +1,54 @@
+// Armored Core For Answer - game-specific hooks. See acfa_hooks.cpp.
+
+#pragma once
+
+#include <utility>
+#include <vector>
+
+#include <cstdint>
+#include <functional>
+
+#include <rex/ppc.h>
+
+// Control ids of the buttons added to the System menu layout (see
+// acfa_menu_patch.cpp). The game's own buttons there are 0x2328-0x2331 and
+// 0x2346.
+inline constexpr uint32_t kAcfaQuitToDesktopButtonId = 0x2400;
+inline constexpr uint32_t kAcfaVideoOptionsButtonId = 0x2401;
+
+// What selecting QUIT TO DESKTOP does. Called on a game thread.
+void AcfaSetQuitToDesktopHandler(std::function<void()> handler);
+
+// What answering YES to "restart the game now?" does (see AcfaAskRestart).
+void AcfaSetRestartHandler(std::function<void()> handler);
+// Raises the game's yes/no prompt asking whether to restart now. Call from a
+// game thread, from a handler running inside the menu system.
+void AcfaAskRestart(PPCContext& ctx, uint8_t* base);
+
+// The dialog on top of the dialog list the menus last changed, or 0 if none is open.
+uint32_t AcfaTopDialog(const uint8_t* base);
+// Whether the dialog has been closed and not opened again.
+bool AcfaDialogClosed(uint32_t dialog);
+void AcfaDialogInUse(uint32_t dialog);  // takes the closed mark off
+// Raises the yes/no prompt asking whether to leave VIDEO OPTIONS and abandon
+// the changes made on it. Answering yes calls AcfaVideoMenuLeaveConfirmed.
+void AcfaAskAbandonChanges(PPCContext& ctx, uint8_t* base);
+
+// The picture is shown 16:9 in menus and movies and at the configured width
+// in gameplay (see acfa_hooks.cpp). video_mode_width therefore changes while
+// the game runs; these give the configured gameplay width instead.
+int AcfaGameplayWidth();
+void AcfaSetGameplayWidth(int width);
+// Puts the right shape in place for the current state. Call once at start-up.
+void AcfaApplyPictureShape();
+// Forget which dialogs are open (the System screen is being torn down).
+void AcfaResetDialogTracking();
+// Called once per frame by the game's swap routine; holds menus and videos to
+// 60 frames a second when a higher FRAME RATE is chosen.
+void AcfaPaceFrame();
+
+// Every dialog the menus have opened and not closed, as (list, dialog) pairs (testing).
+std::vector<std::pair<uint32_t, uint32_t>> AcfaAllDialogs();
+
+// A full-screen movie (the intro, cutscenes) is playing.
+bool AcfaMovieActive();

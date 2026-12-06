@@ -1,0 +1,421 @@
+// Armored Core For Answer - network call trace (testing). With acfa_log_net on, every socket and XNet call the game makes is logged
+// (arguments and result), so SYSTEM LINK can be worked out from facts: what a created match sends, what the game waits for.
+// Read-only: each hook calls the original unchanged.
+
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#include <dbghelp.h>
+#pragma comment(lib, "dbghelp.lib")
+#pragma comment(lib, "ws2_32.lib")
+
+#include <cstdint>
+#include <cstdio>
+#include <chrono>
+#include <cstring>
+#include <mutex>
+#include <random>
+#include <vector>
+#include <string>
+
+#include <rex/cvar.h>
+#include <rex/hook.h>
+#include <rex/logging.h>
+#include <rex/ppc.h>
+#include <rex/system/kernel_state.h>
+#include <rex/system/xsocket.h>
+
+#include "acfa_online.h"
+
+REXCVAR_DEFINE_BOOL(acfa_log_net, false, "ACFA", "Log every socket and XNet call the game makes (testing)");
+
+REXCVAR_DEFINE_BOOL(acfa_net_link, true, "ACFA", "SYSTEM LINK: report an Ethernet link to the game (the SDK reports none, so the game never tried the network)");
+
+REXCVAR_DEFINE_BOOL(acfa_net_reuse, true, "ACFA", "SYSTEM LINK: bind sockets with address reuse so two copies of the game on one PC can both listen on the game's ports");
+
+REXCVAR_DEFINE_STRING(acfa_net_ip, "", "ACFA",
+                      "SYSTEM LINK: this copy's own IPv4 address (empty: the PC's LAN address). Two copies on one PC use 127.0.0.1 and 127.0.0.2");
+REXCVAR_DEFINE_STRING(acfa_net_announce, "", "ACFA",
+                      "SYSTEM LINK / ONLINE: the address this copy announces in its XNADDR instead of its own (testing: a host behind NAT announces a private address)");
+REXCVAR_DEFINE_STRING(acfa_net_peers, "", "ACFA",
+                      "SYSTEM LINK: comma-separated addresses the session search is sent to instead of a LAN broadcast (empty: broadcast), e.g. 127.0.0.1,127.0.0.2");
+
+void AcfaEarlyProfileId();
+
+REX_EXTERN(__imp__sub_828C19E0);  // the game's fatal-assert (formats a message, then stores to address 0)
+REX_EXTERN(__imp__sub_82960568);  // socket(owner, af, type, proto)
+REX_EXTERN(__imp__sub_82960580);  // closesocket(owner, s)
+REX_EXTERN(__imp__sub_829605A0);  // ioctlsocket(owner, s, cmd, argp)
+REX_EXTERN(__imp__sub_829605B8);  // setsockopt(owner, s, level, name, val, len)
+REX_EXTERN(__imp__sub_829605F8);  // getsockname(owner, s, addr, lenp)
+REX_EXTERN(__imp__sub_82960610);  // bind(owner, s, addr, len)
+REX_EXTERN(__imp__sub_82960638);  // recvfrom(owner, s, buf, len, flags, from, fromlenp)
+REX_EXTERN(__imp__sub_82960658);  // sendto(owner, s, buf, len, flags, to, tolen)
+REX_EXTERN(__imp__sub_827B7E18);  // XNetStartup(params)
+REX_EXTERN(__imp__sub_827B7EF8);  // XNetCreateKey(kid, key)
+REX_EXTERN(__imp__sub_827B7F08);  // XNetRegisterKey(kid, key)
+REX_EXTERN(__imp__sub_827B7F28);  // XNetXnAddrToInAddr(xnaddr, kid, inaddr)
+REX_EXTERN(__imp__sub_827B7F40);  // XNetInAddrToXnAddr(inaddr, xnaddr, kid)
+REX_EXTERN(__imp__sub_827B7F98);  // XNetGetTitleXnAddr(xnaddr)
+REX_EXTERN(__imp__sub_827B7FA8);  // XNetGetEthernetLinkStatus()
+
+namespace {
+bool On() { return REXCVAR_GET(acfa_log_net); }
+
+uint32_t Be32(const uint8_t* base, uint32_t a) {
+  return (uint32_t(base[a]) << 24) | (uint32_t(base[a + 1]) << 16) | (uint32_t(base[a + 2]) << 8) | base[a + 3];
+}
+
+// "AF 2 port 3074 addr 192.168.1.5" for a guest sockaddr_in.
+std::string Addr(const uint8_t* base, uint32_t a) {
+  if (!a) return "(null)";
+  char b[96];
+  std::snprintf(b, sizeof b, "af %u port %u addr %u.%u.%u.%u", (base[a] << 8) | base[a + 1], (base[a + 2] << 8) | base[a + 3],
+                base[a + 4], base[a + 5], base[a + 6], base[a + 7]);
+  return b;
+}
+
+std::string Hex(const uint8_t* base, uint32_t a, uint32_t n) {
+  if (!a) return "";
+  if (n > 48) n = 48;
+  std::string s;
+  char b[4];
+  for (uint32_t i = 0; i < n; ++i) { std::snprintf(b, sizeof b, "%02X", base[a + i]); s += b; if ((i & 3) == 3) s += ' '; }
+  return s;
+}
+
+// The host socket behind a guest socket handle (the SDK keeps it in an XSocket object).
+uint64_t HostSocket(uint32_t handle) {
+  auto sock = REX_KERNEL_OBJECTS()->LookupObject<rex::system::XSocket>(handle);
+  return sock ? sock->native_handle() : ~0ull;
+}
+void HostOption(uint32_t handle, int level, int name, int value) {
+  const uint64_t h = HostSocket(handle);
+  if (h == ~0ull) return;
+  const int r = setsockopt(static_cast<SOCKET>(h), level, name, reinterpret_cast<const char*>(&value), sizeof value);
+  if (On()) REXLOG_INFO("[acfa] net: host setsockopt(socket {}, level {}, name {}, {}) = {}", handle, level, name, value, r);
+}
+
+// This copy's IPv4 address (network byte order bytes as a host-order u32, a.b.c.d = 0xAABBCCDD): acfa_net_ip, else the address of
+// the interface the PC would use to reach the LAN, else 127.0.0.1.
+uint32_t ParseIp(const std::string& t) {
+  in_addr a{};
+  if (inet_pton(AF_INET, t.c_str(), &a) == 1) return ntohl(a.s_addr);
+  return 0;
+}
+uint32_t LocalIp() {
+  const std::string cfg = REXCVAR_GET(acfa_net_ip);
+  if (!cfg.empty()) { if (uint32_t v = ParseIp(cfg)) return v; }
+  static uint32_t detected = 0;
+  if (!detected) {
+    SOCKET t = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    sockaddr_in to{};
+    to.sin_family = AF_INET;
+    to.sin_port = htons(53);
+    inet_pton(AF_INET, "192.0.2.1", &to.sin_addr);  // nothing is sent: connect only picks the interface
+    if (connect(t, reinterpret_cast<sockaddr*>(&to), sizeof to) == 0) {
+      sockaddr_in me{};
+      int ml = sizeof me;
+      if (getsockname(t, reinterpret_cast<sockaddr*>(&me), &ml) == 0) detected = ntohl(me.sin_addr.s_addr);
+    }
+    closesocket(t);
+    if (!detected) detected = 0x7F000001;
+  }
+  return detected;
+}
+std::vector<uint32_t> Peers() {
+  std::vector<uint32_t> out;
+  const std::string cfg = REXCVAR_GET(acfa_net_peers);
+  size_t i = 0;
+  while (i <= cfg.size()) {
+    size_t j = cfg.find(',', i);
+    if (j == std::string::npos) j = cfg.size();
+    if (uint32_t v = ParseIp(cfg.substr(i, j - i))) out.push_back(v);
+    i = j + 1;
+  }
+  return out;
+}
+// ONLINE host: the game answers a search with a broadcast on the LAN, which never reaches a player on the internet. The answer is
+// sent to whoever searched instead: the sources of the 12-byte search datagrams seen in the last few seconds.
+struct Searcher { uint32_t ip; uint16_t port; std::chrono::steady_clock::time_point at; };
+std::mutex g_searchers_mutex;
+std::vector<Searcher> g_searchers;
+void NoteSearcher(uint32_t ip, uint16_t port) {
+  std::lock_guard<std::mutex> lock(g_searchers_mutex);
+  const auto now = std::chrono::steady_clock::now();
+  for (auto& s : g_searchers) if (s.ip == ip && s.port == port) { s.at = now; return; }
+  g_searchers.push_back({ip, port, now});
+}
+std::vector<std::pair<uint32_t, uint16_t>> RecentSearchers() {
+  std::lock_guard<std::mutex> lock(g_searchers_mutex);
+  std::vector<std::pair<uint32_t, uint16_t>> out;
+  const auto now = std::chrono::steady_clock::now();
+  for (const auto& s : g_searchers) if (now - s.at < std::chrono::seconds(5)) out.push_back({s.ip, s.port});
+  return out;
+}
+// ONLINE can move the game's ports (the form's PORT): the game's own port numbers are shifted by the same amount for what it binds and what
+// it sends to a fixed port (an address learned from a received datagram carries its port already).
+bool IsGamePort(uint32_t p) { return p == 5001 || p == 5002 || p == 5003 || p == 5020 || p == 6001; }
+uint16_t Shifted(uint32_t p, int off) { return IsGamePort(p) && int(p) + off > 0 && int(p) + off < 65536 ? uint16_t(int(p) + off) : uint16_t(p); }
+void PutIp(uint8_t* base, uint32_t a, uint32_t ip) {
+  base[a] = uint8_t(ip >> 24); base[a + 1] = uint8_t(ip >> 16); base[a + 2] = uint8_t(ip >> 8); base[a + 3] = uint8_t(ip);
+}
+// Fills a guest XNADDR (ina, inaOnline, wPortOnline, abEnet[6], abOnline[20]) for this copy: the SDK leaves the address at
+// 127.0.0.1 and the MAC uninitialised, so two copies (or two PCs) would look identical to each other.
+void FillXnAddr(uint8_t* base, uint32_t xn, uint32_t ip) {
+  std::memset(base + xn, 0, 36);
+  PutIp(base, xn, ip);
+  base[xn + 10] = 0x02; base[xn + 11] = 0x00;
+  PutIp(base, xn + 12, ip);
+}
+}  // namespace
+
+REX_HOOK_RAW(sub_82960568) {
+  const uint32_t af = ctx.r3.u32, type = ctx.r4.u32, proto = ctx.r5.u32;
+  __imp__sub_82960568(ctx, base);
+  if (On()) REXLOG_INFO("[acfa] net: socket(af {}, type {}, proto {}) = {}", af, type, proto, ctx.r3.s32);
+}
+
+REX_HOOK_RAW(sub_82960580) {
+  const uint32_t s = ctx.r3.u32;
+  __imp__sub_82960580(ctx, base);
+  if (On()) REXLOG_INFO("[acfa] net: closesocket({}) = {}", s, ctx.r3.s32);
+}
+
+REX_HOOK_RAW(sub_829605B8) {
+  const uint32_t s = ctx.r3.u32, level = ctx.r4.u32, name = ctx.r5.u32, val = ctx.r6.u32, len = ctx.r7.u32;
+  __imp__sub_829605B8(ctx, base);
+  // The SDK accepts SO_BROADCAST (Xbox 0xFFFF / 0x20) but never sets it on the host socket, so a broadcast send fails with
+  // WSAEACCES (10013). Set it here.
+  if (level == 0xFFFF && name == 0x20 && val && Be32(base, val)) HostOption(s, SOL_SOCKET, SO_BROADCAST, 1);
+  if (On()) REXLOG_INFO("[acfa] net: setsockopt({}, level {:X}, name {}, value {}, len {}) = {}", s, level, name,
+                        (val && len >= 4) ? Be32(base, val) : 0, len, ctx.r3.s32);
+}
+
+REX_HOOK_RAW(sub_829605A0) {
+  const uint32_t s = ctx.r3.u32, cmd = ctx.r4.u32, argp = ctx.r5.u32;
+  __imp__sub_829605A0(ctx, base);
+  if (On()) REXLOG_INFO("[acfa] net: ioctlsocket({}, cmd {:X}, arg {}) = {}", s, cmd, argp ? Be32(base, argp) : 0, ctx.r3.s32);
+}
+
+REX_HOOK_RAW(sub_82960610) {
+  const uint32_t s = ctx.r3.u32, addr = ctx.r4.u32;
+  if (REXCVAR_GET(acfa_net_reuse)) HostOption(s, SOL_SOCKET, SO_REUSEADDR, 1);
+  // With an explicit address for this copy, sockets bound to "any" are bound to it instead, so two copies on one PC (127.0.0.1 and
+  // 127.0.0.2) each get their own datagrams on the same port numbers.
+  const bool rebind = !REXCVAR_GET(acfa_net_ip).empty() && Be32(base, addr + 4) == 0;
+  if (rebind) PutIp(base, addr + 4, LocalIp());
+  const int off = AcfaOnlinePortOffset();
+  const uint16_t port_before = uint16_t((base[addr + 2] << 8) | base[addr + 3]);
+  if (off) { const uint16_t np = Shifted(port_before, off); base[addr + 2] = uint8_t(np >> 8); base[addr + 3] = uint8_t(np); }
+  __imp__sub_82960610(ctx, base);
+  if (off) { base[addr + 2] = uint8_t(port_before >> 8); base[addr + 3] = uint8_t(port_before); }
+  if (rebind) PutIp(base, addr + 4, 0);
+  if (On()) REXLOG_INFO("[acfa] net: bind({}, {}) = {}", s, Addr(base, addr), ctx.r3.s32);
+}
+
+REX_HOOK_RAW(sub_829605F8) {
+  const uint32_t s = ctx.r3.u32, addr = ctx.r4.u32;
+  __imp__sub_829605F8(ctx, base);
+  if (On()) REXLOG_INFO("[acfa] net: getsockname({}) = {} ({})", s, ctx.r3.s32, Addr(base, addr));
+}
+
+REX_HOOK_RAW(sub_82960658) {
+  const uint32_t s = ctx.r3.u32, buf = ctx.r4.u32, len = ctx.r5.u32, flags = ctx.r6.u32, to = ctx.r7.u32;
+  const bool is_broadcast = to && Be32(base, to + 4) == 0xFFFFFFFFu;
+  const uint32_t online_host = AcfaOnlineHostIp();  // ONLINE: the address typed by the player
+  const bool online = AcfaOnlineActive();
+  if (to && (!REXCVAR_GET(acfa_net_ip).empty() || online)) {
+    // This copy has its own address (two copies on one PC): the SDK turns the destination of every datagram on a socket flagged for
+    // broadcast into the broadcast address (the send then fails as unreachable from a loopback address), so the datagram is sent
+    // straight from the host socket: to the peers instead of a broadcast, to the given address otherwise.
+    const uint64_t h = HostSocket(s);
+    sockaddr_in to_in{};
+    to_in.sin_family = AF_INET;
+    to_in.sin_port = htons(uint16_t((base[to + 2] << 8) | base[to + 3]));
+    int sent = -1, e = 0;
+    const uint16_t to_port_raw = uint16_t((base[to + 2] << 8) | base[to + 3]);
+    const uint16_t to_port = Shifted(to_port_raw, AcfaOnlinePortOffset());
+    std::vector<std::pair<uint32_t, uint16_t>> dests;
+    if (is_broadcast && online_host) dests.push_back({online_host, to_port});  // ONLINE: the search goes to the typed address
+    else if (is_broadcast && online) dests = RecentSearchers();                // ONLINE host: the answer goes to whoever searched
+    else if (is_broadcast) { for (uint32_t d : Peers()) dests.push_back({d, to_port}); }
+    else dests.push_back({Be32(base, to + 4), to_port});
+    for (const auto& [d, port] : dests) {
+      to_in.sin_addr.s_addr = htonl(d);
+      to_in.sin_port = htons(port);
+      const int r = sendto(static_cast<SOCKET>(h), reinterpret_cast<const char*>(base + buf), int(len), int(flags), reinterpret_cast<sockaddr*>(&to_in), sizeof to_in);
+      if (r >= 0) sent = r; else e = WSAGetLastError();
+      if (On()) REXLOG_INFO("[acfa] net: sendto({}, {} bytes to {}.{}.{}.{}:{}{}) = {} (host error {}) : {}", s, len, d >> 24, (d >> 16) & 255, (d >> 8) & 255, d & 255,
+                            port, is_broadcast ? " [broadcast sent to a peer]" : "", r, r < 0 ? e : 0, Hex(base, buf, len));
+    }
+    if (dests.empty() && is_broadcast) sent = int(len);  // nobody to tell: the broadcast is "sent"
+    ctx.r3.s64 = sent >= 0 ? sent : -1;
+    return;
+  }
+  __imp__sub_82960658(ctx, base);
+  int err = ctx.r3.s32 < 0 ? WSAGetLastError() : 0;
+  bool proxied = false;
+  if (err == WSAEACCES && to) {
+    // The game's host socket refuses broadcast datagrams with WSAEACCES (10013) although SO_BROADCAST reads back as set (a fresh
+    // socket sends them fine; the cause was not found). Send from a short-lived socket bound to the same local port instead, so
+    // the datagram carries the same source port, and report the send as done.
+    const uint64_t h = HostSocket(s);
+    sockaddr_in me{};
+    int ml = sizeof me;
+    getsockname(static_cast<SOCKET>(h), reinterpret_cast<sockaddr*>(&me), &ml);
+    sockaddr_in to_in{};
+    to_in.sin_family = AF_INET;
+    to_in.sin_port = htons(uint16_t((base[to + 2] << 8) | base[to + 3]));
+    std::memcpy(&to_in.sin_addr, base + to + 4, 4);
+    SOCKET t = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    int one = 1;
+    setsockopt(t, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&one), sizeof one);
+    setsockopt(t, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&one), sizeof one);
+    bind(t, reinterpret_cast<sockaddr*>(&me), sizeof me);
+    const int r2 = sendto(t, reinterpret_cast<const char*>(base + buf), int(len), int(flags), reinterpret_cast<sockaddr*>(&to_in), sizeof to_in);
+    err = r2 < 0 ? WSAGetLastError() : 0;
+    closesocket(t);
+    if (r2 >= 0) { ctx.r3.s64 = r2; proxied = true; }
+  }
+  if (On()) REXLOG_INFO("[acfa] net: sendto({}, {} bytes to {}) = {}{} (host error {}) : {}", s, len, Addr(base, to), ctx.r3.s32, proxied ? " via proxy socket" : "", err, Hex(base, buf, len));
+}
+
+REX_HOOK_RAW(sub_82960638) {
+  const uint32_t s = ctx.r3.u32, buf = ctx.r4.u32, from = ctx.r7.u32;
+  __imp__sub_82960638(ctx, base);
+  const int32_t r = ctx.r3.s32;
+  // The SDK stores the sender's port already in network order into a big-endian field, so the game would read it byte-swapped
+  // (5003 as 35603). Swap it back.
+  if (r > 0 && from) std::swap(base[from + 2], base[from + 3]);
+  if (r == 12 && from && AcfaOnlineActive() && AcfaOnlineHostIp() == 0) NoteSearcher(Be32(base, from + 4), uint16_t((base[from + 2] << 8) | base[from + 3]));
+  // ONLINE with a moved port: the game is told the usual port number a datagram came from (it may check it against its own constants).
+  if (r > 0 && from) {
+    const int off = AcfaOnlinePortOffset();
+    const int p = (base[from + 2] << 8) | base[from + 3];
+    if (off && p - off > 0 && IsGamePort(uint32_t(p - off))) { base[from + 2] = uint8_t((p - off) >> 8); base[from + 3] = uint8_t(p - off); }
+  }
+  if (On() && r > 0) REXLOG_INFO("[acfa] net: recvfrom({}) = {} bytes from {} : {}", s, r, Addr(base, from), Hex(base, buf, uint32_t(r)));
+}
+
+REX_HOOK_RAW(sub_827B7E18) {
+  AcfaEarlyProfileId();
+  const uint32_t p = ctx.r4.u32;
+  __imp__sub_827B7E18(ctx, base);
+  if (On()) REXLOG_INFO("[acfa] net: XNetStartup(params {:X}: {}) = {}", p, Hex(base, p, 12), ctx.r3.s32);
+}
+
+// XNetCreateKey(kid, key): the SDK returns 1 (failure) and leaves both buffers alone, and the game then gives up starting the
+// SYSTEM LINK host ("Failed to start host service", Xbox360SystemLinkSession.cpp line 2395). Fill them with random bytes (a
+// system-link key id has the top nibble 0) and report success.
+REX_HOOK_RAW(sub_827B7EF8) {
+  const uint32_t kid = ctx.r3.u32, key = ctx.r4.u32;
+  const int32_t sdk = ctx.r3.s32;
+  if (REXCVAR_GET(acfa_net_link) && kid && key) {
+    std::random_device rd;
+    for (int i = 0; i < 8; ++i) base[kid + i] = uint8_t(rd());
+    base[kid] &= 0x0F;
+    for (int i = 0; i < 16; ++i) base[key + i] = uint8_t(rd());
+    ctx.r3.s64 = 0;
+  } else {
+    __imp__sub_827B7EF8(ctx, base);
+  }
+  if (On()) REXLOG_INFO("[acfa] net: XNetCreateKey() = {} (kid {}, key {})", ctx.r3.s32, Hex(base, kid, 8), Hex(base, key, 16));
+  (void)sdk;
+}
+
+REX_HOOK_RAW(sub_827B7F08) {
+  const uint32_t kid = ctx.r3.u32, key = ctx.r4.u32;
+  __imp__sub_827B7F08(ctx, base);
+  if (REXCVAR_GET(acfa_net_link)) ctx.r3.s64 = 0;
+  if (On()) REXLOG_INFO("[acfa] net: XNetRegisterKey(kid {}, key {}) = {}", Hex(base, kid, 8), Hex(base, key, 16), ctx.r3.s32);
+}
+
+REX_HOOK_RAW(sub_827B7F28) {
+  const uint32_t xn = ctx.r3.u32, kid = ctx.r4.u32, ina = ctx.r5.u32;
+  __imp__sub_827B7F28(ctx, base);
+  // The SDK reports failure (1) and leaves the output alone; the address is the XNADDR's own (a LAN or loopback address).
+  if (REXCVAR_GET(acfa_net_link) && xn && ina) {
+    // ONLINE: the host announces its own (LAN) address, which a player on the internet cannot reach: its address is the one typed.
+    if (const uint32_t host = AcfaOnlineHostIp()) PutIp(base, ina, host); else std::memcpy(base + ina, base + xn, 4);
+    ctx.r3.s64 = 0;
+  }
+  if (On()) REXLOG_INFO("[acfa] net: XNetXnAddrToInAddr(xnaddr {}, kid {}) = {} (in_addr {})", Hex(base, xn, 36), Hex(base, kid, 8), ctx.r3.s32, ina ? Hex(base, ina, 4) : "");
+}
+
+REX_HOOK_RAW(sub_827B7F40) {
+  const uint32_t ina = ctx.r3.u32, xn = ctx.r4.u32;
+  __imp__sub_827B7F40(ctx, base);
+  if (REXCVAR_GET(acfa_net_link) && xn) { FillXnAddr(base, xn, ina); ctx.r3.s64 = 0; }
+  if (On()) REXLOG_INFO("[acfa] net: XNetInAddrToXnAddr(in_addr {:08X}) = {} (xnaddr {})", ina, ctx.r3.s32, Hex(base, xn, 36));
+}
+
+REX_HOOK_RAW(sub_827B7F98) {
+  const uint32_t xn = ctx.r3.u32;
+  __imp__sub_827B7F98(ctx, base);
+  if (REXCVAR_GET(acfa_net_link) && xn) {
+    const uint32_t announce = ParseIp(REXCVAR_GET(acfa_net_announce));
+    FillXnAddr(base, xn, announce ? announce : LocalIp());
+  }
+  if (On()) REXLOG_INFO("[acfa] net: XNetGetTitleXnAddr() = {:X} (xnaddr {})", ctx.r3.u32, Hex(base, xn, 36));
+}
+
+REX_HOOK_RAW(sub_827B7FA8) {
+  __imp__sub_827B7FA8(ctx, base);
+  const uint32_t sdk = ctx.r3.u32;
+  // The SDK answers 0 (no cable) and the game then never opens a socket for SYSTEM LINK. Report an active 100 Mbit full-duplex
+  // link (XNET_ETHERNET_LINK_ACTIVE 1 | 100MBPS 2 | FULL_DUPLEX 8).
+  if (REXCVAR_GET(acfa_net_link) && sdk == 0) ctx.r3.u64 = 0x0B;
+  if (On()) REXLOG_INFO("[acfa] net: XNetGetEthernetLinkStatus() = {:X} (SDK said {:X})", ctx.r3.u32, sdk);
+}
+
+// With acfa_log_net on: when the game reads or writes a guest address below 0x1000 (a null-ish pointer), log the host call stack
+// (the game's recompiled functions show up as sub_XXXXXXXX) before the SDK reports the unhandled fault.
+namespace {
+LONG CALLBACK NullDerefLogger(PEXCEPTION_POINTERS ep) {
+  if (!REXCVAR_GET(acfa_log_net)) return EXCEPTION_CONTINUE_SEARCH;
+  if (ep->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || ep->ExceptionRecord->NumberParameters < 2)
+    return EXCEPTION_CONTINUE_SEARCH;
+  const uint64_t addr = ep->ExceptionRecord->ExceptionInformation[1];
+  if ((addr & 0xFFFFFFFF) >= 0x1000 || (addr >> 32) == 0) return EXCEPTION_CONTINUE_SEARCH;
+  static bool once = false;
+  if (once) return EXCEPTION_CONTINUE_SEARCH;
+  once = true;
+  HANDLE proc = GetCurrentProcess();
+  SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);
+  SymInitialize(proc, nullptr, TRUE);
+  void* frames[48];
+  const USHORT n = CaptureStackBackTrace(0, 48, frames, nullptr);
+  REXLOG_ERROR("[acfa] null deref at {:X}, host stack:", addr);
+  alignas(SYMBOL_INFO) char buf[sizeof(SYMBOL_INFO) + 256];
+  for (USHORT i = 0; i < n; ++i) {
+    auto* sym = reinterpret_cast<SYMBOL_INFO*>(buf);
+    sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+    sym->MaxNameLen = 255;
+    DWORD64 disp = 0;
+    if (SymFromAddr(proc, reinterpret_cast<DWORD64>(frames[i]), &disp, sym))
+      REXLOG_ERROR("[acfa]   {} {}+{:X}", i, sym->Name, disp);
+    else
+      REXLOG_ERROR("[acfa]   {} {}", i, frames[i]);
+  }
+  return EXCEPTION_CONTINUE_SEARCH;
+}
+const bool g_veh = (AddVectoredExceptionHandler(1, NullDerefLogger), true);
+}  // namespace
+
+namespace {
+std::string GuestStr(const uint8_t* base, uint32_t a) {
+  if (a < 0x10000 || a > 0xBFFFFFFF) { char b[16]; std::snprintf(b, sizeof b, "%X", a); return b; }
+  std::string r;
+  for (int i = 0; i < 200 && base[a + i]; ++i) r += char(base[a + i]);
+  return r;
+}
+}  // namespace
+
+REX_HOOK_RAW(sub_828C19E0) {
+  if (REXCVAR_GET(acfa_log_net)) {
+    REXLOG_ERROR("[acfa] game assert: format \"{}\" args {} | {} | {}", GuestStr(base, 0x820F30C0), GuestStr(base, ctx.r3.u32),
+                 GuestStr(base, ctx.r4.u32), GuestStr(base, ctx.r5.u32));
+  }
+  __imp__sub_828C19E0(ctx, base);
+}

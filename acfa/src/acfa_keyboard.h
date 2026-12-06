@@ -1,0 +1,71 @@
+// Armored Core For Answer - on-screen keyboard in the game's own style. See acfa_keyboard.cpp.
+//
+// On the console the game asks the dashboard for a keyboard (XamShowKeyboardUI) whenever a name is typed (AC NAME, player
+// names). The SDK answers with a small text box that takes the PC keyboard only. This replaces that call with a keyboard
+// drawn like the game's own screens, driven by the controller, the mouse and the PC keyboard.
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include <rex/ui/imgui_drawer.h>
+#include <rex/ui/immediate_drawer.h>
+
+// Creates the overlay; call once from OnCreateDialogs.
+void AcfaCreateKeyboardOverlay(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateDrawer* immediate_drawer);
+
+// True while the keyboard is up. The menus' mouse handling and pad injection stand down meanwhile.
+bool AcfaKeyboardActive();
+
+// Called from the pad read (XamInputGetState): while the keyboard is up, the pad's buttons go to it and the game sees none.
+// `state` is the guest XINPUT_STATE (wButtons at +4, big-endian).
+void AcfaKeyboardFilterPad(uint8_t* base, uint32_t user, uint32_t state);
+
+// Opens the keyboard for the port's own use (the ONLINE address, see acfa_online.cpp). `done(accepted, text)` runs on a game thread
+// when the keyboard closes. False if a keyboard is already up. The text is limited to max_chars - 1 characters.
+// numeric: starts on the numpad (digits and dots, the dots put in by themselves, for an IP address); a switch key changes between
+// the numpad and the full keyboard.
+bool AcfaKeyboardRequest(const std::u16string& title, const std::u16string& description, const std::u16string& initial,
+                        uint32_t max_chars, std::function<void(bool, const std::u16string&)> done, bool numeric = false);
+
+// The ONLINE connect form (game-style, like the keyboard): CONNECT BY (IP ADDRESS / DNS NAME; MATCHMAKING asks the server for a match), ADDRESS,
+// PORT, then CONNECT and CANCEL. The keyboard only comes up when the ADDRESS or PORT row is chosen (the numpad for an IP address and for the
+// port, the full keyboard for a name). host: only the PORT row and HOST / CANCEL. `done(accepted, result)` runs on a game thread.
+struct AcfaConnectResult {
+  int mode = 0;            // 0 IP address, 1 DNS name, 2 matchmaking
+  std::string address;
+  int port = 5003;
+  std::string server;      // the matchmaking server (http://host:port), mode 2
+  bool list = true;        // hosting: list the match on the server
+  std::string error;       // shown at the top of the form
+};
+// The list of matches the matchmaking server knows (CUSTOM MATCH). `done(index)` runs on a game thread: the chosen match (0 or more),
+// -1 for BACK, -2 for REFRESH. False if the keyboard or form is already up.
+struct AcfaMatchEntry {
+  std::string host_name, name, address;
+  int port = 0, players = 1, max_players = 2;
+};
+// The leaderboard of the matchmaking server (the Xbox Live menu's LEADERBOARDS): same screen as the match list without JOIN.
+// `done(-2)` for REFRESH, `done(-1)` for BACK.
+struct AcfaBoardRow {
+  int rank = 0, rating = 0, battles = 0, wins = 0, losses = 0, draws = 0, kills = 0, deaths = 0, seconds = 0, best_ap = 0;
+  std::string name;
+};
+// `done(n >= 0)`: the pilot on row n was chosen (A, START or a click); `select` is the row to start on.
+bool AcfaBoardRequest(std::vector<AcfaBoardRow> rows, const std::string& note, std::function<void(int)> done, int select = 0);
+
+// One pilot's page (a leaderboard row chosen): the totals and the most recent matches. `done(-1)` when it is closed.
+struct AcfaPilotMatch {
+  std::string opponent, outcome;
+  int kills = 0, deaths = 0, seconds = 0, ap = 0;
+};
+struct AcfaPilotStats {
+  AcfaBoardRow total;
+  std::vector<AcfaPilotMatch> recent;
+};
+bool AcfaPilotRequest(AcfaPilotStats stats, const std::string& note, std::function<void(int)> done);
+bool AcfaMatchListRequest(std::vector<AcfaMatchEntry> matches, std::function<void(int)> done);
+
+bool AcfaConnectRequest(bool host, const AcfaConnectResult& initial, const std::string& error, std::function<void(bool, const AcfaConnectResult&)> done);

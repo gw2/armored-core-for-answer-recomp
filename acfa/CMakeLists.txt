@@ -1,0 +1,49 @@
+# acfa - ReXGlue Recompiled Project
+#
+# SDK boilerplate lives in generated/rexglue.cmake.
+
+cmake_minimum_required(VERSION 3.25)
+
+# The port's version lives in the VERSION file at the repository root.
+file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/VERSION" ACFA_RECOMP_VERSION LIMIT_COUNT 1)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+             "${CMAKE_CURRENT_LIST_DIR}/VERSION")
+
+# CMake wants digits only; a letter suffix (0.4.98a) stays in the version string the game shows.
+string(REGEX MATCH "^[0-9]+[.][0-9]+[.][0-9]+" ACFA_CMAKE_VERSION "${ACFA_RECOMP_VERSION}")
+project(acfa VERSION ${ACFA_CMAKE_VERSION} LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+include(generated/rexglue.cmake)
+
+# Sources
+set(ACFA_SOURCES
+    src/main.cpp
+    src/acfa_controllers.cpp
+    src/acfa_crashlog.cpp
+    src/acfa_hooks.cpp
+    src/acfa_mouse_look.cpp
+    src/acfa_perf_overlay.cpp
+    src/acfa_regulations.cpp
+    src/acfa_relaunch.cpp
+    src/acfa_userdata.cpp
+    src/acfa_stubs.cpp
+)
+
+if(WIN32)
+    add_executable(acfa WIN32 ${ACFA_SOURCES})
+else()
+    add_executable(acfa ${ACFA_SOURCES})
+endif()
+
+rexglue_setup_target(acfa GPU_PLUGINS xenos)
+
+target_compile_definitions(acfa PRIVATE ACFA_RECOMP_VERSION="${ACFA_RECOMP_VERSION}")
+
+if(WIN32)
+    # Regulation bootstrap: WinINet download and the CNG MD5 provider.
+    # Player data folder: the Saved Games known folder.
+    target_link_libraries(acfa PRIVATE wininet bcrypt shell32 ole32)
+endif()
