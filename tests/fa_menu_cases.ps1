@@ -67,6 +67,39 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
+        Name = 'TUNE'
+        Enter = "$toAcsis; click 200,180 8000; hover 640,690 500"
+        Leave = 'hover 640,690 300; right 6000; right 5000'; LeaveFocus = '02C6'
+        Cases = @(
+            @{ Name = 'pointing at a group does not change the group'; Steps = 'hover 305,155 900'; NoLogRx = 'grid [0-9A-F]+ by' }
+            @{ Name = 'a click on the third group goes to it'; Steps = 'click 305,155 1500'; LogRx = 'grid [0-9A-F]+ by 2,0'; Shot = 'tune_group3' }
+            @{ Name = 'pointing at the second row goes into the group and selects it'; Steps = 'hover 140,275 1500'; LogRx = 'grid [0-9A-F]+ by 0,1'; Shot = 'tune_row2' }
+            @{ Name = "a click on the bar's right arrow is a step up"; Steps = 'click 679,276 900'; LogRx = "TUNE's right arrow" }
+            @{ Name = "a click on the bar's left arrow is a step down"; Steps = 'click 205,276 900'; LogRx = "TUNE's left arrow" }
+            @{ Name = 'a click on the row being tuned keeps the tuning'; Steps = 'click 140,275 2000'; LogRx = 'click on the selected part' }
+        )
+    }
+    @{
+        Name = 'STABILIZER'
+        Enter = "$toAcsis; click 200,227 8000; hover 640,690 500"
+        Leave = 'hover 640,690 300; right 6000; right 5000'; LeaveFocus = '02C6'
+        Cases = @(
+            @{ Name = 'a click on the third place goes to it'; Steps = 'click 305,155 1500'; LogRx = 'grid [0-9A-F]+ by 2,0'; Shot = 'stab_place3' }
+            @{ Name = 'pointing at the second stabilizer selects it'; Steps = 'hover 140,295 1500'; LogRx = 'grid [0-9A-F]+ by 0,1'; Shot = 'stab_part2' }
+        )
+    }
+    @{
+        Name = 'SHOP'
+        Enter = "$toAcsis; click 200,321 7000"; EnterFocus = '0450'
+        Leave = 'hover 640,690 300; right 5000; right 5000'; LeaveFocus = '02C6'
+        Cases = @(Hovers @('SELL', '0452', 200, 187, 'BUY', '0450', 200, 133)) + @(
+            @{ Name = 'BUY opens its parts'; Steps = 'click 200,133 8000; hover 640,690 500'; LogRx = 'press 0450', 'class 82068938' }
+            @{ Name = 'BUY: pointing at the third part selects it'; Steps = 'hover 140,350 1500'; LogRx = 'grid [0-9A-F]+ by 0,2'; Shot = 'shop_part3' }
+            @{ Name = 'BUY: a click on the third slot goes to it'; Steps = 'click 305,155 1500'; LogRx = 'grid [0-9A-F]+ by 2,0' }
+            @{ Name = 'BUY closes with a right click'; Steps = 'hover 640,690 300; right 5000'; Focus = '0450' }
+        )
+    }
+    @{
         Name = 'System menu'
         Enter = $toSystem; EnterFocus = '2328'
         Leave = 'right 4000'; LeaveFocus = '02C8'
@@ -138,7 +171,7 @@ $leftArrow = 476; $rightArrow = 1058
 # pages; every value of every setting; KEY CONFIGURATION; typing a host address on NETWORK
 # (tools\fa_mp2.ps1 -Join -TypeAddress does that); GAME SETTINGS'
 # arrows and its storage buttons; equipping a part, the sort list and the view
-# switch in ASSEMBLE; everything inside TUNE, STABILIZER, PAINT, SHOP, DESIGN,
+# switch in ASSEMBLE; buying and selling in SHOP and its SELL list; a tuned value kept; everything inside PAINT, DESIGN,
 # AC TEST and OPTION; the MULTI, SYSTEM LINK and LOBBY screens (driven by
 # tools\fa_mp2.ps1 instead); the pad on each of these (tools\fa_goto.ps1 uses
 # it to boot).

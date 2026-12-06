@@ -397,9 +397,52 @@ function AcfaAsm_Poll()
 	if( AcfaAsm_Flag( $ASM_ANY$ ) == false ) then
 		return;
 	end
-	-- (Operation 1 is TUNE, whose two grids are the tuning groups and rows:
-	-- other handlers, not carried over. The picks are dropped unanswered.)
-	if( m_bSortView ~= 0 or m_bSystemCmd ~= 0 or m_AcsisAdmin:GetSelectOperation() == 1 ) then
+	if( m_bSortView ~= 0 or m_bSystemCmd ~= 0 ) then
+		return;
+	end
+	-- TUNE (operation 1, in ASSEMBLE's script only): the row along the top is
+	-- the tuning groups, the column the four things a group tunes. A group is
+	-- chosen first (its own mode); picking in the column goes into the group,
+	-- as A does, and then moves the highlight there.
+	if( m_AcsisAdmin:GetSelectOperation() == 1 ) then
+		if( AssembleScene___SetSelectCategory == nil ) then
+			return;
+		end
+		local t = 0;
+		while( t < 10 and AcfaAsm_Flag( $ASM_NEXT_PLACE$ ) ) do
+			AssembleScene___SetSelectCategory( 1 );
+			t = t + 1;
+		end
+		while( t < 10 and AcfaAsm_Flag( $ASM_PREV_PLACE$ ) ) do
+			AssembleScene___SetSelectCategory( -1 );
+			t = t + 1;
+		end
+		if( t > 0 ) then
+			AssembleScene___UpdateTuneSpecView();
+		end
+		local down = 0;
+		while( down < 6 and AcfaAsm_Flag( $ASM_NEXT_PART$ ) ) do
+			down = down + 1;
+		end
+		local up = 0;
+		while( up < 6 and AcfaAsm_Flag( $ASM_PREV_PART$ ) ) do
+			up = up + 1;
+		end
+		local press = AcfaAsm_Flag( $ASM_PRESS$ );
+		if( press and AcfaAsm_Tuning == true and down == 0 and up == 0 ) then
+			-- (a click on the row being tuned is A there: keep the tuning)
+			AssembleScene__OnBtnAccel_TuneApply( Self );
+			return;
+		end
+		if( ( down > 0 or up > 0 or press ) and AcfaAsm_Tuning ~= true ) then
+			AssembleScene__OnBtnAccel_SelectCategory( Self );
+		end
+		for i = 1, down do
+			AssembleScene___SetSelectPlace( 1 );
+		end
+		for i = 1, up do
+			AssembleScene___SetSelectPlace( -1 );
+		end
 		return;
 	end
 	local n = 0;
@@ -427,6 +470,26 @@ function AcfaAsm_Poll()
 	end
 	if( AcfaAsm_Flag( $ASM_PRESS$ ) ) then
 		AssembleAndShopSub__OnBtnAccel_PartsAction( Self );
+	end
+end
+-- TUNE's two modes (choosing a group, tuning inside one), remembered for
+-- AcfaAsm_Poll: the two functions that switch between them are wrapped.
+AcfaAsm_Tuning = false;
+if( AssembleScene__OnBtnAccel_SelectCategory ~= nil ) then
+	local AcfaAsm_GameSelect = AssembleScene__OnBtnAccel_SelectCategory;
+	function AssembleScene__OnBtnAccel_SelectCategory( Self )
+		AcfaAsm_Tuning = true;
+		AcfaAsm_GameSelect( Self );
+	end
+	local AcfaAsm_GameExit = AssembleScene__OnDlgBtn_TuneExit;
+	function AssembleScene__OnDlgBtn_TuneExit( Self )
+		AcfaAsm_Tuning = false;
+		AcfaAsm_GameExit( Self );
+	end
+	-- (The dialogs whose updates ask for the pointer's picks are not up in
+	-- TUNE; its own frame gets an update that does.)
+	function TuneSelectDialog__Update( Self, dt )
+		AcfaAsm_Poll();
 	end
 end
 )lua";

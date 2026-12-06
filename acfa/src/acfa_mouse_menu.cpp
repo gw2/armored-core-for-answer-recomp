@@ -34,6 +34,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <deque>
 #include <mutex>
@@ -256,6 +257,7 @@ struct Axis {
     shown = int(Load32(base, a + 8));
     total = int(Load32(base, a + 0xC));
     first = int(Load32(base, a + 0x10));
+    if (first == -1 && total <= shown) first = 0;  // (TUNE's grids, which never scroll, keep -1 there)
     return shown >= 1 && shown <= 32 && total >= 1 && total <= 4000 && selected >= 0 && selected < total && first >= 0 && first < total;
   }
   // How far the cell at `at` (of those shown) is from the selected one, or false when the cell is empty.
@@ -331,8 +333,10 @@ bool HitTest(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y, 
       h.control = c;
       h.id = id;
       h.grid = true;
-      h.scrolls = ax.total > ax.shown || ay.total > ay.shown;
       h.across = ax.shown > 1;
+      // (A row always goes round under the pointer, by the grid's own scrolling or, in TUNE, because the script
+      // puts the chosen group first: it never follows the pointer, only a click.)
+      h.scrolls = h.across || ax.total > ax.shown || ay.total > ay.shown;
       h.rect = {r.l + cx * cw, r.t + cy * ch, r.l + (cx + 1) * cw, r.t + (cy + 1) * ch};
       out = h;
       found = true;
@@ -532,6 +536,23 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
   if (!moved && left == 0) return;
   // (For the test tools: the pointer put in the picture's top left corner logs the controls again.)
   if (log && moved && mx >= 0.0f && mx < 6.0f && my >= 0.0f && my < 6.0f) DumpDialog(ctx, base, dialog);
+  // TUNE: the bar of the thing being tuned has an arrow at each end (at 205
+  // and 679, 276 in menu space); a click on one is Left or Right, which the
+  // screen's script takes as one step down or up. TUNE is told by its column
+  // of four (the only grid from 192 to 412 down the left).
+  if (left > 0 && my >= 264.0f && my <= 288.0f && ((mx >= 194.0f && mx <= 216.0f) || (mx >= 668.0f && mx <= 690.0f))) {
+    const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
+    for (uint32_t i = 0; i < count; ++i) {
+      const uint32_t c = Load32(base, array + i * 4);
+      Rect r;
+      if (!Pointer(c) || Load32(base, c) != kGridClass || !ControlRect(ctx, base, c, r)) continue;
+      if (std::abs(r.t - 192.0f) < 3.0f && std::abs(r.b - 412.0f) < 3.0f && r.r < 200.0f) {
+        if (log) REXLOG_INFO("[acfa] mouse menu: TUNE's {} arrow", mx < 400.0f ? "left" : "right");
+        QueueKey(mx < 400.0f ? kKeyLeft : kKeyRight);
+        return;
+      }
+    }
+  }
   Hit hit;
   if (!HitTest(ctx, base, dialog, mx, my, hit)) return;
   float dx = 0, dy = 0;

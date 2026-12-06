@@ -17,7 +17,7 @@ virtual pad. Nothing here has been played by a person yet.
 | 0.2 | Saves in the Saved Games folder, regulations | Done; regulations 1.30 / 1.40 need the player's own copy of the regulation save |
 | 0.3 | In-game video settings | Done: VIDEO OPTIONS, QUIT TO DESKTOP |
 | 0.4 | Graphical enhancements | Field of view and the performance overlay carried over and watched; a frame rate above 60 does not work in For Answer (the row offers 60 only) |
-| 0.4.9x | Keyboard, mouse look, mouse menus | Keyboard and mouse look settings and key configuration done (menus watched, missions not); mouse in the menus: buttons, prompts, lists, ASSEMBLE done (0.4.0), the special screens not |
+| 0.4.9x | Keyboard, mouse look, mouse menus | Keyboard and mouse look settings and key configuration done (menus watched, missions not); mouse in the menus: buttons, prompts, lists, ASSEMBLE, SHOP, STABILIZER, TUNE done (0.5.5), PAINT / DESIGN and a few others not |
 | 0.5 | Multiplayer over IP | SYSTEM LINK between two copies works: lobby, match, results, back to the lobby (0.5.0); a host can be joined by address from the NETWORK page (0.5.3); ONLINE by address and the matchmaking server not carried over |
 
 ## Done
@@ -40,7 +40,8 @@ virtual pad. Nothing here has been played by a person yet.
 
 - [x] Keyboard play: KEYBOARD / MOUSE (INPUT DEVICE, MOUSE LOOK and its speeds) and KEY CONFIGURATION in the System menu (0.3.0). Mouse look watched in a mission (0.5.1). Open: the keyboard's keys in a mission have not been watched.
 - [x] Mouse in the menus, first part (0.4.0): buttons, prompts, title menu, save slots, mission menu, ACSIS, System menu, ASSEMBLE's parts and slots.
-- [ ] Mouse in the menus, the rest: TUNE (rows and bars), the sort list, STABILIZER, PAINT, DESIGN, SHOP (same code as ASSEMBLE, untried), the selector rows of the game's own settings screens, the pause menu, MULTI, and dragging a scroll bar. Where a screen's selection is kept by its script (as in ASSEMBLE) the script gets a few lines that ask the port what the pointer picked: `kAssembleScript` in `acfa_scripts.cpp` is the pattern.
+- [x] Mouse in TUNE, STABILIZER and SHOP (0.5.5).
+- [ ] Mouse in the menus, the rest: the sort list (X) and the view switch (Y) in ASSEMBLE and SHOP, SHOP's SELL list and the buy / sell questions, a click on TUNE's bar itself, PAINT and DESIGN's own controls, AC TEST, OPTION's pages, the lobby's RULES and MEMBERS, and dragging a slider or a scroll bar. Where a screen's selection is kept by its script the script gets a few lines that ask the port what the pointer picked: `kAssembleScript` in `acfa_scripts.cpp` is the pattern.
 - [ ] Mouse on screens whose dialog the port does not find: MATCH RESULTS (its OK needs the pad's A) and probably a mission's result screens. The port reads the top dialog from the lists dialogs are opened on (`AcfaTopDialog`); these screens' dialogs are on none. Tried in 0.5.2 and taken out again: every dialog that exists hands its idle commands on to the router from return address 0x826430BC, which names them all, but the save list's dialog and the message boxes do that while hidden too, and nothing in a dialog's first 0x30 bytes tells shown from hidden (a dialog is not a control: its byte at +0x14 is part of a pointer). What is needed is the place a scene keeps its shown dialogs (the title scene's is at scene + 0x40). Ending a split-screen match from the pause question does not show MATCH RESULTS, so each try costs a whole match.
 - [x] SYSTEM LINK between two copies (0.5.0): CREATE MATCH, ENTER MATCH, lobby, READY, the mission starts on both.
 - [ ] SYSTEM LINK, the rest: a fight between the two copies, more players, the other match types, two real PCs on a LAN; the mouse on MATCH RESULTS.

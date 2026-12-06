@@ -48,9 +48,12 @@ second pad is player 2: it presses START on the SPLIT SCREEN page to join.
 In ASSEMBLE and SHOP, pointing at a part selects it and a click on the selected
 part equips or buys it; a click on a slot along the top goes to that slot.
 
-Not everything takes the mouse yet. TUNE's rows, the sort list, PAINT and
-DESIGN's own controls, and the MATCH RESULTS screen need the pad or the
-keyboard; `acfa_mouse_menus = false` in `acfa.toml` turns the mouse off in the
+In TUNE, a click on a group along the top goes to it, pointing at one of the
+four rows goes into the group, the arrows at the ends of the bar step the
+value and a click on the row keeps it.
+
+Not everything takes the mouse yet. The sort list, PAINT and DESIGN's own
+controls, and the MATCH RESULTS screen need the pad or the keyboard; `acfa_mouse_menus = false` in `acfa.toml` turns the mouse off in the
 menus altogether.
 
 ## Keyboard

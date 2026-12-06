@@ -3,6 +3,32 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.5 – 2026-12-06
+
+The mouse in TUNE; SHOP and STABILIZER watched.
+
+- New: TUNE takes the mouse. A click on a group in the row along the top goes
+  to it; pointing at one of the four rows on the left goes into the group (as
+  A does) and selects the row; a click on the arrow at either end of the bar
+  is one step down or up; a click on the row being tuned keeps the tuning (A);
+  right click cancels or leaves. Like ASSEMBLE, the selection there is the
+  script's, so the script steps it with its own functions (it now also gets
+  asked from an update of TUNE's own frame, because the dialogs that ask in
+  ASSEMBLE are not up in TUNE).
+- Changed: a row of slots or groups along the top never follows the pointer,
+  only a click (it goes round under the pointer when its selection moves; in
+  TUNE that made one click travel three times round).
+- Watched: TUNE (a click on the third group: ACQUISITION; pointing at row 2:
+  tuning mode with the bar's arrows shown and "Missile Lock Speed"; a click on
+  each arrow was taken as Left / Right; a click on the row: back in group
+  mode; right click: ACSIS). The save has no tuning memory to spend (FRS
+  Memory 0 / 0), so no value could be seen changing.
+  SHOP (BUY: pointing at the third part shows the handgun with its price and
+  the comparison; a click on the third slot: R BACK UNIT) and STABILIZER (a
+  click on the third place: HEAD L SIDE; pointing at a stabilizer shows it and
+  the balance figures change). Nothing was bought or sold.
+- The menu suite: 95 checks (TUNE, STABILIZER and SHOP added), all passing.
+
 ## 0.5.4 – 2026-12-06
 
 FRAME RATE put right; the System menu's help line.
