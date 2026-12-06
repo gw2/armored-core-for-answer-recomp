@@ -342,7 +342,8 @@ REX_EXTERN(sub_8241E840);  // play a menu sound(id)
 REX_EXTERN(sub_823F5960);  // post a prompt with literal text(text, type, tag)
 
 namespace {
-constexpr uint32_t kQuitToDesktopPromptTag = 0x66, kRestartPromptTag = 0x67, kAbandonPromptTag = 0x68;
+// (The game's own tags are message ids, 0x4B1 and up.)
+constexpr uint32_t kQuitToDesktopPromptTag = 0x7E01, kRestartPromptTag = 0x7E02, kAbandonPromptTag = 0x7E03;
 constexpr char16_t kQuitToDesktopPrompt[] =
     u"Returning to the desktop. Any unsaved game data will be lost.  \nContinue?";
 constexpr char16_t kRestartPrompt[] =
@@ -398,16 +399,25 @@ void AcfaAskRestart(PPCContext& ctx, uint8_t* base) {
 }
 
 REX_HOOK_RAW(sub_826E8880) {
-  // The code's high half is the message. The menu system also sends each
-  // control housekeeping notifications (0x100, 0x101) when a screen opens;
-  // only 0x8036, a button being pressed, is the one to act on.
-  constexpr uint32_t kButtonPressed = 0x8036, kPromptAnswered = 0x800E, kAnswerYes = 1;
+  // For Answer's codes are not Armored Core 4's. A control's notifications
+  // are small numbers with nothing in the high half: 0x100 and 0x101 as the
+  // highlight arrives and leaves, 0x102 when the button is pressed (seen for
+  // our own button: id 0x2400, code 0x102, first to the dialog, then to the
+  // scene). Everything else has the message in the high half: a prompt's
+  // answer is 0x800E with the prompt's tag in the low half and the result as
+  // the id (1 = the first button, YES; 2 = NO, which Armored Core 4 did not
+  // send at all), and every open screen gets an idle command
+  // each frame (0x8010, 0x802C, 0x83EA ... with id 0 and nothing in the low
+  // half).
+  constexpr uint32_t kButtonPressedCode = 0x102, kPromptAnswered = 0x800E, kAnswerYes = 1;
   const uint32_t message = ctx.r5.u32 >> 16, detail = ctx.r5.u32 & 0xFFFF;
-  if (REXCVAR_GET(acfa_log_commands) && message != 0x100 && message != 0x101) {
+  const bool pressed = ctx.r5.u32 == kButtonPressedCode;
+    if (REXCVAR_GET(acfa_log_commands) && !(ctx.r4.u32 == 0 && detail == 0) && ctx.r5.u32 != 0x100 &&
+      ctx.r5.u32 != 0x101) {
     REXLOG_INFO("[acfa] command: id {:08X} code {:08X} (this {:08X}, lr {:08X})", ctx.r4.u32, ctx.r5.u32,
                 ctx.r3.u32, uint32_t(ctx.lr));
   }
-  if (ctx.r4.u32 == kAcfaQuitToDesktopButtonId && message == kButtonPressed) {
+  if (ctx.r4.u32 == kAcfaQuitToDesktopButtonId && pressed) {
     REXLOG_INFO("[acfa] menu: QUIT TO DESKTOP selected; asking for confirmation");
     AskQuitToDesktop(ctx, base);
     ctx.r3.u64 = 1;

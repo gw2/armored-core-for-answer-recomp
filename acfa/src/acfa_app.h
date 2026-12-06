@@ -152,14 +152,23 @@ class AcfaApp : public rex::ReXApp {
     auto cache_dir = cache_root() / "title_cache";
     std::filesystem::create_directories(cache_dir, ec);
     if (!ec) {
-      // The game looks in the cache before the game folder, which is how the
-      // System menu with QUIT TO DESKTOP is supplied. This has to happen
-      // before the folder is mounted: the device lists its files once, when
-      // it is set up, and a file added later is invisible to the game (which
-      // then copies its own bundle over it).
-      const bool menus = AcfaInstallSystemMenuPatch(game_data_root(), cache_dir);
-      AcfaVideoMenuSetAvailable(menus);
-      AcfaKeysMenuSetAvailable(menus);
+      // The System menu with the added rows: a patched copy of each
+      // language's menu archive is kept in the cache folder and read in place
+      // of the game's own. VIDEO OPTIONS is added once its screen has been
+      // carried over.
+      const bool video = false;
+      const auto redirects = AcfaInstallSystemMenuPatch(game_data_root(), cache_dir, video);
+      int swapped = 0;
+      for (const auto& r : redirects) {
+        if (RedirectGameFile(fs, r.guest_path, r.host_file)) {
+          ++swapped;
+        } else {
+          REXLOG_WARN("[acfa] menu: could not redirect {} to {}", r.guest_path, r.host_file.string());
+        }
+      }
+      REXLOG_INFO("[acfa] menu: {} menu archive(s) read from the cache folder", swapped);
+      AcfaVideoMenuSetAvailable(swapped > 0 && video);
+      AcfaKeysMenuSetAvailable(false);
 
       constexpr const char* kCacheMount = "\\Device\\AcfaCache";
       auto device =

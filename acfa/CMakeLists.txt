@@ -24,6 +24,7 @@ set(ACFA_SOURCES
     src/acfa_controllers.cpp
     src/acfa_crashlog.cpp
     src/acfa_hooks.cpp
+    src/acfa_menu_patch.cpp
     src/acfa_mouse_look.cpp
     src/acfa_perf_overlay.cpp
     src/acfa_regulations.cpp

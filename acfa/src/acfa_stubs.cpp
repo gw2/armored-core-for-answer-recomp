@@ -42,12 +42,6 @@ void AcfaMouseMenuTick(PPCContext&, uint8_t*) {}
 void AcfaMouseMenuFrameKeys(PPCContext&, uint8_t*, uint32_t) {}
 #endif
 
-#ifndef ACFA_HAVE_MENU_PATCH
-bool AcfaInstallSystemMenuPatch(const std::filesystem::path&, const std::filesystem::path&) {
-  return false;
-}
-void AcfaSetGameRoot(const std::filesystem::path&) {}
-#endif
 
 #ifndef ACFA_HAVE_KEYBOARD
 void AcfaCreateKeyboardOverlay(rex::ui::ImGuiDrawer*, rex::ui::ImmediateDrawer*) {}
