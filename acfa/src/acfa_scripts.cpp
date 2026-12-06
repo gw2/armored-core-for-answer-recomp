@@ -181,6 +181,27 @@ end
 function MenuSysSelectScene__OnBtnDlg_Net( Self )
 	AcfaVid_OpenPage( Self, $PAGE_NETWORK$ );
 end
+-- The help line under the System menu: the game fills it from its own texts
+-- for its own buttons and leaves it alone for ours, so ours say theirs here
+-- as the highlight arrives.
+function MenuSysSelectScene__OnSys_Focus( Self )
+	if m_SelectDialog == nil then
+		return;
+	end
+	local Text = nil;
+	if m_SelectDialog:Scr_IsFocus( "@SysBtnVideo" ) == 1 then
+		Text = "Change the display mode, the resolution and the other picture settings.";
+	elseif m_SelectDialog:Scr_IsFocus( "@SysBtnInput" ) == 1 then
+		Text = "Set up the keyboard and the mouse, and choose the keys.";
+	elseif m_SelectDialog:Scr_IsFocus( "@SysBtnNet" ) == 1 then
+		Text = "Choose where SYSTEM LINK looks for matches.";
+	elseif m_SelectDialog:Scr_IsFocus( "@SysBtnDesktop" ) == 1 then
+		Text = "Close the game and return to the desktop.";
+	end
+	if Text ~= nil then
+		m_SelectDialog:Scr_SetDlgItemText( "@SysTxHelp", Text );
+	end
+end
 
 function AcfaVid_Step( Self, Request )
 	if not AcfaVid_Open then
@@ -280,6 +301,7 @@ constexpr char kVideoMessageMap[] = R"lua(
 	Self:Scr_RegisterMessageHandler( 33769 ,   $VIDEO_BUTTON$  ,   "@MenuSystem_$(Platform)" , "OnBtnDlg_Video")
 	Self:Scr_RegisterMessageHandler( 33769 ,   $INPUT_BUTTON$  ,   "@MenuSystem_$(Platform)" , "OnBtnDlg_Input")
 	Self:Scr_RegisterMessageHandler( 33769 ,   $NETWORK_BUTTON$  ,   "@MenuSystem_$(Platform)" , "OnBtnDlg_Net")
+	Self:Scr_RegisterMessageHandler( 0 ,   256  ,   $DESKTOP_BUTTON$  ,   $NETWORK_BUTTON$  , 2 , "OnSys_Focus")
 	Self:Scr_RegisterMessageHandler( 33769 ,   $DESKTOP_BUTTON$  ,   "@MenuSystem_$(Platform)" , "OnBtnDlg_Desktop")
 	Self:Scr_RegisterMessageHandler( 33769 ,   $OK_BUTTON$  ,   "@VideoOptionDlg" , "OnVid_OK")
 	Self:Scr_RegisterMessageHandler( 33769 ,   $DEFAULT_BUTTON$  ,   "@VideoOptionDlg" , "OnVid_Default")

@@ -298,6 +298,23 @@ class AcfaApp : public rex::ReXApp {
     // "Attack on Line Ark".
     AcfaAddConfigDefaults(paths.config_path,
                           {{"render_target_path_d3d12", "\"rov\""}, {"readback_resolve", "\"fast\""}});
+    // The refresh rate stays 60: a higher one does not make For Answer faster
+    // and slows its menus (see FRAME RATE in acfa_video_menu.cpp). A file that
+    // asks for more (the row offered it up to 0.5.3) is put right before the
+    // SDK reads it.
+    {
+      std::ifstream in(paths.config_path);
+      std::string line;
+      bool high = false;
+      while (std::getline(in, line)) {
+        const size_t at = line.find("video_mode_refresh_rate");
+        const size_t eq = line.find('=');
+        if (at == std::string::npos || eq == std::string::npos || line.find_first_not_of(" \t") != at) continue;
+        high = std::atof(line.c_str() + eq + 1) > 61.0;
+      }
+      in.close();
+      if (high) AcfaUpdateConfigValues(paths.config_path, {{"video_mode_refresh_rate", "60.000000"}});
+    }
     settings_file_ = paths.config_path;
 
     if (paths.game_data_root.empty()) {

@@ -3,6 +3,30 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.4 – 2026-12-06
+
+FRAME RATE put right; the System menu's help line.
+
+- Fixed: FRAME RATE above 60 did nothing good. Measured with the overlay and
+  the setting at 90: a mission still made 60 frames a second, and the menus,
+  which the port holds to 60, fell to about 34. For Answer paces itself: each
+  frame waits for its vertical-blank callback and for the graphics queue, and
+  both come 60 times a second whatever rate the SDK is given (Armored Core 4
+  follows the SDK's rate, which is why the row worked there). The row now
+  offers 60 only and says so, and a settings file that asks for more is put
+  back to 60 at start-up. Replacing the first of the two waits with a faster
+  one of the port's own gave 58, not 90, so that was taken out again; the
+  second wait is where to look next.
+- Fixed: the help line under the System menu kept the previous row's text on
+  the rows the port added. VIDEO OPTIONS, KEYBOARD / MOUSE, NETWORK and QUIT
+  TO DESKTOP now show their own (the script sets it as the highlight
+  arrives). Watched on NETWORK and QUIT TO DESKTOP, and GAME SETTINGS after
+  them shows the game's own text again.
+- Watched: OK on VIDEO OPTIONS with a restart setting changed asks "Restart
+  now?"; a click on OK closed the game and started it again (a new process).
+  PERFORMANCE OVERLAY FPS shows the number in the corner.
+- The menu suite: 81 checks, all passing.
+
 ## 0.5.3 – 2026-12-06
 
 NETWORK: joining a host by address, in the game.

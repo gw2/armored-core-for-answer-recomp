@@ -298,44 +298,23 @@ std::vector<Setting> BuildSettings() {
        [](int v) { SetBool("vsync", v == 0); },
        0});
 
-  // FRAME RATE: how often the game believes the display refreshes. The game
-  // keeps its speed at any rate (checked at 120), so higher is just smoother.
-  // Offered up to the fastest rate the display supports.
+  // FRAME RATE. Armored Core 4 follows the refresh rate the SDK is given and
+  // runs faster with a higher one; For Answer does not. Its main loop
+  // (sub_823F66D0 > sub_823FC2C0 > sub_823FC250) starts each frame by waiting
+  // for an event its vertical-blank callback (sub_823FA1C0) sets, then for the
+  // graphics queue to fall under two frames, and both come 60 times a second
+  // whatever the rate: with 90 chosen a mission showed 60 on the overlay, and
+  // with that one wait replaced by a 90-a-second wait of the port's, 58. The
+  // menus meanwhile, held to 60 by the port on a 90 grid, fell to about 34.
+  // So the rate stays 60 here (acfa_app.h puts it back at start-up too) and
+  // the row says so, until the game's own pacing is found.
   {
-    int fastest = 60;
-#ifdef _WIN32
-    DEVMODEW mode{};
-    mode.dmSize = sizeof(mode);
-    for (DWORD i = 0; EnumDisplaySettingsW(nullptr, i, &mode); ++i) {
-      fastest = std::max(fastest, int(mode.dmDisplayFrequency));
-    }
-#endif
-    auto rates = std::make_shared<std::vector<int>>(std::vector<int>{60});
-    for (int rate : {90, 100, 120, 144, 165, 180, 200, 240}) {
-      if (rate <= fastest) rates->push_back(rate);
-    }
-    const int current = GetInt("video_mode_refresh_rate");
-    if (std::find(rates->begin(), rates->end(), current) == rates->end() && current >= 24 && current <= 240) {
-      rates->push_back(current);
-      std::sort(rates->begin(), rates->end());
-    }
     Setting s;
-    for (int rate : *rates) {
-      s.options.push_back(rate == 60 ? u"60 (ORIGINAL)" : Wide(std::to_string(rate)));
-    }
-    s.help = std::u16string(u"Frames per second in missions. Higher is smoother.") +
-             kNeedsRestart;
-    s.get = [rates] {
-      const int value = GetInt("video_mode_refresh_rate");
-      int best = 0;
-      for (int i = 1; i < int(rates->size()); ++i) {
-        if (std::abs((*rates)[i] - value) < std::abs((*rates)[best] - value)) best = i;
-      }
-      return best;
-    };
-    s.set = [rates](int v) { SetInt("video_mode_refresh_rate", (*rates)[std::clamp(v, 0, int(rates->size()) - 1)]); };
+    s.options.push_back(u"60 (ORIGINAL)");
+    s.help = u"For Answer runs at 60 frames a second. A higher rate is not available yet.";
+    s.get = [] { return 0; };
+    s.set = [](int) { SetInt("video_mode_refresh_rate", 60); };
     s.fallback = 0;
-    s.needs_restart = true;
     settings.push_back(std::move(s));
   }
 
