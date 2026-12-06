@@ -111,4 +111,11 @@ There is no Xbox Live, and MULTIPLAYER's ONLINE button is greyed out.
 A copy of the game must not be given the address 127.0.0.1 (`acfa_net_ip`):
 the game takes it for "no network" and CREATE MATCH then never finishes.
 
+**Windows Firewall.** The first time the game creates or looks for a SYSTEM
+LINK match, Windows asks "Do you want to allow public and private networks to
+access this app?" for `acfa.exe`. It is your decision: other PCs can only
+reach a match you host if you allow it (private networks are enough at home).
+The question comes up on top of the game, in the middle of the screen, and it
+stays there, and comes back each time the game starts, until it is answered.
+
 Current version: see [VERSION](VERSION) and [CHANGELOG.md](CHANGELOG.md).

@@ -114,3 +114,20 @@ function Fa-Dump { Fa-MouseTo 300 300; Start-Sleep -Milliseconds 200; Fa-MouseTo
 # The mouse's other buttons: middle (the game's Y), back side button (X), forward side button (START).
 function Fa-MiddleClick { if (-not (Nav-Focus)) { return }; [FaMs.Ms]::mouse_event(0x20, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [FaMs.Ms]::mouse_event(0x40, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300 }
 function Fa-SideClick([int]$Button = 1) { if (-not (Nav-Focus)) { return }; [FaMs.Ms]::mouse_event(0x80, 0, 0, $Button, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [FaMs.Ms]::mouse_event(0x100, 0, 0, $Button, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300 }
+
+# A Windows Security question (the firewall asking about acfa.exe when the game
+# first listens on the network, say) is the user's to answer, never a test's.
+# It sits in the middle of the screen, over the game, and takes whatever is
+# sent next: a click, a key, and possibly a pad press. So while such a window
+# exists the tools here send nothing at all: every mouse, key and pad helper
+# stops with an error. (It was seen on 2026-12-06, after a test hosted a
+# SYSTEM LINK match on the PC's own address; tests on 127.0.0.x do not raise
+# it.)
+function Fa-Guard {
+    $open = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Windows Security' })
+    if ($open.Count) { throw 'A Windows Security question is open. It is the user''s to answer; no input is sent while it is there.' }
+}
+foreach ($name in 'Nav-Focus', 'Nav-Keys', 'Nav-Strokes', 'Nav-PadPress', 'Nav-PadConnect') {
+    $original = (Get-Item "function:$name").ScriptBlock
+    Set-Item "function:$name" ([scriptblock]::Create("Fa-Guard; & { $original } @args"))
+}

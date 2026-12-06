@@ -3,6 +3,30 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.9 – 2026-12-06
+
+The test tools stop for a Windows Security question. (No change to the game.)
+
+- Seen: hosting a SYSTEM LINK match on the PC's own network address (a test
+  of the lobby with one copy, without the 127.0.0.x addresses the two-copy
+  tests use) made Windows Firewall ask whether to allow `acfa.exe` on the
+  network. The question stays on top of the game, in the middle of the
+  screen, comes back with every start of the game until it is answered, and
+  would take whatever a test sent next. It is the user's to answer and was
+  left unanswered. Two of the tools' clicks (the one that skips the opening
+  movie, at the centre of the screen) landed on its text before this was
+  noticed; neither was on a button and the question is still open.
+- Changed: `tools/fa_nav.ps1` now refuses to send anything (mouse, keys, pad)
+  while a window titled "Windows Security" exists; every For Answer test tool
+  goes through it. So no interactive test ran after this point: the lobby's
+  RULES and MEMBERS pages with the mouse, which this test was for, are still
+  untried.
+- [PLAYING.md](PLAYING.md) says what the question is and that it is the
+  player's choice.
+- Checked without running the game: the three archives the port serves in
+  place of the game's (`boot.bnd`, `scene.bnd`, `menu.bnd`) read back whole
+  with `tools/fa_bnd.py check`.
+
 ## 0.5.8 – 2026-12-06
 
 The sort list with the mouse.
