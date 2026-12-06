@@ -3,6 +3,28 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.2 – 2026-12-06
+
+SPLIT-SCREEN and the release build, looked at; nothing needed changing.
+
+- Watched: MULTIPLAYER, SPLIT-SCREEN with two controllers (two virtual pads).
+  START on the second controller makes it P2; NO on "Load P1 data?" and on
+  "Load P2 data?" (the preset AC for both); START, YES on "Begin match?": the
+  match runs in two views side by side, each with its own AP, weapons, radar,
+  the other player's AP, and one timer. Holding the second controller's right
+  trigger moved the right view only, the first controller's the left view
+  only: each controller is its own player. With the controllers unplugged the
+  game pauses ("Terminate battle?"); a click on CANCEL resumes. Armored Core
+  4 needed sign-in fixes for player 2; For Answer does not.
+  Not watched: YES on the two "Load ... data?" questions (each player's own
+  save), a match played to its end, DESIGN and RULES on that screen.
+- Watched: the release build boots and reaches the mission menu, driven with
+  the mouse (opening movie, PRESS START, LOAD GAME, slot 1, both questions).
+- For testing: `tools/fa_pad2.ps1` (a second virtual pad: `Pad2-Keys`,
+  `Pad2-Off`). Pads made by a script go away when the script ends, and the
+  game takes that for a controller pulled out, so a test that needs them
+  keeps them in one script run.
+
 ## 0.5.1 – 2026-12-06
 
 Mouse look and the mouse's questions in a mission; a release build.
