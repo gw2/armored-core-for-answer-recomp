@@ -610,11 +610,23 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
     // width and another near its right end: a click on one steps the value
     // that way, with the key message Left or Right makes. Anywhere else on
     // the row, and on every other control, a click is a press.
+    // Two other kinds of row have arrows, elsewhere along them: CONTROL
+    // OPTIONS' four selectors (ids 0x2333 to 0x2336, 500 wide: arrows at
+    // about 0.60 and 0.95) and the rows of the match forms (CREATE MATCH and
+    // the RULES pages, 742 wide: at about 0.54 and 0.96).
     const float width = hit.rect.r - hit.rect.l, at = (mx - dx - hit.rect.l) / std::max(width, 1.0f);
-    if (width > 900.0f && at >= 0.31f && at <= 0.40f) {
+    float left_from = 2.0f, left_to = 2.0f, right_from = 2.0f, right_to = 2.0f;  // (2: nowhere)
+    if (width > 900.0f) {
+      left_from = 0.31f, left_to = 0.40f, right_from = 0.83f, right_to = 0.91f;
+    } else if (width > 720.0f && width < 760.0f) {
+      left_from = 0.51f, left_to = 0.57f, right_from = 0.93f, right_to = 0.99f;
+    } else if (hit.id >= 0x2333 && hit.id <= 0x2336 && width > 450.0f && width < 550.0f) {
+      left_from = 0.57f, left_to = 0.64f, right_from = 0.91f, right_to = 0.98f;
+    }
+    if (at >= left_from && at <= left_to) {
       if (log) REXLOG_INFO("[acfa] mouse menu: left arrow of {:04X}", hit.id);
       QueueKey(kKeyLeft);
-    } else if (width > 900.0f && at >= 0.83f && at <= 0.91f) {
+    } else if (at >= right_from && at <= right_to) {
       if (log) REXLOG_INFO("[acfa] mouse menu: right arrow of {:04X}", hit.id);
       QueueKey(kKeyRight);
     } else {

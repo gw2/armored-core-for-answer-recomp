@@ -3,6 +3,25 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.6 – 2026-12-06
+
+NEW GAME with the mouse; the arrows of the other selector rows.
+
+- New: a click on an arrow steps the value on two more kinds of row: CONTROL
+  OPTIONS' four selectors (KEY TYPE, AUTO SIGHTING, AUTO BOOST, AUTO PURGE)
+  and the rows of the match forms (CREATE MATCH, and by the same measure the
+  RULES pages). Before, a click anywhere on those rows was A.
+- Watched, NEW GAME with the mouse only (and START once, from the pad, to
+  pause the tutorial): NEW GAME on the title menu, OK on "Select game
+  settings.", GAME SETTINGS' OK, CONTROL OPTIONS (a click on KEY TYPE's right
+  arrow: REGULAR-A and the controller picture changes; the left arrow: back),
+  OK: the tutorial starts. Its pause menu: the pointer lights SELECT TUTORIAL,
+  a click on QUIT TUTORIAL leaves; OK on "Enter pilot name."; the port's
+  on-screen keyboard takes clicks (DELETE, then r and e: "Unknowre"). Not
+  taken further (it would start a new career).
+- Watched: CREATE MATCH's form: a click on TIME's right arrow (10 MIN) and
+  MAP's (KITASAKI JUNCTION, the picture changes), and the left arrows back.
+
 ## 0.5.5 – 2026-12-06
 
 The mouse in TUNE; SHOP and STABILIZER watched.
