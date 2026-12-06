@@ -191,7 +191,7 @@ REX_HOOK_RAW(sub_821DD3A8) {
 // ("Regulations Data vX.XX", content REGULAT0000 holding REGU.DAT) and which
 // brings 1.30 and 1.40. The game reads that save when a game is loaded and on
 // OPTION > REGULATIONS > X. If the player has put the save in their folder
-// (toolsa_regulation.py does it from a console's copy) the flag is cleared
+// (tools/fa_regulation.py does it from a console's copy) the flag is cleared
 // so that it is used; if not, it is set, so that the game does not complain
 // about a missing file. Seen 2026-12-06: with the save present and X pressed
 // on REGULATIONS, the list gained 1.40.

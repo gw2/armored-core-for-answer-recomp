@@ -133,9 +133,9 @@ Keyboard and mouse settings.
   copied from do not).
 - For testing: `--acfa_log_state=true` logs the top dialog and its highlighted
   control whenever they change (`[acfa] state: dialog 411B9FE0 focus 2328`),
-  read from the game's own dialog lists. `toolsa_nav.ps1` has `Fa-Focus`,
-  `Fa-FocusTo`, `Fa-Press`; `toolsa_goto.ps1` follows the highlight instead
-  of counting presses. `toolsa_scr.py` finds the function behind a script
+  read from the game's own dialog lists. `tools\fa_nav.ps1` has `Fa-Focus`,
+  `Fa-FocusTo`, `Fa-Press`; `tools\fa_goto.ps1` follows the highlight instead
+  of counting presses. `tools\fa_scr.py` finds the function behind a script
   call.
 
 ## 0.2.2 – 2026-12-06
@@ -156,16 +156,16 @@ The ACSIS menu, and regulations 1.30 / 1.40.
 - Regulations: the disc has 1.00, 1.10, 1.15 and 1.20. The later ones came
   from Xbox Live and were kept on the console as a save, "Regulations Data
   v1.40" (content `REGULAT0000`, holding `REGU.DAT`). New tool
-  `toolsa_regulation.py <package or zip>` unpacks a console's copy of that
+  `tools\fa_regulation.py <package or zip>` unpacks a console's copy of that
   save into the player's folder. When one is there the game is told at the
   title to use the downloaded file instead of the disc's, and reads it when a
   game is loaded. Watched: after LOAD GAME, OPTION > REGULATIONS lists 1.40
   with its description (before the change it took X on that screen to load
   it). Not done: fetching the file automatically (no public copy is known to
   me), choosing 1.40 and playing with it.
-- Tools: `toolsa_goto.ps1 -To acsis`, `toolsa_try.ps1` (start with given
-  settings, walk somewhere, screenshot), `toolsa_fmg.py` (the game's
-  texts), `toolsa_lua.py` (a scene script without its boilerplate).
+- Tools: `tools\fa_goto.ps1 -To acsis`, `tools\fa_try.ps1` (start with given
+  settings, walk somewhere, screenshot), `tools\fa_fmg.py` (the game's
+  texts), `tools\fa_lua.py` (a scene script without its boilerplate).
 - Known: `acfa_menu_test` has two more switches (32 and 64: the game reads its
   own scene / menu archives).
 

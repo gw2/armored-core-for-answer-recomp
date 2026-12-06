@@ -47,8 +47,8 @@ virtual pad. Nothing here has been played by a person yet.
 - [ ] Players 2 to 4 (sign-in and own data for split-screen)
 - [ ] Storage device options: CHANGE DESIGN / PAINT DATA STORAGE in GAME SETTINGS and the CHANGE STORAGE hints are still shown (they do nothing useful on a PC). X on OPTION > REGULATIONS must stay: it reloads the regulation file.
 - [ ] The help line under the System menu keeps the previous row's text on VIDEO OPTIONS and QUIT TO DESKTOP
-- [x] A menu test suite (0.5.0): `toolsa_menu_suite.ps1`, 74 checks.
-- [ ] The suite, the rest: every control of every screen with a check of what it did. The end of `testsa_menu_cases.ps1` lists what is not covered.
+- [x] A menu test suite (0.5.0): `tools\fa_menu_suite.ps1`, 74 checks.
+- [ ] The suite, the rest: every control of every screen with a check of what it did. The end of `tests\fa_menu_cases.ps1` lists what is not covered.
 - [ ] Release build, clean-clone build, player instructions
 
 ## Open questions and things seen
