@@ -43,6 +43,7 @@
 #include <imgui.h>
 #include <rex/cvar.h>
 #include <rex/hook.h>
+#include <rex/input/mnk/mnk_input_driver.h>
 #include <rex/logging.h>
 #include <rex/ppc.h>
 #include <rex/ppc/func.h>
@@ -121,8 +122,10 @@ class Listener final : public rex::ui::WindowInputListener {
   }
   void OnMouseDown(rex::ui::MouseEvent& e) override {
     if (!REXCVAR_GET(acfa_mouse_menus) || ImGuiWantsMouse()) return;
-    // A click skips a full-screen movie (START does).
-    if (AcfaMovieActive()) {
+    // A click skips a full-screen movie (START does). (Not with a dialog up:
+    // the briefing's movie is still counted as playing behind "Accept this
+    // mission?", where a click is for OK or CANCEL.)
+    if (AcfaMovieActive() && !g_menu_open) {
       QueueKey(kKeyStart);
       e.set_handled(true);
       return;
@@ -492,7 +495,13 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
       if (!Live(base, dialog)) dialog = 0;
     }
   }
-  g_menu_open = dialog != 0;
+  if ((dialog != 0) != g_menu_open.load()) {
+    g_menu_open = dialog != 0;
+    // The keyboard emulation hides and locks the pointer while it looks
+    // around (mouse look in a mission); with a menu or a question up (the
+    // pause question, say) the pointer must be free.
+    rex::input::mnk::SetMouseLookActive(dialog == 0);
+  }
   static uint32_t dumped = 0;
   if (log && dialog != dumped) {
     dumped = dialog;

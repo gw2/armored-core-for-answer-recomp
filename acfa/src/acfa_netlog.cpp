@@ -225,7 +225,9 @@ REX_HOOK_RAW(sub_82963AA0) {
   const bool is_broadcast = to && Be32(base, to + 4) == 0xFFFFFFFFu;
   const uint32_t online_host = AcfaOnlineHostIp();  // ONLINE: the address typed by the player
   const bool online = AcfaOnlineActive();
-  if (to && (!REXCVAR_GET(acfa_net_ip).empty() || online)) {
+  // (For Answer: a list of peers alone is enough. Its search carries the searcher's own address and the host answers that address
+  // directly, so a player who lists the host's address in acfa_net_peers finds a match that is not on their LAN.)
+  if (to && (!REXCVAR_GET(acfa_net_ip).empty() || online || !Peers().empty())) {
     // This copy has its own address (two copies on one PC): the SDK turns the destination of every datagram on a socket flagged for
     // broadcast into the broadcast address (the send then fails as unreachable from a loopback address), so the datagram is sent
     // straight from the host socket: to the peers instead of a broadcast, to the given address otherwise.

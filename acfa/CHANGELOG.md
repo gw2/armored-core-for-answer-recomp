@@ -3,6 +3,37 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.1 – 2026-12-06
+
+Mouse look and the mouse's questions in a mission; a release build.
+
+- Fixed: with mouse look on, the pointer stayed locked while the pause
+  question ("Abandon the mission?") was up, so it could not be answered with
+  the mouse. The pointer is now freed whenever a menu or a question is open
+  and locked again when it closes.
+- Fixed: a click on OK at "Accept this mission?" did nothing (the briefing's
+  movie still counts as playing behind the question, and a click during a
+  movie is "skip"). A question now comes first.
+- Watched: INPUT DEVICE KEY + CON with MOUSE LOOK on, first mission: moving
+  the mouse right turns the view right (the scene and the radar turn), moving
+  it up looks up; START, the pause question: the pointer lights OK and
+  CANCEL, a click on CANCEL resumes, and the mouse turns the view again.
+  "Accept this mission?": the pointer lights CANCEL and OK, a click on OK
+  starts the mission.
+  Not watched: the keyboard's keys in a mission (the test tools do not press
+  the PC's keys), the mouse buttons firing.
+- SYSTEM LINK: a player who lists addresses in `acfa_net_peers` now sends the
+  match search there even without `acfa_net_ip` (the search carries the
+  searcher's address and the host answers it directly), which is the setting
+  for joining a host that is not on the same LAN. Not tried between two PCs.
+- The release build compiles (`tools\configure.bat acfa release`, then
+  `tools\build.bat acfa release`); it has not been run.
+- Looked at: X (CHANGE STORAGE) on LOAD GAME and the two CHANGE ... DATA
+  STORAGE buttons of GAME SETTINGS. The system answers the device question
+  at once: the list reloads, the buttons do nothing. They stay for now.
+- For testing: `tools\fa_mission.ps1` gets from a cold start into the first
+  mission.
+
 ## 0.5.0 – 2026-12-06
 
 SYSTEM LINK.

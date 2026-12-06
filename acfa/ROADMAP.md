@@ -38,18 +38,18 @@ virtual pad. Nothing here has been played by a person yet.
 
 ## Not done yet, in the order planned
 
-- [x] Keyboard play: KEYBOARD / MOUSE (INPUT DEVICE, MOUSE LOOK and its speeds) and KEY CONFIGURATION in the System menu (0.3.0). Open: a mission played with keys and mouse look has not been watched.
+- [x] Keyboard play: KEYBOARD / MOUSE (INPUT DEVICE, MOUSE LOOK and its speeds) and KEY CONFIGURATION in the System menu (0.3.0). Mouse look watched in a mission (0.5.1). Open: the keyboard's keys in a mission have not been watched.
 - [x] Mouse in the menus, first part (0.4.0): buttons, prompts, title menu, save slots, mission menu, ACSIS, System menu, ASSEMBLE's parts and slots.
 - [ ] Mouse in the menus, the rest: TUNE (rows and bars), the sort list, STABILIZER, PAINT, DESIGN, SHOP (same code as ASSEMBLE, untried), the selector rows of the game's own settings screens, the pause menu, MULTI, and dragging a scroll bar. Where a screen's selection is kept by its script (as in ASSEMBLE) the script gets a few lines that ask the port what the pointer picked: `kAssembleScript` in `acfa_scripts.cpp` is the pattern.
 - [x] SYSTEM LINK between two copies (0.5.0): CREATE MATCH, ENTER MATCH, lobby, READY, the mission starts on both.
 - [ ] SYSTEM LINK, the rest: a fight between the two copies, more players, the other match types, two real PCs on a LAN; the mouse on MATCH RESULTS.
 - [ ] ONLINE by address and the matchmaking server. For Answer's ONLINE button is greyed out without Xbox Live, and its matching code is a different library from Armored Core 4's (NexusRevolution2: none of its functions pair with AC4's), so the AC4 port's ONLINE code (`acfa_online.cpp`, still AC4's) gives the plan but not the addresses.
 - [ ] Players 2 to 4 (sign-in and own data for split-screen)
-- [ ] Storage device options: CHANGE DESIGN / PAINT DATA STORAGE in GAME SETTINGS and the CHANGE STORAGE hints are still shown (they do nothing useful on a PC). X on OPTION > REGULATIONS must stay: it reloads the regulation file.
+- [ ] Storage device options: CHANGE DESIGN / PAINT DATA STORAGE in GAME SETTINGS and the CHANGE STORAGE hints are still shown. Tried in 0.5.1: they do nothing (the list reloads). Removing them is the layout work AC4 got (the hint is `Icon_1` / `Text_1` of the `SaveLoad` dialog in MenuSystem.drb; the buttons are `@BtnDesignStore` / `@BtnPaintStore` of `@GameSettingDlg_xbox`, which the pad's up and down pass through). X on OPTION > REGULATIONS must stay: it reloads the regulation file.
 - [ ] The help line under the System menu keeps the previous row's text on VIDEO OPTIONS and QUIT TO DESKTOP
 - [x] A menu test suite (0.5.0): `tools\fa_menu_suite.ps1`, 74 checks.
 - [ ] The suite, the rest: every control of every screen with a check of what it did. The end of `tests\fa_menu_cases.ps1` lists what is not covered.
-- [ ] Release build, clean-clone build, player instructions
+- [ ] Release build (compiles as of 0.5.1, not run), clean-clone build, player instructions
 
 ## Open questions and things seen
 
