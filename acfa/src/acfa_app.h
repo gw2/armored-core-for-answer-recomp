@@ -120,6 +120,20 @@ class AcfaApp : public rex::ReXApp {
   // elsewhere never reaches the game.) The mouse-over-overlay part of the
   // SDK's test stays.
   void OnPostSetup() override {
+    // For Answer paints the mission's AC by drawing its textures on the
+    // graphics card and reading the result back. With the SDK's default (no
+    // read-back) the AC in a mission is black with red stripes, while the one
+    // in the garage, which is drawn directly, is fine. "fast" is enough and
+    // held 60 frames a second; "full" also works (58). Seen 2026-12-06 in
+    // "Attack on Line Ark". The setting belongs to the graphics plugin, so it
+    // can only be set once that is loaded (it applies while running); a
+    // settings file or the command line that names another mode than "none"
+    // keeps it.
+    if (rex::cvar::GetFlagByName("readback_resolve") == "none") {
+      const bool ok = rex::cvar::SetFlagByName("readback_resolve", "fast");
+      REXLOG_INFO("[acfa] graphics: render-to-texture read-back {} (needed for the AC's paint in missions)",
+                  ok ? "set to fast" : "could not be turned on");
+    }
     AcfaKeysApplyDefaultBindings();
     // Our device assignment (the default, plus the keyboard-only switch).
     if (runtime()) {

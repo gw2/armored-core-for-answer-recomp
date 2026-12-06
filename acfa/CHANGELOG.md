@@ -3,6 +3,25 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.2.1 – 2026-12-06
+
+The AC in missions.
+
+- Fixed: in a mission the player's AC was black with red stripes (its
+  textures were garbage), while the same AC in the garage looked right. The
+  game paints the mission's AC by drawing its textures on the graphics card and
+  reading the result back, and the SDK does not read such results back unless
+  told to. The port now turns that on (`readback_resolve = "fast"`) once the
+  graphics plugin has loaded. Watched in "Attack on Line Ark": the AC is its
+  tan colour; 60 frames a second with "fast", 58 with "full".
+- Watched in the same mission: FIELD OF VIEW (the AC is clearly smaller on
+  screen at 120 than at 100) and the PERFORMANCE OVERLAY's FPS readout. The
+  briefing video, "Accept this mission?", the pause menu, "Abandon the
+  mission?" and RETRY / GIVE UP all work.
+- Still logged once when a mission starts: `Resolve region is empty` and a
+  failed draw (the Armored Core 4 port has the same two lines now and then). No
+  effect seen.
+
 ## 0.2.0 – 2026-12-06
 
 VIDEO OPTIONS, and the on-screen keyboard.
