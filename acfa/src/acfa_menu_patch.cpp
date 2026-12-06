@@ -60,6 +60,7 @@
 
 #include "acfa_hooks.h"
 #include "acfa_scripts.h"
+#include "acfa_port_menu.h"
 #include "acfa_video_menu.h"
 
 REXCVAR_DEFINE_INT32(acfa_menu_test, 0, "ACFA",
@@ -856,17 +857,19 @@ class SystemMenu {
 
 // The System menu becomes:
 //   SAVE GAME, LOAD GAME, DELETE GAME, GAME SETTINGS, VIDEO OPTIONS (new),
-//   QUIT TO TITLE (was QUIT GAME), QUIT TO DESKTOP (new)
-// `video` is false while the VIDEO OPTIONS screen is not there to open.
+//   KEYBOARD / MOUSE (new), QUIT TO TITLE (was QUIT GAME), QUIT TO DESKTOP (new)
+// `video` is false if the port's settings screens are not there to open.
 bool PatchSystemMenu(Layout& layout, bool video) {
   Object* dialog = layout.Dialog(u"@MenuSystem_xbox");
   if (!dialog) return false;
   SystemMenu menu(layout, *dialog);
   if (!menu.Init()) return false;
   if (video) {
-    menu.MoveExitRow(1);
-    if (!menu.CopyExitRow(-1, u"@SysBtnVideo", u"SysTxVideo", u"黒_非選択ボタンV", kAcfaVideoOptionsButtonId,
-                          u"VIDEO OPTIONS")) {
+    menu.MoveExitRow(2);
+    if (!menu.CopyExitRow(-2, u"@SysBtnVideo", u"SysTxVideo", u"黒_非選択ボタンV", kAcfaVideoOptionsButtonId,
+                          u"VIDEO OPTIONS") ||
+        !menu.CopyExitRow(-1, u"@SysBtnInput", u"SysTxInput", u"黒_非選択ボタンI", kAcfaInputOptionsButtonId,
+                          u"KEYBOARD / MOUSE")) {
       return false;
     }
   }
@@ -937,10 +940,13 @@ bool AddVideoDialog(Layout& layout) {
   const Object button_t = *row_button, label_t = *row_label, value_t = *row_min;
   const int row_top = Be16(button_t.shape, 2);
 
-  // The title under SYSTEM.
-  title->shape[0x17] = 0;
+  // The title under SYSTEM: set by the script, which shows several pages in
+  // this dialog (text kind 2: filled in at run time, of at most the given
+  // number of characters, as the game's own "@SysTxLinks" is).
+  title->name = layout.AddString(u"@VidTitle");
+  title->shape[0x17] = 2;
   title->shape.resize(32);
-  Put32(title->shape, 28, layout.AddString(u"VIDEO OPTIONS"));
+  Put32(title->shape, 28, 0x40);
 
   // The help line: the game's fills itself in from the highlighted control's
   // id, which knows nothing of our rows; make it a plain text the script sets.
@@ -949,20 +955,22 @@ bool AddVideoDialog(Layout& layout) {
   help->ctrl = plain->ctrl;
 
   // OK and DEFAULT get ids of their own and new neighbours.
-  const uint32_t first_row = kAcfaVideoRowButtonBase, last_row = kAcfaVideoRowButtonBase + kAcfaVideoRowCount - 1;
+  // (Up from OK is left to the game, 0x96: a page may not use every row, and
+  // it then finds the lowest one that is there.)
+  const uint32_t first_row = kAcfaMenuRowButtonBase;
   constexpr uint32_t kAuto = 0x96;
   ok->name = layout.AddString(u"@VidBtnOK");
-  Put32(ok->ctrl, 0, kAcfaVideoOkButtonId);
-  Put32(ok->ctrl, 8, last_row);                     // up
+  Put32(ok->ctrl, 0, kAcfaMenuOkButtonId);
+  Put32(ok->ctrl, 8, kAuto);                        // up
   Put32(ok->ctrl, 12, first_row);                   // down
-  Put32(ok->ctrl, 16, kAcfaVideoDefaultButtonId);   // left
+  Put32(ok->ctrl, 16, kAcfaMenuDefaultButtonId);    // left
   Put32(ok->ctrl, 20, kAuto);                       // right
   fallback->name = layout.AddString(u"@VidBtnDefault");
-  Put32(fallback->ctrl, 0, kAcfaVideoDefaultButtonId);
-  Put32(fallback->ctrl, 8, last_row);
+  Put32(fallback->ctrl, 0, kAcfaMenuDefaultButtonId);
+  Put32(fallback->ctrl, 8, kAuto);
   Put32(fallback->ctrl, 12, first_row);
   Put32(fallback->ctrl, 16, kAuto);
-  Put32(fallback->ctrl, 20, kAcfaVideoOkButtonId);
+  Put32(fallback->ctrl, 20, kAcfaMenuOkButtonId);
 
   // Everything that belongs to the sliders and the storage buttons goes.
   auto gone = [&](const Object& o) {
@@ -984,18 +992,19 @@ bool AddVideoDialog(Layout& layout) {
     Put16(o.shape, 6, uint16_t(Be16(o.shape, 6) + dy));
   };
   std::vector<Object> rows;
-  for (int i = 0; i < kAcfaVideoRowCount; ++i) {
+  for (int i = 0; i < kAcfaMenuRowCount; ++i) {
     const int dy = kFirstTop + i * kPitch - row_top;
     const std::u16string n(1, char16_t(u'0' + i / 10));
     const std::u16string index = (i >= 10 ? n : std::u16string()) + char16_t(u'0' + i % 10);
 
+    // The row's name, set by the script like the value.
     Object label = label_t;
-    label.name = layout.AddString(u"VidTx" + index);
+    label.name = layout.AddString(u"@VidTx" + index);
     move_to(label, dy);
     Put16(label.shape, 4, 440);  // wide enough for PERFORMANCE OVERLAY
-    label.shape[0x17] = 0;
+    label.shape[0x17] = 2;
     label.shape.resize(32);
-    Put32(label.shape, 28, layout.AddString(kAcfaVideoRowLabels[i]));
+    Put32(label.shape, 28, 0x40);
     rows.push_back(std::move(label));
 
     // The value: between the row frame's arrows, set by the script (text kind
@@ -1012,22 +1021,26 @@ bool AddVideoDialog(Layout& layout) {
     rows.push_back(std::move(value));
   }
   // Buttons after the texts, as in the game's dialog.
-  for (int i = 0; i < kAcfaVideoRowCount; ++i) {
+  for (int i = 0; i < kAcfaMenuRowCount; ++i) {
     const std::u16string n(1, char16_t(u'0' + i / 10));
     const std::u16string index = (i >= 10 ? n : std::u16string()) + char16_t(u'0' + i % 10);
     Object button = button_t;
     button.name = layout.AddString(u"@VidBtn" + index);
     move_to(button, kFirstTop + i * kPitch - row_top);
     Put16(button.shape, 8, frame_index);  // a "Dialog" shape: which dialog it draws
-    Put32(button.ctrl, 0, kAcfaVideoRowButtonBase + uint32_t(i));
-    Put32(button.ctrl, 8, i == 0 ? kAcfaVideoOkButtonId : kAcfaVideoRowButtonBase + uint32_t(i - 1));              // up
-    Put32(button.ctrl, 12, i == kAcfaVideoRowCount - 1 ? kAcfaVideoOkButtonId : kAcfaVideoRowButtonBase + uint32_t(i + 1));  // down
+    Put32(button.ctrl, 0, kAcfaMenuRowButtonBase + uint32_t(i));
+    // A slider row's button does not report A to the screen's script (byte
+    // 24 of its control block is 0; OK's and the System menu's buttons have
+    // 1). Ours must: A opens KEY CONFIGURATION and starts choosing a key.
+    if (button.ctrl.size() > 24) button.ctrl[24] = 1;
+    Put32(button.ctrl, 8, i == 0 ? kAcfaMenuOkButtonId : kAuto);  // up (the first row wraps to OK)
+    Put32(button.ctrl, 12, kAuto);                                // down
     rows.push_back(std::move(button));
   }
   dialog.objects.insert(dialog.objects.begin(), std::make_move_iterator(rows.begin()),
                         std::make_move_iterator(rows.end()));
   divider = find(u"仕切り");
-  move_to(*divider, kFirstTop + kAcfaVideoRowCount * kPitch + 6 - int(Be16(divider->shape, 2)));
+  move_to(*divider, kFirstTop + kAcfaMenuRowCount * kPitch + 6 - int(Be16(divider->shape, 2)));
 
   layout.Dialogs().push_back(std::move(dialog));
   return true;
@@ -1044,7 +1057,7 @@ std::string Upper(std::string s) {
 }
 
 // Bump when the patch changes, so an older patched copy in the cache is rebuilt.
-constexpr char kStamp[] = "acfa-system-menu-patch 5";
+constexpr char kStamp[] = "acfa-system-menu-patch 7";
 
 std::filesystem::path g_game_root;
 

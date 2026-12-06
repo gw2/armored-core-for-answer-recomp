@@ -3,6 +3,44 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.3.0 – 2026-12-06
+
+Keyboard and mouse settings.
+
+- New: KEYBOARD / MOUSE in the System menu, below VIDEO OPTIONS. INPUT DEVICE
+  (CONTROLLER, KEYBOARD, KEY + CON), MOUSE LOOK, MOUSE SPEED, VERTICAL SPEED,
+  DEAD ZONE FIX, and KEY CONFIGURATION. Changes are held until OK and saved to
+  `acfa.toml`.
+- New: KEY CONFIGURATION. A group selector (MOVE, CAMERA, BUTTONS, TRIGGERS,
+  D-PAD, START) and a row for each controller input of the group with its
+  keys. A on a row asks for a key ("PRESS A KEY"; Esc cancels) and the next key
+  pressed becomes the row's key. OK applies and saves the keys and returns to
+  KEYBOARD / MOUSE; B asks before dropping changes. The rows are named after
+  the controller's inputs, because what each input does in the game is chosen
+  on the game's own CONTROL OPTIONS and KEY ASSIGN screens. The standard keys
+  are the Armored Core 4 port's (W A S D, mouse buttons, Space, ...).
+- Watched with the virtual pad and the highlight log: both pages, stepping
+  INPUT DEVICE and MOUSE LOOK, opening KEY CONFIGURATION, choosing a key (J
+  for LEFT STICK UP arrived by itself), changing group, B with a change
+  (prompt, OK: back on KEYBOARD / MOUSE and the key was W again in the file),
+  KEY + CON kept with OK (`mnk_mode = true` in the file) and then the
+  keyboard's Down moving the System menu's highlight.
+  Not watched: KEYBOARD (pads ignored: the test pad stops working, which is
+  what happened the first time), playing a mission with keys, MOUSE LOOK in a
+  mission, DEFAULT on these pages.
+- The port's settings screens are now pages of one dialog and one script
+  (`acfa_port_menu.cpp`): VIDEO OPTIONS, KEYBOARD / MOUSE and KEY
+  CONFIGURATION say what their rows are; the script shows whichever page is
+  current, hides the rows a page does not use and asks again after every
+  change. A row's button reports A to the script (the slider rows it was
+  copied from do not).
+- For testing: `--acfa_log_state=true` logs the top dialog and its highlighted
+  control whenever they change (`[acfa] state: dialog 411B9FE0 focus 2328`),
+  read from the game's own dialog lists. `toolsa_nav.ps1` has `Fa-Focus`,
+  `Fa-FocusTo`, `Fa-Press`; `toolsa_goto.ps1` follows the highlight instead
+  of counting presses. `toolsa_scr.py` finds the function behind a script
+  call.
+
 ## 0.2.2 – 2026-12-06
 
 The ACSIS menu, and regulations 1.30 / 1.40.

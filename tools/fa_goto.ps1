@@ -8,8 +8,7 @@
 #   system  the SYSTEM menu, from the mission menu
 #   acsis   the ACSIS (garage) menu, from the mission menu
 param([ValidateSet('title', 'menu', 'system', 'acsis')][string]$To = 'menu', [string[]]$GameArgs = @(), [switch]$NoLaunch)
-$env:NAV_GAME = 'acfa'
-. "$PSScriptRoot\nav.ps1"
+. "$PSScriptRoot\fa_nav.ps1"
 $log = "$script:Root\acfa\run.log"
 
 # Waits until the log has a line matching $Pattern (after line $From); returns
@@ -28,7 +27,7 @@ function Wait-Log([string]$Pattern, [int]$Seconds = 60, [int]$From = 0) {
 }
 
 if (-not $NoLaunch) {
-    Nav-Launch $GameArgs
+    Nav-Launch (@('--acfa_log_state=true') + $GameArgs)
     if ((Wait-Log 'movie open: .*opening\.wmv' 90) -lt 0) { "the opening movie did not start"; return }
     # Skip the opening movie (a press too early is not taken, so press until it ends).
     $title = $false
@@ -50,10 +49,31 @@ if (-not $NoLaunch) {
 }
 if ($To -eq 'title') { Nav-PadDisconnect; "at the title menu"; return }
 # LOAD GAME, save slot 1, OK on "Load game progress.", OK on "loaded".
-# (With a save on the disk the title menu starts on LOAD GAME.)
-Nav-Keys 'space,wait:4,space,wait:3,space,wait:8,space,wait:10'
-if ($To -eq 'menu') { Nav-PadDisconnect; "at the mission menu (if the save loaded)"; return }
-if ($To -eq 'acsis') { Nav-Keys 'wait:3,d,wait:1.5,space,wait:12'; Nav-PadDisconnect; "at the ACSIS menu (if the save loaded)"; return }
-Nav-Keys 'd,wait:0.5,s,wait:0.5,space,wait:3'
+# (With a save on the disk the title menu starts on LOAD GAME.) The mission
+# menu is there when the highlight is on its first mission (02BC).
+function Wait-Focus([string]$Id, [int]$Seconds = 20) {
+    $end = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $end) { if ((Fa-Focus) -eq $Id) { return $true }; Start-Sleep -Milliseconds 300 }
+    return $false
+}
+Nav-Keys 'space,wait:4,space,wait:3,space'
+for ($try = 0; $try -lt 8 -and -not (Wait-Focus '02BC' 4); $try++) { Nav-Keys 'space' }
+if ((Fa-Focus) -ne '02BC') { Nav-PadDisconnect; "the mission menu did not come up (highlight on $(Fa-Focus))"; return }
+Start-Sleep -Seconds 4    # the mission menu ignores input for a moment after it appears
+if ($To -eq 'menu') { Nav-PadDisconnect; "at the mission menu"; return }
+# The mission menu's side buttons: 02C6 ACSIS, 02C8 SYSTEM.
+$side = if ($To -eq 'acsis') { '02C6' } else { '02C8' }
+if (-not (Fa-FocusTo '02C6' 'd' 6)) { Nav-PadDisconnect; "could not reach the mission menu's side buttons (highlight on $(Fa-Focus))"; return }
+if (-not (Fa-FocusTo $side 's' 4)) { Nav-PadDisconnect; "could not reach $side (highlight on $(Fa-Focus))"; return }
+Nav-Keys 'space'
+if ($To -eq 'acsis') {
+    $ok = Wait-Focus '0384' 25       # ASSEMBLE
+    Start-Sleep -Seconds 2
+    Nav-PadDisconnect
+    if ($ok) { "at the ACSIS menu" } else { "the ACSIS menu did not come up (highlight on $(Fa-Focus))" }
+    return
+}
+$ok = Wait-Focus '2328' 20           # SAVE GAME
+Start-Sleep -Seconds 1
 Nav-PadDisconnect   # (so the caller can use nav.ps1 itself)
-"at the SYSTEM menu (if the save loaded)"
+if ($ok) { "at the SYSTEM menu" } else { "the SYSTEM menu did not come up (highlight on $(Fa-Focus))" }

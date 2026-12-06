@@ -15,6 +15,7 @@
 // 0x2346.
 inline constexpr uint32_t kAcfaQuitToDesktopButtonId = 0x2400;
 inline constexpr uint32_t kAcfaVideoOptionsButtonId = 0x2401;
+inline constexpr uint32_t kAcfaInputOptionsButtonId = 0x2402;  // KEYBOARD / MOUSE
 // The tag of the "leave without keeping changes?" prompt. Its answer is left
 // for the screen's script to act on. (The game's own tags are message ids,
 // 0x4B1 and up.)

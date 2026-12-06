@@ -23,11 +23,6 @@
 
 
 #ifndef ACFA_HAVE_KEYS_MENU
-REXCVAR_DEFINE_BOOL(acfa_mouse_look, false, "ACFA", "Mouse look: the mouse acts as the right stick");
-void AcfaKeysApplyDefaultBindings() {}
-void AcfaKeysMenuSetAvailable(bool) {}
-void AcfaKeysMenuSetHost(AcfaKeysHost) {}
-void AcfaKeysTitlePassed() {}
 void AcfaKeysMenuTick(PPCContext&, uint8_t*) {}
 bool AcfaKeysMenuOnCommand(PPCContext&, uint8_t*, uint32_t, uint32_t) { return false; }
 #endif

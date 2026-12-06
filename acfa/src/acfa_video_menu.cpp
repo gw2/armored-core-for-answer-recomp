@@ -1,17 +1,9 @@
 // Armored Core For Answer - the VIDEO OPTIONS screen.
 //
-// For Answer's menus are run by scripts (bind\scene.bnd), so the screen has
-// three parts:
-//   the layout   a "@VideoOptionDlg" dialog added to the System menu's layout
-//                file (acfa_menu_patch.cpp): one row per setting, OK, DEFAULT
-//   the script   added to the System menu's script (acfa_scripts.cpp): opens
-//                the dialog from the VIDEO OPTIONS button, turns left / right,
-//                OK, DEFAULT and back into requests, and shows the answers
-//   this file    the settings themselves: what each row offers, reading and
-//                changing the values, saving them. The script reaches it
-//                through AcfaVideoMenuRequest (a request number in, a text
-//                out), which arrives by way of the game's own "get a string"
-//                script call (see acfa_scripts.cpp).
+// The settings behind the VIDEO OPTIONS page of the port's settings screen
+// (acfa_port_menu.h): what each row offers, reading and changing the values,
+// saving them. The dialog is in the System menu's layout (acfa_menu_patch.cpp)
+// and is driven by a script (acfa_scripts.cpp).
 
 #include "acfa_video_menu.h"
 
@@ -33,6 +25,7 @@
 #include <rex/ui/window.h>
 
 #include "acfa_hooks.h"
+#include "acfa_port_menu.h"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -398,13 +391,12 @@ std::vector<std::pair<std::string, std::string>> SettingsFileValues() {
   return values;
 }
 
-constexpr char16_t kButtonsHelp[] =
-    u"OK keeps these settings. DEFAULT restores the standard ones. B leaves without keeping changes.";
+constexpr char kButtonsHelp[] =
+    "OK keeps these settings. DEFAULT restores the standard ones. B leaves without keeping changes.";
 
 // --- state ------------------------------------------------------------------
 
 bool g_available = false;
-bool g_open = false;
 std::vector<int> g_at_open;
 // The values the game started with, for the settings that only apply after a
 // restart; filled the first time the screen opens.
@@ -419,8 +411,8 @@ bool RestartNeeded() {
   return false;
 }
 
-// The scripts' strings are bytes; the screen's texts are plain ASCII, and a
-// line break becomes a space (the help line is one line).
+// The scripts' texts are plain ASCII, and a line break becomes a space (the
+// help line is one line).
 std::string Narrow(std::u16string_view text) {
   std::string out;
   for (char16_t c : text) {
@@ -457,80 +449,55 @@ void AcfaSaveSettings(std::vector<std::pair<std::string, std::string>> values) {
   if (g_host.save_settings) g_host.save_settings(std::move(values));
 }
 
-// The screen's script (acfa_scripts.cpp) asks for everything through one
-// call, a request number -> a text. See the header for the numbers.
-std::string AcfaVideoMenuRequest(uint32_t request) {
-  const uint32_t op = request / 1000, arg = request % 1000;
-  if (op == kAcfaVideoOpOpen) {
-    g_settings = BuildSettings();
+// The VIDEO OPTIONS page of the port's settings screen (acfa_port_menu.h).
+// Changes apply as they are made; leaving without OK puts back what was there.
+AcfaMenuPage AcfaVideoPage() {
+  AcfaMenuPage page;
+  page.title = "VIDEO OPTIONS";
+  page.buttons_help = kButtonsHelp;
+  page.open = [] {
+    g_settings = BuildSettings();  // (the resolution list is read again each time)
     g_at_open.clear();
     for (const Setting& s : Settings()) g_at_open.push_back(s.get());
     if (g_at_start.empty()) g_at_start = g_at_open;
-    g_open = true;
-    REXLOG_INFO("[acfa] video options: opened");
-    return std::to_string(Settings().size());
-  }
-  const int rows = int(Settings().size());
-  const int row = int(arg);
-  switch (op) {
-    case kAcfaVideoOpLabel:
-      return row < kAcfaVideoRowCount ? Narrow(kAcfaVideoRowLabels[row]) : std::string();
-    case kAcfaVideoOpValue:
-      return row < rows ? ValueText(row) : std::string();
-    case kAcfaVideoOpHelp:
-      return Narrow(row < rows ? std::u16string_view(Settings()[row].help) : std::u16string_view(kButtonsHelp));
-    case kAcfaVideoOpLeft:
-    case kAcfaVideoOpRight: {
-      if (row >= rows) return {};
-      // A change can make the game stall for a moment (switching window mode
-      // most of all). The menu system reads a stall as the direction being
-      // held and repeats it, so one press would step the value several times.
-      // Ignore further presses until things have settled: about a quarter of
-      // a second normally, a full second after anything that rebuilds the
-      // window.
-      using clock = std::chrono::steady_clock;
-      static clock::time_point ignore_until{};
-      if (clock::now() >= ignore_until) {
-        const bool rebuilds_window = row <= 1;  // DISPLAY MODE and RESOLUTION
-        ignore_until = clock::now() + std::chrono::milliseconds(rebuilds_window ? 1000 : 250);
-        const Setting& s = Settings()[row];
-        const int count = int(s.options.size());
-        s.set(((s.get() + (op == kAcfaVideoOpRight ? 1 : -1)) % count + count) % count);
-      }
-      return ValueText(row);
+  };
+  page.rows = [] {
+    std::vector<AcfaMenuRow> rows;
+    const int count = std::min<int>(int(Settings().size()), kAcfaVideoRowCount);
+    for (int i = 0; i < count; ++i) {
+      AcfaMenuRow row;
+      row.label = Narrow(kAcfaVideoRowLabels[i]);
+      row.value = [i] { return ValueText(i); };
+      row.help = Narrow(Settings()[i].help);
+      row.step = [i](int direction) {
+        const Setting& s = Settings()[i];
+        const int n = int(s.options.size());
+        s.set(((s.get() + direction) % n + n) % n);
+      };
+      row.slow = i <= 1;  // DISPLAY MODE and RESOLUTION
+      rows.push_back(std::move(row));
     }
-    case kAcfaVideoOpAction:
-      switch (arg) {
-        case kAcfaVideoActionOk:
-          if (g_host.save_settings) g_host.save_settings(SettingsFileValues());
-          g_open = false;
-          REXLOG_INFO("[acfa] video options: settings kept and saved");
-          return RestartNeeded() ? "restart" : "";
-        case kAcfaVideoActionDefault:
-          for (const Setting& s : Settings()) {
-            if (s.get() != s.fallback) s.set(s.fallback);
-          }
-          return {};
-        case kAcfaVideoActionRevert:
-          for (int i = 0; i < rows && i < int(g_at_open.size()); ++i) {
-            if (Settings()[i].get() != g_at_open[i]) Settings()[i].set(g_at_open[i]);
-          }
-          g_open = false;
-          REXLOG_INFO("[acfa] video options: left without keeping changes");
-          return {};
-        case kAcfaVideoActionChanged:
-          for (int i = 0; i < rows && i < int(g_at_open.size()); ++i) {
-            if (Settings()[i].get() != g_at_open[i]) return "1";
-          }
-          return "0";
-        case kAcfaVideoActionRestart:
-          REXLOG_INFO("[acfa] video options: restart confirmed");
-          AcfaRestartNow();
-          return {};
-        default:
-          return {};
-      }
-    default:
-      return {};
-  }
+    return rows;
+  };
+  page.ok = [] {
+    if (g_host.save_settings) g_host.save_settings(SettingsFileValues());
+    return RestartNeeded();
+  };
+  page.defaults = [] {
+    for (const Setting& s : Settings()) {
+      if (s.get() != s.fallback) s.set(s.fallback);
+    }
+  };
+  page.revert = [] {
+    for (size_t i = 0; i < Settings().size() && i < g_at_open.size(); ++i) {
+      if (Settings()[i].get() != g_at_open[i]) Settings()[i].set(g_at_open[i]);
+    }
+  };
+  page.changed = [] {
+    for (size_t i = 0; i < Settings().size() && i < g_at_open.size(); ++i) {
+      if (Settings()[i].get() != g_at_open[i]) return true;
+    }
+    return false;
+  };
+  return page;
 }

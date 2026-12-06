@@ -42,6 +42,12 @@ REXCVAR_DECLARE(double, video_mode_refresh_rate);
 
 // Developer aid: log the commands the menu system routes (control id and code),
 // to find out what a button press sends. Housekeeping notifications are left out.
+// For the test tools: one line each time the top dialog or its highlighted
+// control changes ("[acfa] state: dialog 41265930 focus 2401"), so a script
+// can press until it is where it wants to be instead of counting presses.
+REXCVAR_DEFINE_BOOL(acfa_log_state, false, "ACFA",
+                    "Testing aid: log the id of the menu control the highlight moves to");
+
 REXCVAR_DEFINE_BOOL(acfa_log_commands, false, "ACFA",
                     "Developer aid: log the menu commands the game receives (id and code)");
 
@@ -624,24 +630,23 @@ bool AcfaMovieActive() { return g_movie_active.load(); }
 
 uint32_t g_last_list = 0;  // the dialog list that was last opened on (guarded by g_dialog_mutex)
 
-// The dialog on top of the list the menus last changed (0 if none is open).
+// The dialog on top (0 if none is open). For Answer's screens each keep
+// dialog lists of their own and take dialogs off them in more ways than the
+// one close call hooked here, so the answer is read from the game's lists
+// themselves: a list holds its dialogs from +4, bottom first, and their count
+// at +0x84. The lists are the ones dialogs have been opened on, the most
+// recently used first.
+std::vector<uint32_t> g_lists;  // most recently used last (guarded by g_dialog_mutex)
+
 uint32_t AcfaTopDialog(const uint8_t* base) {
   std::lock_guard<std::mutex> lock(g_dialog_mutex);
-  // An entry whose close was missed stays here after the game has dropped the dialog, and would pass for the top once the real
-  // top closes. The game's own stack of that list (entries from list + 4, their count at list + 0x84) says which are open.
-  auto top_of = [&](uint32_t list, const std::vector<uint32_t>& stack) -> uint32_t {
-    if (list < 0x1000) return 0;
-    const uint32_t n = GuestWord(base, list + 0x84);
-    for (auto d = stack.rbegin(); d != stack.rend(); ++d)
-      for (uint32_t i = 0; i < n && i < 32; ++i)
-        if (GuestWord(base, list + 4 + i * 4) == *d) return *d;
-    return 0;
-  };
-  auto it = g_dialog_stacks.find(g_last_list);
-  if (it != g_dialog_stacks.end())
-    if (const uint32_t d = top_of(it->first, it->second)) return d;
-  for (auto& [list, stack] : g_dialog_stacks)
-    if (const uint32_t d = top_of(list, stack)) return d;
+  for (auto list = g_lists.rbegin(); list != g_lists.rend(); ++list) {
+    if (*list < 0x10000 || *list >= 0xF0000000u) continue;
+    const uint32_t n = GuestWord(base, *list + 0x84);
+    if (n == 0 || n > 32) continue;
+    const uint32_t dialog = GuestWord(base, *list + 4 + (n - 1) * 4);
+    if (dialog >= 0x10000 && dialog < 0xF0000000u) return dialog;
+  }
   return 0;
 }
 
@@ -678,9 +683,17 @@ REX_HOOK_RAW(sub_82418960) {
     g_dialog_stacks[ctx.r3.u32].push_back(ctx.r4.u32);
     g_closed_dialogs.erase(ctx.r4.u32);
     g_last_list = ctx.r3.u32;
+    g_lists.erase(std::remove(g_lists.begin(), g_lists.end(), ctx.r3.u32), g_lists.end());
+    g_lists.push_back(ctx.r3.u32);
+    if (g_lists.size() > 24) g_lists.erase(g_lists.begin());
     if (IsSaveLoadDialog(base, ctx.r4.u32)) g_save_load_open.fetch_add(1);
   }
+  const uint32_t list = ctx.r3.u32;
   __imp__sub_82418960(ctx, base);
+  if (REXCVAR_GET(acfa_log_state)) {
+    REXLOG_INFO("[acfa] state: opened dialog {:08X} on list {:08X} (now {} on it)", opened, list,
+                GuestWord(base, list + 0x84));
+  }
   const AcfaKeepRegisters keep(ctx);  // (the original's result)
   AcfaControlMenuOnDialogOpen(ctx, base, opened);
 }
@@ -704,6 +717,27 @@ REX_HOOK_RAW(sub_82418A18) {
   }
 }
 
+// For the test tools (acfa_log_state): which dialog is on top and which of
+// its controls has the highlight, logged when either changes. As in Armored
+// Core 4, a dialog keeps its highlighted control at +0x68 and a control its id
+// at +4.
+namespace {
+void LogMenuState(const uint8_t* base) {
+  static uint32_t last_dialog = 0, last_id = 0xFFFFFFFFu;
+  const uint32_t dialog = AcfaTopDialog(base);
+  uint32_t id = 0;
+  if (dialog >= 0x10000) {
+    const uint32_t control = GuestWord(base, dialog + 0x68);
+    if (control >= 0x10000 && control < 0xF0000000u) id = GuestWord(base, control + 4);
+  }
+  if (dialog != last_dialog || id != last_id) {
+    last_dialog = dialog;
+    last_id = id;
+    REXLOG_INFO("[acfa] state: dialog {:08X} focus {:04X}", dialog, id);
+  }
+}
+}  // namespace
+
 // sub_82736DB0(user, state): XamInputGetState. wButtons is a big-endian word
 // at offset 4 of the state; X is 0x4000.
 void AcfaLogUser(const char* call, uint32_t user, uint64_t result);
@@ -724,6 +758,7 @@ REX_HOOK_RAW(sub_82736DB0) {
   }
   {
     const AcfaKeepRegisters keep(ctx);  // (the read's result is in r3)
+    if (user == 0 && REXCVAR_GET(acfa_log_state)) LogMenuState(base);
     if (user == 0) AcfaSplitProgress(ctx, base);
     ctx = keep.saved;
     AcfaKeyboardFilterPad(base, user, state);  // while the on-screen keyboard is up, the pad is its own

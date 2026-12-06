@@ -19,7 +19,7 @@
 // to Scr_SetDlgItemText but cannot compare with a Lua string. For yes / no
 // answers there is a second call: Sys_IsMenuDebug() ends in the native
 // sub_823E1280, which only ever returns 0; hooked, it returns 1 once after a
-// request whose answer was "1" or "restart" (AcfaVid_Flag in the script).
+// request whose answer was yes (AcfaVid_Flag in the script).
 //
 // VIDEO OPTIONS. The System menu's script (SystemSetting\MenuSysSelectScene.lua)
 // gets a handler for the VIDEO OPTIONS button, which opens the dialog
@@ -49,7 +49,7 @@
 
 #include "acfa_hooks.h"
 #include "acfa_keep_registers.h"
-#include "acfa_video_menu.h"
+#include "acfa_port_menu.h"
 
 namespace {
 
@@ -66,7 +66,9 @@ uint32_t Load32(const uint8_t* base, uint32_t addr) {
 constexpr char kVideoScript[] = R"lua(
 
 -- ---------------------------------------------------------------------------
--- Armored Core For Answer on Windows: VIDEO OPTIONS (added by the port)
+-- Armored Core For Answer on Windows: the port's settings screens (VIDEO
+-- OPTIONS, KEYBOARD / MOUSE, KEY CONFIGURATION), added by the port.
+-- One dialog shows a "page" at a time; the port says what is on it.
 -- ---------------------------------------------------------------------------
 local AcfaVid_Dialog = nil;
 local AcfaVid_Open   = false;
@@ -92,6 +94,15 @@ function   VideoOptDlg__ImportRuntimeClasses( Self)
 end
 function   VideoOptDlg__CreateMessageMap( Self)
 end
+-- Called every frame while the dialog is up: a key being chosen on KEY
+-- CONFIGURATION arrives by itself.
+function VideoOptDlg__Update( Self, dt )
+	if AcfaVid_Open then
+		if AcfaVid_Flag( 10000 ) then
+			AcfaVid_ShowAll();
+		end
+	end
+end
 
 -- The row the highlight is on, or 999 for OK / DEFAULT.
 function AcfaVid_FocusRow()
@@ -114,6 +125,28 @@ function AcfaVid_ShowValues()
 	AcfaVid_ShowHelp();
 end
 
+-- Everything on the page: its title, which rows it has, their names and values.
+function AcfaVid_ShowAll()
+	AcfaVid_Dialog:Scr_SetDlgItemText( "@VidTitle", AcfaVid_Ask( 8000 ) );
+	local Lost = false;
+	for i = 0, AcfaVid_Rows - 1 do
+		local Button = string.format( "@VidBtn%d", i );
+		local Used   = AcfaVid_Flag( 7000 + i );
+		if (not Used) and AcfaVid_Dialog:Scr_IsFocus( Button ) == 1 then
+			Lost = true;
+		end
+		AcfaVid_Dialog:Scr_SetDlgItemVisible( Button, Used );
+		AcfaVid_Dialog:Scr_SetDlgFocusEnable( Button, Used );
+		AcfaVid_Dialog:Scr_SetDlgItemVisible( string.format( "@VidTx%d", i ), Used );
+		AcfaVid_Dialog:Scr_SetDlgItemVisible( string.format( "@VidVal%d", i ), Used );
+		AcfaVid_Dialog:Scr_SetDlgItemText( string.format( "@VidTx%d", i ), AcfaVid_Ask( 1000 + i ) );
+	end
+	if Lost then
+		AcfaVid_Dialog:Scr_SetFocus( "@VidBtn0" );
+	end
+	AcfaVid_ShowValues();
+end
+
 function AcfaVid_Close( Self )
 	AcfaVid_Open = false;
 	Self:Scr_PopDialog( "@VideoOptionDlg" );
@@ -121,8 +154,8 @@ function AcfaVid_Close( Self )
 	Self:Scr_ShowDialog( m_SelectDialog );
 end
 
-function MenuSysSelectScene__OnBtnDlg_Video( Self )
-	AcfaVid_Ask( 0 );
+function AcfaVid_OpenPage( Self, Page )
+	AcfaVid_Ask( Page );
 	if AcfaVid_Dialog == nil then
 		AcfaVid_Dialog = Self:Scr_CreateDialog( "@VideoOptionDlg", "VideoOptDlg" );
 	end
@@ -130,9 +163,16 @@ function MenuSysSelectScene__OnBtnDlg_Video( Self )
 	Self:Scr_HideDialog( "@MenuSystem_$(Platform)" );
 	Self:Scr_PushDialog( "@VideoOptionDlg", 1234 );
 	Self:Scr_ShowDialog( AcfaVid_Dialog );
-	AcfaVid_Dialog:Scr_SetFocus( "@VidBtn0" );
 	AcfaVid_Open = true;
-	AcfaVid_ShowValues();
+	AcfaVid_ShowAll();
+	AcfaVid_Dialog:Scr_SetFocus( "@VidBtn0" );
+	AcfaVid_ShowHelp();
+end
+function MenuSysSelectScene__OnBtnDlg_Video( Self )
+	AcfaVid_OpenPage( Self, $PAGE_VIDEO$ );
+end
+function MenuSysSelectScene__OnBtnDlg_Input( Self )
+	AcfaVid_OpenPage( Self, $PAGE_INPUT$ );
 end
 
 function AcfaVid_Step( Self, Request )
@@ -142,7 +182,7 @@ function AcfaVid_Step( Self, Request )
 	local Row = AcfaVid_FocusRow();
 	if Row < 999 then
 		AcfaVid_Ask( Request + Row );
-		AcfaVid_ShowValues();
+		AcfaVid_ShowAll();
 	elseif AcfaVid_Dialog:Scr_IsFocus( "@VidBtnDefault" ) == 1 then
 		AcfaVid_Dialog:Scr_SetFocus( "@VidBtnOK" );
 		AcfaVid_ShowHelp();
@@ -164,9 +204,38 @@ function MenuSysSelectScene__OnVid_Focus( Self )
 	end
 end
 
+-- A on a row: some rows open another page, some start something (a key).
+function MenuSysSelectScene__OnVid_Press( Self )
+	if not AcfaVid_Open then
+		return;
+	end
+	local Row = AcfaVid_FocusRow();
+	if Row < 999 then
+		if AcfaVid_Flag( 9000 + Row ) then
+			AcfaVid_ShowAll();
+			AcfaVid_Dialog:Scr_SetFocus( "@VidBtn0" );
+			AcfaVid_ShowHelp();
+		else
+			AcfaVid_ShowAll();
+		end
+	end
+end
+
+-- After OK or after leaving: back to the page this one was opened from, or
+-- out to the System menu.
+function AcfaVid_Leave( Self )
+	if AcfaVid_Flag( $LEAVE$ ) then
+		AcfaVid_ShowAll();
+		AcfaVid_Dialog:Scr_SetFocus( "@VidBtn0" );
+		AcfaVid_ShowHelp();
+	else
+		AcfaVid_Close( Self );
+	end
+end
+
 function MenuSysSelectScene__OnVid_OK( Self )
 	local Restart = AcfaVid_Flag( $OK$ );
-	AcfaVid_Close( Self );
+	AcfaVid_Leave( Self );
 	if Restart then
 		AcfaVid_Ask( $ASK_RESTART$ );
 	end
@@ -174,10 +243,10 @@ end
 
 function MenuSysSelectScene__OnVid_Default( Self )
 	AcfaVid_Ask( $DEFAULT$ );
-	AcfaVid_ShowValues();
+	AcfaVid_ShowAll();
 end
 
--- Back: on VIDEO OPTIONS it leaves that screen (asking first if anything was
+-- Back: on one of our pages it leaves the page (asking first if anything was
 -- changed); otherwise it is the System menu's own.
 function MenuSysSelectScene__OnMenuSys_Exit( Self )
 	if AcfaVid_Open then
@@ -185,7 +254,7 @@ function MenuSysSelectScene__OnMenuSys_Exit( Self )
 			AcfaVid_Ask( $ASK_LEAVE$ );
 		else
 			AcfaVid_Ask( $REVERT$ );
-			AcfaVid_Close( Self );
+			AcfaVid_Leave( Self );
 		end
 		return;
 	end
@@ -195,16 +264,17 @@ end
 function MenuSysSelectScene__OnVid_LeaveYes( Self )
 	if AcfaVid_Open then
 		AcfaVid_Ask( $REVERT$ );
-		AcfaVid_Close( Self );
+		AcfaVid_Leave( Self );
 	end
 end
 )lua";
 
 constexpr char kVideoMessageMap[] = R"lua(
 	Self:Scr_RegisterMessageHandler( 33769 ,   $VIDEO_BUTTON$  ,   "@MenuSystem_$(Platform)" , "OnBtnDlg_Video")
+	Self:Scr_RegisterMessageHandler( 33769 ,   $INPUT_BUTTON$  ,   "@MenuSystem_$(Platform)" , "OnBtnDlg_Input")
 	Self:Scr_RegisterMessageHandler( 33769 ,   $OK_BUTTON$  ,   "@VideoOptionDlg" , "OnVid_OK")
 	Self:Scr_RegisterMessageHandler( 33769 ,   $DEFAULT_BUTTON$  ,   "@VideoOptionDlg" , "OnVid_Default")
-	Self:Scr_RegisterMessageHandler( 0 , 0,   40312  ,   40312  , "OnVid_Left")
+$ROW_HANDLERS$	Self:Scr_RegisterMessageHandler( 0 , 0,   40312  ,   40312  , "OnVid_Left")
 	Self:Scr_RegisterMessageHandler( 0 , 0,   40313  ,   40313  , "OnVid_Right")
 	Self:Scr_RegisterMessageHandler( 0 ,   256  ,   $FIRST_ROW$  ,   $DEFAULT_BUTTON$  , 2 , "OnVid_Focus")
 	Self:Scr_RegisterMessageHandler( 32782 ,   $LEAVE_TAG$  ,   1  ,   1  , "OnVid_LeaveYes")
@@ -217,19 +287,29 @@ void Replace(std::string& text, const std::string& what, const std::string& with
 }
 
 std::string Filled(std::string text) {
-  auto action = [](uint32_t a) { return std::to_string(kAcfaVideoOpAction * 1000 + a); };
-  Replace(text, "$ROWS$", std::to_string(kAcfaVideoRowCount));
+  auto action = [](uint32_t a) { return std::to_string(kAcfaMenuOpAction * 1000 + a); };
+  std::string row_handlers;
+  for (int i = 0; i < kAcfaMenuRowCount; ++i) {
+    row_handlers += "\tSelf:Scr_RegisterMessageHandler( 33769 ,   " + std::to_string(kAcfaMenuRowButtonBase + uint32_t(i)) +
+                    "  ,   \"@VideoOptionDlg\" , \"OnVid_Press\")\n";
+  }
+  Replace(text, "$ROW_HANDLERS$", row_handlers);
+  Replace(text, "$ROWS$", std::to_string(kAcfaMenuRowCount));
   Replace(text, "$CATEGORY$", std::to_string(kAcfaScriptCategory));
-  Replace(text, "$OK$", action(kAcfaVideoActionOk));
-  Replace(text, "$DEFAULT$", action(kAcfaVideoActionDefault));
-  Replace(text, "$REVERT$", action(kAcfaVideoActionRevert));
-  Replace(text, "$CHANGED$", action(kAcfaVideoActionChanged));
+  Replace(text, "$PAGE_VIDEO$", std::to_string(kAcfaMenuOpOpen * 1000 + kAcfaPageVideo));
+  Replace(text, "$PAGE_INPUT$", std::to_string(kAcfaMenuOpOpen * 1000 + kAcfaPageInput));
+  Replace(text, "$OK$", action(kAcfaMenuActionOk));
+  Replace(text, "$DEFAULT$", action(kAcfaMenuActionDefault));
+  Replace(text, "$REVERT$", action(kAcfaMenuActionRevert));
+  Replace(text, "$CHANGED$", action(kAcfaMenuActionChanged));
+  Replace(text, "$LEAVE$", action(kAcfaMenuActionLeave));
   Replace(text, "$ASK_LEAVE$", std::to_string(kAcfaScriptAskLeaveVideo));
   Replace(text, "$ASK_RESTART$", std::to_string(kAcfaScriptAskRestart));
   Replace(text, "$VIDEO_BUTTON$", std::to_string(kAcfaVideoOptionsButtonId));
-  Replace(text, "$OK_BUTTON$", std::to_string(kAcfaVideoOkButtonId));
-  Replace(text, "$DEFAULT_BUTTON$", std::to_string(kAcfaVideoDefaultButtonId));
-  Replace(text, "$FIRST_ROW$", std::to_string(kAcfaVideoRowButtonBase));
+  Replace(text, "$INPUT_BUTTON$", std::to_string(kAcfaInputOptionsButtonId));
+  Replace(text, "$OK_BUTTON$", std::to_string(kAcfaMenuOkButtonId));
+  Replace(text, "$DEFAULT_BUTTON$", std::to_string(kAcfaMenuDefaultButtonId));
+  Replace(text, "$FIRST_ROW$", std::to_string(kAcfaMenuRowButtonBase));
   Replace(text, "$LEAVE_TAG$", std::to_string(kAcfaAbandonPromptTag));
   return text;
 }
@@ -262,7 +342,7 @@ bool AcfaPatchSystemMenuScript(std::string& script, bool handlers, bool function
 }
 
 namespace {
-// 1 after a request whose answer was "1" or "restart", until it is read.
+// 1 after a request whose answer was yes, until it is read.
 uint32_t g_flag = 0;
 }  // namespace
 
@@ -284,9 +364,10 @@ REX_HOOK_RAW(sub_823E14E8) {
       AcfaAskRestart(ctx, base);
     }
   } else {
-    answer = AcfaVideoMenuRequest(request);
+    bool flag = false;
+    answer = AcfaPortMenuRequest(request, &flag);
+    g_flag = flag ? 1 : 0;
   }
-  g_flag = answer == "1" || answer == "restart" ? 1 : 0;
   // Let the game build its result from one of its own texts (menu text 2240,
   // "ENTER PILOT NAME", which its scripts ask for too), then put the answer in
   // the buffer the result points at.

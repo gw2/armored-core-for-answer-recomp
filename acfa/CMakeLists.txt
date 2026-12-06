@@ -24,10 +24,12 @@ set(ACFA_SOURCES
     src/acfa_controllers.cpp
     src/acfa_crashlog.cpp
     src/acfa_hooks.cpp
+    src/acfa_input_menu.cpp
     src/acfa_keyboard.cpp
     src/acfa_menu_patch.cpp
     src/acfa_mouse_look.cpp
     src/acfa_perf_overlay.cpp
+    src/acfa_port_menu.cpp
     src/acfa_regulations.cpp
     src/acfa_relaunch.cpp
     src/acfa_scripts.cpp
