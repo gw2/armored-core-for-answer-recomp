@@ -42,7 +42,7 @@ yet.
 - [x] NETWORK in the System menu: SYSTEM LINK's search sent to a typed address
 - [x] SPLIT-SCREEN with two controllers: works as the game is; each controller is its own player
 - [x] The CHANGE STORAGE hint is gone from the save lists
-- [x] A menu test suite, `tools\fa_menu_suite.ps1` (136 checks), and player instructions ([PLAYING.md](PLAYING.md))
+- [x] A menu test suite, `tools\fa_menu_suite.ps1` (136 checks; last run whole at 130), and player instructions ([PLAYING.md](PLAYING.md))
 - [x] Builds from a clean clone by the README's steps (code generation 89 s, build 137 s on this PC), and that build runs
 
 ## Not done yet
@@ -55,6 +55,8 @@ yet.
 - [ ] SPLIT-SCREEN: each player's own save (YES on "Load P2 data?"), which in the AC4 port needed player 2 to have a profile of their own.
 - [ ] Storage device options, the rest: CHANGE DESIGN / PAINT DATA STORAGE in GAME SETTINGS are still shown and do nothing (`@BtnDesignStore` / `@BtnPaintStore` of `@GameSettingDlg_xbox`; the pad's up and down pass through them, so taking them out means rewiring that). X on OPTION > REGULATIONS must stay: it reloads the regulation file.
 - [ ] FRAME RATE above 60. For Answer paces itself to 60. Its main loop is sub_823F66D0 > sub_823FC2C0 > sub_823FC250: a wait for the event its vertical-blank callback sub_823FA1C0 sets (replacing that wait alone gave 58, not 90), then a loop on sub_82754390 until fewer than two frames are queued. Whether the game keeps its speed at a higher rate is not known either.
+- [ ] Two things found reading `acfa_mouse_menu.cpp` afterwards, not changed because nothing could be run to check a change (see the Windows Security note below): (1) the hit test takes any shown control with an id, including plain pictures: the sort list's frame carries the list's id (04B0), so the pointer on the frame outside the rows asks the game to highlight a picture; hits should be kept to buttons (0x82068E30), selectors (0x82068F30), lists (0x820663E8) and grids. (2) In `HitTest`, a list row past the list's last entry leaves `out` holding that list while the loop goes on; it should be built in a local and copied only when it counts.
+- [ ] The lobby's RULES and MEMBERS pages with the mouse: the test for them was the one that raised the Windows Security question, and no test ran after it.
 - [ ] The suite, the rest: every control of every screen with a check of what it did. The end of `tests\fa_menu_cases.ps1` lists what is not covered.
 
 ## Open questions and things seen
@@ -65,6 +67,7 @@ yet.
 - FULLSCREEN and WINDOWED, and a resolution change from VIDEO OPTIONS, are not watched in For Answer (two windowed copies at 1280x720 are, from the command line).
 - A single-player mission with regulation 1.40 chosen has not been tried.
 - With INPUT DEVICE on KEYBOARD (pads ignored) the test pad stops working, so that mode is unwatched beyond the menu.
+- Windows Security: creating or searching a SYSTEM LINK match on the PC's own address makes Windows Firewall ask about `acfa.exe`. Until the user answers, the question lies over the game at every start and the test tools refuse to send any input (`Fa-Guard` in `tools\fa_nav.ps1`). Tests that stay on 127.0.0.2 / 127.0.0.3 (`tools\fa_mp2.ps1`) do not raise it. The menu suite's last full run (130 checks, all passing) and the ASSEMBLE group with the sort list (12 checks) were before it appeared.
 
 ## Notes for whoever continues
 

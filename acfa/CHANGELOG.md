@@ -40,7 +40,8 @@ The sort list with the mouse.
   switched ASSEMBLE's view in the suite (taken by the game three times; the
   three views were not looked at one by one).
 - The menu suite: 136 checks; its steps can press the middle and the side
-  button.
+  button. The six new checks passed in a run of the ASSEMBLE group; the whole
+  suite was last run, all passing, when it had 130.
 
 ## 0.5.7 – 2026-12-06
 
