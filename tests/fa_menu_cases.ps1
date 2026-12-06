@@ -136,7 +136,7 @@ $leftArrow = 476; $rightArrow = 1058
 # past the fourth and scrolling in LOAD GAME; SAVE GAME and DELETE; applying a
 # change with OK, DEFAULT, and the "abandon changes" question on the settings
 # pages; every value of every setting; KEY CONFIGURATION; typing a host address on NETWORK
-# (toolsa_mp2.ps1 -Join -TypeAddress does that); GAME SETTINGS'
+# (tools\fa_mp2.ps1 -Join -TypeAddress does that); GAME SETTINGS'
 # arrows and its storage buttons; equipping a part, the sort list and the view
 # switch in ASSEMBLE; everything inside TUNE, STABILIZER, PAINT, SHOP, DESIGN,
 # AC TEST and OPTION; the MULTI, SYSTEM LINK and LOBBY screens (driven by
