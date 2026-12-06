@@ -64,6 +64,12 @@ $leftArrow = 476; $rightArrow = 1058
             @{ Name = 'pointing at a slot does not change the slot'; Steps = 'hover 305,155 900'; NoLogRx = 'grid [0-9A-F]+ by' }
             @{ Name = 'a click on the third slot goes to it'; Steps = 'click 305,155 1500'; LogRx = 'grid [0-9A-F]+ by 2,0'; Shot = 'asm_slot3' }
             @{ Name = 'a click on the second slot goes on by one'; Steps = 'click 222,155 1500'; LogRx = 'grid [0-9A-F]+ by 1,0' }
+            @{ Name = 'the side button (X) opens the sort list'; Steps = 'hover 640,690 300; side 2500'; LogRx = 'key 5802 given'; Focus = '04B0' }
+            @{ Name = 'sort list: pointing at the third condition selects it'; Steps = 'hover 640,320 1200'; LogRx = 'list grid 04B0 by 0,2'; Shot = 'sort_list' }
+            @{ Name = 'sort list: pointing at the last one shown leaves the list alone'; Steps = 'hover 640,558 900'; NoLogRx = 'list grid 04B0 by' }
+            @{ Name = 'sort list: a click sorts by the condition'; Steps = 'click 640,320 2000'; LogRx = 'click on list grid 04B0', 'key 5801 given' }
+            @{ Name = 'sort list: a right click closes it'; Steps = 'hover 640,690 300; right 2500'; LogRx = 'key 5800 given'; NotFocus = '04B0' }
+            @{ Name = 'the middle button (Y) switches the view, three times round'; Steps = 'middle 1500; middle 1500; middle 1500'; LogRx = 'key 5803 given'; Shot = 'asm_view' }
         )
     }
     @{
@@ -229,8 +235,7 @@ $leftArrow = 476; $rightArrow = 1058
 # change with OK, DEFAULT, and the "abandon changes" question on the settings
 # pages; every value of every setting; KEY CONFIGURATION; typing a host address on NETWORK
 # (tools\fa_mp2.ps1 -Join -TypeAddress does that); GAME SETTINGS'
-# arrows and its storage buttons; equipping a part, the sort list and the view
-# switch in ASSEMBLE; buying and selling in SHOP and its SELL list; a tuned value kept; everything inside PAINT and DESIGN (they need paint data made first), AC TEST,
+# arrows and its storage buttons; equipping a part in ASSEMBLE; buying and selling in SHOP and its SELL list; a tuned value kept; everything inside PAINT and DESIGN (they need paint data made first), AC TEST,
 # the two NAME ENTRY keyboards of OPTION, OK and DEFAULT on its pages; the MULTI, SYSTEM LINK and LOBBY screens (driven by
 # tools\fa_mp2.ps1 instead); the pad on each of these (tools\fa_goto.ps1 uses
 # it to boot).

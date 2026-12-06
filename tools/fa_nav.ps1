@@ -111,3 +111,6 @@ function Fa-LogSince([string]$After, [int]$Max = 80, [string]$Pattern = 'mouse m
 }
 # Has the game log the top dialog's controls again (needs --acfa_log_mouse_menu=true).
 function Fa-Dump { Fa-MouseTo 300 300; Start-Sleep -Milliseconds 200; Fa-MouseTo 2 2; Start-Sleep -Milliseconds 400 }
+# The mouse's other buttons: middle (the game's Y), back side button (X), forward side button (START).
+function Fa-MiddleClick { if (-not (Nav-Focus)) { return }; [FaMs.Ms]::mouse_event(0x20, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [FaMs.Ms]::mouse_event(0x40, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300 }
+function Fa-SideClick([int]$Button = 1) { if (-not (Nav-Focus)) { return }; [FaMs.Ms]::mouse_event(0x80, 0, 0, $Button, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [FaMs.Ms]::mouse_event(0x100, 0, 0, $Button, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300 }

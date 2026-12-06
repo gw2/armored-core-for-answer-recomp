@@ -52,7 +52,7 @@ In TUNE, a click on a group along the top goes to it, pointing at one of the
 four rows goes into the group, the arrows at the ends of the bar step the
 value and a click on the row keeps it.
 
-Not everything takes the mouse yet. The sort list, PAINT and DESIGN's own
+Not everything takes the mouse yet. PAINT and DESIGN's own
 controls, AC TEST and the MATCH RESULTS screen need the pad or the keyboard; `acfa_mouse_menus = false` in `acfa.toml` turns the mouse off in the
 menus altogether.
 

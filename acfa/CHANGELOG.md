@@ -3,6 +3,21 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.8 – 2026-12-06
+
+The sort list with the mouse.
+
+- New: the sort list of ASSEMBLE and SHOP (X, the mouse's back side button)
+  takes the mouse: pointing at a condition selects it, a click sorts by it (A),
+  right click closes. It is a list of the kind KEY ASSIGN has, so the list
+  itself is moved.
+- Watched: the side button opens SORT CONDITION, the pointer on the third row
+  lights EN Cost, a click, right click closes it. The middle button (Y)
+  switched ASSEMBLE's view in the suite (taken by the game three times; the
+  three views were not looked at one by one).
+- The menu suite: 136 checks; its steps can press the middle and the side
+  button.
+
 ## 0.5.7 – 2026-12-06
 
 The mouse in OPTION, KEY ASSIGN and the save lists.

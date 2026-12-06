@@ -604,7 +604,12 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
         sub_82646B30(ctx, base);
       }
     }
-    if (left > 0) {
+    constexpr uint32_t kKeyAssignList = 0x238C;
+    if (left > 0 && hit.id != kKeyAssignList) {
+      // (Any other list of this kind, the sort list of ASSEMBLE and SHOP for one: a click on a row is A on it.)
+      if (log) REXLOG_INFO("[acfa] mouse menu: click on list grid {:04X}", hit.id);
+      QueueKey(kKeyA);
+    } else if (left > 0) {
       const float at = (mx - dx - hit.rect.l) / std::max(hit.rect.r - hit.rect.l, 1.0f);
       if (at >= 0.66f && at <= 0.74f) {
         if (log) REXLOG_INFO("[acfa] mouse menu: left arrow of list grid {:04X}", hit.id);

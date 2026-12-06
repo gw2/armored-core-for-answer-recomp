@@ -50,7 +50,8 @@ function FocusOf($lines) {
     return ''
 }
 
-# Steps: "hover x,y [ms]; click x,y [ms]; right [ms]; wheel n [ms]; wait ms; pad:<keys>" separated by ';'.
+# Steps: "hover x,y [ms]; click x,y [ms]; right [ms]; middle [ms]; side [ms]; wheel n [ms]; wait ms; pad:<keys>"
+# separated by ';' (middle is the game's Y, side the back side button, the game's X).
 # Positions are in the menu's 1280x720 space. The number after a mouse step is how long to wait after it (default 500 ms).
 function Run-Steps([string]$steps) {
     foreach ($s in ($steps -split ';')) {
@@ -63,6 +64,8 @@ function Run-Steps([string]$steps) {
             'click' { $xy = $p[1] -split ','; if ($p.Count -gt 2) { $settle = [int]$p[2] }; Fa-Click ([double]$xy[0]) ([double]$xy[1]) }
             'right' { if ($p.Count -gt 1) { $settle = [int]$p[1] }; Fa-RightClick }
             'wheel' { if ($p.Count -gt 2) { $settle = [int]$p[2] }; Fa-Wheel ([int]$p[1]) }
+            'middle' { if ($p.Count -gt 1) { $settle = [int]$p[1] }; Fa-MiddleClick }
+            'side' { if ($p.Count -gt 1) { $settle = [int]$p[1] }; Fa-SideClick 1 }
             'wait' { $settle = [int]$p[1] }
             default { throw "unknown step '$s'" }
         }
