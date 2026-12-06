@@ -27,9 +27,12 @@ function Fa-FocusTo([string]$Id, [string]$Key = 's', [int]$Max = 14) {
     }
     return ((Fa-Focus) -eq $Id)
 }
-function Fa-WaitLog([string]$Pattern, [int]$Seconds = 30) {
+# Waits for a log line matching $Pattern: one written after this call, or with
+# -From (a count from Fa-LogCount, taken before the action) after that point.
+function Fa-LogCount { @(Get-Content $script:FaLog -ErrorAction SilentlyContinue).Count }
+function Fa-WaitLog([string]$Pattern, [int]$Seconds = 30, [int]$From = -1) {
     $end = (Get-Date).AddSeconds($Seconds)
-    $from = @(Get-Content $script:FaLog -ErrorAction SilentlyContinue).Count
+    $from = if ($From -ge 0) { $From } else { Fa-LogCount }
     while ((Get-Date) -lt $end) {
         $lines = @(Get-Content $script:FaLog -ErrorAction SilentlyContinue)
         for ($i = $from; $i -lt $lines.Count; $i++) { if ($lines[$i] -match $Pattern) { return $true } }
@@ -42,3 +45,67 @@ function Fa-Press([string]$Id, [string]$Key = 's') {
     Nav-Keys 'space'
     return $true
 }
+
+# --- the mouse (the real pointer: the game window is brought to the front) ---
+#   Fa-MouseTo x y        move the pointer to a place in the menu's own 1280 x 720 space
+#   Fa-Click [x y]        left click (after moving, if a place is given)
+#   Fa-RightClick, Fa-Wheel <notches>  (positive = up)
+#   Fa-MousePark          put the pointer in the window's bottom right corner, off every control
+Add-Type -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint f, int dx, int dy, int d, UIntPtr e);
+'@ -Name Ms -Namespace FaMs -ErrorAction SilentlyContinue
+function Fa-Point([double]$x, [double]$y) {
+    $r = Nav-Rect
+    if (-not $r) { return @(0, 0) }
+    $w = $r.R - $r.L; $h = $r.B - $r.T
+    $s = [math]::Min($w / 1280.0, $h / 720.0)
+    return @([int]($r.L + ($w - 1280 * $s) / 2 + $x * $s), [int]($r.T + ($h - 720 * $s) / 2 + $y * $s))
+}
+function Fa-MouseTo([double]$x, [double]$y) {
+    if (-not (Nav-Focus)) { return }
+    $p = Fa-Point $x $y
+    for ($i = 1; $i -le 3; $i++) { [FaMs.Ms]::SetCursorPos($p[0] - 8 + 3 * $i, $p[1] - 8 + 3 * $i) | Out-Null; Start-Sleep -Milliseconds 20 }
+    [FaMs.Ms]::SetCursorPos($p[0], $p[1]) | Out-Null
+    Start-Sleep -Milliseconds 250
+}
+function Fa-Click([double]$x = -1, [double]$y = -1) {
+    if ($x -ge 0) { Fa-MouseTo $x $y }
+    [FaMs.Ms]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [FaMs.Ms]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 300
+}
+function Fa-RightClick {
+    if (-not (Nav-Focus)) { return }
+    [FaMs.Ms]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [FaMs.Ms]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 300
+}
+function Fa-Wheel([int]$Notches) {
+    if (-not (Nav-Focus)) { return }
+    [FaMs.Ms]::mouse_event(0x800, 0, 0, $Notches * 120, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300
+}
+function Fa-MousePark { Fa-MouseTo 1270 715 }
+
+# Starts the game and gets to the title menu with the mouse alone: a click
+# skips the opening movie, a click takes PRESS START.
+function Fa-MouseTitle([string[]]$GameArgs = @()) {
+    Get-Process acfa -ErrorAction SilentlyContinue | Stop-Process -Force
+    Nav-Launch (@('--acfa_log_state=true', '--acfa_log_mouse_menu=true') + $GameArgs)
+    if (-not (Fa-WaitLog 'movie open: .*opening' 90)) { return $false }
+    Start-Sleep -Seconds 3
+    Fa-Click 640 360
+    if (-not (Fa-WaitLog 'movie open: .*title_nosound' 20)) { return $false }
+    Start-Sleep -Seconds 4
+    Fa-Click 900 600
+    if (-not (Fa-WaitLog 'title state 8' 15)) { return $false }
+    Start-Sleep -Seconds 2
+    return $true
+}
+# The log's mouse-menu and state lines after the last line matching $After.
+function Fa-LogSince([string]$After, [int]$Max = 80, [string]$Pattern = 'mouse menu|\[acfa\]   |state: ') {
+    $l = @(Get-Content "$script:Root\acfa\run.log")
+    $m = $l | Select-String $After | Select-Object -Last 1
+    $i = if ($m) { $m.LineNumber - 1 } else { 0 }
+    $l[$i..($l.Count - 1)] | Where-Object { $_ -match $Pattern } | Select-Object -First $Max | ForEach-Object { $_.Substring([math]::Min(47, $_.Length)) }
+}
+# Has the game log the top dialog's controls again (needs --acfa_log_mouse_menu=true).
+function Fa-Dump { Fa-MouseTo 300 300; Start-Sleep -Milliseconds 200; Fa-MouseTo 2 2; Start-Sleep -Milliseconds 400 }

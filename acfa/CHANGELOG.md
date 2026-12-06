@@ -3,6 +3,49 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.4.0 – 2026-12-06
+
+The mouse in the menus (first part).
+
+- New: the mouse works the menus. Pointing puts the highlight on a button,
+  a left click presses it, a right click is B (back), the wheel moves up and
+  down, the middle button is Y, the side buttons X and START. A click skips
+  the opening movie and takes PRESS START BUTTON. `acfa_mouse_menus = false`
+  in `acfa.toml` turns it off.
+- Buttons, prompts (OK / CANCEL, YES / NO), the title menu, the save and load
+  slots, the mission menu, ACSIS and its sub-menus, the System menu, GAME
+  SETTINGS and the port's own pages (a click on a row's arrow steps it, with
+  the message Left or Right makes) all use the
+  game's own calls for "highlight this" and "press this"; no pad press is
+  made up. Greyed-out buttons (PARTNERSHIP before it opens) are passed over.
+- ASSEMBLE and SHOP: pointing at a part in the column selects it, a click on
+  the selected part is A (equip, buy), a click on a slot in the row along the
+  top goes to that slot. The selection there belongs to the game's script
+  (`Assemble\AssembleScene.lua`, `ShopScene.lua`), so the port adds a few
+  lines to both that ask the port what the pointer picked and step the
+  selection with the script's own functions.
+- Fixed while doing this: a click on PRESS START went on to the MULTI screen
+  by itself (the word the click sets is also how the game starts from an
+  invitation; it is now cleared as soon as the title has taken the start).
+- Watched, mouse only, no pad: opening movie skipped, PRESS START, title menu
+  (highlight follows the pointer), LOAD GAME, slot 1, both prompts, mission
+  menu (ACSIS and SYSTEM light up, PARTNERSHIP does not), ACSIS, ASSEMBLE
+  (a part picked: name, numbers and the AC change; third slot clicked: R BACK
+  UNIT; click on the selected part: the E mark and the AC's back unit
+  change), right click back to ACSIS. TUNE, STABILIZER, PAINT, SHOP, DESIGN
+  and OPTION open with a click and close with a right click. System menu:
+  VIDEO OPTIONS opens, a row lights up, right click closes; GAME SETTINGS:
+  two clicks on VOICE's left arrow moved its bar two steps.
+  Not done: TUNE's rows and bars, the sort list, PAINT and DESIGN's own
+  controls, dragging a slider or a scroll bar, the pause menu in a mission,
+  the MULTI screens. On those
+  the pointer highlights and presses plain buttons and nothing more. SHOP's
+  parts were not tried.
+- For testing: `tools\fa_mouse_menu.ps1 -To menu|acsis|assemble|system` gets
+  there with the mouse alone; `tools\fa_build.ps1` builds and prints the
+  compiler's errors; `--acfa_log_mouse_menu=true` logs the top dialog's
+  controls and what the pointer did.
+
 ## 0.3.0 – 2026-12-06
 
 Keyboard and mouse settings.

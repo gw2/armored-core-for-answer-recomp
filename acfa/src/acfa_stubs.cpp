@@ -27,15 +27,6 @@ void AcfaKeysMenuTick(PPCContext&, uint8_t*) {}
 bool AcfaKeysMenuOnCommand(PPCContext&, uint8_t*, uint32_t, uint32_t) { return false; }
 #endif
 
-#ifndef ACFA_HAVE_MOUSE_MENU
-rex::ui::WindowInputListener* AcfaMouseMenuListener() {
-  static rex::ui::WindowInputListener listener;
-  return &listener;
-}
-void AcfaMouseMenuSetHost(AcfaMouseMenuHost) {}
-void AcfaMouseMenuTick(PPCContext&, uint8_t*) {}
-void AcfaMouseMenuFrameKeys(PPCContext&, uint8_t*, uint32_t) {}
-#endif
 
 
 

@@ -1086,7 +1086,26 @@ bool InstallScripts(const std::filesystem::path& game_root, const std::filesyste
   // from without trouble, the game crashed when the System menu loaded: an
   // access violation on a loader thread, at an address that changed with the
   // script's text.)
-  const Bytes patched = bnd.WithFile(uint32_t(index), Bytes(script.begin(), script.end()), true);
+  Bytes patched = bnd.WithFile(uint32_t(index), Bytes(script.begin(), script.end()), true);
+  // ASSEMBLE and SHOP: the pointer's picks (acfa_scripts.cpp). (128: left as they are)
+  for (const char* name : {"Assemble\\AssembleScene.lua", "Assemble\\ShopScene.lua"}) {
+    if (test & 128) break;
+    FaBnd again;
+    const Bytes so_far = patched;
+    if (!again.Parse(&so_far)) break;
+    const int at = again.Find(name);
+    const auto text = at < 0 ? std::nullopt : again.Data(uint32_t(at));
+    if (!text) {
+      REXLOG_WARN("[acfa] menu: no {} in scene.bnd; the mouse will not select parts there", name);
+      continue;
+    }
+    std::string lua(text->begin(), text->end());
+    if (!AcfaPatchAssembleScript(lua)) {
+      REXLOG_WARN("[acfa] menu: {} is not the script this port knows; the mouse will not select parts there", name);
+      continue;
+    }
+    patched = again.WithFile(uint32_t(at), Bytes(lua.begin(), lua.end()), true);
+  }
   if (auto old = ReadFile(dest); !old || *old != patched) {
     std::filesystem::create_directories(dest.parent_path(), ec);
     if (!WriteFile(dest, patched)) return Fail(fmt::format("could not write {}", dest.string()));

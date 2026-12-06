@@ -49,6 +49,7 @@
 
 #include "acfa_hooks.h"
 #include "acfa_keep_registers.h"
+#include "acfa_mouse_menu.h"
 #include "acfa_port_menu.h"
 
 namespace {
@@ -171,6 +172,9 @@ end
 function MenuSysSelectScene__OnBtnDlg_Video( Self )
 	AcfaVid_OpenPage( Self, $PAGE_VIDEO$ );
 end
+function MenuSysSelectScene__OnBtnDlg_Desktop( Self )
+	AcfaVid_Ask( $ASK_QUIT$ );
+end
 function MenuSysSelectScene__OnBtnDlg_Input( Self )
 	AcfaVid_OpenPage( Self, $PAGE_INPUT$ );
 end
@@ -272,6 +276,7 @@ end
 constexpr char kVideoMessageMap[] = R"lua(
 	Self:Scr_RegisterMessageHandler( 33769 ,   $VIDEO_BUTTON$  ,   "@MenuSystem_$(Platform)" , "OnBtnDlg_Video")
 	Self:Scr_RegisterMessageHandler( 33769 ,   $INPUT_BUTTON$  ,   "@MenuSystem_$(Platform)" , "OnBtnDlg_Input")
+	Self:Scr_RegisterMessageHandler( 33769 ,   $DESKTOP_BUTTON$  ,   "@MenuSystem_$(Platform)" , "OnBtnDlg_Desktop")
 	Self:Scr_RegisterMessageHandler( 33769 ,   $OK_BUTTON$  ,   "@VideoOptionDlg" , "OnVid_OK")
 	Self:Scr_RegisterMessageHandler( 33769 ,   $DEFAULT_BUTTON$  ,   "@VideoOptionDlg" , "OnVid_Default")
 $ROW_HANDLERS$	Self:Scr_RegisterMessageHandler( 0 , 0,   40312  ,   40312  , "OnVid_Left")
@@ -305,6 +310,8 @@ std::string Filled(std::string text) {
   Replace(text, "$LEAVE$", action(kAcfaMenuActionLeave));
   Replace(text, "$ASK_LEAVE$", std::to_string(kAcfaScriptAskLeaveVideo));
   Replace(text, "$ASK_RESTART$", std::to_string(kAcfaScriptAskRestart));
+  Replace(text, "$ASK_QUIT$", std::to_string(kAcfaScriptAskQuit));
+  Replace(text, "$DESKTOP_BUTTON$", std::to_string(kAcfaQuitToDesktopButtonId));
   Replace(text, "$VIDEO_BUTTON$", std::to_string(kAcfaVideoOptionsButtonId));
   Replace(text, "$INPUT_BUTTON$", std::to_string(kAcfaInputOptionsButtonId));
   Replace(text, "$OK_BUTTON$", std::to_string(kAcfaMenuOkButtonId));
@@ -342,6 +349,90 @@ bool AcfaPatchSystemMenuScript(std::string& script, bool handlers, bool function
 }
 
 namespace {
+// ASSEMBLE and SHOP (Assemble\AssembleScene.lua, Assemble\ShopScene.lua): the
+// selected slot and part are the script's (its AcsisAdministrator object);
+// the two grids on the screen only show them. For the mouse the script asks
+// the port, once a frame from the update of a dialog that is always up there,
+// whether the pointer picked something, and steps its own selection there
+// with the functions its pad handlers use.
+constexpr char kAssembleScript[] = R"lua(
+AcfaAsm_Scene = nil;
+function AcfaAsm_Flag( Request )
+	Sys_GetString( $CATEGORY$, Request );
+	return (Sys_IsMenuDebug() == 1);
+end
+function AcfaAsm_Poll()
+	local Self = AcfaAsm_Scene;
+	if( Self == nil or m_AcsisAdmin == nil ) then
+		return;
+	end
+	if( AcfaAsm_Flag( $ASM_ANY$ ) == false ) then
+		return;
+	end
+	-- (Operation 1 is TUNE, whose two grids are the tuning groups and rows:
+	-- other handlers, not carried over. The picks are dropped unanswered.)
+	if( m_bSortView ~= 0 or m_bSystemCmd ~= 0 or m_AcsisAdmin:GetSelectOperation() == 1 ) then
+		return;
+	end
+	local n = 0;
+	while( n < 40 and AcfaAsm_Flag( $ASM_NEXT_PLACE$ ) ) do
+		AssembleAndShopSub___ChangeEquipPlace( Self, 1 );
+		n = n + 1;
+	end
+	while( n < 40 and AcfaAsm_Flag( $ASM_PREV_PLACE$ ) ) do
+		AssembleAndShopSub___ChangeEquipPlace( Self, -1 );
+		n = n + 1;
+	end
+	local moved = false;
+	while( n < 400 and AcfaAsm_Flag( $ASM_NEXT_PART$ ) ) do
+		m_AcsisAdmin:SelectNextParts();
+		moved = true;
+		n = n + 1;
+	end
+	while( n < 400 and AcfaAsm_Flag( $ASM_PREV_PART$ ) ) do
+		m_AcsisAdmin:SelectPrevParts();
+		moved = true;
+		n = n + 1;
+	end
+	if( moved ) then
+		AssembleAndShopSub___UpdateListCtrlAndPartsParamView();
+	end
+	if( AcfaAsm_Flag( $ASM_PRESS$ ) ) then
+		AssembleAndShopSub__OnBtnAccel_PartsAction( Self );
+	end
+end
+)lua";
+}  // namespace
+
+bool AcfaPatchAssembleScript(std::string& script) {
+  const std::string init = "function AssembleAndShopSub__Scr_InitMember( Self )";
+  const std::string updates[] = {"function PartsParamNormalDialog__Update( Self, dt)",
+                                 "function StabilizerNormalDialog__Update( Self, dt)"};
+  if (script.find(init) == std::string::npos || script.find("local m_AcsisAdmin") == std::string::npos ||
+      script.find("function AssembleAndShopSub___ChangeEquipPlace( Self, Add )") == std::string::npos ||
+      script.find("function AssembleAndShopSub___UpdateListCtrlAndPartsParamView()") == std::string::npos ||
+      script.find("function AssembleAndShopSub__OnBtnAccel_PartsAction( Self )") == std::string::npos) {
+    return false;
+  }
+  for (const auto& u : updates) {
+    const size_t at = script.find(u);
+    if (at == std::string::npos) return false;
+    script.insert(at + u.size(), "\n\tAcfaAsm_Poll();");
+  }
+  script.insert(script.find(init) + init.size(), "\n\tAcfaAsm_Scene = Self;");
+  std::string text = kAssembleScript;
+  Replace(text, "$CATEGORY$", std::to_string(kAcfaScriptCategory));
+  Replace(text, "$ASM_ANY$", std::to_string(kAcfaScriptAsmAny));
+  Replace(text, "$ASM_NEXT_PART$", std::to_string(kAcfaScriptAsmNextPart));
+  Replace(text, "$ASM_PREV_PART$", std::to_string(kAcfaScriptAsmPrevPart));
+  Replace(text, "$ASM_NEXT_PLACE$", std::to_string(kAcfaScriptAsmNextPlace));
+  Replace(text, "$ASM_PREV_PLACE$", std::to_string(kAcfaScriptAsmPrevPlace));
+  Replace(text, "$ASM_PRESS$", std::to_string(kAcfaScriptAsmPress));
+  script += text;
+  return true;
+}
+
+namespace {
 // 1 after a request whose answer was yes, until it is read.
 uint32_t g_flag = 0;
 }  // namespace
@@ -356,13 +447,17 @@ REX_HOOK_RAW(sub_823E14E8) {
   }
   const uint32_t request = ctx.r6.u32;
   std::string answer;
-  if (request == kAcfaScriptAskLeaveVideo || request == kAcfaScriptAskRestart) {
+  if (request == kAcfaScriptAskLeaveVideo || request == kAcfaScriptAskRestart || request == kAcfaScriptAskQuit) {
     const AcfaKeepRegisters keep(ctx);
     if (request == kAcfaScriptAskLeaveVideo) {
       AcfaAskAbandonChanges(ctx, base);
-    } else {
+    } else if (request == kAcfaScriptAskRestart) {
       AcfaAskRestart(ctx, base);
+    } else {
+      AcfaAskQuitToDesktop(ctx, base);
     }
+  } else if (request >= kAcfaScriptAsmAny && request <= kAcfaScriptAsmPress) {
+    g_flag = AcfaMouseMenuScriptRequest(request) ? 1 : 0;
   } else {
     bool flag = false;
     answer = AcfaPortMenuRequest(request, &flag);

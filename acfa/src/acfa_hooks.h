@@ -40,6 +40,8 @@ void AcfaDialogInUse(uint32_t dialog);  // takes the closed mark off
 // Raises the yes/no prompt asking whether to leave VIDEO OPTIONS and abandon
 // the changes made on it. Answering yes calls AcfaVideoMenuLeaveConfirmed.
 void AcfaAskAbandonChanges(PPCContext& ctx, uint8_t* base);
+// Raises "Returning to the desktop ... Continue?"; YES closes the game.
+void AcfaAskQuitToDesktop(PPCContext& ctx, uint8_t* base);
 
 // The picture is shown 16:9 in menus and movies and at the configured width
 // in gameplay (see acfa_hooks.cpp). video_mode_width therefore changes while
@@ -59,3 +61,5 @@ std::vector<std::pair<uint32_t, uint32_t>> AcfaAllDialogs();
 
 // A full-screen movie (the intro, cutscenes) is playing.
 bool AcfaMovieActive();
+// A mission, arena match or versus round is running (the player's HUD exists; pausing keeps it).
+bool AcfaInGameplay();

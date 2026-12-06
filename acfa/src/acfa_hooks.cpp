@@ -421,6 +421,11 @@ void AskQuitToDesktop(PPCContext& ctx, uint8_t* base) {
 }
 }  // namespace
 
+void AcfaAskQuitToDesktop(PPCContext& ctx, uint8_t* base) {
+  REXLOG_INFO("[acfa] menu: QUIT TO DESKTOP selected; asking for confirmation");
+  AskQuitToDesktop(ctx, base);
+}
+
 void AcfaAskAbandonChanges(PPCContext& ctx, uint8_t* base) {
   AskYesNo(ctx, base, g_abandon_prompt_text, kAbandonPrompt, sizeof(kAbandonPrompt), kAbandonPromptTag);
 }
@@ -448,12 +453,11 @@ REX_HOOK_RAW(sub_826E8880) {
     REXLOG_INFO("[acfa] command: id {:08X} code {:08X} (this {:08X}, lr {:08X})", ctx.r4.u32, ctx.r5.u32,
                 ctx.r3.u32, uint32_t(ctx.lr));
   }
-  if (ctx.r4.u32 == kAcfaQuitToDesktopButtonId && pressed) {
-    REXLOG_INFO("[acfa] menu: QUIT TO DESKTOP selected; asking for confirmation");
-    AskQuitToDesktop(ctx, base);
-    ctx.r3.u64 = 1;
-    return;
-  }
+  // (QUIT TO DESKTOP's press is answered by the System menu's script, which
+  // asks for the prompt: acfa_scripts.cpp. A press made with the game's own
+  // "press this control" call, as the mouse makes it, reaches the scripts but
+  // does not come through here as code 0x102.)
+  (void)pressed;
   if (message == kPromptAnswered && detail == kQuitToDesktopPromptTag) {
     if (ctx.r4.u32 == kAnswerYes) {
       REXLOG_INFO("[acfa] menu: QUIT TO DESKTOP confirmed");
@@ -627,6 +631,7 @@ bool IsSaveLoadDialog(const uint8_t* base, uint32_t dialog) {
 }  // namespace
 
 bool AcfaMovieActive() { return g_movie_active.load(); }
+bool AcfaInGameplay() { return g_in_gameplay.load(); }
 
 uint32_t g_last_list = 0;  // the dialog list that was last opened on (guarded by g_dialog_mutex)
 

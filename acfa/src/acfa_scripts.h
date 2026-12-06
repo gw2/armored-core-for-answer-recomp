@@ -13,9 +13,20 @@
 inline constexpr uint32_t kAcfaScriptCategory = 4500;
 inline constexpr uint32_t kAcfaScriptAskLeaveVideo = 20001;  // raise "leave without keeping changes?"
 inline constexpr uint32_t kAcfaScriptAskRestart = 20002;     // raise "restart now?"
+inline constexpr uint32_t kAcfaScriptAskQuit = 20003;        // raise "return to the desktop?"
+// ASSEMBLE and SHOP ask what the pointer picked (yes / no answers; see
+// kAssembleScript in acfa_scripts.cpp and acfa_mouse_menu.cpp):
+inline constexpr uint32_t kAcfaScriptAsmAny = 21000;        // is anything waiting?
+inline constexpr uint32_t kAcfaScriptAsmNextPart = 21001;   // one more step to the next part?
+inline constexpr uint32_t kAcfaScriptAsmPrevPart = 21002;
+inline constexpr uint32_t kAcfaScriptAsmNextPlace = 21003;  // one more step to the next slot?
+inline constexpr uint32_t kAcfaScriptAsmPrevPlace = 21004;
+inline constexpr uint32_t kAcfaScriptAsmPress = 21005;      // was the selected part clicked?
 
 // Adds VIDEO OPTIONS to the text of SystemSetting\MenuSysSelectScene.lua.
 // Returns false, leaving the text as it was, if the script is not the one
 // this port knows.
 // (<handlers> and <functions> leave a part out: a developer aid.)
 bool AcfaPatchSystemMenuScript(std::string& script, bool handlers = true, bool functions = true);
+// Adds the pointer's part of ASSEMBLE / SHOP to their script. False if the script is not the one this port knows.
+bool AcfaPatchAssembleScript(std::string& script);

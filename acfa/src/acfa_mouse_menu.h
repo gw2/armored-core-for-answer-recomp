@@ -28,3 +28,6 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base);
 
 // Called after the game has turned the frame's pad presses into messages: gives it the mouse's queued keys the same way.
 void AcfaMouseMenuFrameKeys(PPCContext& ctx, uint8_t* base, uint32_t app);
+
+// ASSEMBLE / SHOP: their script's question about what the pointer picked (kAcfaScriptAsm... in acfa_scripts.h).
+bool AcfaMouseMenuScriptRequest(uint32_t request);

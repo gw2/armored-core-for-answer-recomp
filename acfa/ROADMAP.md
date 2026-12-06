@@ -17,7 +17,7 @@ virtual pad. Nothing here has been played by a person yet.
 | 0.2 | Saves in the Saved Games folder, regulations | Done; regulations 1.30 / 1.40 need the player's own copy of the regulation save |
 | 0.3 | In-game video settings | Done: VIDEO OPTIONS, QUIT TO DESKTOP |
 | 0.4 | Graphical enhancements | Field of view, frame rate, performance overlay carried over; only field of view and the FPS readout watched |
-| 0.4.9x | Keyboard, mouse look, mouse menus | Keyboard and mouse look settings and key configuration done (menus watched, missions not); mouse in the menus not carried over |
+| 0.4.9x | Keyboard, mouse look, mouse menus | Keyboard and mouse look settings and key configuration done (menus watched, missions not); mouse in the menus: buttons, prompts, lists, ASSEMBLE done (0.4.0), the special screens not |
 | 0.5 | Multiplayer over IP | Not carried over |
 
 ## Done
@@ -39,7 +39,8 @@ virtual pad. Nothing here has been played by a person yet.
 ## Not done yet, in the order planned
 
 - [x] Keyboard play: KEYBOARD / MOUSE (INPUT DEVICE, MOUSE LOOK and its speeds) and KEY CONFIGURATION in the System menu (0.3.0). Open: a mission played with keys and mouse look has not been watched.
-- [ ] Mouse in the menus. AC4's code does not carry over (different menu code and screens); For Answer's dialogs and their scripts are the starting point.
+- [x] Mouse in the menus, first part (0.4.0): buttons, prompts, title menu, save slots, mission menu, ACSIS, System menu, ASSEMBLE's parts and slots.
+- [ ] Mouse in the menus, the rest: TUNE (rows and bars), the sort list, STABILIZER, PAINT, DESIGN, SHOP (same code as ASSEMBLE, untried), the selector rows of the game's own settings screens, the pause menu, MULTI, and dragging a scroll bar. Where a screen's selection is kept by its script (as in ASSEMBLE) the script gets a few lines that ask the port what the pointer picked: `kAssembleScript` in `acfa_scripts.cpp` is the pattern.
 - [ ] SYSTEM LINK between two copies, then ONLINE by address and the matchmaking server. The MULTI menu (ONLINE, SYSTEM LINK, SPLIT-SCREEN) opens; nothing past it has been tried except the SPLIT-SCREEN setup page.
 - [ ] Players 2 to 4 (sign-in and own data for split-screen)
 - [ ] Storage device options: CHANGE DESIGN / PAINT DATA STORAGE in GAME SETTINGS and the CHANGE STORAGE hints are still shown (they do nothing useful on a PC). X on OPTION > REGULATIONS must stay: it reloads the regulation file.
