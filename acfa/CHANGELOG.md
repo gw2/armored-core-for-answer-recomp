@@ -3,6 +3,37 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.2.2 – 2026-12-06
+
+The ACSIS menu, and regulations 1.30 / 1.40.
+
+- Fixed: the ACSIS (garage) top screen showed only the AC. Its menu (ASSEMBLE,
+  TUNE, STABILIZER, PAINT, SHOP, DESIGN, AC TEST, OPTION), title and frames
+  were not drawn, though the buttons worked. It happened with the game's own
+  unpatched files too. The SDK's exact way of drawing into render targets
+  (`render_target_path_d3d12 = "rov"`) draws it all. Watched: the whole ACSIS
+  screen, ASSEMBLE, TUNE, OPTION and REGULATIONS; a mission still looks right.
+- The two graphics settings the game needs (that one, and `readback_resolve =
+  "fast"` from 0.2.1) are now written to `acfa.toml` once, if the file does
+  not name them: they are read when the graphics start, before the port's
+  code can set them. (0.2.1 set the read-back from code, which worked for it;
+  the render-target path cannot be set that late.)
+- Regulations: the disc has 1.00, 1.10, 1.15 and 1.20. The later ones came
+  from Xbox Live and were kept on the console as a save, "Regulations Data
+  v1.40" (content `REGULAT0000`, holding `REGU.DAT`). New tool
+  `toolsa_regulation.py <package or zip>` unpacks a console's copy of that
+  save into the player's folder. When one is there the game is told at the
+  title to use the downloaded file instead of the disc's, and reads it when a
+  game is loaded. Watched: after LOAD GAME, OPTION > REGULATIONS lists 1.40
+  with its description (before the change it took X on that screen to load
+  it). Not done: fetching the file automatically (no public copy is known to
+  me), choosing 1.40 and playing with it.
+- Tools: `toolsa_goto.ps1 -To acsis`, `toolsa_try.ps1` (start with given
+  settings, walk somewhere, screenshot), `toolsa_fmg.py` (the game's
+  texts), `toolsa_lua.py` (a scene script without its boilerplate).
+- Known: `acfa_menu_test` has two more switches (32 and 64: the game reads its
+  own scene / menu archives).
+
 ## 0.2.1 – 2026-12-06
 
 The AC in missions.

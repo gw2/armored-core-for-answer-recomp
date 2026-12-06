@@ -16,6 +16,7 @@
 #include <thread>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <functional>
 #include <string>
 #include <utility>
@@ -32,6 +33,7 @@
 #include "acfa_keys_menu.h"
 #include "acfa_mouse_menu.h"
 #include "acfa_online.h"
+#include "acfa_userdata.h"
 #include "acfa_video_menu.h"
 
 REXCVAR_DECLARE(int32_t, video_mode_width);
@@ -169,41 +171,62 @@ REX_HOOK_RAW(sub_821DD3A8) {
 // After START is pressed, TitleScene step sub_823E05C0 decides whether to look
 // for a newer Regulations file on Xbox Live:
 //   - regulation manager says no check is needed  -> state 8 (title menu)
-//   - not signed in to Xbox Live                   -> YES/NO prompt "If you are
-//     not signed into Xbox Live, you cannot download the latest Regulations
-//     file. Continue with the default Regulations file?"
-//   - signed in                                    -> sub_823E00D8 starts the
-//     download, which can only fail now that the service is gone.
-// The complete regulation archive is installed from disk at startup instead
-// (see acfa_regulations.cpp), so always take the game's own "no check needed"
-// path: advance the scene straight to state 8, as its branch at 0x823E06B8
-// does.
+//   - not signed in to Xbox Live                   -> an OK-only notice, "You
+//     cannot check the regulations file because you are not registered with
+//     Xbox LIVE ..." (message 0x5280), then state 8
+//   - signed in                                    -> the check and download,
+//     which can only fail now that the service is gone.
+// So always take the game's own "no check needed" path: advance the scene
+// straight to state 8, as its branch at 0x823E06B8 does.
+//
+// Which regulations the game then uses is the regulation manager's flag at
+// +0x190 (sub_823FF700 sets it): 1 = the standard ones on the disc (1.00 to
+// 1.20), 0 = the downloaded file, which the console kept as a save
+// ("Regulations Data vX.XX", content REGULAT0000 holding REGU.DAT) and which
+// brings 1.30 and 1.40. The game reads that save when a game is loaded and on
+// OPTION > REGULATIONS > X. If the player has put the save in their folder
+// (toolsa_regulation.py does it from a console's copy) the flag is cleared
+// so that it is used; if not, it is set, so that the game does not complain
+// about a missing file. Seen 2026-12-06: with the save present and X pressed
+// on REGULATIONS, the list gained 1.40.
+// The "+0x188" flag (latest file downloaded from Xbox Live, which gates the
+// online menus) is left alone unless ONLINE is on.
 REXCVAR_DECLARE(bool, acfa_online);
+REXCVAR_DECLARE(std::string, user_data_root);
 REX_EXTERN(sub_823DFB50);  // TitleScene::SetState(this, state)
 
-//
-// Answering YES to that prompt runs sub_823E01B0, which sets the regulation
-// manager's "use the default (on-disc) Regulations file" flag (+0x190; set by sub_823E01B0) and
-// then moves to state 8. Without the flag the game looks for a downloaded
-// Regulations save on the storage device after loading a save and reports
-// "No Regulations file found on the storage device you selected", so set it
-// here exactly as YES would. The "+0x188" flag (latest file downloaded from
-// Xbox Live, which gates the online menus) is deliberately left alone.
+namespace {
+// Is there a regulation save in any profile of the player's folder?
+bool RegulationSaveInstalled() {
+  std::error_code ec;
+  std::filesystem::path root = REXCVAR_GET(user_data_root);
+  if (root.empty()) root = AcfaUserDataRoot();
+  if (root.empty()) return false;
+  for (const auto& profile : std::filesystem::directory_iterator(root, ec)) {
+    if (std::filesystem::is_regular_file(profile.path() / "465307DA" / "00000001" / "REGULAT0000" / "REGU.DAT", ec)) {
+      return true;
+    }
+  }
+  return false;
+}
+}  // namespace
+
 REX_HOOK_RAW(sub_823E05C0) {
   constexpr uint32_t kRegulationManagerPtr = 0x82C98960;
-  constexpr uint32_t kAcceptedFlagOffset = 0x190;
+  constexpr uint32_t kUseStandardFlagOffset = 0x190;
   const uint8_t* p = base + kRegulationManagerPtr;
   const uint32_t manager = (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) |
                            (uint32_t(p[2]) << 8) | uint32_t(p[3]);
+  const bool downloaded = RegulationSaveInstalled();
   if (manager != 0) {
-    const uint8_t one_be[4] = {0, 0, 0, 1};
-    std::memcpy(base + manager + kAcceptedFlagOffset, one_be, sizeof(one_be));
-    // ONLINE: the Xbox Live submenu (RANKED / PLAYER MATCH ...) refuses with "The Regulations file has not been fully checked"
-    // unless the "latest file downloaded" flag (+0x188) is set. The complete archive is on disk (acfa_regulations.cpp), so the
-    // file is as checked as it can be.
+    const uint8_t one_be[4] = {0, 0, 0, 1}, zero_be[4] = {0, 0, 0, 0};
+    std::memcpy(base + manager + kUseStandardFlagOffset, downloaded ? zero_be : one_be, 4);
+    // ONLINE: the Xbox Live submenu refuses with "the regulations file has not been checked or downloaded" unless the
+    // "latest file downloaded" flag (+0x188) is set.
     if (REXCVAR_GET(acfa_online)) std::memcpy(base + manager + 0x188, one_be, sizeof(one_be));
   }
-  REXLOG_INFO("[acfa] title: skipping the Xbox Live regulation check (manager {:08X})", manager);
+  REXLOG_INFO("[acfa] title: skipping the Xbox Live regulation check (manager {:08X}); regulations: {}", manager,
+              downloaded ? "the downloaded file in the player's folder" : "the disc's (no downloaded file installed)");
   AcfaKeysTitlePassed();
   ctx.r4.u64 = 8;
   sub_823DFB50(ctx, base);

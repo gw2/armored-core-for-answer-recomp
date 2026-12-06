@@ -29,6 +29,12 @@ bool AcfaRepairConfigPaths(const std::filesystem::path& config_file);
 bool AcfaUpdateConfigValues(const std::filesystem::path& config_file,
                            const std::vector<std::pair<std::string, std::string>>& values);
 
+// Adds `key = value` lines for the keys the settings file does not have yet
+// (the file is created if it is not there) and leaves every other line alone.
+// For settings that must be in place before the SDK reads the file.
+bool AcfaAddConfigDefaults(const std::filesystem::path& config_file,
+                           const std::vector<std::pair<std::string, std::string>>& values);
+
 // Folder inside the user data root that holds regulation.bin.
 inline std::filesystem::path AcfaRegulationDir(const std::filesystem::path& user_root) {
   return user_root / "regulations";

@@ -120,20 +120,6 @@ class AcfaApp : public rex::ReXApp {
   // elsewhere never reaches the game.) The mouse-over-overlay part of the
   // SDK's test stays.
   void OnPostSetup() override {
-    // For Answer paints the mission's AC by drawing its textures on the
-    // graphics card and reading the result back. With the SDK's default (no
-    // read-back) the AC in a mission is black with red stripes, while the one
-    // in the garage, which is drawn directly, is fine. "fast" is enough and
-    // held 60 frames a second; "full" also works (58). Seen 2026-12-06 in
-    // "Attack on Line Ark". The setting belongs to the graphics plugin, so it
-    // can only be set once that is loaded (it applies while running); a
-    // settings file or the command line that names another mode than "none"
-    // keeps it.
-    if (rex::cvar::GetFlagByName("readback_resolve") == "none") {
-      const bool ok = rex::cvar::SetFlagByName("readback_resolve", "fast");
-      REXLOG_INFO("[acfa] graphics: render-to-texture read-back {} (needed for the AC's paint in missions)",
-                  ok ? "set to fast" : "could not be turned on");
-    }
     AcfaKeysApplyDefaultBindings();
     // Our device assignment (the default, plus the keyboard-only switch).
     if (runtime()) {
@@ -290,6 +276,28 @@ class AcfaApp : public rex::ReXApp {
     // them right before the SDK loads it. (Logging isn't up yet, so the
     // outcome is reported in OnPostInitLogging.)
     config_repaired_ = AcfaRepairConfigPaths(paths.config_path);
+
+    // Two graphics settings For Answer needs. They belong to the graphics
+    // plugin and are read when the graphics start, which is before any of
+    // this application's later hooks run (setting them from code was tried
+    // and came too late), so they are written to the settings file, once, if
+    // it does not name them. The player can change them there.
+    //
+    // render_target_path_d3d12 = "rov": with the SDK's default way of drawing
+    // into render targets the ACSIS (garage) top screen shows only the AC: its
+    // menu, title and frames are missing, though the buttons work. That
+    // screen draws the AC into a render target of its own that overlaps the
+    // main one in the console's memory. The SDK's exact path ("rov") draws it
+    // all. Seen 2026-12-06, also with the game's own unpatched files.
+    //
+    // readback_resolve = "fast": the game paints the mission's AC by drawing
+    // its textures on the graphics card and reading the result back. Without
+    // read-back the AC in a mission is black with red stripes, while the one
+    // in the garage, which is drawn directly, is fine. "fast" is enough and
+    // held 60 frames a second; "full" also works (58). Seen 2026-12-06 in
+    // "Attack on Line Ark".
+    AcfaAddConfigDefaults(paths.config_path,
+                          {{"render_target_path_d3d12", "\"rov\""}, {"readback_resolve", "\"fast\""}});
     settings_file_ = paths.config_path;
 
     if (paths.game_data_root.empty()) {

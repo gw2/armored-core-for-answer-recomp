@@ -1099,6 +1099,7 @@ std::vector<AcfaFileRedirect> AcfaInstallSystemMenuPatch(const std::filesystem::
   for (const char* language : {"us", "fr", "es"}) {
     const auto archive = game_root / "bind" / "lang" / language / "menu.bnd";
     if (!std::filesystem::is_regular_file(archive, ec)) continue;
+    if (REXCVAR_GET(acfa_menu_test) & 64) continue;  // (64: the game reads its own menu archives)
     const auto dest_dir = title_cache / "patched" / "lang" / language;
     const auto dest = dest_dir / "menu.bnd";
     const auto stamp_file = dest_dir / "menu.bnd.acfapatch";
