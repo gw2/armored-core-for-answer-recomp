@@ -44,6 +44,10 @@ The mouse in OPTION, KEY ASSIGN and the save lists.
   GUIDE is the only hint left.
 - The menu suite has SAVE GAME, DELETE GAME, OPTION (with COCKPIT, CONTROL
   OPTIONS, KEY ASSIGN, REGULATIONS) and the PAINT question: 130 checks.
+- Checked: a clean clone of the repository builds by the README's steps (the
+  extracted game and the SDK linked in beside it): code generation, configure
+  and build all succeed, and the program it makes starts and reaches the title
+  menu.
 
 ## 0.5.6 – 2026-12-06
 

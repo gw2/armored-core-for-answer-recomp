@@ -43,6 +43,7 @@ yet.
 - [x] SPLIT-SCREEN with two controllers: works as the game is; each controller is its own player
 - [x] The CHANGE STORAGE hint is gone from the save lists
 - [x] A menu test suite, `tools\fa_menu_suite.ps1` (130 checks), and player instructions ([PLAYING.md](PLAYING.md))
+- [x] Builds from a clean clone by the README's steps (code generation 89 s, build 137 s on this PC), and that build runs
 
 ## Not done yet
 
@@ -55,7 +56,6 @@ yet.
 - [ ] Storage device options, the rest: CHANGE DESIGN / PAINT DATA STORAGE in GAME SETTINGS are still shown and do nothing (`@BtnDesignStore` / `@BtnPaintStore` of `@GameSettingDlg_xbox`; the pad's up and down pass through them, so taking them out means rewiring that). X on OPTION > REGULATIONS must stay: it reloads the regulation file.
 - [ ] FRAME RATE above 60. For Answer paces itself to 60. Its main loop is sub_823F66D0 > sub_823FC2C0 > sub_823FC250: a wait for the event its vertical-blank callback sub_823FA1C0 sets (replacing that wait alone gave 58, not 90), then a loop on sub_82754390 until fewer than two frames are queued. Whether the game keeps its speed at a higher rate is not known either.
 - [ ] The suite, the rest: every control of every screen with a check of what it did. The end of `tests\fa_menu_cases.ps1` lists what is not covered.
-- [ ] A build from a clean clone, following the README's steps.
 
 ## Open questions and things seen
 
