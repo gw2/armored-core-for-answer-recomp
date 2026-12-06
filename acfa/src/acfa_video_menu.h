@@ -8,14 +8,12 @@
 #include <utility>
 #include <vector>
 
-#include <rex/ppc.h>
-
 // The screen is a dialog added to the System menu layout by
-// acfa_menu_patch.cpp: a copy of the game's Regulations dialog with one
-// selector row per setting. These values tie the layout to the code.
-inline constexpr char kAcfaVideoDialogName[] = "VideoOption";  // dialog name in the layout
-inline constexpr uint32_t kAcfaVideoDialogId = 0x389;          // the game's own end at 0x388
-inline constexpr uint32_t kAcfaVideoRowButtonBase = 0x2410;    // row i's button id is base + i
+// acfa_menu_patch.cpp ("@VideoOptionDlg": a copy of the game's GAME SETTINGS
+// dialog with one row per setting) and driven by a script added to the System
+// menu's own (acfa_scripts.cpp). These values tie the three together.
+inline constexpr uint32_t kAcfaVideoRowButtonBase = 0x2410;  // row i's button id is base + i
+inline constexpr uint32_t kAcfaVideoOkButtonId = 0x2430, kAcfaVideoDefaultButtonId = 0x2431;
 inline constexpr int kAcfaVideoRowCount = 11;
 
 // Row labels, in order. The layout patch writes them into the dialog.
@@ -24,6 +22,22 @@ inline constexpr const char16_t* kAcfaVideoRowLabels[kAcfaVideoRowCount] = {
     u"ANTI-ALIASING", u"TEXTURE FILTERING", u"VSYNC", u"FRAME RATE",        u"VARIABLE REFRESH",
     u"PERFORMANCE OVERLAY",
 };
+
+// What the script asks for: request = operation * 1000 + argument. The answer
+// is a text.
+inline constexpr uint32_t kAcfaVideoOpOpen = 0;    // the screen opens; answer: number of rows
+inline constexpr uint32_t kAcfaVideoOpLabel = 1;   // + row: its name
+inline constexpr uint32_t kAcfaVideoOpValue = 2;   // + row: its value as shown
+inline constexpr uint32_t kAcfaVideoOpHelp = 3;    // + row: its description (row 999: the buttons')
+inline constexpr uint32_t kAcfaVideoOpLeft = 4;    // + row: step the value down; answer: the new value
+inline constexpr uint32_t kAcfaVideoOpRight = 5;   // + row: step the value up; answer: the new value
+inline constexpr uint32_t kAcfaVideoOpAction = 6;  // + one of the actions below
+inline constexpr uint32_t kAcfaVideoActionOk = 0;       // keep and save; answer "restart" if a restart is needed
+inline constexpr uint32_t kAcfaVideoActionDefault = 1;  // standard values
+inline constexpr uint32_t kAcfaVideoActionRevert = 2;   // leave: put back what was there when the screen opened
+inline constexpr uint32_t kAcfaVideoActionChanged = 3;  // answer "1" if anything differs from when the screen opened
+inline constexpr uint32_t kAcfaVideoActionRestart = 4;  // restart the game now
+std::string AcfaVideoMenuRequest(uint32_t request);
 
 // What the screen needs from the host application.
 // Writes `key = value` pairs to the settings file through the host. Other
@@ -45,13 +59,6 @@ struct AcfaVideoHost {
 };
 void AcfaVideoMenuSetHost(AcfaVideoHost host);
 
-// Tells the screen whether the patched layout (with the dialog in it) was
-// installed. Without it the screen is never created.
+// Tells the screen whether the patched layout and script were installed.
 void AcfaVideoMenuSetAvailable(bool available);
-
-// Called from the menu command hook (sub_824DBE60). Returns true if the
-// command was for this screen and has been dealt with.
-bool AcfaVideoMenuOnCommand(PPCContext& ctx, uint8_t* base, uint32_t control_id, uint32_t code);
-
-// The player confirmed leaving VIDEO OPTIONS without keeping their changes.
-void AcfaVideoMenuLeaveConfirmed(PPCContext& ctx, uint8_t* base);
+bool AcfaVideoMenuAvailable();

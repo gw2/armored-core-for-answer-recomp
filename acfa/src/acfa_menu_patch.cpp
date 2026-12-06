@@ -55,10 +55,18 @@
 
 #include <fmt/format.h>
 
+#include <rex/cvar.h>
 #include <rex/logging.h>
 
 #include "acfa_hooks.h"
+#include "acfa_scripts.h"
 #include "acfa_video_menu.h"
+
+REXCVAR_DEFINE_INT32(acfa_menu_test, 0, "ACFA",
+                     "Developer aid, for finding which menu addition breaks: 1 = leave the scripts alone, "
+                     "2 = no VIDEO OPTIONS dialog in the layout, 4 = no added message handlers in the script, "
+                     "8 = no added functions in the script, "
+                     "16 = the added rows are left out of the opening animation (add the numbers to combine)");
 
 namespace {
 
@@ -408,19 +416,36 @@ class FaBnd {
     return Bytes(raw_->begin() + offset, raw_->begin() + offset + stored);
   }
 
-  // A copy of the archive in which file `i` holds `data` instead. The new
-  // bytes go at the end and the file's table entry is pointed at them; every
-  // other byte stays where it was.
-  Bytes WithFile(uint32_t i, const Bytes& data) const {
-    Bytes out = *raw_;
-    PadTo16(out);
-    const size_t e = 0x20 + size_t(i) * entry_size_;
-    const Bytes stored = (out[e] & 1) ? ZlibStore(data) : data;
-    Put32(out, e + 4, uint32_t(stored.size()));
-    Put32(out, e + 8, uint32_t(out.size()));
-    Put32(out, e + entry_size_ - 4, uint32_t(data.size()));
-    out.insert(out.end(), stored.begin(), stored.end());
-    PadTo16(out);
+  // A copy of the archive in which file `i` holds `data` instead. The header,
+  // the file table and the names are kept; the files' bytes are laid out
+  // again in table order, each on a 16-byte boundary, the way the game's own
+  // archives are. (A first version left everything in place and put the new
+  // bytes at the end of the file: fine for the menu archive, but with the
+  // scene archive done that way the game crashed when a script was loaded.)
+  // <raw> stores the new bytes as they are (the file's "compressed" flag is
+  // cleared) instead of in a zlib wrapper.
+  Bytes WithFile(uint32_t i, const Bytes& data, bool raw = false) const {
+    uint32_t first_data = uint32_t(raw_->size());
+    for (uint32_t k = 0; k < count_; ++k) {
+      first_data = std::min(first_data, Be32(*raw_, 0x20 + size_t(k) * entry_size_ + 8));
+    }
+    Bytes out(raw_->begin(), raw_->begin() + first_data);
+    for (uint32_t k = 0; k < count_; ++k) {
+      const size_t e = 0x20 + size_t(k) * entry_size_;
+      out.resize((out.size() + 15) & ~size_t(15), 0);
+      const uint32_t offset = uint32_t(out.size());
+      if (k == i) {
+        if (raw) out[e] &= uint8_t(~1);
+        const Bytes stored = (out[e] & 1) ? ZlibStore(data) : data;
+        Put32(out, e + 4, uint32_t(stored.size()));
+        Put32(out, e + entry_size_ - 4, uint32_t(data.size()));
+        out.insert(out.end(), stored.begin(), stored.end());
+      } else {
+        const uint32_t stored = Be32(*raw_, e + 4), old = Be32(*raw_, e + 8);
+        out.insert(out.end(), raw_->begin() + old, raw_->begin() + old + stored);
+      }
+      Put32(out, e + 8, offset);
+    }
     return out;
   }
 
@@ -782,7 +807,7 @@ class SystemMenu {
       // Make the copy appear with the rest of the screen. (An object the
       // opening animation does not list is simply there from the start, so a
       // missing entry is not an error.)
-      layout_.CloneScenarioObject(u"Start_@MenuSystem_xbox", source_name, o.name);
+      if (!(REXCVAR_GET(acfa_menu_test) & 16)) layout_.CloneScenarioObject(u"Start_@MenuSystem_xbox", source_name, o.name);
       dialog_.objects.insert(dialog_.objects.begin() + copy.source + 1, std::move(o));
     }
     return true;
@@ -850,6 +875,164 @@ bool PatchSystemMenu(Layout& layout, bool video) {
          menu.RelabelExit(u"QUIT TO TITLE");
 }
 
+// ---------------------------------------------------------------------------
+// VIDEO OPTIONS dialog
+// ---------------------------------------------------------------------------
+
+// Adds a "@VideoOptionDlg" dialog: a copy of the GAME SETTINGS dialog
+// ("@GameSettingDlg_xbox": slider rows, two storage buttons, OK, DEFAULT, a
+// help line) in which the slider rows are replaced by one row per video
+// setting. A row is the game's own row frame (a button, which draws the two
+// arrows as well), a name on the left and a value text between the arrows. The
+// script in acfa_scripts.cpp opens the dialog and fills in the values.
+bool AddVideoDialog(Layout& layout) {
+  const Object* source = layout.Dialog(u"@GameSettingDlg_xbox");
+  if (!source) return false;
+  Object dialog = *source;
+  dialog.name = layout.AddString(u"@VideoOptionDlg");
+  // A dialog's header names its opening animation: the scenario's number in
+  // the high half of this word and 0x8000 + the number in the low half
+  // (0xFFFFFFFF = none). The copy must not keep the original's, which lists
+  // objects by name that the copy no longer has (the game crashed on that).
+  if (dialog.rest.size() < 8) return false;
+  dialog.rest[7] = 0xFFFFFFFFu;
+
+  // The row frame: the game's ("GameSettingボタン": a border, the two arrows
+  // and the slider's track) without the track, as a dialog of its own.
+  const Object* frame_source = layout.Dialog(u"GameSettingボタン");
+  if (!frame_source) return false;
+  Object frame = *frame_source;
+  frame.name = layout.AddString(u"VidRowFrame");
+  frame.objects.erase(std::remove_if(frame.objects.begin(), frame.objects.end(),
+                                     [&](const Object& o) { return layout.String(o.name) == u"BGMFrame"; }),
+                      frame.objects.end());
+  if (frame.objects.size() + 1 != frame_source->objects.size()) return false;
+  // (dialogs refer to each other by position, so new ones go at the end)
+  const uint16_t frame_index = uint16_t(layout.Dialogs().size());
+  layout.Dialogs().push_back(std::move(frame));
+
+  auto find = [&](std::u16string_view name) -> Object* {
+    for (Object& o : dialog.objects) {
+      if (layout.String(o.name) == name) return &o;
+    }
+    return nullptr;
+  };
+  // The parts of the first slider row (BRIGHTNESS) that a video row is made of.
+  const Object* row_button = find(u"@BtnBright");
+  const Object* row_label = find(u"TxBright");
+  const Object* row_min = find(u"TxBrightLow");  // "MIN", left of the slider: the value text's style
+  Object* ok = find(u"@BtnOK");
+  Object* fallback = find(u"@BtnDefault");
+  Object* help = find(u"@SysTxHelp");
+  Object* title = find(u"GAME SETTING");
+  Object* divider = find(u"仕切り");
+  const Object* plain = find(u"SYSTEM");  // any object with a "Static" control
+  if (!row_button || !row_label || !row_min || !ok || !fallback || !help || !title || !divider || !plain) return false;
+  auto is_message_text = [](const Object& o) { return o.shape.size() == 36 && o.shape[0x17] == 1; };
+  if (row_button->ctrl.size() < 24 || ok->ctrl.size() < 24 || fallback->ctrl.size() < 24 ||
+      row_button->shape.size() < 8 || !is_message_text(*row_label) || !is_message_text(*row_min) ||
+      !is_message_text(*title) || help->shape.size() != 32 || divider->shape.size() < 8) {
+    return false;
+  }
+  const Object button_t = *row_button, label_t = *row_label, value_t = *row_min;
+  const int row_top = Be16(button_t.shape, 2);
+
+  // The title under SYSTEM.
+  title->shape[0x17] = 0;
+  title->shape.resize(32);
+  Put32(title->shape, 28, layout.AddString(u"VIDEO OPTIONS"));
+
+  // The help line: the game's fills itself in from the highlighted control's
+  // id, which knows nothing of our rows; make it a plain text the script sets.
+  help->name = layout.AddString(u"@VidHelp");
+  help->ctrl_type = plain->ctrl_type;
+  help->ctrl = plain->ctrl;
+
+  // OK and DEFAULT get ids of their own and new neighbours.
+  const uint32_t first_row = kAcfaVideoRowButtonBase, last_row = kAcfaVideoRowButtonBase + kAcfaVideoRowCount - 1;
+  constexpr uint32_t kAuto = 0x96;
+  ok->name = layout.AddString(u"@VidBtnOK");
+  Put32(ok->ctrl, 0, kAcfaVideoOkButtonId);
+  Put32(ok->ctrl, 8, last_row);                     // up
+  Put32(ok->ctrl, 12, first_row);                   // down
+  Put32(ok->ctrl, 16, kAcfaVideoDefaultButtonId);   // left
+  Put32(ok->ctrl, 20, kAuto);                       // right
+  fallback->name = layout.AddString(u"@VidBtnDefault");
+  Put32(fallback->ctrl, 0, kAcfaVideoDefaultButtonId);
+  Put32(fallback->ctrl, 8, last_row);
+  Put32(fallback->ctrl, 12, first_row);
+  Put32(fallback->ctrl, 16, kAuto);
+  Put32(fallback->ctrl, 20, kAcfaVideoOkButtonId);
+
+  // Everything that belongs to the sliders and the storage buttons goes.
+  auto gone = [&](const Object& o) {
+    const std::u16string name = layout.String(o.name);
+    for (const char16_t* prefix : {u"TxBright", u"TxBgm", u"TxSe", u"TxVoice", u"TxVib", u"TxChg", u"@Sld", u"@BtnBright",
+                                   u"@BtnBgm", u"@BtnSe", u"@BtnVoice", u"@BtnVibration", u"@BtnDesignStore",
+                                   u"@BtnPaintStore", u"Disable_", u"黒_非選択ボタン1"}) {
+      if (name.rfind(prefix, 0) == 0) return true;
+    }
+    return false;
+  };
+  dialog.objects.erase(std::remove_if(dialog.objects.begin(), dialog.objects.end(), gone), dialog.objects.end());
+  divider = find(u"仕切り");  // (the objects moved)
+
+  // The rows: eleven fit between the title and the OK button at 41 pixels a row.
+  constexpr int kFirstTop = 110, kPitch = 41;
+  auto move_to = [](Object& o, int dy) {
+    Put16(o.shape, 2, uint16_t(Be16(o.shape, 2) + dy));
+    Put16(o.shape, 6, uint16_t(Be16(o.shape, 6) + dy));
+  };
+  std::vector<Object> rows;
+  for (int i = 0; i < kAcfaVideoRowCount; ++i) {
+    const int dy = kFirstTop + i * kPitch - row_top;
+    const std::u16string n(1, char16_t(u'0' + i / 10));
+    const std::u16string index = (i >= 10 ? n : std::u16string()) + char16_t(u'0' + i % 10);
+
+    Object label = label_t;
+    label.name = layout.AddString(u"VidTx" + index);
+    move_to(label, dy);
+    Put16(label.shape, 4, 440);  // wide enough for PERFORMANCE OVERLAY
+    label.shape[0x17] = 0;
+    label.shape.resize(32);
+    Put32(label.shape, 28, layout.AddString(kAcfaVideoRowLabels[i]));
+    rows.push_back(std::move(label));
+
+    // The value: between the row frame's arrows, set by the script (text kind
+    // 2, as the game's own "@SysTxLinks" is: a text filled in at run time, of
+    // at most the given number of characters).
+    Object value = value_t;
+    value.name = layout.AddString(u"@VidVal" + index);
+    move_to(value, dy);
+    Put16(value.shape, 0, 500);
+    Put16(value.shape, 4, 1030);
+    value.shape[0x17] = 2;
+    value.shape.resize(32);
+    Put32(value.shape, 28, 0x40);
+    rows.push_back(std::move(value));
+  }
+  // Buttons after the texts, as in the game's dialog.
+  for (int i = 0; i < kAcfaVideoRowCount; ++i) {
+    const std::u16string n(1, char16_t(u'0' + i / 10));
+    const std::u16string index = (i >= 10 ? n : std::u16string()) + char16_t(u'0' + i % 10);
+    Object button = button_t;
+    button.name = layout.AddString(u"@VidBtn" + index);
+    move_to(button, kFirstTop + i * kPitch - row_top);
+    Put16(button.shape, 8, frame_index);  // a "Dialog" shape: which dialog it draws
+    Put32(button.ctrl, 0, kAcfaVideoRowButtonBase + uint32_t(i));
+    Put32(button.ctrl, 8, i == 0 ? kAcfaVideoOkButtonId : kAcfaVideoRowButtonBase + uint32_t(i - 1));              // up
+    Put32(button.ctrl, 12, i == kAcfaVideoRowCount - 1 ? kAcfaVideoOkButtonId : kAcfaVideoRowButtonBase + uint32_t(i + 1));  // down
+    rows.push_back(std::move(button));
+  }
+  dialog.objects.insert(dialog.objects.begin(), std::make_move_iterator(rows.begin()),
+                        std::make_move_iterator(rows.end()));
+  divider = find(u"仕切り");
+  move_to(*divider, kFirstTop + kAcfaVideoRowCount * kPitch + 6 - int(Be16(divider->shape, 2)));
+
+  layout.Dialogs().push_back(std::move(dialog));
+  return true;
+}
+
 bool Fail(const std::string& why) {
   REXLOG_WARN("[acfa] menu: System menu not patched ({}); the added rows will be missing.", why);
   return false;
@@ -861,9 +1044,44 @@ std::string Upper(std::string s) {
 }
 
 // Bump when the patch changes, so an older patched copy in the cache is rebuilt.
-constexpr char kStamp[] = "acfa-system-menu-patch 1";
+constexpr char kStamp[] = "acfa-system-menu-patch 5";
 
 std::filesystem::path g_game_root;
+
+// The scene scripts (bind\scene.bnd) with VIDEO OPTIONS added to the System
+// menu's. Returns false if nothing was written.
+bool InstallScripts(const std::filesystem::path& game_root, const std::filesystem::path& title_cache,
+                    std::vector<AcfaFileRedirect>& redirects) {
+  std::error_code ec;
+  const auto archive = game_root / "bind" / "scene.bnd";
+  const auto dest = title_cache / "patched" / "scene.bnd";
+  const auto raw = ReadFile(archive);
+  FaBnd bnd;
+  if (!raw || !bnd.Parse(&*raw)) return Fail(fmt::format("{} is not an archive this port knows", archive.string()));
+  const int index = bnd.Find("SystemSetting\\MenuSysSelectScene.lua");
+  const auto source = index < 0 ? std::nullopt : bnd.Data(uint32_t(index));
+  if (!source) return Fail("no System menu script in scene.bnd");
+  std::string script(source->begin(), source->end());
+  const int test = REXCVAR_GET(acfa_menu_test);
+  if (!(test & 1) && !AcfaPatchSystemMenuScript(script, !(test & 4), !(test & 8))) {
+    return Fail("the System menu script is not the one this port knows");
+  }
+  // (The archive is small, so it is simply built again at each launch and
+  // written only if it differs.)
+  // The script goes in uncompressed. (In a zlib wrapper of stored blocks, which
+  // is all this file can write and which the menu archive's layout is read
+  // from without trouble, the game crashed when the System menu loaded: an
+  // access violation on a loader thread, at an address that changed with the
+  // script's text.)
+  const Bytes patched = bnd.WithFile(uint32_t(index), Bytes(script.begin(), script.end()), true);
+  if (auto old = ReadFile(dest); !old || *old != patched) {
+    std::filesystem::create_directories(dest.parent_path(), ec);
+    if (!WriteFile(dest, patched)) return Fail(fmt::format("could not write {}", dest.string()));
+    REXLOG_INFO("[acfa] menu: wrote {} (the System menu's script with VIDEO OPTIONS)", dest.string());
+  }
+  if (!(test & 32)) redirects.push_back({"game:\\bind\\scene.bnd", dest});  // (32: the game reads its own)
+  return true;
+}
 
 }  // namespace
 
@@ -871,10 +1089,13 @@ void AcfaSetGameRoot(const std::filesystem::path& game_root) { g_game_root = gam
 
 std::vector<AcfaFileRedirect> AcfaInstallSystemMenuPatch(const std::filesystem::path& game_root,
                                                          const std::filesystem::path& title_cache,
-                                                         bool video_options) {
+                                                         bool* video_options_out) {
   g_game_root = game_root;
   std::error_code ec;
   std::vector<AcfaFileRedirect> redirects;
+  // VIDEO OPTIONS needs its script; without it the menu does not get the row.
+  const bool video_options = InstallScripts(game_root, title_cache, redirects);
+  bool video_in_some_menu = false;
   for (const char* language : {"us", "fr", "es"}) {
     const auto archive = game_root / "bind" / "lang" / language / "menu.bnd";
     if (!std::filesystem::is_regular_file(archive, ec)) continue;
@@ -886,12 +1107,14 @@ std::vector<AcfaFileRedirect> AcfaInstallSystemMenuPatch(const std::filesystem::
     // Already done by an earlier launch? The stamp names the patch, whether
     // VIDEO OPTIONS is in it, and the sizes of the game's file and of ours.
     const uintmax_t source_size = std::filesystem::file_size(archive, ec);
-    const std::string want = fmt::format("{} video={} source={} ", kStamp, video_options ? 1 : 0, source_size);
+    const std::string want = fmt::format("{} video={} test={} source={} ", kStamp, video_options ? 1 : 0,
+                                         REXCVAR_GET(acfa_menu_test), source_size);
     if (auto stamp = ReadFile(stamp_file)) {
       const std::string text(stamp->begin(), stamp->end());
       if (text.rfind(want, 0) == 0 && std::filesystem::is_regular_file(dest, ec) &&
           text == want + fmt::format("patched={}", std::filesystem::file_size(dest, ec))) {
         redirects.push_back({guest, dest});
+        video_in_some_menu = video_in_some_menu || video_options;
         continue;
       }
     }
@@ -913,7 +1136,7 @@ std::vector<AcfaFileRedirect> AcfaInstallSystemMenuPatch(const std::filesystem::
       Fail(fmt::format("the SystemSetting layout in {} could not be read", archive.string()));
       continue;
     }
-    if (!PatchSystemMenu(layout, video_options)) {
+    if (!PatchSystemMenu(layout, video_options) || (video_options && !(REXCVAR_GET(acfa_menu_test) & 2) && !AddVideoDialog(layout))) {
       Fail(fmt::format("the System menu in {} is not laid out as expected", archive.string()));
       continue;
     }
@@ -926,7 +1149,9 @@ std::vector<AcfaFileRedirect> AcfaInstallSystemMenuPatch(const std::filesystem::
     }
     REXLOG_INFO("[acfa] menu: wrote {} (the System menu with the added rows)", dest.string());
     redirects.push_back({guest, dest});
+    video_in_some_menu = video_in_some_menu || video_options;
   }
+  if (video_options_out) *video_options_out = video_in_some_menu;
   return redirects;
 }
 

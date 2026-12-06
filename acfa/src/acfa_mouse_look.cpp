@@ -47,7 +47,7 @@ namespace rex::input::acfa {
 
 namespace {
 
-constexpr DeviceId kMouseDevice = static_cast<DeviceId>(0xACFAA0001);
+constexpr DeviceId kMouseDevice = static_cast<DeviceId>(0xAC4A0001);
 constexpr double kStickMax = 32767.0;
 
 class MouseLookDriver final : public InputDriver, public rex::ui::WindowInputListener {

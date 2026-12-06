@@ -152,12 +152,11 @@ class AcfaApp : public rex::ReXApp {
     auto cache_dir = cache_root() / "title_cache";
     std::filesystem::create_directories(cache_dir, ec);
     if (!ec) {
-      // The System menu with the added rows: a patched copy of each
-      // language's menu archive is kept in the cache folder and read in place
-      // of the game's own. VIDEO OPTIONS is added once its screen has been
-      // carried over.
-      const bool video = false;
-      const auto redirects = AcfaInstallSystemMenuPatch(game_data_root(), cache_dir, video);
+      // The menu additions: patched copies of the scene scripts and of each
+      // language's menu archive are kept in the cache folder and read in
+      // place of the game's own.
+      bool video = false;
+      const auto redirects = AcfaInstallSystemMenuPatch(game_data_root(), cache_dir, &video);
       int swapped = 0;
       for (const auto& r : redirects) {
         if (RedirectGameFile(fs, r.guest_path, r.host_file)) {
@@ -166,7 +165,7 @@ class AcfaApp : public rex::ReXApp {
           REXLOG_WARN("[acfa] menu: could not redirect {} to {}", r.guest_path, r.host_file.string());
         }
       }
-      REXLOG_INFO("[acfa] menu: {} menu archive(s) read from the cache folder", swapped);
+      REXLOG_INFO("[acfa] menu: {} archive(s) read from the cache folder", swapped);
       AcfaVideoMenuSetAvailable(swapped > 0 && video);
       AcfaKeysMenuSetAvailable(false);
 

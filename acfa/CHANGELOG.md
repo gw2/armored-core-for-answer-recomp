@@ -3,6 +3,43 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.2.0 – 2026-12-06
+
+VIDEO OPTIONS, and the on-screen keyboard.
+
+- New: VIDEO OPTIONS in the System menu, between GAME SETTINGS and QUIT TO
+  TITLE. Eleven settings, the same as the Armored Core 4 port's: display mode,
+  resolution, aspect ratio, field of view, render scale, anti-aliasing, texture
+  filtering, VSync, frame rate, variable refresh and performance overlay. Left
+  and right change the highlighted row and the change applies at once; OK
+  saves to `acfa.toml`; DEFAULT restores the standard values; B asks before
+  leaving if anything was changed; a change that needs a restart offers one.
+  Watched with the virtual pad: opening it, moving through the rows, changing
+  ASPECT RATIO, FIELD OF VIEW and RENDER SCALE, B with a change (prompt, OK
+  leaves and puts the value back), OK (saved: `resolution_scale = 2` was in
+  the file), the restart prompt, CANCEL, and OK on it (the game started again), DEFAULT
+  (FIELD OF VIEW went from 120 back to GAME DEFAULT).
+  Not watched yet: the effect of each setting in a mission, FULLSCREEN and
+  WINDOWED, a resolution change.
+- How (For Answer's menus are Lua scripts, unlike Armored Core 4's):
+  - the layout gets a `@VideoOptionDlg` dialog, made from the GAME SETTINGS
+    dialog, and a row frame without the slider track (`acfa_menu_patch.cpp`);
+  - the System menu's script gets a handler that opens it and handlers for its
+    rows and buttons (`acfa_scripts.cpp`); a copy of `bind\scene.bnd` with that
+    script is read in place of the game's;
+  - the script asks the port for texts and actions through the game's own
+    "get a string" script call with a category of its own, and for yes / no
+    answers through a debug call that otherwise returns 0.
+- New: name entry (pilot name) uses the port's on-screen keyboard, drawn with
+  For Answer's own font (`bind\boot.bnd`, `Font\e1`, three texture pages).
+  Watched: it opens, X deletes, A types, START accepts and the game goes on to
+  CLIENT SELECT.
+- Found on the way: a script put back into `scene.bnd` in a zlib wrapper of
+  stored blocks crashes the game when the System menu loads; stored
+  uncompressed it loads. A copied dialog must not keep the original's opening
+  animation. Developer switch `--acfa_menu_test=N` leaves parts of the menu
+  additions out (see `acfa_menu_patch.cpp`).
+
 ## 0.1.1 – 2026-12-06
 
 QUIT TO DESKTOP in the System menu.

@@ -1,32 +1,17 @@
 // Armored Core For Answer - the VIDEO OPTIONS screen.
 //
-// A native menu screen built from the game's own parts. The layout patch
-// (acfa_menu_patch.cpp) adds a "VideoOption" dialog to the System menu layout;
-// this file creates a dialog object for it when the System screen starts,
-// opens it from the VIDEO OPTIONS button, and gives its rows their behaviour.
-//
-// How the game's System screen (SystemSettingScene) does these things, which
-// is what the code below copies:
-//   create a dialog   operator new -> sub_824A6230(dialog, id) (base
-//                     constructor) -> store the class's virtual table ->
-//                     sub_82382A48(scene + 0x18, dialog, "Name", scene) binds
-//                     it to the layout -> sub_823800D0(scene + 0x4CC, dialog)
-//                     adds it to the screen's dialog list
-//   open / close      sub_823800E0(scene + 0x4CC, dialog, help id, -1, 0) /
-//                     sub_82380180(scene + 0x4CC, -1, 0)
-//   focus a control   sub_824A6C08(dialog, control id)
-//   set a text        sub_824A7458(dialog, L"object name", L"text") (printf
-//                     style, so the text must not contain '%')
-//   focused control   [dialog + 0x68], its id at +4
-//   key presses       reach the dialog's handler (virtual slot 7) as a message
-//                     {0x180, key code}; the base handler sub_824A43B0 moves
-//                     the focus and turns A / B into button commands
-//   button commands   arrive at sub_824DBE60 (see acfa_hooks.cpp) with the
-//                     control id and code = 0x8036 << 16 | dialog id
-//
-// The dialog object uses the Regulations dialog's class (virtual table
-// 0x82030B98), whose handler is sub_82349A58; that handler is hooked here and
-// answers for our dialog.
+// For Answer's menus are run by scripts (bind\scene.bnd), so the screen has
+// three parts:
+//   the layout   a "@VideoOptionDlg" dialog added to the System menu's layout
+//                file (acfa_menu_patch.cpp): one row per setting, OK, DEFAULT
+//   the script   added to the System menu's script (acfa_scripts.cpp): opens
+//                the dialog from the VIDEO OPTIONS button, turns left / right,
+//                OK, DEFAULT and back into requests, and shows the answers
+//   this file    the settings themselves: what each row offers, reading and
+//                changing the values, saving them. The script reaches it
+//                through AcfaVideoMenuRequest (a request number in, a text
+//                out), which arrives by way of the game's own "get a string"
+//                script call (see acfa_scripts.cpp).
 
 #include "acfa_video_menu.h"
 
@@ -44,13 +29,10 @@
 #include <vector>
 
 #include <rex/cvar.h>
-#include <rex/hook.h>
 #include <rex/logging.h>
 #include <rex/ui/window.h>
-#include "acfa_keep_registers.h"
 
 #include "acfa_hooks.h"
-#include "acfa_keys_menu.h"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -63,46 +45,7 @@ REXCVAR_DEFINE_INT32(acfa_window_width, 0, "ACFA",
 REXCVAR_DEFINE_INT32(acfa_window_height, 0, "ACFA",
                      "Window height chosen in VIDEO OPTIONS (logical pixels); 0 = automatic");
 
-REX_EXTERN(sub_821F6198);  // operator new(size, file, line)
-REX_EXTERN(sub_824A6230);  // dialog base constructor(dialog, id)
-REX_EXTERN(sub_82382A48);  // bind dialog to layout(resource, dialog, name, owner)
-REX_EXTERN(sub_823800D0);  // dialog list: add(list, dialog)
-REX_EXTERN(sub_823800E0);  // dialog list: open(list, dialog, help id, -1, 0)
-REX_EXTERN(sub_82380180);  // dialog list: close(list, -1, 0)
-REX_EXTERN(sub_824A6C08);  // dialog: focus control(dialog, id)
-REX_EXTERN(sub_824A7458);  // dialog: set text(dialog, name, format, ...)
-REX_EXTERN(sub_824A43B0);  // dialog base message handler(dialog, message)
-REX_EXTERN(sub_822F6B50);  // dialog deleting destructor(dialog, 1)
-REX_EXTERN(sub_82384198);  // play a menu sound(id)
-REX_EXTERN(__imp__sub_82349DF0);
-REX_EXTERN(__imp__sub_82349A58);
-REX_EXTERN(__imp__sub_82348940);
-
 namespace {
-
-// --- guest memory helpers ---------------------------------------------------
-
-uint32_t Load32(uint8_t* base, uint32_t addr) {
-  const uint8_t* p = base + addr;
-  return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | uint32_t(p[3]);
-}
-void Store32(uint8_t* base, uint32_t addr, uint32_t v) {
-  uint8_t* p = base + addr;
-  p[0] = uint8_t(v >> 24);
-  p[1] = uint8_t(v >> 16);
-  p[2] = uint8_t(v >> 8);
-  p[3] = uint8_t(v);
-}
-// Writes a NUL-terminated UTF-16BE string.
-void StoreWide(uint8_t* base, uint32_t addr, std::u16string_view text) {
-  uint8_t* p = base + addr;
-  for (char16_t c : text) {
-    *p++ = uint8_t(c >> 8);
-    *p++ = uint8_t(c);
-  }
-  *p++ = 0;
-  *p = 0;
-}
 
 // --- settings access ---------------------------------------------------------
 //
@@ -146,7 +89,8 @@ struct Setting {
 AcfaVideoHost g_host;
 bool g_debug_overlay_on = false;
 
-constexpr char16_t kNeedsRestart[] = u"\nTakes effect the next time the game is started.";
+// (The description is shown on the game's one-line help bar: about 95 characters fit.)
+constexpr char16_t kNeedsRestart[] = u" Takes effect after a restart.";
 
 // Width that gives the guest picture the primary display's shape at the
 // current guest height, e.g. 1720x720 on a 3440x1440 display.
@@ -221,8 +165,7 @@ std::vector<Setting> BuildSettings() {
   // DISPLAY MODE
   settings.push_back(
       {{u"BORDERLESS", u"FULLSCREEN", u"WINDOWED"},
-       u"BORDERLESS fills the display at the desktop resolution. FULLSCREEN\n"
-       u"takes over the display and can change its resolution.",
+       u"BORDERLESS fills the display at the desktop resolution. FULLSCREEN can change the resolution.",
        [] {
          return !GetBool("fullscreen") ? 2 : GetBool("fullscreen_exclusive") ? 1 : 0;
        },
@@ -260,8 +203,7 @@ std::vector<Setting> BuildSettings() {
     for (const auto& [w, h] : modes) {
       s.options.push_back(Wide(std::to_string(w) + " X " + std::to_string(h)));
     }
-    s.help = u"Size of the window, and the resolution FULLSCREEN switches the\n"
-             u"display to. BORDERLESS always uses the desktop resolution.";
+    s.help = u"Size of the window, and the resolution FULLSCREEN uses. BORDERLESS uses the desktop's.";
     s.get = [modes] {
       const int w = DpiScale(GetInt("acfa_window_width"), false), h = DpiScale(GetInt("acfa_window_height"), false);
       for (size_t i = 0; i < modes.size(); ++i) {
@@ -289,8 +231,7 @@ std::vector<Setting> BuildSettings() {
   // ASPECT RATIO
   {
     Setting s = Setting      {{u"16:9", u"AUTO"},
-       u"Shape of the picture during missions. AUTO matches your display,\n"
-       u"so it fills an ultrawide screen. Menus and videos are always 16:9.",
+       u"Picture shape in missions. AUTO fills an ultrawide display. Menus and videos stay 16:9.",
        [] { return AcfaGameplayWidth() * 9 <= GetInt("video_mode_height") * 16 ? 0 : 1; },
        [](int v) {
          const int height = GetInt("video_mode_height");
@@ -308,8 +249,7 @@ std::vector<Setting> BuildSettings() {
     static constexpr int kPercents[] = {100, 110, 120, 130, 140};
     Setting s;
     s.options = {u"GAME DEFAULT", u"110%", u"120%", u"130%", u"140%"};
-    s.help = u"How much the camera sees during missions. Higher shows more\n"
-             u"around your AC, at the cost of making things look smaller.";
+    s.help = u"How much the camera sees in missions. Higher shows more, and makes things look smaller.";
     s.get = [] {
       const int value = GetInt("acfa_fov_percent");
       int best = 0;
@@ -349,8 +289,7 @@ std::vector<Setting> BuildSettings() {
   // 0 (off), or 2..5 for 2x..16x.
   settings.push_back(
       {{u"GAME DEFAULT", u"OFF", u"2X", u"4X", u"8X", u"16X"},
-       u"Anisotropic filtering: keeps surfaces sharp when seen at a shallow\n"
-       u"angle, such as the ground ahead.",
+       u"Keeps surfaces sharp when seen at a shallow angle, such as the ground ahead.",
        [] {
          const int value = GetInt("anisotropic_override");
          return value < 0 ? 0 : value <= 1 ? 1 : std::min(value, 5);
@@ -361,8 +300,7 @@ std::vector<Setting> BuildSettings() {
   // VSYNC
   settings.push_back(
       {{u"ON", u"OFF"},
-       u"Waits for the display before showing each frame, which prevents\n"
-       u"tearing.",
+       u"Waits for the display before showing each frame, which prevents tearing.",
        [] { return GetBool("vsync") ? 0 : 1; },
        [](int v) { SetBool("vsync", v == 0); },
        0});
@@ -422,8 +360,7 @@ std::vector<Setting> BuildSettings() {
   // pressing F3 yourself can put the two out of step.
   settings.push_back(
       {{u"OFF", u"FPS", u"DETAILED", u"DEBUG"},
-       u"Shows the frame rate in the top-left corner. DETAILED adds the\n"
-       u"display's frame rate and frame time. DEBUG shows the F3 panel.",
+       u"Shows the frame rate in the top-left corner. DETAILED adds frame time. DEBUG shows the F3 panel.",
        [] { return g_debug_overlay_on ? 3 : std::clamp(GetInt("acfa_perf_overlay"), 0, 2); },
        [](int v) {
          SetInt("acfa_perf_overlay", v == 3 ? 0 : v);
@@ -462,31 +399,11 @@ std::vector<std::pair<std::string, std::string>> SettingsFileValues() {
 }
 
 constexpr char16_t kButtonsHelp[] =
-    u"OK keeps these settings. DEFAULT restores the standard ones.\n"
-    u"Press B to leave without keeping changes.";
+    u"OK keeps these settings. DEFAULT restores the standard ones. B leaves without keeping changes.";
 
 // --- state ------------------------------------------------------------------
 
-constexpr uint32_t kDialogClassVtable = 0x82030B98;  // the Regulations dialog's class
-constexpr uint32_t kSceneSourceFile = 0x82030BF0;    // "...\\SystemSettingScene.cpp"
-constexpr uint32_t kCommentName = 0x82030B6C;        // L"Comment", already in the game
-constexpr uint32_t kOkButton = 0x232F, kDefaultButton = 0x2331;
-constexpr uint32_t kSceneDialogList = 0x4CC, kSceneResource = 0x18;
-// Which button hints the bar at the top shows; this is the one GAME OPTIONS
-// uses (the Regulations dialog's, 0x4C9, adds "CHANGE STORAGE").
-constexpr uint32_t kHelpBar = 0x4C6;
-
-// Scratch memory in the guest: the dialog's name, the value texts' object
-// names, and a buffer for the text being set.
-constexpr uint32_t kScratchSize = 0x1000;
-constexpr uint32_t kScratchDialogName = 0x000;  // "VideoOption"
-constexpr uint32_t kScratchValueNames = 0x040;  // L"value0" ..., 0x20 apart
-constexpr uint32_t kScratchText = 0x200;        // text being set
-
 bool g_available = false;
-uint32_t g_scratch = 0;
-uint32_t g_scene = 0;
-uint32_t g_dialog = 0;
 bool g_open = false;
 std::vector<int> g_at_open;
 // The values the game started with, for the settings that only apply after a
@@ -502,67 +419,27 @@ bool RestartNeeded() {
   return false;
 }
 
-// Calls a guest function with up to five arguments and returns r3.
-template <typename Fn>
-uint32_t Call(Fn fn, PPCContext& ctx, uint8_t* base, uint32_t a = 0, uint32_t b = 0,
-              uint32_t c = 0, uint32_t d = 0, uint32_t e = 0) {
-  ctx.r3.u64 = a;
-  ctx.r4.u64 = b;
-  ctx.r5.u64 = c;
-  ctx.r6.u64 = d;
-  ctx.r7.u64 = e;
-  fn(ctx, base);
-  return ctx.r3.u32;
-}
-
-void SetText(PPCContext& ctx, uint8_t* base, uint32_t object_name, std::u16string_view text) {
-  StoreWide(base, g_scratch + kScratchText, text);
-  Call(sub_824A7458, ctx, base, g_dialog, object_name, g_scratch + kScratchText);
-}
-
-int FocusedRow(uint8_t* base) {
-  const uint32_t control = Load32(base, g_dialog + 0x68);
-  if (!control) {
-    return -1;
+// The scripts' strings are bytes; the screen's texts are plain ASCII, and a
+// line break becomes a space (the help line is one line).
+std::string Narrow(std::u16string_view text) {
+  std::string out;
+  for (char16_t c : text) {
+    if (c == u'\n') {
+      if (!out.empty() && out.back() != ' ') out.push_back(' ');
+    } else {
+      out.push_back(c >= 0x20 && c < 0x7F ? char(c) : '?');
+    }
   }
-  const uint32_t id = Load32(base, control + 4);
-  return id >= kAcfaVideoRowButtonBase && id < kAcfaVideoRowButtonBase + kAcfaVideoRowCount
-             ? int(id - kAcfaVideoRowButtonBase)
-             : -1;
+  return out;
 }
 
-void ShowValues(PPCContext& ctx, uint8_t* base) {
-  for (int row = 0; row < kAcfaVideoRowCount; ++row) {
-    const Setting& s = Settings()[row];
-    const int value = std::clamp(s.get(), 0, int(s.options.size()) - 1);
-    const std::u16string text =
-        value == s.automatic && s.automatic_text ? s.automatic_text() : s.options[value];
-    SetText(ctx, base, g_scratch + kScratchValueNames + uint32_t(row) * 0x20, text);
-  }
-}
-
-void ShowHelp(PPCContext& ctx, uint8_t* base) {
-  const int row = FocusedRow(base);
-  SetText(ctx, base, kCommentName, row >= 0 ? std::u16string_view(Settings()[row].help) : std::u16string_view(kButtonsHelp));
-}
-
-void CloseDialog(PPCContext& ctx, uint8_t* base) {
-  Call(sub_82380180, ctx, base, g_scene + kSceneDialogList, 0xFFFFFFFFu, 0);
+std::string ValueText(int row) {
+  const Setting& s = Settings()[row];
+  const int value = std::clamp(s.get(), 0, int(s.options.size()) - 1);
+  return Narrow(value == s.automatic && s.automatic_text ? s.automatic_text() : s.options[value]);
 }
 
 }  // namespace
-
-void AcfaVideoMenuLeaveConfirmed(PPCContext& ctx, uint8_t* base) {
-  if (!g_open) {
-    return;
-  }
-  for (int row = 0; row < kAcfaVideoRowCount; ++row) {
-    if (Settings()[row].get() != g_at_open[row]) Settings()[row].set(g_at_open[row]);
-  }
-  g_open = false;
-  REXLOG_INFO("[acfa] video options: left without keeping changes");
-  CloseDialog(ctx, base);
-}
 
 void AcfaVideoMenuSetHost(AcfaVideoHost host) {
   g_host = std::move(host);
@@ -574,189 +451,86 @@ void AcfaVideoMenuSetHost(AcfaVideoHost host) {
   }
 }
 void AcfaVideoMenuSetAvailable(bool available) { g_available = available; }
+bool AcfaVideoMenuAvailable() { return g_available; }
 
 void AcfaSaveSettings(std::vector<std::pair<std::string, std::string>> values) {
   if (g_host.save_settings) g_host.save_settings(std::move(values));
 }
 
-bool AcfaVideoMenuOnCommand(PPCContext& ctx, uint8_t* base, uint32_t control_id, uint32_t code) {
-  constexpr uint32_t kButtonPressed = 0x8036;
-  if (!g_dialog) {
-    return false;
-  }
-  // B does not come from a button: the menu system sends the screen a
-  // general "back" command (id 0x8084), and the System screen answers it by
-  // closing whichever dialog is on top. If that is ours, put the settings
-  // back first, then let the game close it.
-  constexpr uint32_t kBackCommand = 0x8084;
-  if (control_id == kBackCommand && g_open) {
-    // Changes were made: ask before throwing them away. The back command is
-    // answered here (the screen stays open); a yes comes back through
-    // AcfaVideoMenuLeaveConfirmed.
-    for (int row = 0; row < kAcfaVideoRowCount; ++row) {
-      if (Settings()[row].get() != g_at_open[row]) {
-        REXLOG_INFO("[acfa] video options: back pressed with changes; asking");
-        AcfaAskAbandonChanges(ctx, base);
-        return true;
-      }
-    }
-    g_open = false;
-    REXLOG_INFO("[acfa] video options: left with nothing changed");
-    return false;
-  }
-  if ((code >> 16) != kButtonPressed) {
-    return false;
-  }
-  const uint32_t from_dialog = code & 0xFFFF;
-
-  // The VIDEO OPTIONS button on the System menu: open the screen.
-  if (control_id == kAcfaVideoOptionsButtonId) {
+// The screen's script (acfa_scripts.cpp) asks for everything through one
+// call, a request number -> a text. See the header for the numbers.
+std::string AcfaVideoMenuRequest(uint32_t request) {
+  const uint32_t op = request / 1000, arg = request % 1000;
+  if (op == kAcfaVideoOpOpen) {
     g_settings = BuildSettings();
     g_at_open.clear();
-    for (const Setting& s : Settings()) {
-      g_at_open.push_back(s.get());
-    }
+    for (const Setting& s : Settings()) g_at_open.push_back(s.get());
     if (g_at_start.empty()) g_at_start = g_at_open;
-    Call(sub_824A6C08, ctx, base, g_dialog, kAcfaVideoRowButtonBase);
-    ShowValues(ctx, base);
-    ShowHelp(ctx, base);
-    Call(sub_823800E0, ctx, base, g_scene + kSceneDialogList, g_dialog, kHelpBar, 0xFFFFFFFFu, 0);
     g_open = true;
     REXLOG_INFO("[acfa] video options: opened");
-    return true;
+    return std::to_string(Settings().size());
   }
-  if (from_dialog != kAcfaVideoDialogId) {
-    return false;
-  }
-  switch (control_id) {
-    case kOkButton:
-      if (g_host.save_settings) g_host.save_settings(SettingsFileValues());
-      g_open = false;
-      REXLOG_INFO("[acfa] video options: settings kept and saved");
-      CloseDialog(ctx, base);
-      if (RestartNeeded()) {
-        REXLOG_INFO("[acfa] video options: a setting needs a restart; asking");
-        AcfaAskRestart(ctx, base);
+  const int rows = int(Settings().size());
+  const int row = int(arg);
+  switch (op) {
+    case kAcfaVideoOpLabel:
+      return row < kAcfaVideoRowCount ? Narrow(kAcfaVideoRowLabels[row]) : std::string();
+    case kAcfaVideoOpValue:
+      return row < rows ? ValueText(row) : std::string();
+    case kAcfaVideoOpHelp:
+      return Narrow(row < rows ? std::u16string_view(Settings()[row].help) : std::u16string_view(kButtonsHelp));
+    case kAcfaVideoOpLeft:
+    case kAcfaVideoOpRight: {
+      if (row >= rows) return {};
+      // A change can make the game stall for a moment (switching window mode
+      // most of all). The menu system reads a stall as the direction being
+      // held and repeats it, so one press would step the value several times.
+      // Ignore further presses until things have settled: about a quarter of
+      // a second normally, a full second after anything that rebuilds the
+      // window.
+      using clock = std::chrono::steady_clock;
+      static clock::time_point ignore_until{};
+      if (clock::now() >= ignore_until) {
+        const bool rebuilds_window = row <= 1;  // DISPLAY MODE and RESOLUTION
+        ignore_until = clock::now() + std::chrono::milliseconds(rebuilds_window ? 1000 : 250);
+        const Setting& s = Settings()[row];
+        const int count = int(s.options.size());
+        s.set(((s.get() + (op == kAcfaVideoOpRight ? 1 : -1)) % count + count) % count);
       }
-      break;
-    case kDefaultButton:
-      for (const Setting& s : Settings()) {
-        if (s.get() != s.fallback) s.set(s.fallback);
+      return ValueText(row);
+    }
+    case kAcfaVideoOpAction:
+      switch (arg) {
+        case kAcfaVideoActionOk:
+          if (g_host.save_settings) g_host.save_settings(SettingsFileValues());
+          g_open = false;
+          REXLOG_INFO("[acfa] video options: settings kept and saved");
+          return RestartNeeded() ? "restart" : "";
+        case kAcfaVideoActionDefault:
+          for (const Setting& s : Settings()) {
+            if (s.get() != s.fallback) s.set(s.fallback);
+          }
+          return {};
+        case kAcfaVideoActionRevert:
+          for (int i = 0; i < rows && i < int(g_at_open.size()); ++i) {
+            if (Settings()[i].get() != g_at_open[i]) Settings()[i].set(g_at_open[i]);
+          }
+          g_open = false;
+          REXLOG_INFO("[acfa] video options: left without keeping changes");
+          return {};
+        case kAcfaVideoActionChanged:
+          for (int i = 0; i < rows && i < int(g_at_open.size()); ++i) {
+            if (Settings()[i].get() != g_at_open[i]) return "1";
+          }
+          return "0";
+        case kAcfaVideoActionRestart:
+          REXLOG_INFO("[acfa] video options: restart confirmed");
+          AcfaRestartNow();
+          return {};
+        default:
+          return {};
       }
-      ShowValues(ctx, base);
-      break;
     default:
-      break;  // A pressed on a row: nothing to do
+      return {};
   }
-  return true;
-}
-
-// SystemSettingScene set-up: add our dialog to the freshly built screen.
-REX_HOOK_RAW(sub_82349DF0) {
-  const uint32_t scene = ctx.r3.u32;
-  __imp__sub_82349DF0(ctx, base);
-  const uint64_t result = ctx.r3.u64;
-  if (g_available) {
-    if (!g_scratch) {
-      g_scratch = Call(sub_821F6198, ctx, base, kScratchSize, kSceneSourceFile, 1);
-      if (g_scratch) {
-        std::memset(base + g_scratch, 0, kScratchSize);
-        std::memcpy(base + g_scratch + kScratchDialogName, kAcfaVideoDialogName,
-                    sizeof(kAcfaVideoDialogName));
-        for (int row = 0; row < kAcfaVideoRowCount; ++row) {
-          std::u16string name = u"value";
-          name.push_back(char16_t(u'0' + row));
-          StoreWide(base, g_scratch + kScratchValueNames + uint32_t(row) * 0x20, name);
-        }
-      }
-    }
-    const uint32_t dialog = g_scratch ? Call(sub_821F6198, ctx, base, 0x140, kSceneSourceFile, 1) : 0;
-    if (dialog) {
-      Call(sub_824A6230, ctx, base, dialog, kAcfaVideoDialogId);
-      Store32(base, dialog, kDialogClassVtable);
-      Store32(base, dialog + 0x138, 0);
-      Store32(base, dialog + 0x13C, 0);
-      Call(sub_82382A48, ctx, base, scene + kSceneResource, dialog,
-           g_scratch + kScratchDialogName, scene);
-      Call(sub_823800D0, ctx, base, scene + kSceneDialogList, dialog);
-      g_scene = scene;
-      g_dialog = dialog;
-      REXLOG_INFO("[acfa] video options: dialog {:08X} added to the System screen {:08X}", dialog,
-                  scene);
-    }
-  }
-  AcfaKeysMenuOnSceneSetup(ctx, base, scene);
-  ctx.r3.u64 = result;
-}
-
-// SystemSettingScene tear-down: it deletes its own dialogs; delete ours too.
-REX_HOOK_RAW(sub_82348940) {
-  const uint32_t scene = ctx.r3.u32;
-  __imp__sub_82348940(ctx, base);
-  AcfaResetDialogTracking();
-  {
-    const uint64_t r3 = ctx.r3.u64;
-    AcfaKeysMenuOnSceneTeardown(ctx, base, scene);
-    ctx.r3.u64 = r3;
-  }
-  if (g_dialog && scene == g_scene) {
-    const uint64_t result = ctx.r3.u64;
-    Call(sub_822F6B50, ctx, base, g_dialog, 1);
-    g_dialog = 0;
-    g_scene = 0;
-    g_open = false;
-    ctx.r3.u64 = result;
-  }
-}
-
-// The dialog class's message handler. For the Regulations dialog itself this
-// is the game's code; for our dialog, left / right change the focused row's
-// value and everything else goes to the base handler.
-REX_HOOK_RAW(sub_82349A58) {
-  {
-    const PPCContext entry = ctx;
-    if (AcfaKeysMenuHandleMessage(ctx, base)) {
-      return;
-    }
-    ctx = entry;  // (not taken: the original must see its own arguments, acfa_keep_registers.h)
-  }
-  if (!g_dialog || ctx.r3.u32 != g_dialog) {
-    __imp__sub_82349A58(ctx, base);
-    return;
-  }
-  constexpr uint32_t kKeyMessage = 0x180;
-  constexpr uint32_t kKeyA = 0x5801, kKeyLeft = 0x5812, kKeyRight = 0x5813, kStickRight = 0x5822,
-                     kStickLeft = 0x5823;
-  const uint32_t message = ctx.r4.u32;
-  const uint32_t type = Load32(base, message), key = Load32(base, message + 4);
-  const int row = FocusedRow(base);
-  if (type == kKeyMessage && row >= 0) {
-    const bool left = key == kKeyLeft || key == kStickLeft;
-    const bool right = key == kKeyRight || key == kStickRight;
-    // A change can make the game stall for a moment (switching window mode
-    // most of all). The menu system reads a stall as the direction being held
-    // and repeats it, so one press would step the value several times. Ignore
-    // further presses until things have settled: about a quarter of a second
-    // normally, a full second after anything that rebuilds the window.
-    using clock = std::chrono::steady_clock;
-    static clock::time_point ignore_until{};
-    if ((left || right) && clock::now() >= ignore_until) {
-      const bool rebuilds_window = row <= 1;  // DISPLAY MODE and RESOLUTION
-      ignore_until = clock::now() + std::chrono::milliseconds(rebuilds_window ? 1000 : 250);
-      const Setting& s = Settings()[row];
-      const int count = int(s.options.size());
-      s.set(((s.get() + (right ? 1 : -1)) % count + count) % count);
-      Call(sub_82384198, ctx, base, 5);
-      ShowValues(ctx, base);
-    }
-    if (key == kKeyA) {
-      ctx.r3.u64 = 0;
-      return;
-    }
-  }
-  const uint32_t result = Call(sub_824A43B0, ctx, base, g_dialog, message);
-  if (type == kKeyMessage) {
-    ShowHelp(ctx, base);  // the focus may have moved
-  }
-  ctx.r3.u64 = result;
 }

@@ -13,19 +13,22 @@ struct AcfaFileRedirect {
   std::filesystem::path host_file;  // the copy to read instead
 };
 
-// Makes, in the cache folder, a copy of each language's menu archive
-// (bind\lang\<language>\menu.bnd) whose System menu has the added rows:
-// VIDEO OPTIONS when <video_options> is set, QUIT TO DESKTOP; QUIT GAME becomes
-// QUIT TO TITLE. Returns which game files to read from those copies; the
-// caller swaps them in. The game folder on disk is only read. A language
-// whose archive is not laid out as expected is left out (and logged), and the
-// game then shows its own menu in that language.
+// Makes, in the cache folder, copies of the game's archives with the port's
+// menu additions:
+//   bind\scene.bnd                  the System menu's script gets VIDEO OPTIONS
+//   bind\lang\<language>\menu.bnd   the System menu gets the rows VIDEO OPTIONS
+//                                   and QUIT TO DESKTOP (QUIT GAME becomes QUIT
+//                                   TO TITLE) and the VIDEO OPTIONS dialog
+// Returns which game files to read from those copies; the caller swaps them
+// in. The game folder on disk is only read. An archive that is not laid out as
+// expected is left out (and logged), and the game then shows its own menu.
+// *video_options_out tells whether VIDEO OPTIONS made it in.
 //
 // <game_root> is the extracted game; <title_cache> is the host folder mounted
-// as cache:. Copies made by an earlier launch are reused.
+// as cache:. Menu archives made by an earlier launch are reused.
 std::vector<AcfaFileRedirect> AcfaInstallSystemMenuPatch(const std::filesystem::path& game_root,
                                                          const std::filesystem::path& title_cache,
-                                                         bool video_options);
+                                                         bool* video_options_out);
 
 // The game's own text font (bind\boot.bnd, Font\e1 ...): its glyph pages stacked into one picture (alpha) and the glyph table. Loaded
 // from the game folder given to AcfaInstallSystemMenuPatch; nothing of it is kept in the source tree.

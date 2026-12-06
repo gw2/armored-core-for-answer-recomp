@@ -9,6 +9,7 @@ size, data offset, name offset, uncompressed size.
 usage:
   fa_bnd.py list <archive> [name-filter]
   fa_bnd.py extract <archive> <out-dir> [name-filter ...]
+  fa_bnd.py tree <archive> <out-dir> [name-filter ...]     extract, keeping folders
   fa_bnd.py check <archive>           rebuild in memory and compare the contents
 """
 import os
@@ -88,14 +89,17 @@ def main():
         for e in bnd.entries:
             if not flt or any(f in e.name.lower() for f in flt):
                 print(f"  flags {e.flags:#04x} size {len(e.data):9}  {e.name}")
-    elif cmd == "extract":
+    elif cmd in ("extract", "tree"):
         out = sys.argv[3]
         flt = [f.lower() for f in sys.argv[4:]]
         os.makedirs(out, exist_ok=True)
         for e in bnd.entries:
             if flt and not any(f in e.name.lower() for f in flt):
                 continue
-            dest = os.path.join(out, os.path.basename(e.name.replace("\\", "/")))
+            # "tree" keeps the archive's folders (needed when two files share a name)
+            rel = e.name.replace("\\", "/").lstrip("/")
+            dest = os.path.join(out, rel if cmd == "tree" else os.path.basename(rel))
+            os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
             open(dest, "wb").write(e.data)
             print(dest, len(e.data))
     elif cmd == "check":

@@ -324,6 +324,9 @@ std::function<void()> g_restart;
 }  // namespace
 
 void AcfaSetRestartHandler(std::function<void()> handler) { g_restart = std::move(handler); }
+void AcfaRestartNow() {
+  if (g_restart) g_restart();
+}
 
 void AcfaSetQuitToDesktopHandler(std::function<void()> handler) {
   g_quit_to_desktop = std::move(handler);
@@ -342,8 +345,7 @@ REX_EXTERN(sub_8241E840);  // play a menu sound(id)
 REX_EXTERN(sub_823F5960);  // post a prompt with literal text(text, type, tag)
 
 namespace {
-// (The game's own tags are message ids, 0x4B1 and up.)
-constexpr uint32_t kQuitToDesktopPromptTag = 0x7E01, kRestartPromptTag = 0x7E02, kAbandonPromptTag = 0x7E03;
+constexpr uint32_t kQuitToDesktopPromptTag = 0x7E01, kRestartPromptTag = 0x7E02, kAbandonPromptTag = kAcfaAbandonPromptTag;
 constexpr char16_t kQuitToDesktopPrompt[] =
     u"Returning to the desktop. Any unsaved game data will be lost.  \nContinue?";
 constexpr char16_t kRestartPrompt[] =
@@ -431,13 +433,6 @@ REX_HOOK_RAW(sub_826E8880) {
     ctx.r3.u64 = 1;
     return;
   }
-  if (message == kPromptAnswered && detail == kAbandonPromptTag) {
-    if (ctx.r4.u32 == kAnswerYes) {
-      AcfaVideoMenuLeaveConfirmed(ctx, base);
-    }
-    ctx.r3.u64 = 1;
-    return;
-  }
   if (message == kPromptAnswered && detail == kRestartPromptTag) {
     if (ctx.r4.u32 == kAnswerYes) {
       REXLOG_INFO("[acfa] menu: restart confirmed");
@@ -461,11 +456,6 @@ REX_HOOK_RAW(sub_826E8880) {
     if (!consumed) {
       ctx = keep.saved;
       consumed = AcfaControlMenuOnCommand(ctx, base, id, code);
-    }
-    // The VIDEO OPTIONS button and the buttons of the screen it opens.
-    if (!consumed) {
-      ctx = keep.saved;
-      consumed = AcfaVideoMenuOnCommand(ctx, base, id, code);
     }
   }
   if (consumed) {

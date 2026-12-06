@@ -1,0 +1,314 @@
+// Armored Core For Answer - the port's additions to the game's menu scripts.
+//
+// For Answer's menus are run by Lua scripts, kept as source text in
+// bind\scene.bnd. A copy of that archive with our additions is made in the
+// cache folder and read in place of the game's (acfa_menu_patch.cpp builds it,
+// acfa_app.h swaps it in). This file holds the additions and the one way a
+// script can talk to the port.
+//
+// Talking to the port. Scripts get text from the game with
+//   Sys_GetString( category, id )      (the game's own: 0 = dialog, 1 = menu)
+// which ends in the native sub_823E14E8(result, this, category, id): it looks
+// the text up (sub_823F5D40), copies it (UTF-16) into a fixed 0x400-byte
+// buffer and returns {vtable, pointer to that buffer}. That function is
+// hooked: for category kAcfaScriptCategory the id is a request to the port and
+// the text returned is the port's answer. Requests 0 to 9999 belong to VIDEO
+// OPTIONS (acfa_video_menu.h).
+//
+// What comes back is the game's wide-string object, which a script can hand
+// to Scr_SetDlgItemText but cannot compare with a Lua string. For yes / no
+// answers there is a second call: Sys_IsMenuDebug() ends in the native
+// sub_823E1280, which only ever returns 0; hooked, it returns 1 once after a
+// request whose answer was "1" or "restart" (AcfaVid_Flag in the script).
+//
+// VIDEO OPTIONS. The System menu's script (SystemSetting\MenuSysSelectScene.lua)
+// gets a handler for the VIDEO OPTIONS button, which opens the dialog
+// "@VideoOptionDlg" (added to the layout by acfa_menu_patch.cpp) on top of the
+// System menu, and handlers for what happens in it. What the script API calls
+// mean was read from the game's own scripts (CtrlOptSelectScene.lua and
+// GameSettingScene.lua do the same things for their rows):
+//   Scr_RegisterMessageHandler( 33769, button id, dialog, fn )   a button pressed
+//   Scr_RegisterMessageHandler( 0, 0, cmd, cmd, fn )             a command; 32900 = back,
+//                                                               40312 / 40313 = left / right
+//                                                               under key table 1234
+//   Scr_RegisterMessageHandler( 0, 256, id, id, 2, fn )          the highlight arrived
+//   Scr_RegisterMessageHandler( 32782, tag, 1, 1, fn )           a prompt answered with its
+//                                                               first button
+//   Scr_CreateDialog / Scr_PushDialog( dialog, key table ) / Scr_ShowDialog,
+//   Scr_PopDialog / Scr_HideDialog, Scr_SetFocus, Scr_IsFocus, Scr_SetDlgItemText
+
+#include "acfa_scripts.h"
+
+#include <cstdint>
+#include <cstring>
+#include <string>
+
+#include <rex/hook.h>
+#include <rex/logging.h>
+#include <rex/ppc.h>
+
+#include "acfa_hooks.h"
+#include "acfa_keep_registers.h"
+#include "acfa_video_menu.h"
+
+namespace {
+
+constexpr uint32_t kStringBufferPointer = 0x82C96ED8;  // -> the 0x400-byte buffer the answer is copied to
+constexpr uint32_t kStringBufferSize = 0x400;
+
+uint32_t Load32(const uint8_t* base, uint32_t addr) {
+  const uint8_t* p = base + addr;
+  return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | uint32_t(p[3]);
+}
+
+// The lines added to the System menu's script. $OK$ and the like are filled in
+// below, so the numbers are written once (in the headers).
+constexpr char kVideoScript[] = R"lua(
+
+-- ---------------------------------------------------------------------------
+-- Armored Core For Answer on Windows: VIDEO OPTIONS (added by the port)
+-- ---------------------------------------------------------------------------
+local AcfaVid_Dialog = nil;
+local AcfaVid_Open   = false;
+local AcfaVid_Rows   = $ROWS$;
+
+function AcfaVid_Ask( Request )
+	return Sys_GetString( $CATEGORY$, Request );
+end
+-- For a yes / no request: true if the answer was yes.
+function AcfaVid_Flag( Request )
+	Sys_GetString( $CATEGORY$, Request );
+	return (Sys_IsMenuDebug() == 1);
+end
+
+function   VideoOptDlg__ImportRuntimeClasses( Self)
+	Self:Scr_ImportRuntimeClass( "ScriptControledScene")
+	Self:Scr_ImportRuntimeClass( "GlobalScriptInterface")
+	Self:Scr_ImportRuntimeClass( "SceneScriptMessageMap")
+	Self:Scr_ImportRuntimeClass( "ScriptControlDialog")
+	Self:Scr_ImportRuntimeClass( "CMenuDlgObj")
+	Self:Scr_ImportRuntimeClass( "CMenuShape")
+	Self:Scr_ImportRuntimeClass( "ScriptMenuMsg")
+end
+function   VideoOptDlg__CreateMessageMap( Self)
+end
+
+-- The row the highlight is on, or 999 for OK / DEFAULT.
+function AcfaVid_FocusRow()
+	for i = 0, AcfaVid_Rows - 1 do
+		if AcfaVid_Dialog:Scr_IsFocus( string.format( "@VidBtn%d", i ) ) == 1 then
+			return i;
+		end
+	end
+	return 999;
+end
+
+function AcfaVid_ShowHelp()
+	AcfaVid_Dialog:Scr_SetDlgItemText( "@VidHelp", AcfaVid_Ask( 3000 + AcfaVid_FocusRow() ) );
+end
+
+function AcfaVid_ShowValues()
+	for i = 0, AcfaVid_Rows - 1 do
+		AcfaVid_Dialog:Scr_SetDlgItemText( string.format( "@VidVal%d", i ), AcfaVid_Ask( 2000 + i ) );
+	end
+	AcfaVid_ShowHelp();
+end
+
+function AcfaVid_Close( Self )
+	AcfaVid_Open = false;
+	Self:Scr_PopDialog( "@VideoOptionDlg" );
+	Self:Scr_HideDialog( "@VideoOptionDlg" );
+	Self:Scr_ShowDialog( m_SelectDialog );
+end
+
+function MenuSysSelectScene__OnBtnDlg_Video( Self )
+	AcfaVid_Ask( 0 );
+	if AcfaVid_Dialog == nil then
+		AcfaVid_Dialog = Self:Scr_CreateDialog( "@VideoOptionDlg", "VideoOptDlg" );
+	end
+	-- (the System menu underneath would show through)
+	Self:Scr_HideDialog( "@MenuSystem_$(Platform)" );
+	Self:Scr_PushDialog( "@VideoOptionDlg", 1234 );
+	Self:Scr_ShowDialog( AcfaVid_Dialog );
+	AcfaVid_Dialog:Scr_SetFocus( "@VidBtn0" );
+	AcfaVid_Open = true;
+	AcfaVid_ShowValues();
+end
+
+function AcfaVid_Step( Self, Request )
+	if not AcfaVid_Open then
+		return;
+	end
+	local Row = AcfaVid_FocusRow();
+	if Row < 999 then
+		AcfaVid_Ask( Request + Row );
+		AcfaVid_ShowValues();
+	elseif AcfaVid_Dialog:Scr_IsFocus( "@VidBtnDefault" ) == 1 then
+		AcfaVid_Dialog:Scr_SetFocus( "@VidBtnOK" );
+		AcfaVid_ShowHelp();
+	else
+		AcfaVid_Dialog:Scr_SetFocus( "@VidBtnDefault" );
+		AcfaVid_ShowHelp();
+	end
+end
+function MenuSysSelectScene__OnVid_Left( Self )
+	AcfaVid_Step( Self, 4000 );
+end
+function MenuSysSelectScene__OnVid_Right( Self )
+	AcfaVid_Step( Self, 5000 );
+end
+
+function MenuSysSelectScene__OnVid_Focus( Self )
+	if AcfaVid_Open then
+		AcfaVid_ShowHelp();
+	end
+end
+
+function MenuSysSelectScene__OnVid_OK( Self )
+	local Restart = AcfaVid_Flag( $OK$ );
+	AcfaVid_Close( Self );
+	if Restart then
+		AcfaVid_Ask( $ASK_RESTART$ );
+	end
+end
+
+function MenuSysSelectScene__OnVid_Default( Self )
+	AcfaVid_Ask( $DEFAULT$ );
+	AcfaVid_ShowValues();
+end
+
+-- Back: on VIDEO OPTIONS it leaves that screen (asking first if anything was
+-- changed); otherwise it is the System menu's own.
+function MenuSysSelectScene__OnMenuSys_Exit( Self )
+	if AcfaVid_Open then
+		if AcfaVid_Flag( $CHANGED$ ) then
+			AcfaVid_Ask( $ASK_LEAVE$ );
+		else
+			AcfaVid_Ask( $REVERT$ );
+			AcfaVid_Close( Self );
+		end
+		return;
+	end
+	MenuSysSelectScene__AcfaSysExit( Self );
+end
+
+function MenuSysSelectScene__OnVid_LeaveYes( Self )
+	if AcfaVid_Open then
+		AcfaVid_Ask( $REVERT$ );
+		AcfaVid_Close( Self );
+	end
+end
+)lua";
+
+constexpr char kVideoMessageMap[] = R"lua(
+	Self:Scr_RegisterMessageHandler( 33769 ,   $VIDEO_BUTTON$  ,   "@MenuSystem_$(Platform)" , "OnBtnDlg_Video")
+	Self:Scr_RegisterMessageHandler( 33769 ,   $OK_BUTTON$  ,   "@VideoOptionDlg" , "OnVid_OK")
+	Self:Scr_RegisterMessageHandler( 33769 ,   $DEFAULT_BUTTON$  ,   "@VideoOptionDlg" , "OnVid_Default")
+	Self:Scr_RegisterMessageHandler( 0 , 0,   40312  ,   40312  , "OnVid_Left")
+	Self:Scr_RegisterMessageHandler( 0 , 0,   40313  ,   40313  , "OnVid_Right")
+	Self:Scr_RegisterMessageHandler( 0 ,   256  ,   $FIRST_ROW$  ,   $DEFAULT_BUTTON$  , 2 , "OnVid_Focus")
+	Self:Scr_RegisterMessageHandler( 32782 ,   $LEAVE_TAG$  ,   1  ,   1  , "OnVid_LeaveYes")
+)lua";
+
+void Replace(std::string& text, const std::string& what, const std::string& with) {
+  for (size_t pos = text.find(what); pos != std::string::npos; pos = text.find(what, pos + with.size())) {
+    text.replace(pos, what.size(), with);
+  }
+}
+
+std::string Filled(std::string text) {
+  auto action = [](uint32_t a) { return std::to_string(kAcfaVideoOpAction * 1000 + a); };
+  Replace(text, "$ROWS$", std::to_string(kAcfaVideoRowCount));
+  Replace(text, "$CATEGORY$", std::to_string(kAcfaScriptCategory));
+  Replace(text, "$OK$", action(kAcfaVideoActionOk));
+  Replace(text, "$DEFAULT$", action(kAcfaVideoActionDefault));
+  Replace(text, "$REVERT$", action(kAcfaVideoActionRevert));
+  Replace(text, "$CHANGED$", action(kAcfaVideoActionChanged));
+  Replace(text, "$ASK_LEAVE$", std::to_string(kAcfaScriptAskLeaveVideo));
+  Replace(text, "$ASK_RESTART$", std::to_string(kAcfaScriptAskRestart));
+  Replace(text, "$VIDEO_BUTTON$", std::to_string(kAcfaVideoOptionsButtonId));
+  Replace(text, "$OK_BUTTON$", std::to_string(kAcfaVideoOkButtonId));
+  Replace(text, "$DEFAULT_BUTTON$", std::to_string(kAcfaVideoDefaultButtonId));
+  Replace(text, "$FIRST_ROW$", std::to_string(kAcfaVideoRowButtonBase));
+  Replace(text, "$LEAVE_TAG$", std::to_string(kAcfaAbandonPromptTag));
+  return text;
+}
+
+}  // namespace
+
+bool AcfaPatchSystemMenuScript(std::string& script, bool handlers, bool functions) {
+  // The System menu's "back" handler becomes ours (which calls the game's).
+  const std::string exit_fn = "function MenuSysSelectScene__OnMenuSys_Exit( Self )";
+  const size_t exit_at = script.find(exit_fn);
+  // Our message handlers go in after the game's last one.
+  const std::string last_handler = "\"OnMsgBx_OK_Exit\")";
+  const size_t map_at = script.rfind(last_handler);
+  if (exit_at == std::string::npos || map_at == std::string::npos ||
+      script.find(exit_fn, exit_at + 1) != std::string::npos) {
+    return false;
+  }
+  // (the later position first, so the earlier one stays valid)
+  const std::string map = handlers ? Filled(kVideoMessageMap) : std::string();
+  const std::string renamed = functions ? "function MenuSysSelectScene__AcfaSysExit( Self )" : exit_fn;
+  if (exit_at > map_at) {
+    script.replace(exit_at, exit_fn.size(), renamed);
+    script.insert(map_at + last_handler.size(), map);
+  } else {
+    script.insert(map_at + last_handler.size(), map);
+    script.replace(exit_at, exit_fn.size(), renamed);
+  }
+  if (functions) script += Filled(kVideoScript);
+  return true;
+}
+
+namespace {
+// 1 after a request whose answer was "1" or "restart", until it is read.
+uint32_t g_flag = 0;
+}  // namespace
+
+REX_EXTERN(__imp__sub_823E14E8);
+
+// Scr_GetStringT(result, this, category, id): see the top of the file.
+REX_HOOK_RAW(sub_823E14E8) {
+  if (ctx.r5.u32 != kAcfaScriptCategory) {
+    __imp__sub_823E14E8(ctx, base);
+    return;
+  }
+  const uint32_t request = ctx.r6.u32;
+  std::string answer;
+  if (request == kAcfaScriptAskLeaveVideo || request == kAcfaScriptAskRestart) {
+    const AcfaKeepRegisters keep(ctx);
+    if (request == kAcfaScriptAskLeaveVideo) {
+      AcfaAskAbandonChanges(ctx, base);
+    } else {
+      AcfaAskRestart(ctx, base);
+    }
+  } else {
+    answer = AcfaVideoMenuRequest(request);
+  }
+  g_flag = answer == "1" || answer == "restart" ? 1 : 0;
+  // Let the game build its result from one of its own texts (menu text 2240,
+  // "ENTER PILOT NAME", which its scripts ask for too), then put the answer in
+  // the buffer the result points at.
+  ctx.r5.u64 = 1;
+  ctx.r6.u64 = 2240;
+  __imp__sub_823E14E8(ctx, base);
+  const uint32_t buffer = Load32(base, kStringBufferPointer);
+  if (buffer >= 0x10000) {
+    const size_t max_chars = kStringBufferSize / 2 - 1;
+    if (answer.size() > max_chars) answer.resize(max_chars);
+    uint8_t* p = base + buffer;
+    for (char c : answer) {  // UTF-16BE
+      *p++ = 0;
+      *p++ = uint8_t(c);
+    }
+    *p++ = 0;
+    *p = 0;
+  }
+}
+
+// Scr_IsMenuDebug(): 0 in the game; see the top of the file.
+REX_HOOK_RAW(sub_823E1280) {
+  ctx.r3.u64 = g_flag;
+  g_flag = 0;
+}

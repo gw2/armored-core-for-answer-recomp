@@ -15,12 +15,18 @@
 // 0x2346.
 inline constexpr uint32_t kAcfaQuitToDesktopButtonId = 0x2400;
 inline constexpr uint32_t kAcfaVideoOptionsButtonId = 0x2401;
+// The tag of the "leave without keeping changes?" prompt. Its answer is left
+// for the screen's script to act on. (The game's own tags are message ids,
+// 0x4B1 and up.)
+inline constexpr uint32_t kAcfaAbandonPromptTag = 0x7E03;
 
 // What selecting QUIT TO DESKTOP does. Called on a game thread.
 void AcfaSetQuitToDesktopHandler(std::function<void()> handler);
 
 // What answering YES to "restart the game now?" does (see AcfaAskRestart).
 void AcfaSetRestartHandler(std::function<void()> handler);
+// Starts the game again and closes this copy (what the handler above does).
+void AcfaRestartNow();
 // Raises the game's yes/no prompt asking whether to restart now. Call from a
 // game thread, from a handler running inside the menu system.
 void AcfaAskRestart(PPCContext& ctx, uint8_t* base);

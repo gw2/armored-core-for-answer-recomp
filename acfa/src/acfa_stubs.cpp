@@ -43,19 +43,8 @@ void AcfaMouseMenuFrameKeys(PPCContext&, uint8_t*, uint32_t) {}
 #endif
 
 
-#ifndef ACFA_HAVE_KEYBOARD
-void AcfaCreateKeyboardOverlay(rex::ui::ImGuiDrawer*, rex::ui::ImmediateDrawer*) {}
-bool AcfaKeyboardActive() { return false; }
-void AcfaKeyboardFilterPad(uint8_t*, uint32_t, uint32_t) {}
-#endif
 
 
-#ifndef ACFA_HAVE_VIDEO_MENU
-void AcfaVideoMenuSetHost(AcfaVideoHost) {}
-void AcfaVideoMenuSetAvailable(bool) {}
-bool AcfaVideoMenuOnCommand(PPCContext&, uint8_t*, uint32_t, uint32_t) { return false; }
-void AcfaVideoMenuLeaveConfirmed(PPCContext&, uint8_t*) {}
-#endif
 
 #ifndef ACFA_HAVE_CONTROL_MENU
 void AcfaControlMenuOnDialogOpen(PPCContext&, uint8_t*, uint32_t) {}
@@ -64,6 +53,7 @@ bool AcfaControlMenuOnCommand(PPCContext&, uint8_t*, uint32_t, uint32_t) { retur
 #endif
 
 #ifndef ACFA_HAVE_PROFILES
+REXCVAR_DEFINE_BOOL(acfa_log_users, false, "ACFA", "Developer aid: log the sign-in and profile calls");
 void AcfaLogUser(const char*, uint32_t, uint64_t) {}
 void AcfaSplitProgress(PPCContext&, uint8_t*) {}
 #endif

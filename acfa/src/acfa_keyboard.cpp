@@ -1,7 +1,7 @@
 // Armored Core For Answer - on-screen keyboard in the game's own style. See acfa_keyboard.h.
 //
 // XamShowKeyboardUI(user, flags, default text, title, description, buffer, buffer length, overlapped) is a thin guest function
-// (sub_8258ACFA8). It is replaced here: the call opens this keyboard and returns "I/O pending" (997); when the player accepts
+// (sub_82735388). It is replaced here: the call opens this keyboard and returns "I/O pending" (997); when the player accepts
 // or cancels, the text is written into the game's buffer and the overlapped record is completed, as the dashboard would.
 // A call with no overlapped record waits for the answer.
 
@@ -45,7 +45,7 @@ constexpr uint32_t kErrorIoPending = 997, kErrorCancelled = 1223, kErrorEmpty = 
 constexpr uint16_t kUp = 0x0001, kDown = 0x0002, kLeft = 0x0004, kRight = 0x0008, kStart = 0x0010, kBack = 0x0020, kA = 0x1000,
                    kB = 0x2000, kX = 0x4000, kY = 0x8000;
 
-// The text is drawn with the game's own font (acfa_e1): its glyph atlas is read from the game folder and made a texture of its own (through
+// The text is drawn with the game's own font (e1): its glyph atlas is read from the game folder and made a texture of its own (through
 // the SDK's immediate drawer; ImGui's font texture is uploaded only once, so the atlas cannot be added to it), and each glyph is a textured
 // quad. If the font cannot be loaded the overlay falls back to ImGui's font.
 struct GameFont {
@@ -59,7 +59,7 @@ struct GameFont {
   bool Ready() {
     if (!data_tried) {
       data_tried = true;
-      if (AcfaLoadGameFont("acfa_e1", data) && !data.glyphs.empty()) {
+      if (AcfaLoadGameFont("e1", data) && !data.glyphs.empty()) {
         data_ok = true;
         for (size_t i = 0; i < data.glyphs.size(); ++i) index[data.glyphs[i].cp] = int(i);
       }
@@ -1069,12 +1069,12 @@ bool AcfaConnectRequest(bool host, const AcfaConnectResult& initial, const std::
   return true;
 }
 
-REX_EXTERN(__imp__sub_8258ACFA8);
+REX_EXTERN(__imp__sub_82735388);
 
 // XamShowKeyboardUI(user, flags, default text, title, description, buffer, buffer length, overlapped)
-REX_HOOK_RAW(sub_8258ACFA8) {
+REX_HOOK_RAW(sub_82735388) {
   if (!REXCVAR_GET(acfa_game_keyboard) || !g_created.load() || REXCVAR_GET(acfa_keyboard_only)) {
-    __imp__sub_8258ACFA8(ctx, base);
+    __imp__sub_82735388(ctx, base);
     return;
   }
   const uint32_t user = ctx.r3.u32, deflt = ctx.r5.u32, title = ctx.r6.u32, desc = ctx.r7.u32, buffer = ctx.r8.u32, len = ctx.r9.u32,
