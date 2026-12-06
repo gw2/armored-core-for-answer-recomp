@@ -100,6 +100,44 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
+        Name = 'OPTION'
+        Enter = "$toAcsis; click 200,462 7000"
+        Leave = 'hover 640,695 300; right 5000; right 5000'; LeaveFocus = '02C6'
+        Cases = @(Hovers @('PILOT NAME ENTRY', '2396', 200, 133, 'AC NAME ENTRY', '2397', 200, 187, 'COCKPIT', '2398', 200, 241,
+                           'CONTROL OPTIONS', '2399', 200, 295, 'REGULATIONS', '239A', 200, 349)) + @(
+            @{ Name = 'COCKPIT opens'; Steps = 'click 200,241 6000'; LogRx = 'press 2398' }
+            @{ Name = 'COCKPIT: RADAR TYPE, a click on the right arrow, then on the left'; Steps = 'click 791,181 1500; click 620,181 1500'
+               LogRx = 'right arrow of 23A1', 'left arrow of 23A1'; Shot = 'cockpit' }
+            @{ Name = 'COCKPIT: COCKPIT COLOR, right arrow, then left'; Steps = 'click 791,133 1500; click 620,133 1500'; LogRx = 'right arrow of 23A0', 'left arrow of 23A0' }
+            @{ Name = 'COCKPIT closes with a right click'; Steps = 'hover 640,695 300; right 5000'; Focus = '2398' }
+            @{ Name = 'CONTROL OPTIONS opens'; Steps = 'click 200,295 6000'; LogRx = 'press 2399' }
+            @{ Name = 'CONTROL OPTIONS: KEY TYPE, right arrow, then left'; Steps = 'click 791,148 1500; click 620,148 1500'; LogRx = 'right arrow of 2333', 'left arrow of 2333'; Shot = 'control_options' }
+            @{ Name = 'CONTROL OPTIONS: AUTO SIGHTING, right arrow, then left'; Steps = 'click 791,272 1500; click 620,272 1500'; LogRx = 'right arrow of 2334', 'left arrow of 2334' }
+            @{ Name = 'CONTROL OPTIONS: AUTO BOOST, right arrow, then left'; Steps = 'click 791,325 1500; click 620,325 1500'; LogRx = 'right arrow of 2335', 'left arrow of 2335' }
+            @{ Name = 'CONTROL OPTIONS: AUTO PURGE, right arrow, then left'; Steps = 'click 791,378 1500; click 620,378 1500'; LogRx = 'right arrow of 2336', 'left arrow of 2336' }
+            @{ Name = 'CONTROL OPTIONS: the pointer highlights KEY ASSIGN'; Steps = 'hover 218,201 600'; Focus = '2337' }
+            @{ Name = 'KEY ASSIGN opens'; Steps = 'click 218,201 6000'; LogRx = 'press 2337'; Focus = '238C' }
+            @{ Name = 'KEY ASSIGN: pointing at the third action selects it'; Steps = 'hover 300,275 1200'; LogRx = 'list grid 238C by 0,2'; Shot = 'key_assign' }
+            @{ Name = 'KEY ASSIGN: pointing at the last action shown leaves the list alone'; Steps = 'hover 300,467 900'; NoLogRx = 'list grid 238C by' }
+            @{ Name = 'KEY ASSIGN: the right arrow of the third action, then the left'; Steps = 'click 655,275 1500; click 500,275 1500'
+               LogRx = 'right arrow of list grid 238C', 'left arrow of list grid 238C' }
+            @{ Name = 'KEY ASSIGN closes with a right click'; Steps = 'hover 640,695 300; right 5000'; Focus = '2337' }
+            @{ Name = 'CONTROL OPTIONS closes with a right click'; Steps = 'hover 640,695 300; right 5000'; Focus = '2399' }
+            @{ Name = 'REGULATIONS opens'; Steps = 'click 200,349 6000'; LogRx = 'press 239A' }
+            @{ Name = 'REGULATIONS: a click on the right arrow, then on the left'; Steps = 'click 791,148 2000; click 620,148 2000'; LogRx = 'right arrow of 23AA', 'left arrow of 23AA'; Shot = 'regulations' }
+            @{ Name = 'REGULATIONS closes with a right click'; Steps = 'hover 640,695 300; right 5000'; Focus = '239A' }
+        )
+    }
+    @{
+        Name = 'PAINT (no paint data)'
+        Enter = "$toAcsis; click 200,274 8000"; EnterFocus = '0009'
+        Leave = 'hover 640,695 300; right 5000'; LeaveFocus = '02C6'
+        Cases = @(Hovers @('STORAGE DEVICE SELECTION', '000C', 640, 443, 'CANCEL', '0002', 986, 443, 'CREATE NEW', '0009', 294, 443)) + @(
+            @{ Name = 'CANCEL says no paint data exists'; Steps = 'click 986,443 4000'; LogRx = 'press 0002'; Focus = '0001'; Shot = 'paint_cancel' }
+            @{ Name = 'OK goes back to ACSIS'; Steps = 'click 640,383 5000'; LogRx = 'press 0001'; Focus = '0387' }
+        )
+    }
+    @{
         Name = 'System menu'
         Enter = $toSystem; EnterFocus = '2328'
         Leave = 'right 4000'; LeaveFocus = '02C8'
@@ -151,13 +189,34 @@ $leftArrow = 476; $rightArrow = 1058
                            'OK', '2339', 175, 607, 'DEFAULT', '233A', 386, 607))
     }
     @{
+        Name = 'SAVE GAME'
+        Enter = "$toSystem; click 250,133 4000"; EnterFocus = '23F0'
+        Leave = 'hover 1240,400 300; right 3000; right 4000'; LeaveFocus = '02C8'
+        Cases = @(
+            @{ Name = 'pointing at slot 2 selects it'; Steps = 'hover 640,310 700'; LogRx = 'list 23F0 row 1' }
+            @{ Name = 'a click on slot 2 asks "Save game progress." and CANCEL keeps the slot empty'; Steps = 'click 640,310 2500'; LogRx = 'click on list 23F0 row 1'; Focus = '0001'; Shot = 'save_ask'
+               After = 'click 745,383 2500'; AfterFocus = '23F0' }
+        )
+    }
+    @{
+        Name = 'DELETE GAME'
+        Enter = "$toSystem; click 250,241 4000"; EnterFocus = '23F0'
+        Leave = 'hover 1240,400 300; right 3000; right 4000'; LeaveFocus = '02C8'
+        Cases = @(
+            @{ Name = 'pointing at slot 3 selects it'; Steps = 'hover 640,420 700'; LogRx = 'list 23F0 row 2'; Shot = 'delete_list' }
+            @{ Name = 'pointing at slot 1 selects it'; Steps = 'hover 640,200 700'; LogRx = 'list 23F0 row 0' }
+        )
+    }
+    @{
         Name = 'LOAD GAME (from the System menu)'
         Enter = "$toSystem; click 250,187 4000"; EnterFocus = '23F0'
         Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(
             @{ Name = 'pointing at slot 3 selects it'; Steps = 'hover 640,420 700'; LogRx = 'list 23F0 row 2'; Shot = 'load_row3' }
             @{ Name = 'pointing at slot 2 selects it'; Steps = 'hover 640,310 700'; LogRx = 'list 23F0 row 1' }
-            @{ Name = 'pointing at slot 4 selects it'; Steps = 'hover 640,530 700'; LogRx = 'list 23F0 row 3' }
+            @{ Name = 'pointing at slot 4, the last one shown, leaves the list alone (it would scroll on)'; Steps = 'hover 640,530 700'; NoLogRx = 'list 23F0 row' }
+            @{ Name = 'the wheel moves the selection down a row'; Steps = 'hover 1240,400 300; wheel -1 700'; LogRx = 'key 5811 given' }
+            @{ Name = 'the wheel moves it up again'; Steps = 'wheel 1 700'; LogRx = 'key 5810 given' }
             @{ Name = 'pointing at slot 1 selects it'; Steps = 'hover 640,200 700'; LogRx = 'list 23F0 row 0' }
         )
     }
@@ -166,12 +225,12 @@ $leftArrow = 476; $rightArrow = 1058
 # NOT covered yet (so "every control on every screen" is not reached; see
 # acfa\ROADMAP.md): the title menu and the boot prompts beyond the boot itself;
 # NEW GAME's screens; a mission's briefing, sortie and pause menus; the slots
-# past the fourth and scrolling in LOAD GAME; SAVE GAME and DELETE; applying a
+# past the fourth in the save lists; saving and deleting for real; applying a
 # change with OK, DEFAULT, and the "abandon changes" question on the settings
 # pages; every value of every setting; KEY CONFIGURATION; typing a host address on NETWORK
 # (tools\fa_mp2.ps1 -Join -TypeAddress does that); GAME SETTINGS'
 # arrows and its storage buttons; equipping a part, the sort list and the view
-# switch in ASSEMBLE; buying and selling in SHOP and its SELL list; a tuned value kept; everything inside PAINT, DESIGN,
-# AC TEST and OPTION; the MULTI, SYSTEM LINK and LOBBY screens (driven by
+# switch in ASSEMBLE; buying and selling in SHOP and its SELL list; a tuned value kept; everything inside PAINT and DESIGN (they need paint data made first), AC TEST,
+# the two NAME ENTRY keyboards of OPTION, OK and DEFAULT on its pages; the MULTI, SYSTEM LINK and LOBBY screens (driven by
 # tools\fa_mp2.ps1 instead); the pad on each of these (tools\fa_goto.ps1 uses
 # it to boot).

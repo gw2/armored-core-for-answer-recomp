@@ -879,6 +879,31 @@ bool PatchSystemMenu(Layout& layout, bool video) {
          menu.RelabelExit(u"QUIT TO TITLE");
 }
 
+// SAVE GAME, LOAD GAME and DELETE GAME share one dialog ("SaveLoad" in
+// MenuSystem.drb) whose top right corner shows two key hints: "Icon_0" /
+// "Text_0" (KEY GUIDE) and "Icon_1" / "Text_1": the X button and CHANGE
+// STORAGE (menu texts 0x5AA and 0x5AB). A PC has one place for saves (X there
+// only reads the list again), so that hint is emptied: both become texts of
+// this file, with nothing in them.
+bool HideStorageHint(Layout& layout) {
+  Object* dialog = layout.Dialog(u"SaveLoad");
+  if (!dialog) return false;
+  const uint32_t empty = layout.AddString(u"");
+  int done = 0;
+  for (Object& o : dialog->objects) {
+    const std::u16string name = layout.String(o.name);
+    if (name != u"Icon_1" && name != u"Text_1") continue;
+    if (o.shape.size() != 36 || o.shape[0x17] != 1) return false;
+    const uint32_t message = Be32(o.shape, 32);
+    if (message != 0x5AA && message != 0x5AB) return false;
+    o.shape[0x17] = 0;
+    o.shape.resize(32);
+    Put32(o.shape, 28, empty);
+    ++done;
+  }
+  return done == 2;
+}
+
 // ---------------------------------------------------------------------------
 // VIDEO OPTIONS dialog
 // ---------------------------------------------------------------------------
@@ -1058,7 +1083,7 @@ std::string Upper(std::string s) {
 }
 
 // Bump when the patch changes, so an older patched copy in the cache is rebuilt.
-constexpr char kStamp[] = "acfa-system-menu-patch 8";
+constexpr char kStamp[] = "acfa-system-menu-patch 9";
 
 std::filesystem::path g_game_root;
 
@@ -1184,6 +1209,44 @@ std::vector<AcfaFileRedirect> AcfaInstallSystemMenuPatch(const std::filesystem::
     REXLOG_INFO("[acfa] menu: wrote {} (the System menu with the added rows)", dest.string());
     redirects.push_back({guest, dest});
     video_in_some_menu = video_in_some_menu || video_options;
+  }
+  // The save list's dialog (and the other dialogs that are always loaded) come from bind\boot.bnd, which holds
+  // lang\<language>\menu\menusystem.drb for each language: its CHANGE STORAGE hint is emptied there. The
+  // archive is small (3 MB), so it is built again at each launch and written only if it differs.
+  if (!(REXCVAR_GET(acfa_menu_test) & 256)) {  // (256: the game reads its own boot.bnd)
+    const auto boot_file = game_root / "bind" / "boot.bnd";
+    const auto boot_dest = title_cache / "patched" / "boot.bnd";
+    if (const auto boot_raw = ReadFile(boot_file)) {
+      Bytes boot = *boot_raw;
+      int changed = 0;
+      for (const char* language : {"us", "fr", "es"}) {
+        FaBnd archive;
+        const Bytes so_far = boot;
+        const std::string name = std::string("lang\\") + language + "\\menu\\menusystem.drb";
+        const int at = archive.Parse(&so_far) ? archive.Find(name) : -1;
+        const auto drb_raw = at < 0 ? std::nullopt : archive.Data(uint32_t(at));
+        Layout save_layout;
+        if (!drb_raw || !save_layout.Parse(*drb_raw) || !HideStorageHint(save_layout)) {
+          REXLOG_WARN("[acfa] menu: {} in boot.bnd is not the layout this port knows; its CHANGE STORAGE hint stays", name);
+          continue;
+        }
+        // (Stored uncompressed, as the scripts are: with the layout in a zlib wrapper of stored blocks, which
+        // is all this file can write, the game crashed at start-up, an access violation while loading.)
+        boot = archive.WithFile(uint32_t(at), save_layout.Build(), true);
+        ++changed;
+      }
+      if (changed) {
+        if (auto old = ReadFile(boot_dest); !old || *old != boot) {
+          std::filesystem::create_directories(boot_dest.parent_path(), ec);
+          if (WriteFile(boot_dest, boot)) {
+            REXLOG_INFO("[acfa] menu: wrote {} (the save list without the CHANGE STORAGE hint)", boot_dest.string());
+          } else {
+            changed = 0;
+          }
+        }
+        if (changed) redirects.push_back({"game:\\bind\\boot.bnd", boot_dest});
+      }
+    }
   }
   if (video_options_out) *video_options_out = video_in_some_menu;
   return redirects;

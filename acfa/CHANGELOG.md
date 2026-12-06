@@ -3,6 +3,48 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.7 – 2026-12-06
+
+The mouse in OPTION, KEY ASSIGN and the save lists.
+
+- New: a selector that is a control of its own (the value between two arrows:
+  REGULATIONS in OPTION) takes clicks: its left half steps down, its right
+  half up. COCKPIT's and CONTROL OPTIONS' rows as opened from OPTION (a
+  different layout from the one NEW GAME shows: the arrows sit further right)
+  take clicks on their arrows as well.
+- New: KEY ASSIGN takes the mouse. Pointing at an action selects it, a click
+  on a row's arrows is the previous or next button for it. This list is the
+  other kind: its script is told by the list itself when the selection moves,
+  so here the list is moved with its own function, and nothing is added to
+  the script.
+- Fixed: pointing at the last row shown of a scrolled list (the save slots)
+  made the list run on to its end, a row for every movement of the mouse. The
+  rows at the edge of the view, when there is more beyond them, now take only
+  a click; the wheel scrolls.
+- Watched: SAVE GAME (pointing at slot 2 selects it, a click asks "Save game
+  progress.", CANCEL; the wheel down four times shows slots 4 to 7 with 6
+  selected), DELETE GAME's list; OPTION: REGULATIONS (two clicks on the right
+  arrow: 1.40 with its description, two on the left: back), COCKPIT (RADAR
+  TYPE to CLASSIC, the preview changes), CONTROL OPTIONS, KEY ASSIGN ("Look
+  Up" selected, its right arrow changes the button and the game marks the
+  duplicate, the left arrow puts it back); PAINT: the three buttons of "No
+  paint data found." light up, CANCEL, OK. No save file was written (the
+  save's files still carry the time they were made).
+  Not gone into: PAINT and DESIGN past that question (it would add paint data
+  to the player's folder), AC TEST, the two NAME ENTRY keyboards in OPTION.
+- Changed: the CHANGE STORAGE hint is gone from SAVE GAME, LOAD GAME and DELETE
+  GAME (a PC has one place for saves; X there only read the list again). The
+  save list's dialog is in `bind\boot.bnd` (`lang\<language>\menu\menusystem.drb`),
+  not in the menu archive, so the port now serves a copy of that archive too,
+  with the hint's two texts emptied. The layout has to go in uncompressed: in
+  the zlib wrapper this port writes, the game crashed at start-up. X itself
+  is left alone, and so are the two CHANGE ... DATA STORAGE buttons of GAME
+  SETTINGS (the pad's up and down pass through them) and the hint on OPTION >
+  REGULATIONS, where X reloads the regulation file. Watched on LOAD GAME: KEY
+  GUIDE is the only hint left.
+- The menu suite has SAVE GAME, DELETE GAME, OPTION (with COCKPIT, CONTROL
+  OPTIONS, KEY ASSIGN, REGULATIONS) and the PAINT question: 130 checks.
+
 ## 0.5.6 – 2026-12-06
 
 NEW GAME with the mouse; the arrows of the other selector rows.

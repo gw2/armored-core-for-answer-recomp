@@ -71,6 +71,8 @@ REX_EXTERN(sub_826454C0);  // dialog: put the highlight on a control(dialog, con
 REX_EXTERN(sub_82643278);  // dialog: press the control with this id(dialog, id)
 REX_EXTERN(sub_82646FE0);  // control: get its rectangle(out, control)
 REX_EXTERN(sub_821D0790);  // operator new(size, file, line)
+REX_EXTERN(sub_8242B488);  // grid: move the selection(out, grid, position {x, y}, by {dx, dy})
+REX_EXTERN(sub_82646B30);  // control: tell its owner(control, what): 5 = the selection moved
 
 namespace {
 
@@ -237,6 +239,8 @@ struct Hit {
   Rect rect;
   bool list = false;  // a row of a scrolling list (the save slots): rect is the row's
   int row = 0;        // which row of the whole list
+  bool edge = false;  // a row at the edge of a list that would scroll if it were selected
+  bool selector = false;  // a value between two arrows (class 0x82068F30): rect takes the arrows in
   bool grid = false;  // a cell of a grid (the parts and their categories): rect is the cell's
   int dx = 0, dy = 0; // how far the cell is from the selected one
   bool scrolls = false;  // the grid has more than it shows, so it moves under the pointer when the selection does
@@ -250,6 +254,7 @@ struct Hit {
 // the first shown. The cells share the control's rectangle evenly, and a
 // list longer than it shows goes round (the cell after the last is the first).
 constexpr uint32_t kGridClass = 0x82068938;
+constexpr uint32_t kSelectorClass = 0x82068F30;
 struct Axis {
   int selected = 0, shown = 1, total = 1, first = 0;
   bool Load(const uint8_t* base, uint32_t a) {
@@ -338,15 +343,25 @@ bool HitTest(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y, 
       // puts the chosen group first: it never follows the pointer, only a click.)
       h.scrolls = h.across || ax.total > ax.shown || ay.total > ay.shown;
       h.rect = {r.l + cx * cw, r.t + cy * ch, r.l + (cx + 1) * cw, r.t + (cy + 1) * ch};
+      // (a cell at the edge of a column that has more beyond it: selecting it would scroll)
+      h.edge = (cy == ay.shown - 1 && ay.first + ay.shown < ay.total) || (cy == 0 && ay.first > 0);
       out = h;
       found = true;
       continue;
     }
     if (id == 0 || id == 0xFFFFFFFFu) continue;
     if (!ControlRect(ctx, base, c, r)) continue;
+    // A selector (OPTION's REGULATIONS, COCKPIT's two) is the value's own
+    // rectangle; its arrows are pictures just outside it, left and right.
+    const bool selector = Load32(base, c) == kSelectorClass;
+    if (selector) {
+      r.l -= 14.0f;
+      r.r += 14.0f;
+    }
     if (r.r - r.l > 1200.0f && r.b - r.t > 600.0f) continue;
     if (r.Holds(x, y)) {
       out = {c, id, r};
+      out.selector = selector;
       int selected, shown, total, first;
       if (ListRows(base, c, r, selected, shown, total, first)) {
         const float pitch = (r.b - r.t) / float(shown);
@@ -354,6 +369,9 @@ bool HitTest(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y, 
         if (first + at >= total) continue;
         out.list = true;
         out.row = first + at;
+        // (The list scrolls on when its last row shown is selected and there are more below, and the same at
+        // the top: pointing there would run through the whole list a row at a time.)
+        out.edge = (at == shown - 1 && first + shown < total) || (at == 0 && first > 0);
         out.rect = {r.l, r.t + at * pitch, r.r, r.t + (at + 1) * pitch};
       }
       found = true;
@@ -557,6 +575,47 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
   if (!HitTest(ctx, base, dialog, mx, my, hit)) return;
   float dx = 0, dy = 0;
   DialogOrigin(ctx, base, dialog, dx, dy);
+  if (hit.grid && hit.id != 0) {
+    // A grid with an id of its own is a list the screen reads: KEY ASSIGN's
+    // (0x238C), whose script is told by the grid when its selection moves
+    // (message 0x104, "OnList_SelChanged"). There the grid itself is moved,
+    // with its own function (what its key handler calls with one step) and
+    // the notice to its owner. Pointing selects, except on a row at the edge
+    // of the view with more beyond it (that would scroll on); a click selects
+    // any row, and on the row's arrows (at about 0.70 and 0.955 of its width)
+    // it is Left or Right, which the screen takes as the previous or next
+    // button for that action.
+    const bool here = hit.dx == 0 && hit.dy == 0;
+    if (!here && (left > 0 || !hit.edge)) {
+      if (log) REXLOG_INFO("[acfa] mouse menu: list grid {:04X} by {},{}", hit.id, hit.dx, hit.dy);
+      Store32(base, g_scratch + 0x10, Load32(base, hit.control + 0x44));
+      Store32(base, g_scratch + 0x14, Load32(base, hit.control + 0x68));
+      Store32(base, g_scratch + 0x18, uint32_t(hit.dx));
+      Store32(base, g_scratch + 0x1C, uint32_t(hit.dy));
+      ctx.r3.u64 = g_scratch + 0x20;
+      ctx.r4.u64 = hit.control;
+      ctx.r5.u64 = g_scratch + 0x10;
+      ctx.r6.u64 = g_scratch + 0x18;
+      sub_8242B488(ctx, base);
+      if (Load32(base, g_scratch + 0x20) != Load32(base, g_scratch + 0x10) ||
+          Load32(base, g_scratch + 0x24) != Load32(base, g_scratch + 0x14)) {
+        ctx.r3.u64 = hit.control;
+        ctx.r4.u64 = 5;
+        sub_82646B30(ctx, base);
+      }
+    }
+    if (left > 0) {
+      const float at = (mx - dx - hit.rect.l) / std::max(hit.rect.r - hit.rect.l, 1.0f);
+      if (at >= 0.66f && at <= 0.74f) {
+        if (log) REXLOG_INFO("[acfa] mouse menu: left arrow of list grid {:04X}", hit.id);
+        QueueKey(kKeyLeft);
+      } else if (at >= 0.92f) {
+        if (log) REXLOG_INFO("[acfa] mouse menu: right arrow of list grid {:04X}", hit.id);
+        QueueKey(kKeyRight);
+      }
+    }
+    return;
+  }
   if (hit.grid) {
     // The grids of ASSEMBLE and SHOP show a selection their script keeps
     // (moving the grid itself changes the picture and nothing else), so the
@@ -588,7 +647,9 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
   if (hit.list) {
     // The pointer sets the selected row itself; a click is then A, which the
     // screen's own code takes as on the pad.
-    if (int(Load32(base, hit.control + 0x34)) != hit.row) {
+    // A row at the edge of the view, with more beyond it, is left to a click
+    // (and the wheel scrolls).
+    if (int(Load32(base, hit.control + 0x34)) != hit.row && (left > 0 || !hit.edge)) {
       if (log) REXLOG_INFO("[acfa] mouse menu: list {:04X} row {}", hit.id, hit.row);
       Store32(base, hit.control + 0x34, uint32_t(hit.row));
     }
@@ -619,11 +680,18 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
     if (width > 900.0f) {
       left_from = 0.31f, left_to = 0.40f, right_from = 0.83f, right_to = 0.91f;
     } else if (width > 720.0f && width < 760.0f) {
-      left_from = 0.51f, left_to = 0.57f, right_from = 0.93f, right_to = 0.99f;
+      // (The left arrow is at 0.54 on CREATE MATCH and at 0.735 on OPTION's
+      // COCKPIT and REGULATIONS, with the value between it and the right
+      // arrow: the stretch from the first to past the second steps down.)
+      left_from = 0.51f, left_to = 0.76f, right_from = 0.92f, right_to = 0.99f;
     } else if (hit.id >= 0x2333 && hit.id <= 0x2336 && width > 450.0f && width < 550.0f) {
       left_from = 0.57f, left_to = 0.64f, right_from = 0.91f, right_to = 0.98f;
     }
-    if (at >= left_from && at <= left_to) {
+    if (hit.selector) {
+      // (its left half steps down, its right half up)
+      if (log) REXLOG_INFO("[acfa] mouse menu: {} arrow of {:04X}", at < 0.5f ? "left" : "right", hit.id);
+      QueueKey(at < 0.5f ? kKeyLeft : kKeyRight);
+    } else if (at >= left_from && at <= left_to) {
       if (log) REXLOG_INFO("[acfa] mouse menu: left arrow of {:04X}", hit.id);
       QueueKey(kKeyLeft);
     } else if (at >= right_from && at <= right_to) {
