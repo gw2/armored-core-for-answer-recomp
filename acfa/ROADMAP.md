@@ -46,7 +46,7 @@ yet.
 - [x] PAINT makes its paint data without asking; test `tools\fa_paint.ps1`
 - [x] DESIGN makes its schematic data without asking; test `tools\fa_design.ps1`
 - [x] FRAME RATE above 60 in missions (`acfa_frame_rate`), and a frame rate test of its own, `tools\fa_fps.ps1`
-- [x] A menu test suite, `tools\fa_menu_suite.ps1` (last run whole on 0.5.11, 133 checks then; its PAINT group changed in 0.5.13 and has not been run; DESIGN is not in it), a lobby test, `tools\fa_lobby.ps1` (10 checks), and player instructions ([PLAYING.md](PLAYING.md))
+- [x] A menu test suite, `tools\fa_menu_suite.ps1` (last run whole on 0.5.14, 129 checks; DESIGN is not in it, and of PAINT only its menu and its way out), a lobby test, `tools\fa_lobby.ps1` (10 checks), and player instructions ([PLAYING.md](PLAYING.md))
 - [x] Builds from a clean clone by the README's steps (code generation 89 s, build 137 s on this PC), and that build runs
 
 ## Not done yet

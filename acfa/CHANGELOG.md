@@ -23,8 +23,18 @@ DESIGN makes its schematic data without asking.
   with no schematic data (PLAYER 02 has the console's); a schematic saved into
   the new data.
 - Fixed: `tests/fa_menu_cases.ps1` did not parse since 0.5.13 (two lines of
-  the old PAINT group were left behind). It parses again; the suite was not
-  run on this build.
+  the old PAINT group were left behind). It parses again.
+- The menu suite was then run whole on this build: 129 checks, 1 failed, and
+  that one was the suite's own (its new PAINT group ended on the ACSIS menu
+  and the next group starts from the mission menu). With the group's way out
+  put right, PAINT and the System menu were run again: 26 checks, none
+  failed. The suite was not run whole a second time.
+- The suite's PAINT group is new: the pointer on each of PAINT's five entries,
+  COLORING opening and closing with a right click, and the question a right
+  click on PAINT's menu asks, "Apply new settings to craft?" (YES, NO, CANCEL
+  under the pointer; CANCEL stays, NO goes back to ACSIS). Watched by hand
+  with the mouse before it was written. YES is not pressed by the suite, and
+  nothing inside COLORING, EDIT COLOR, EMBLEM, DECAL or EDIT IMAGE is tested.
 
 ## 0.5.13 – 2026-12-07
 

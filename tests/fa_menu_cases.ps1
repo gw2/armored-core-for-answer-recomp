@@ -135,13 +135,20 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        # Since 0.5.13 PAINT makes its paint data without asking, so there is no question to test here. This group has
-        # not been run since that change (EnterFocus is what the pad test, tools\fa_paint.ps1, sees; the right click
-        # going back to ACSIS is an assumption).
+        # Since 0.5.13 PAINT makes its paint data without asking, so its menu is up at once. Leaving it asks "Apply new
+        # settings to craft?" (YES 0006, NO 0007, CANCEL 0002); NO goes back to ACSIS and keeps nothing
+        # (a right click there leaves ACSIS for the mission menu).
         Name = 'PAINT'
         Enter = "$toAcsis; click 200,274 8000"; EnterFocus = '1F40'
-        Leave = 'hover 640,695 300; right 5000'; LeaveFocus = '0387'
-        Cases = @()
+        Leave = 'hover 640,695 300; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
+        Cases = @(Hovers @('EDIT COLOR', '1F46', 200, 187, 'EMBLEM', '1F42', 200, 241, 'DECAL', '1F41', 200, 295, 'EDIT IMAGE', '1F43', 200, 349,
+                           'COLORING', '1F40', 200, 133)) + @(
+            @{ Name = 'COLORING opens'; Steps = 'click 200,133 3000'; Focus = '1FB8'; Shot = 'paint_coloring' }
+            @{ Name = 'a right click goes back to PAINT'; Steps = 'hover 640,695 300; right 3000'; Focus = '1F40' }
+            @{ Name = 'a right click asks whether to apply'; Steps = 'hover 640,695 300; right 3000'; Focus = '0006'; Shot = 'paint_apply' }
+        ) + @(Hovers @('NO', '0007', 640, 383, 'CANCEL', '0002', 850, 383, 'YES', '0006', 430, 383)) + @(
+            @{ Name = 'CANCEL stays in PAINT'; Steps = 'click 850,383 3000'; LogRx = 'press 0002'; Focus = '1F40' }
+        )
     }
     @{
         Name = 'System menu'
