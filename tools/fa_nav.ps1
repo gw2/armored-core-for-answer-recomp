@@ -94,7 +94,7 @@ function Fa-MouseTitle([string[]]$GameArgs = @(), [switch]$NoLaunch) {
     }
     if (-not (Fa-WaitLog 'movie open: .*opening' 90 0)) { return $false }
     Start-Sleep -Seconds 3
-    Fa-Click 640 360
+    Fa-Click 640 620     # (low on the picture: a message box of some other program sits in the middle of the screen)
     if (-not (Fa-WaitLog 'movie open: .*title_nosound' 20 0)) { return $false }
     Start-Sleep -Seconds 4
     Fa-Click 900 600

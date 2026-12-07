@@ -3,6 +3,65 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.13 – 2026-12-07
+
+SPLIT-SCREEN: each player's own saves. PAINT makes its paint data without
+asking.
+
+- New: players 2 to 4 have save folders of their own beside player 1's, as in
+  the Armored Core 4 port: `Saved Games\Armored Core For Answer\
+  B13EBABEBABEBABF` is player 2's (`...BAC0`, `...BAC1` players 3 and 4).
+  In SPLIT-SCREEN, YES on "Load P2 data?" now lists and loads player 2's game
+  progress, and DESIGN for PLAYER 02 reads player 2's schematics (and paint
+  data). Player 1's question and DESIGN use player 1's folder as before.
+  `acfa_player_saves = false` gives the game's own behaviour back.
+- What the game does by itself: it has one save player. The save manager
+  (0x82D81670) keeps the signed-in player's number, and every save request
+  takes it from there, both SPLIT-SCREEN questions too: on the console both
+  players pick from the one profile's saves, and so P2's list showed player
+  1's save. Naming player 2 in the request did not work (the save library has
+  a storage device for the signed-in player only: "Unable to load game
+  progress."). So the game keeps asking as player 1, and the port sends the
+  save-data calls of P2's request, and of a DESIGN opened for PLAYER 02
+  (schematics and paint data only, never game progress), to player 2's folder.
+  Details in `acfa_players.cpp`.
+- New: `tools/fa_console_save.py <profile> <package> ...` unpacks saves copied
+  off an Xbox 360 (GAMEDAT0000, ASSMBLY0000, PAINT0000 packages) into a
+  profile folder of the port. It leaves a save that is already there alone
+  unless `--force` is given. (`tools/stfs_extract.py`, used for Armored Core 4,
+  reads a package past its first 170 blocks wrongly: it took hash tables for
+  data in the 4.8 MB schematics file. This tool uses the reader of
+  `fa_regulation.py`, which gets it right.)
+- Changed: ACSIS > PAINT no longer asks "No paint data found. Create new paint
+  data?" when there is none: the paint data is made at once and PAINT opens
+  (the question's CREATE NEW, taken without the question).
+  `acfa_create_paint_data = false` gives the question back. DESIGN's own
+  question about schematic data is unchanged.
+- New tests, each on its own (none of the menu suite): `tools/fa_split_saves.ps1`
+  (10 checks: YES on both questions, whose folder each list and load read,
+  DESIGN for PLAYER 02) and `tools/fa_paint.ps1` (PAINT opens without a
+  question, COLORING opens; pad only).
+- Watched, with a console save from the user's Xbox 360 hard drive backup put
+  in as player 2's (game progress No. 01, schematics, paint data): P1's list
+  shows the PC's save (raven, 0:06, rank E) and P2's the console's (Heero,
+  26:02, rank B); after both loads the panels read raven and Heero; a match
+  started with P2's data shows another AC in the right view (AP 34592 against
+  the preset's 36916 in the left); DESIGN for PLAYER 02 lists the console
+  save's schematic under USER 01 (designer Heero, 08/10/11). PAINT with no
+  paint data: its menu came up with no question, PAINT0000 was in player 1's
+  folder afterwards (it stays: that is the feature), COLORING and PATTERN
+  opened; started again, PAINT read it.
+- Not done or not watched: a schematic of player 2's loaded and taken into a
+  match; anything saved as player 2 (a schematic, paint data); PAINT for
+  PLAYER 02; a click on a row of P2's list (the list is the second pad's; the
+  mouse lights rows but its click did nothing there); players 3 and 4.
+  The menu suite's PAINT group was rewritten for the new behaviour but not
+  run (a message box of another program sat in the middle of the screen
+  during these tests and took the mouse's clicks there; the tests went round
+  it with the pads). The menu suite was not run on this build.
+- `tools/fa_nav.ps1`: the click that skips the opening movie is lower on the
+  picture.
+
 ## 0.5.12 – 2026-12-07
 
 FRAME RATE above 60 in missions.

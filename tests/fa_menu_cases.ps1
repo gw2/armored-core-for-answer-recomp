@@ -135,11 +135,15 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'PAINT (no paint data)'
-        Enter = "$toAcsis; click 200,274 8000"; EnterFocus = '0009'
-        Leave = 'hover 640,695 300; right 5000'; LeaveFocus = '02C6'
-        Cases = @(Hovers @('CANCEL', '0002', 758, 428, 'CREATE NEW', '0009', 522, 428)) + @(
-            @{ Name = 'CANCEL says no paint data exists'; Steps = 'click 758,428 4000'; LogRx = 'press 0002'; Focus = '0001'; Shot = 'paint_cancel' }
+        # Since 0.5.13 PAINT makes its paint data without asking, so there is no question to test here. This group has
+        # not been run since that change (EnterFocus is what the pad test, tools\fa_paint.ps1, sees; the right click
+        # going back to ACSIS is an assumption).
+        Name = 'PAINT'
+        Enter = "$toAcsis; click 200,274 8000"; EnterFocus = '1F40'
+        Leave = 'hover 640,695 300; right 5000'; LeaveFocus = '0387'
+        Cases = @()
+    }
+    @{ Name = 'CANCEL says no paint data exists'; Steps = 'click 758,428 4000'; LogRx = 'press 0002'; Focus = '0001'; Shot = 'paint_cancel' }
             @{ Name = 'OK goes back to ACSIS'; Steps = 'click 640,383 5000'; LogRx = 'press 0001'; Focus = '0387' }
         )
     }

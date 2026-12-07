@@ -256,6 +256,9 @@ REX_HOOK_RAW(sub_823E05C0) {
 // at that point in sub_823E06E0.
 REX_EXTERN(__imp__sub_823F59C0);
 REX_EXTERN(sub_823E01F0);  // TitleScene: open the storage device selector
+REX_EXTERN(sub_826BD1E0);  // a save object's "create new" (the first button of its "no data" question)
+REXCVAR_DEFINE_BOOL(acfa_create_paint_data, true, "ACFA",
+                    "PAINT makes its paint data when there is none yet, without asking (false: the game's question)");
 
 REX_HOOK_RAW(sub_823F59C0) {
   constexpr uint32_t kStorageNoticeCaller = 0x823E07B4;
@@ -265,6 +268,20 @@ REX_HOOK_RAW(sub_823F59C0) {
     REXLOG_INFO("[acfa] title: skipping the storage device notice");
     ctx.r3.u64 = ctx.r30.u32;
     sub_823E01F0(ctx, base);
+    return;
+  }
+  // PAINT with no paint data yet: the game asks "No paint data found. Create
+  // new paint data?" (message 15705, tag 0x327) from the step that takes the
+  // load's result, sub_826BCD80 (r31 = the paint data's save object, already
+  // in its "question up" state). On a PC there is nothing to decide, so the
+  // question is not put up and the object gets CREATE NEW's answer at once
+  // (sub_826BD1E0, what the first button runs).
+  constexpr uint32_t kNoDataCaller = 0x826BCEE0, kNoPaintData = 15705, kNoDataTag = 0x327;
+  if (static_cast<uint32_t>(ctx.lr) == kNoDataCaller && ctx.r3.u32 == kNoPaintData && ctx.r5.u32 == kNoDataTag &&
+      REXCVAR_GET(acfa_create_paint_data)) {
+    REXLOG_INFO("[acfa] paint: no paint data yet; creating it without asking");
+    ctx.r3.u64 = ctx.r31.u32;
+    sub_826BD1E0(ctx, base);
     return;
   }
   __imp__sub_823F59C0(ctx, base);
@@ -821,14 +838,21 @@ REX_HOOK_RAW(sub_82418A18) {
 // Core 4, a dialog keeps its highlighted control at +0x68 and a control its id
 // at +4.
 namespace {
-void LogMenuState(const uint8_t* base) {
-  static uint32_t last_dialog = 0, last_id = 0xFFFFFFFFu;
+// The id of the control the top dialog has its highlight on (0: none).
+uint32_t TopDialogHighlight(const uint8_t* base, uint32_t* dialog_out = nullptr) {
   const uint32_t dialog = AcfaTopDialog(base);
   uint32_t id = 0;
   if (dialog >= 0x10000) {
     const uint32_t control = GuestWord(base, dialog + 0x68);
     if (control >= 0x10000 && control < 0xF0000000u) id = GuestWord(base, control + 4);
   }
+  if (dialog_out) *dialog_out = dialog;
+  return id;
+}
+void LogMenuState(const uint8_t* base) {
+  static uint32_t last_dialog = 0, last_id = 0xFFFFFFFFu;
+  uint32_t dialog = 0;
+  const uint32_t id = TopDialogHighlight(base, &dialog);
   if (dialog != last_dialog || id != last_id) {
     last_dialog = dialog;
     last_id = id;
@@ -840,6 +864,7 @@ void LogMenuState(const uint8_t* base) {
 // sub_82736DB0(user, state): XamInputGetState. wButtons is a big-endian word
 // at offset 4 of the state; X is 0x4000.
 void AcfaLogUser(const char* call, uint32_t user, uint64_t result);
+void AcfaPlayersOnHighlight(uint32_t id);  // acfa_players.cpp
 void AcfaSplitProgress(PPCContext& ctx, uint8_t* base);
 void AcfaCrashLogInstall();
 
@@ -858,6 +883,7 @@ REX_HOOK_RAW(sub_82736DB0) {
   {
     const AcfaKeepRegisters keep(ctx);  // (the read's result is in r3)
     if (user == 0 && REXCVAR_GET(acfa_log_state)) LogMenuState(base);
+    if (user == 0) AcfaPlayersOnHighlight(TopDialogHighlight(base));
     if (user == 0) AcfaSplitProgress(ctx, base);
     ctx = keep.saved;
     AcfaKeyboardFilterPad(base, user, state);  // while the on-screen keyboard is up, the pad is its own

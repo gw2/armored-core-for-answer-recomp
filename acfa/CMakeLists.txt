@@ -40,6 +40,7 @@ set(ACFA_SOURCES
     src/acfa_stubs.cpp
     src/acfa_texts.cpp
     src/acfa_frameprof.cpp
+    src/acfa_players.cpp
 )
 
 if(WIN32)
