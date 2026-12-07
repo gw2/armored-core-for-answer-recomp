@@ -3,6 +3,30 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.10 – 2026-12-06
+
+The lobby's RULES and MEMBERS with the mouse; two fixes to the mouse code.
+
+- Fixed: the lobby's MEMBERS list (TRADE, MEMBER STATS, KICK OUT, INVITE) did
+  not take the mouse. It is a small dialog opened beside its button, and its
+  controls' rectangles are relative to its own corner; the port now reads that
+  corner from the dialog (+0x70 / +0x74; a dialog over the whole screen has
+  0, 0 there). Watched: a click on MEMBERS opens it, a click on KICK OUT goes
+  to the list of players, right clicks go back. Picking a player in that list
+  with the mouse was not tried (one copy has nobody to pick).
+- Watched, no change needed: a click on RULES opens SELECT RULES, the pointer
+  selects its rows and passes over the greyed-out one, a right click goes back.
+  Its arrows and OK were not clicked here (the same form is CREATE MATCH's,
+  where they were).
+- Fixed: the pointer no longer asks the game to highlight a plain picture or
+  text that carries an id (the sort list's frame has its list's).
+- Fixed: a list row below the list's last entry could leave the list as the
+  thing under the pointer while the search went on.
+- New: `tools/fa_lobby.ps1`, one copy into a SYSTEM LINK lobby by mouse on
+  127.0.0.2 and the 10 checks above.
+- The Windows Security question of 0.5.9 was answered by the user; tests run
+  again. The menu suite ran whole on this build: 136 checks, 0 failed.
+
 ## 0.5.9 – 2026-12-06
 
 The test tools stop for a Windows Security question. (No change to the game.)

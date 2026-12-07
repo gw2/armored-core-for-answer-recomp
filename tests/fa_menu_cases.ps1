@@ -237,5 +237,5 @@ $leftArrow = 476; $rightArrow = 1058
 # (tools\fa_mp2.ps1 -Join -TypeAddress does that); GAME SETTINGS'
 # arrows and its storage buttons; equipping a part in ASSEMBLE; buying and selling in SHOP and its SELL list; a tuned value kept; everything inside PAINT and DESIGN (they need paint data made first), AC TEST,
 # the two NAME ENTRY keyboards of OPTION, OK and DEFAULT on its pages; the MULTI, SYSTEM LINK and LOBBY screens (driven by
-# tools\fa_mp2.ps1 instead); the pad on each of these (tools\fa_goto.ps1 uses
+# tools\fa_mp2.ps1 and tools\fa_lobby.ps1 instead); the pad on each of these (tools\fa_goto.ps1 uses
 # it to boot).

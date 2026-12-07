@@ -222,7 +222,7 @@ struct Rect {
 
 // Asks the game for a control's rectangle: four floats (left, top, right,
 // bottom) in menu space.
-bool ControlRect(PPCContext& ctx, uint8_t* base, uint32_t control, Rect& out) {
+bool ControlRect(PPCContext& ctx, uint8_t* base, uint32_t control, Rect& out, float ox = 0.0f, float oy = 0.0f) {
   if (!g_scratch || !Pointer(Load32(base, control + 0x10))) return false;
   for (int i = 0; i < 4; ++i) Store32(base, g_scratch + 4 * i, 0);
   ctx.r3.u64 = g_scratch;
@@ -230,8 +230,9 @@ bool ControlRect(PPCContext& ctx, uint8_t* base, uint32_t control, Rect& out) {
   sub_82646FE0(ctx, base);
   out = {LoadFloat(base, g_scratch), LoadFloat(base, g_scratch + 4), LoadFloat(base, g_scratch + 8),
          LoadFloat(base, g_scratch + 12)};
-  return out.r - out.l >= 1.0f && out.b - out.t >= 1.0f && out.l >= -50.0f && out.t >= -50.0f && out.r <= kMenuWidth + 50.0f &&
-         out.b <= kMenuHeight + 50.0f;
+  // (ox, oy: where the dialog's own corner is, when its rectangles are relative to it)
+  return out.r - out.l >= 1.0f && out.b - out.t >= 1.0f && out.l + ox >= -50.0f && out.t + oy >= -50.0f &&
+         out.r + ox <= kMenuWidth + 50.0f && out.b + oy <= kMenuHeight + 50.0f;
 }
 
 struct Hit {
@@ -299,7 +300,17 @@ bool ListRows(const uint8_t* base, uint32_t control, const Rect& r, int& selecte
 constexpr uint32_t kPromptClass = 0x8206D238;
 void DialogOrigin(PPCContext& ctx, uint8_t* base, uint32_t dialog, float& dx, float& dy) {
   dx = dy = 0;
-  if (Load32(base, dialog) != kPromptClass) return;
+  if (Load32(base, dialog) != kPromptClass) {
+    // A small dialog opened beside a button (the lobby's MEMBERS) keeps its
+    // controls relative to its own corner, which is at +0x70 / +0x74 (a
+    // dialog over the whole screen has 0, 0 there, then 1280, 720).
+    const float ox = LoadFloat(base, dialog + 0x70), oy = LoadFloat(base, dialog + 0x74);
+    if (ox >= 0.0f && ox < kMenuWidth && oy >= 0.0f && oy < kMenuHeight) {
+      dx = ox;
+      dy = oy;
+    }
+    return;
+  }
   const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
   for (uint32_t i = 0; i < count; ++i) {
     const uint32_t c = Load32(base, array + i * 4);
@@ -330,7 +341,7 @@ bool HitTest(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y, 
     Rect r;
     if (Load32(base, c) == kGridClass) {
       Axis ax, ay;
-      if (!ControlRect(ctx, base, c, r) || !r.Holds(x, y) || !ax.Load(base, c + 0x40) || !ay.Load(base, c + 0x64)) continue;
+      if (!ControlRect(ctx, base, c, r, dx, dy) || !r.Holds(x, y) || !ax.Load(base, c + 0x40) || !ay.Load(base, c + 0x64)) continue;
       const float cw = (r.r - r.l) / float(ax.shown), ch = (r.b - r.t) / float(ay.shown);
       const int cx = std::min(int((x - r.l) / cw), ax.shown - 1), cy = std::min(int((y - r.t) / ch), ay.shown - 1);
       Hit h;
@@ -350,7 +361,10 @@ bool HitTest(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y, 
       continue;
     }
     if (id == 0 || id == 0xFFFFFFFFu) continue;
-    if (!ControlRect(ctx, base, c, r)) continue;
+    // (Plain pictures and texts can carry an id too: the sort list's frame has its list's.)
+    const uint32_t cls = Load32(base, c);
+    if (cls == 0x82065308u || cls == 0x82065358u || cls == 0x820652B8u) continue;
+    if (!ControlRect(ctx, base, c, r, dx, dy)) continue;
     // A selector (OPTION's REGULATIONS, COCKPIT's two) is the value's own
     // rectangle; its arrows are pictures just outside it, left and right.
     const bool selector = Load32(base, c) == kSelectorClass;
@@ -360,20 +374,21 @@ bool HitTest(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y, 
     }
     if (r.r - r.l > 1200.0f && r.b - r.t > 600.0f) continue;
     if (r.Holds(x, y)) {
-      out = {c, id, r};
-      out.selector = selector;
+      Hit h = {c, id, r};
+      h.selector = selector;
       int selected, shown, total, first;
       if (ListRows(base, c, r, selected, shown, total, first)) {
         const float pitch = (r.b - r.t) / float(shown);
         const int at = std::min(int((y - r.t) / pitch), shown - 1);
         if (first + at >= total) continue;
-        out.list = true;
-        out.row = first + at;
+        h.list = true;
+        h.row = first + at;
         // (The list scrolls on when its last row shown is selected and there are more below, and the same at
         // the top: pointing there would run through the whole list a row at a time.)
-        out.edge = (at == shown - 1 && first + shown < total) || (at == 0 && first > 0);
-        out.rect = {r.l, r.t + at * pitch, r.r, r.t + (at + 1) * pitch};
+        h.edge = (at == shown - 1 && first + shown < total) || (at == 0 && first > 0);
+        h.rect = {r.l, r.t + at * pitch, r.r, r.t + (at + 1) * pitch};
       }
+      out = h;
       found = true;
     }
   }
@@ -384,6 +399,11 @@ void DumpDialog(PPCContext& ctx, uint8_t* base, uint32_t dialog) {
   const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
   REXLOG_INFO("[acfa] mouse menu: dialog {:08X} class {:08X}, {} controls, highlight {:08X}", dialog, Load32(base, dialog), count,
               Load32(base, dialog + 0x68));
+  {
+    std::string words;
+    for (uint32_t o = 0x20; o < 0x120; o += 4) words += fmt::format(" {:X}", Load32(base, dialog + o));
+    REXLOG_INFO("[acfa]   dialog +20:{}", words);
+  }
   for (uint32_t i = 0; i < count && i < 120; ++i) {
     const uint32_t c = Load32(base, array + i * 4);
     if (!Pointer(c)) continue;
