@@ -17,7 +17,7 @@ yet.
 | 0.1 | Playable base port | Done as far as watched: title, new game, tutorial, first mission start, garage, save and load |
 | 0.2 | Saves in the Saved Games folder, regulations | Done; regulations 1.30 / 1.40 need the player's own copy of the regulation save |
 | 0.3 | In-game video settings | Done: VIDEO OPTIONS, QUIT TO DESKTOP |
-| 0.4 | Graphical enhancements | Field of view and the performance overlay carried over and watched. A frame rate above 60 does not work in For Answer: the row offers 60 only |
+| 0.4 | Graphical enhancements | Field of view and the performance overlay carried over and watched. FRAME RATE above 60 works in missions (measured: 90 gives 90.0; 120 gives about 104, this PC's limit in the first mission); menus and videos stay 60 |
 | 0.4.9x | Keyboard, mouse look, mouse menus | Keyboard and mouse settings and key configuration done; mouse look watched in a mission, the keyboard's keys in a mission not. Mouse in the menus: done for most screens (list below), not for PAINT / DESIGN, the sort list, MATCH RESULTS |
 | 0.5 | Multiplayer over IP | SYSTEM LINK between two copies works (lobby, match, results, back to the lobby); a host can be joined by address from the NETWORK page; SPLIT-SCREEN works. AC4's ONLINE (the Xbox Live button, hosts behind routers, the matchmaking server) is not carried over |
 
@@ -42,7 +42,8 @@ yet.
 - [x] NETWORK in the System menu: SYSTEM LINK's search sent to a typed address
 - [x] SPLIT-SCREEN with two controllers: works as the game is; each controller is its own player
 - [x] The console's storage device choices are gone: the save lists' and REGULATIONS' CHANGE STORAGE hints, GAME SETTINGS' two buttons, the third button of PAINT's and DESIGN's question, the wording of PAINT's and DESIGN's "no data" messages (English)
-- [x] A menu test suite, `tools\fa_menu_suite.ps1` (133 checks, all run on 0.5.11), a lobby test, `tools\fa_lobby.ps1` (10 checks), and player instructions ([PLAYING.md](PLAYING.md))
+- [x] FRAME RATE above 60 in missions (`acfa_frame_rate`), and a frame rate test of its own, `tools\fa_fps.ps1`
+- [x] A menu test suite, `tools\fa_menu_suite.ps1` (133 checks, last run whole on 0.5.11), a lobby test, `tools\fa_lobby.ps1` (10 checks), and player instructions ([PLAYING.md](PLAYING.md))
 - [x] Builds from a clean clone by the README's steps (code generation 89 s, build 137 s on this PC), and that build runs
 
 ## Not done yet
@@ -53,7 +54,7 @@ yet.
 - [ ] SYSTEM LINK, the rest: a fight between the two copies, more players, the other match types, two real PCs on a LAN (the broadcast path).
 - [ ] ONLINE as in the AC4 port (the Xbox Live button, a port setting, hosts behind routers, the matchmaking server). For Answer's ONLINE button is greyed out without Xbox Live, and its matching code is a different library from Armored Core 4's (NexusRevolution2: none of its functions pair with AC4's), so the AC4 port's ONLINE code (`acfa_online.cpp`, still AC4's) gives the plan but not the addresses. One thing to know from 0.5.0: the library takes the address 127.0.0.1 for "no address" and its session start then waits for ever.
 - [ ] SPLIT-SCREEN: each player's own save (YES on "Load P2 data?"), which in the AC4 port needed player 2 to have a profile of their own.
-- [ ] FRAME RATE above 60. For Answer paces itself to 60. Its main loop is sub_823F66D0 > sub_823FC2C0 > sub_823FC250: a wait for the event its vertical-blank callback sub_823FA1C0 sets (replacing that wait alone gave 58, not 90), then a loop on sub_82754390 until fewer than two frames are queued. Whether the game keeps its speed at a higher rate is not known either.
+- [ ] FRAME RATE, the rest: the game's speed at a high rate compared against a clock (its time step follows the frame time, which says it should be right); a fight and a multiplayer match at a high rate; a rate changed in the middle of a mission; OK on VIDEO OPTIONS saving it. Why 120 gives about 104 here: the frame's start waits about 6 ms for the graphics thread (the swap callback, sub_823FA1C0, which Direct3D calls from sub_82753688 when the graphics processor reaches the swap); whether that is drawing cost or a wait inside the SDK is not known.
 - [ ] The suite, the rest: every control of every screen with a check of what it did. The end of `tests\fa_menu_cases.ps1` lists what is not covered.
 
 ## Open questions and things seen
@@ -77,5 +78,5 @@ yet.
 - A file put back into one of the game's archives by the port goes in uncompressed. The zlib wrapper the port can write (stored blocks) crashed the game for a script in `scene.bnd` and for a layout in `boot.bnd`; it works for the layout in `menu.bnd`.
 - A button press reaches the menu code as code `0x102` (AC4: `0x8036`); scripts see it as message 33769 with the button's id.
 - A script talks to the port through `Sys_GetString( 4500, request )` (see `acfa_scripts.cpp`).
-- Test tools: `tools\fa_build.ps1` (build, with the compiler's errors), `fa_goto.ps1` (pad) and `fa_mouse_menu.ps1` (mouse) to a menu, `fa_mission.ps1` into the first mission, `fa_mp2.ps1` for two copies, `fa_split.ps1` and `fa_pad2.ps1` for split-screen, `fa_lobby.ps1` for the lobby with one copy, `fa_menu_suite.ps1` for the suite. `--acfa_log_state=true`, `--acfa_log_mouse_menu=true` and `--acfa_log_net=true` make the game report what the tools read.
+- Test tools: `tools\fa_build.ps1` (build, with the compiler's errors), `fa_goto.ps1` (pad) and `fa_mouse_menu.ps1` (mouse) to a menu, `fa_mission.ps1` into the first mission, `fa_mp2.ps1` for two copies, `fa_split.ps1` and `fa_pad2.ps1` for split-screen, `fa_lobby.ps1` for the lobby with one copy, `fa_menu_suite.ps1` for the suite, `fa_fps.ps1` for the frame rate (pad only; the game's window must stay in front). `--acfa_log_state=true`, `--acfa_log_mouse_menu=true` and `--acfa_log_net=true` make the game report what the tools read.
 - Source files in `acfa/src` that are not listed in `acfa/CMakeLists.txt` are straight copies of the AC4 port, still with AC4's addresses, kept as the starting point for carrying each feature over.

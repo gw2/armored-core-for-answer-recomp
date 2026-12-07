@@ -137,6 +137,9 @@ void SetGameplay(bool active, const char* why) {
 // ultrawide already shows more at the sides) arrives in f1. The game uses
 // 60 degrees as its default. FIELD OF VIEW in VIDEO OPTIONS scales it during
 // missions only, so the garage and videos are left alone.
+REXCVAR_DEFINE_INT32(acfa_frame_rate, 60, "ACFA",
+                     "Frames a second in a mission (60 = the game's own pace; menus and videos are always 60)");
+
 REXCVAR_DEFINE_INT32(acfa_fov_percent, 100, "ACFA",
                      "Field of view during missions as a percentage of the game's own (80 to 150)");
 REX_EXTERN(__imp__sub_821DD3A8);
@@ -510,32 +513,123 @@ void AcfaSetGameplayWidth(int width) {
 
 void AcfaApplyPictureShape() { ApplyPictureShape(); }
 
-// The SDK reads the refresh rate once at start-up, so the game cannot be told
-// to switch between 60 and the chosen rate while it runs. Instead the game
-// runs at the chosen rate and is held to 60 outside missions by making it wait
-// between frames (menus and videos were made for 60, and videos fall well
-// below 60 when asked for more).
-void AcfaPaceFrame() {
-  static std::chrono::steady_clock::time_point next{};
-  const bool fast = REXCVAR_GET(video_mode_refresh_rate) > 61.0;
-  if (!fast || (g_in_gameplay.load() && !g_movie_active.load())) {
-    next = {};
+// FRAME RATE above 60.
+//
+// For Answer holds itself to 60 frames a second in two places, and neither
+// follows the refresh rate the SDK is given (Armored Core 4's does), so the
+// rate here is a setting of the port's own (acfa_frame_rate) and the SDK's
+// stays 60:
+//
+// 1. Its frame function (the one that ends at 0x823F7058, called by the main
+//    loop with the time step) reads the clock when it starts, does the frame,
+//    then loops: read the clock again (sub_827353E8, called from 0x823F6FC4),
+//    and while less than 1/60 s has passed, sleep for the rest
+//    (sub_828BD6C8). The clock's ticks per second are at 0x82C99010.
+// 2. Direct3D counts a frame as shown at the first vertical blank after the
+//    graphics processor reaches its swap, and lets only two frames wait; the
+//    SDK's vertical blank comes 60 times a second.
+//
+// With a higher rate chosen, in a mission:
+// 1. the clock read in that loop is answered from a schedule of the port's
+//    own, one frame every 1 / rate seconds, and the loop's sleep waits for
+//    the next time on it (the loop ends at nine tenths of 1/60 s by itself,
+//    and some of a frame is spent outside what it measures, so shifting its
+//    clock by a fixed amount gave 97 or 83 a second for 90);
+// 2. the vertical-blank handler is run right behind each swap (below).
+// The time step the game works with is measured, so its speed stays as it is.
+// Menus and videos are left at the game's 60.
+REX_EXTERN(sub_82753588);
+REX_EXTERN(__imp__sub_82751D20);
+REX_EXTERN(__imp__sub_827353E8);
+
+namespace {
+// What Direct3D's interrupt handler is called with (the device, as its vertical-blank part knows it).
+std::atomic<uint32_t> g_d3d_interrupt_device{0};
+
+bool FastFrames() { return REXCVAR_GET(acfa_frame_rate) > 60 && g_in_gameplay.load() && !g_movie_active.load(); }
+}  // namespace
+
+// Direct3D's graphics interrupt handler (source, device): source 0 is the vertical blank.
+REX_HOOK_RAW(sub_82751D20) {
+  if (ctx.r3.u32 == 0) g_d3d_interrupt_device.store(ctx.r4.u32);
+  __imp__sub_82751D20(ctx, base);
+}
+
+namespace {
+// When the frame in hand should end, on the port's own schedule (one every 1 / rate seconds).
+std::chrono::steady_clock::time_point g_frame_deadline{};
+}  // namespace
+
+// The clock (out: a 64-bit count of ticks). The read in the frame function's
+// loop is answered from the port's schedule: "the frame's time is up" once
+// its deadline has come, "no time has passed" before (the loop then sleeps,
+// and AcfaFrameLimiterSleep below waits for the deadline). The deadlines
+// follow each other at the chosen rate whatever a frame took, so the rate
+// holds on average; a frame more than four behind starts the schedule again.
+REX_HOOK_RAW(sub_827353E8) {
+  constexpr uint32_t kFrameLimiterRead = 0x823F6FC8;  // the return address of the read in the frame function's loop
+  constexpr uint32_t kTicksPerSecond = 0x82C99010;
+  const bool limiter = uint32_t(ctx.lr) == kFrameLimiterRead;
+  const uint32_t out = ctx.r3.u32;
+  __imp__sub_827353E8(ctx, base);
+  if (!limiter || out < 0x10000) return;
+  if (!FastFrames()) {
+    g_frame_deadline = {};
     return;
   }
   using clock = std::chrono::steady_clock;
-  const auto interval = std::chrono::microseconds(16667);
+  const double rate = std::clamp(REXCVAR_GET(acfa_frame_rate), 61, 480);
+  const auto interval = std::chrono::nanoseconds(int64_t(1e9 / rate));
   const auto now = clock::now();
-  if (next == clock::time_point{} || now - next > interval * 4) {
-    next = now;  // first frame, or far behind: do not try to catch up
+  if (g_frame_deadline == clock::time_point{} || now - g_frame_deadline > interval * 4) g_frame_deadline = now;
+  // (The frame function read the clock at its start into the 64 bits 32 bytes above this one.)
+  uint8_t* start = base + out + 32;
+  uint64_t ticks = 0;
+  for (int i = 0; i < 8; ++i) ticks = (ticks << 8) | start[i];
+  if (now >= g_frame_deadline) {
+    g_frame_deadline += interval;
+    const uint8_t* f = base + kTicksPerSecond;
+    ticks += uint64_t(uint32_t((f[0] << 24) | (f[1] << 16) | (f[2] << 8) | f[3])) / 50;  // a fiftieth of a second: past the limit
   }
-  next += interval;
-  // Sleep most of the wait, then spin for the last millisecond.
-  const auto spin_from = next - std::chrono::milliseconds(1);
-  if (clock::now() < spin_from) {
-    std::this_thread::sleep_until(spin_from);
+  uint8_t* p = base + out;
+  for (int i = 7; i >= 0; --i) {
+    p[i] = uint8_t(ticks);
+    ticks >>= 8;
   }
-  while (clock::now() < next) {
+}
+
+// The frame function's sleep (sub_82887EC0, microseconds, reached from
+// 0x823F7038): with a higher rate the port waits for the frame's deadline
+// instead (sleeps to a millisecond and a half before it, then spins; the
+// game's own sleep rounds up to whole milliseconds).
+bool AcfaFrameLimiterSleep(uint32_t lr, uint32_t) {
+  constexpr uint32_t kFrameLimiterSleep = 0x823F7038;
+  if (lr != kFrameLimiterSleep || !FastFrames()) return false;
+  using clock = std::chrono::steady_clock;
+  const auto until = g_frame_deadline;
+  if (until == clock::time_point{} || until - clock::now() > std::chrono::milliseconds(50)) return false;
+  const auto spin_from = until - std::chrono::microseconds(1500);
+  if (clock::now() < spin_from) std::this_thread::sleep_until(spin_from);
+  while (clock::now() < until) {
   }
+  return true;
+}
+
+// Direct3D's handler for "the graphics processor reached a swap" (sub_82753688,
+// part of its interrupt handling, source 1): it calls the game's swap callback
+// (sub_823FA1C0, which lets the next frame start) and queues the frame to be
+// counted as shown at a coming vertical blank. With a higher rate in a mission
+// that vertical blank is given at once, by running the vertical-blank handler
+// right behind it.
+REX_EXTERN(__imp__sub_82753688);
+
+REX_HOOK_RAW(sub_82753688) {
+  __imp__sub_82753688(ctx, base);
+  const uint32_t device = g_d3d_interrupt_device.load();
+  if (device < 0x10000 || !FastFrames()) return;
+  const AcfaKeepRegisters keep(ctx);
+  ctx.r3.u64 = device;
+  sub_82753588(ctx, base);
 }
 
 REX_EXTERN(__imp__sub_82478588);  // PlayerFrontend set-up

@@ -31,18 +31,18 @@ if (-not $NoLaunch) {
     if ((Wait-Log 'movie open: .*opening\.wmv' 90) -lt 0) { "the opening movie did not start"; return }
     # Skip the opening movie (a press too early is not taken, so press until it ends).
     $title = $false
-    for ($try = 0; $try -lt 12 -and -not $title; $try++) {
-        Start-Sleep -Seconds 2
+    for ($try = 0; $try -lt 60 -and -not $title; $try++) {
+        Start-Sleep -Milliseconds 400
         Nav-Keys 'enter'
-        $title = (Wait-Log 'movie open: .*title_nosound' 3) -ge 0
+        $title = (Wait-Log 'movie open: .*title_nosound' 1) -ge 0
     }
     if (-not $title -and (Wait-Log 'movie open: .*title_nosound' 90) -lt 0) { "the title screen did not come up"; return }
     # PRESS START BUTTON: the title takes a moment to listen, so press until it answers.
     $started = $false
-    for ($try = 0; $try -lt 6 -and -not $started; $try++) {
-        Start-Sleep -Seconds 2
+    for ($try = 0; $try -lt 20 -and -not $started; $try++) {
+        Start-Sleep -Milliseconds 700
         Nav-Keys 'enter'
-        $started = (Wait-Log 'skipping the Xbox Live regulation check' 4) -ge 0
+        $started = (Wait-Log 'skipping the Xbox Live regulation check' 1) -ge 0
     }
     if (-not $started) { "START did nothing on the title screen"; return }
     Start-Sleep -Seconds 2

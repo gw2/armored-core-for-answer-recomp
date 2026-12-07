@@ -298,22 +298,45 @@ std::vector<Setting> BuildSettings() {
        [](int v) { SetBool("vsync", v == 0); },
        0});
 
-  // FRAME RATE. Armored Core 4 follows the refresh rate the SDK is given and
-  // runs faster with a higher one; For Answer does not. Its main loop
-  // (sub_823F66D0 > sub_823FC2C0 > sub_823FC250) starts each frame by waiting
-  // for an event its vertical-blank callback (sub_823FA1C0) sets, then for the
-  // graphics queue to fall under two frames, and both come 60 times a second
-  // whatever the rate: with 90 chosen a mission showed 60 on the overlay, and
-  // with that one wait replaced by a 90-a-second wait of the port's, 58. The
-  // menus meanwhile, held to 60 by the port on a 90 grid, fell to about 34.
-  // So the rate stays 60 here (acfa_app.h puts it back at start-up too) and
-  // the row says so, until the game's own pacing is found.
+  // FRAME RATE: frames a second in a mission (acfa_frame_rate; how it is done
+  // is in acfa_hooks.cpp). For Answer does not follow the refresh rate the SDK
+  // is given as Armored Core 4 does, so that one stays 60 (acfa_app.h puts it
+  // back at start-up) and this is the port's own, taken at once. Menus and
+  // videos stay at the game's 60. Offered up to the fastest rate the display
+  // supports; what a PC reaches depends on the scene (the exact render-target
+  // path this game needs is heavy).
   {
+    int fastest = 60;
+#ifdef _WIN32
+    DEVMODEW mode{};
+    mode.dmSize = sizeof(mode);
+    for (DWORD i = 0; EnumDisplaySettingsW(nullptr, i, &mode); ++i) {
+      fastest = std::max(fastest, int(mode.dmDisplayFrequency));
+    }
+#endif
+    auto rates = std::make_shared<std::vector<int>>(std::vector<int>{60});
+    for (int rate : {75, 90, 100, 120, 144, 165, 180, 200, 240}) {
+      if (rate <= fastest + 1) rates->push_back(rate);
+    }
+    const int current = GetInt("acfa_frame_rate");
+    if (current > 60 && std::find(rates->begin(), rates->end(), current) == rates->end()) {
+      rates->push_back(current);
+      std::sort(rates->begin(), rates->end());
+    }
     Setting s;
-    s.options.push_back(u"60 (ORIGINAL)");
-    s.help = u"For Answer runs at 60 frames a second. A higher rate is not available yet.";
-    s.get = [] { return 0; };
-    s.set = [](int) { SetInt("video_mode_refresh_rate", 60); };
+    for (int rate : *rates) {
+      const std::string text = rate == 60 ? "60 (ORIGINAL)" : std::to_string(rate);
+      s.options.emplace_back(text.begin(), text.end());
+    }
+    s.help = u"Frames a second in a mission. Menus and videos stay at 60.";
+    s.get = [rates] {
+      const int value = GetInt("acfa_frame_rate");
+      for (size_t i = 0; i < rates->size(); ++i) {
+        if ((*rates)[i] >= value) return int(i);
+      }
+      return int(rates->size()) - 1;
+    };
+    s.set = [rates](int v) { SetInt("acfa_frame_rate", (*rates)[std::clamp(v, 0, int(rates->size()) - 1)]); };
     s.fallback = 0;
     settings.push_back(std::move(s));
   }
@@ -360,7 +383,7 @@ std::vector<std::pair<std::string, std::string>> SettingsFileValues() {
   std::vector<std::pair<std::string, std::string>> values;
   for (const char* key : {"fullscreen", "fullscreen_exclusive", "acfa_window_width", "acfa_window_height",
                           "window_width", "window_height",
-                          "resolution_scale", "anisotropic_override", "vsync", "video_mode_refresh_rate", "acfa_perf_overlay", "acfa_fov_percent",
+                          "resolution_scale", "anisotropic_override", "vsync", "acfa_frame_rate", "acfa_perf_overlay", "acfa_fov_percent",
                           "d3d12_allow_variable_refresh_rate_and_tearing"}) {
     values.emplace_back(key, rex::cvar::GetFlagByName(key));
   }

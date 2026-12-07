@@ -3,6 +3,50 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.12 – 2026-12-07
+
+FRAME RATE above 60 in missions.
+
+- New: FRAME RATE in VIDEO OPTIONS offers 60, 75, 90, 100, 120 and up, as far
+  as the display goes, and a mission then runs at that rate. It takes effect
+  at once (no restart). Menus and videos stay at the game's 60. Measured in the
+  first mission with the AC standing still: 60 gives 60.0, 90 gives 90.0
+  (lowest and highest second both 90.0), 120 gives about 104 on this PC (RTX
+  4090), which is as fast as that scene is drawn here: with the limit taken
+  away altogether it was 106, and the SDK's vsync off changed nothing. The
+  mission menu measured 59.3 to 59.7 with each rate.
+- The game's speed: the time step the main loop hands on follows the real
+  frame time (16.4 to 17 ms at 60, 11.1 ms at 90, 9.7 ms at 104), so the game
+  should run at its own speed at any rate. Not compared against a clock or
+  played: the AC only stood there.
+- How: For Answer does not follow the refresh rate the SDK is given (Armored
+  Core 4 does). Its frame function sleeps until nine tenths of 1/60 s have
+  passed since it started (the loop at 0x823F6FB0, sleep from 0x823F7038),
+  and Direct3D counts a frame as shown only at a vertical blank, 60 a second.
+  In a mission with a higher rate the port answers that loop's clock from a
+  schedule of its own (one frame every 1 / rate seconds), does the loop's
+  sleep itself, to the exact time, and runs Direct3D's vertical-blank handler
+  right behind each swap. The setting is the port's own, `acfa_frame_rate`;
+  the SDK's `video_mode_refresh_rate` stays 60 (higher slowed the menus).
+- What did not work on the way, so it is not tried again: replacing the wait
+  at the start of a frame (0.5.4), and a vertical blank of the port's own
+  after the swap, both left 60; shifting the limiter's clock by a fixed amount
+  gave 97 or 83 for 90.
+- New: `tools/fa_fps.ps1`, the frame rate test on its own. It runs none of the
+  menu suite: per rate it starts the game, measures the mission menu, goes
+  into the first mission and measures there. It uses the pad only (no mouse),
+  but the game's window has to stay in front: with another window in front
+  the briefing stayed black and START was not taken.
+  `--acfa_log_fps=true` makes the game log its frame rate once a second.
+- Changed: `tools/fa_goto.ps1` and `tools/fa_mission.ps1` skip the opening
+  movie and the briefing faster, and the walk into the mission no longer uses
+  the mouse.
+- Watched: the mission's picture at 90 (a screenshot), and the FRAME RATE row
+  stepping from 60 to 75 and on to 120 with its help line. Not done: OK on
+  VIDEO OPTIONS with a new rate and the value in `acfa.toml` afterwards; a
+  rate changed in the middle of a mission; a fight at a high rate.
+- The menu suite was not run on this build (the user's call when).
+
 ## 0.5.11 – 2026-12-06
 
 The console's storage device choices are gone from the menus, as in the

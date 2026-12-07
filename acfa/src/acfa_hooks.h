@@ -53,9 +53,6 @@ void AcfaSetGameplayWidth(int width);
 void AcfaApplyPictureShape();
 // Forget which dialogs are open (the System screen is being torn down).
 void AcfaResetDialogTracking();
-// Called once per frame by the game's swap routine; holds menus and videos to
-// 60 frames a second when a higher FRAME RATE is chosen.
-void AcfaPaceFrame();
 
 // Every dialog the menus have opened and not closed, as (list, dialog) pairs (testing).
 std::vector<std::pair<uint32_t, uint32_t>> AcfaAllDialogs();

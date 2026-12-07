@@ -298,10 +298,10 @@ class AcfaApp : public rex::ReXApp {
     // "Attack on Line Ark".
     AcfaAddConfigDefaults(paths.config_path,
                           {{"render_target_path_d3d12", "\"rov\""}, {"readback_resolve", "\"fast\""}});
-    // The refresh rate stays 60: a higher one does not make For Answer faster
-    // and slows its menus (see FRAME RATE in acfa_video_menu.cpp). A file that
-    // asks for more (the row offered it up to 0.5.3) is put right before the
-    // SDK reads it.
+    // The SDK's refresh rate stays 60: a higher one does not make For Answer
+    // faster and slows its menus. FRAME RATE is the port's own setting,
+    // acfa_frame_rate (see acfa_hooks.cpp). A file that asks the SDK for more
+    // (the row set it up to 0.5.3) is put right before the SDK reads it.
     {
       std::ifstream in(paths.config_path);
       std::string line;

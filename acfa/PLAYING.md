@@ -21,6 +21,10 @@ has been played through by a person yet.
 The picture, the keyboard and the mouse are set in the game: SYSTEM, then
 VIDEO OPTIONS or KEYBOARD / MOUSE. A change that needs a restart offers one.
 
+FRAME RATE in VIDEO OPTIONS sets the frames a second in a mission (60 is the
+game's own). Menus and videos always run at 60. How high a PC gets depends on
+the scene: the PC this was made on reaches about 105 in the first mission.
+
 ## Regulations
 
 The disc has regulations 1.00 to 1.20. The later ones (1.30, 1.40) were kept on
