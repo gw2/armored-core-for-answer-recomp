@@ -3,6 +3,36 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.11 – 2026-12-06
+
+The console's storage device choices are gone from the menus, as in the
+Armored Core 4 port. (Until now only the save lists' CHANGE STORAGE hint was.)
+
+- Removed: CHANGE DESIGN DATA STORAGE and CHANGE PAINT DATA STORAGE in GAME
+  SETTINGS (the System menu's and NEW GAME's are the same screen). OK and
+  DEFAULT moved up under the sliders. Watched.
+- Removed: the "X CHANGE STORAGE DEVICE" hint in the top right corner of
+  OPTION > REGULATIONS, the title menu and the save lists. It comes from the
+  key hint table (`lang\<language>\system\skeyguide.bin` in `boot.bnd`),
+  where its two strings are written over with spaces. Watched on REGULATIONS,
+  LOAD GAME and the title menu. X on REGULATIONS still reads the regulation
+  files again; it just is not advertised as a storage choice.
+- Changed: the messages PAINT and DESIGN show when there is no data yet no
+  longer say "select another storage device" or point at GAME SETTINGS:
+  "No paint data found. Create new paint data? Paint data is saved
+  automatically." (and the same for AC schematic data). Watched for both. Eleven
+  more messages of the same family (corrupted, could not be loaded, already
+  exists, no space) are reworded the same way and were not seen. English only:
+  the French and Spanish messages keep the game's wording. New file
+  `acfa_texts.cpp`: the text lookup (sub_826158C0) writes the shorter text over
+  the game's own when it reads as the English original.
+- Removed: the middle button, STORAGE DEVICE SELECTION, of the question PAINT
+  and DESIGN ask when there is no data yet (`MessageBox_Storage`). CREATE NEW
+  and CANCEL stand side by side in the middle of the box. Watched for both.
+- French and Spanish get the same button and hint removals, unwatched.
+- Suite: GAME SETTINGS' cases and PAINT's question's follow the new layouts (133 checks). Whole run on
+  this build: 133 checks, 0 failed.
+
 ## 0.5.10 – 2026-12-06
 
 The lobby's RULES and MEMBERS with the mouse; two fixes to the mouse code.

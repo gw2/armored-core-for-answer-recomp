@@ -38,6 +38,7 @@ set(ACFA_SOURCES
     src/acfa_userdata.cpp
     src/acfa_video_menu.cpp
     src/acfa_stubs.cpp
+    src/acfa_texts.cpp
 )
 
 if(WIN32)

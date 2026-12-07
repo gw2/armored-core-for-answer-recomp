@@ -41,8 +41,8 @@ yet.
 - [x] SYSTEM LINK between two copies: CREATE MATCH, ENTER MATCH, lobby, READY, the match on both, MATCH RESULTS, back to the lobby
 - [x] NETWORK in the System menu: SYSTEM LINK's search sent to a typed address
 - [x] SPLIT-SCREEN with two controllers: works as the game is; each controller is its own player
-- [x] The CHANGE STORAGE hint is gone from the save lists
-- [x] A menu test suite, `tools\fa_menu_suite.ps1` (136 checks, all run on 0.5.10), a lobby test, `tools\fa_lobby.ps1` (10 checks), and player instructions ([PLAYING.md](PLAYING.md))
+- [x] The console's storage device choices are gone: the save lists' and REGULATIONS' CHANGE STORAGE hints, GAME SETTINGS' two buttons, the third button of PAINT's and DESIGN's question, the wording of PAINT's and DESIGN's "no data" messages (English)
+- [x] A menu test suite, `tools\fa_menu_suite.ps1` (133 checks, all run on 0.5.11), a lobby test, `tools\fa_lobby.ps1` (10 checks), and player instructions ([PLAYING.md](PLAYING.md))
 - [x] Builds from a clean clone by the README's steps (code generation 89 s, build 137 s on this PC), and that build runs
 
 ## Not done yet
@@ -53,7 +53,6 @@ yet.
 - [ ] SYSTEM LINK, the rest: a fight between the two copies, more players, the other match types, two real PCs on a LAN (the broadcast path).
 - [ ] ONLINE as in the AC4 port (the Xbox Live button, a port setting, hosts behind routers, the matchmaking server). For Answer's ONLINE button is greyed out without Xbox Live, and its matching code is a different library from Armored Core 4's (NexusRevolution2: none of its functions pair with AC4's), so the AC4 port's ONLINE code (`acfa_online.cpp`, still AC4's) gives the plan but not the addresses. One thing to know from 0.5.0: the library takes the address 127.0.0.1 for "no address" and its session start then waits for ever.
 - [ ] SPLIT-SCREEN: each player's own save (YES on "Load P2 data?"), which in the AC4 port needed player 2 to have a profile of their own.
-- [ ] Storage device options, the rest: CHANGE DESIGN / PAINT DATA STORAGE in GAME SETTINGS are still shown and do nothing (`@BtnDesignStore` / `@BtnPaintStore` of `@GameSettingDlg_xbox`; the pad's up and down pass through them, so taking them out means rewiring that). X on OPTION > REGULATIONS must stay: it reloads the regulation file.
 - [ ] FRAME RATE above 60. For Answer paces itself to 60. Its main loop is sub_823F66D0 > sub_823FC2C0 > sub_823FC250: a wait for the event its vertical-blank callback sub_823FA1C0 sets (replacing that wait alone gave 58, not 90), then a loop on sub_82754390 until fewer than two frames are queued. Whether the game keeps its speed at a higher rate is not known either.
 - [ ] The suite, the rest: every control of every screen with a check of what it did. The end of `tests\fa_menu_cases.ps1` lists what is not covered.
 
@@ -69,6 +68,9 @@ yet.
 - A dialog keeps its own rectangle at +0x70 (left, top, right, bottom): 0, 0, 1280, 720 for one over the whole screen, the box for a message, the corner beside its button for the lobby's MEMBERS list. Its controls' rectangles are relative to that corner.
 
 ## Notes for whoever continues
+
+- Storage devices, what is left: the reworded messages are English only; errors that can hardly happen on a PC ("The selected storage device has been removed", the data import screens of the console) keep their wording; X on OPTION > REGULATIONS still reads the regulation files again.
+- The key hints in a screen's top right corner are in `lang\<language>\system\skeyguide.bin` (`boot.bnd`): per screen a name, then pairs of strings (a letter the button font draws as a button, the hint's text). `work\skg2.py` lists them.
 
 - Function addresses differ from AC4's. `python tools\func_match.py q <AC4 address>` gives the For Answer one where the two games' code could be paired (about half of AC4's functions); `python tools\imports.py <name>` pairs the small wrappers around system calls.
 - Menus are Lua (`bind\scene.bnd`, source text) plus layouts (`bind\lang\<language>\menu.bnd`, `.drb`; the dialogs that are always loaded, the save list among them, are in `bind\boot.bnd`). `tools\fa_bnd.py tree` extracts them, `tools\fa_lua.py` prints a script, `tools\drb_dump.py` a layout, `tools\fa_fmg.py` the texts.

@@ -904,6 +904,108 @@ bool HideStorageHint(Layout& layout) {
   return done == 2;
 }
 
+// GAME SETTINGS ("@GameSettingDlg_xbox") has two buttons under its sliders,
+// CHANGE DESIGN DATA STORAGE and CHANGE PAINT DATA STORAGE, which open the
+// console's storage device selector. A PC has one place for its data, so
+// they go, with their texts and the dark panel behind them, and OK and
+// DEFAULT move up to where they were. Called after the dialogs that are made
+// as copies of this one.
+bool RemoveStorageButtons(Layout& layout) {
+  Object* dialog = layout.Dialog(u"@GameSettingDlg_xbox");
+  if (!dialog) return false;
+  constexpr uint32_t kAuto = 0x96;
+  constexpr int kUp = 176;  // CHANGE DESIGN DATA STORAGE's top (412) to OK's (588)
+  int gone = 0, moved = 0;
+  auto& objects = dialog->objects;
+  objects.erase(std::remove_if(objects.begin(), objects.end(),
+                               [&](const Object& o) {
+                                 const std::u16string name = layout.String(o.name);
+                                 for (const char16_t* n : {u"TxChgDesignStore", u"TxChgPaintStore", u"@BtnDesignStore",
+                                                           u"@BtnPaintStore", u"Disable_DESIGN_Strorage",
+                                                           u"Disable_PAINT_Strorage", u"黒_非選択ボタン1"}) {
+                                   if (name == n) {
+                                     ++gone;
+                                     return true;
+                                   }
+                                 }
+                                 return false;
+                               }),
+                objects.end());
+  for (Object& o : objects) {
+    const std::u16string name = layout.String(o.name);
+    if (name != u"TxOK" && name != u"TxDefault" && name != u"@BtnOK" && name != u"@BtnDefault" && name != u"黒_非選択ボタン" &&
+        name != u"@Focus") {
+      continue;
+    }
+    if (o.shape.size() < 8 || Be16(o.shape, 2) < kUp) return false;
+    Put16(o.shape, 2, uint16_t(Be16(o.shape, 2) - kUp));
+    Put16(o.shape, 6, uint16_t(Be16(o.shape, 6) - kUp));
+    // (DEFAULT's "up" was CHANGE PAINT DATA STORAGE by id.)
+    if (name == u"@BtnDefault" && o.ctrl.size() >= 12) Put32(o.ctrl, 8, kAuto);
+    ++moved;
+  }
+  return gone == 7 && moved == 6;
+}
+
+// The question PAINT and DESIGN ask when there is no data yet
+// ("MessageBox_Storage" in MenuSystem.drb) has three buttons; the middle one,
+// STORAGE DEVICE SELECTION, opens the console's selector. It goes, and the
+// two that are left stand side by side in the middle of the box.
+bool RemoveStorageChoice(Layout& layout) {
+  Object* dialog = layout.Dialog(u"MessageBox_Storage");
+  if (!dialog) return false;
+  int gone = 0, moved = 0;
+  auto& objects = dialog->objects;
+  objects.erase(std::remove_if(objects.begin(), objects.end(),
+                               [&](const Object& o) {
+                                 const std::u16string name = layout.String(o.name);
+                                 if (name != u"Button1" && name != u"ButtonText1") return false;
+                                 ++gone;
+                                 return true;
+                               }),
+                objects.end());
+  for (Object& o : objects) {
+    const std::u16string name = layout.String(o.name);
+    const bool first = name == u"Button0" || name == u"ButtonText0", last = name == u"Button2" || name == u"ButtonText2";
+    if (!first && !last) continue;
+    if (o.shape.size() < 8) return false;
+    const uint16_t width = uint16_t(Be16(o.shape, 4) - Be16(o.shape, 0));
+    const uint16_t left = first ? uint16_t(462 - 18 - width) : uint16_t(462 + 18);  // the box is 924 wide
+    Put16(o.shape, 0, left);
+    Put16(o.shape, 4, uint16_t(left + width));
+    ++moved;
+  }
+  return gone == 2 && moved == 4;
+}
+
+// The key hints in a screen's top right corner come from
+// lang\<language>\system\skeyguide.bin in boot.bnd: per screen, pairs of
+// strings (a letter the button font draws as a button, and the hint's text).
+// Four screens (the title menu, the save lists, OPTION's REGULATIONS) have the
+// X button with CHANGE STORAGE DEVICE. Both strings are written over with
+// spaces, which keeps every other string where it was; the hints to their
+// right (KEY GUIDE) stay in place.
+int BlankStorageKeyHint(Bytes& data) {
+  int done = 0;
+  for (std::u16string_view text : {u"CHANGE STORAGE DEVICE", u"CHANGER PERIPH. DE STOCKAGE", u"CAMBIAR DISPOSITIVO"}) {
+    Bytes pattern = {0x00, 0x68, 0x00, 0x00};  // "h", the X button
+    for (char16_t c : text) {
+      pattern.push_back(uint8_t(c >> 8));
+      pattern.push_back(uint8_t(c));
+    }
+    pattern.push_back(0);
+    pattern.push_back(0);
+    auto at = data.begin();
+    while ((at = std::search(at, data.end(), pattern.begin(), pattern.end())) != data.end()) {
+      at[1] = 0x20;
+      for (size_t i = 0; i < text.size(); ++i) at[4 + i * 2 + 1] = 0x20, at[4 + i * 2] = 0;
+      at += pattern.size();
+      ++done;
+    }
+  }
+  return done;
+}
+
 // ---------------------------------------------------------------------------
 // VIDEO OPTIONS dialog
 // ---------------------------------------------------------------------------
@@ -1083,7 +1185,7 @@ std::string Upper(std::string s) {
 }
 
 // Bump when the patch changes, so an older patched copy in the cache is rebuilt.
-constexpr char kStamp[] = "acfa-system-menu-patch 9";
+constexpr char kStamp[] = "acfa-system-menu-patch 10";
 
 std::filesystem::path g_game_root;
 
@@ -1199,6 +1301,9 @@ std::vector<AcfaFileRedirect> AcfaInstallSystemMenuPatch(const std::filesystem::
       Fail(fmt::format("the System menu in {} is not laid out as expected", archive.string()));
       continue;
     }
+    if (!RemoveStorageButtons(layout)) {
+      REXLOG_WARN("[acfa] menu: GAME SETTINGS in {} is not laid out as expected; its storage buttons stay", archive.string());
+    }
     const Bytes patched = bnd.WithFile(uint32_t(drb), layout.Build());
     std::filesystem::create_directories(dest_dir, ec);
     const std::string stamp = want + fmt::format("patched={}", patched.size());
@@ -1226,7 +1331,7 @@ std::vector<AcfaFileRedirect> AcfaInstallSystemMenuPatch(const std::filesystem::
         const int at = archive.Parse(&so_far) ? archive.Find(name) : -1;
         const auto drb_raw = at < 0 ? std::nullopt : archive.Data(uint32_t(at));
         Layout save_layout;
-        if (!drb_raw || !save_layout.Parse(*drb_raw) || !HideStorageHint(save_layout)) {
+        if (!drb_raw || !save_layout.Parse(*drb_raw) || !HideStorageHint(save_layout) || !RemoveStorageChoice(save_layout)) {
           REXLOG_WARN("[acfa] menu: {} in boot.bnd is not the layout this port knows; its CHANGE STORAGE hint stays", name);
           continue;
         }
@@ -1234,6 +1339,17 @@ std::vector<AcfaFileRedirect> AcfaInstallSystemMenuPatch(const std::filesystem::
         // is all this file can write, the game crashed at start-up, an access violation while loading.)
         boot = archive.WithFile(uint32_t(at), save_layout.Build(), true);
         ++changed;
+        // The key hints (see BlankStorageKeyHint).
+        FaBnd with_layout;
+        const Bytes layout_done = boot;
+        const std::string hints_name = std::string("lang\\") + language + "\\system\\skeyguide.bin";
+        const int hints_at = with_layout.Parse(&layout_done) ? with_layout.Find(hints_name) : -1;
+        auto hints = hints_at < 0 ? std::nullopt : with_layout.Data(uint32_t(hints_at));
+        if (!hints || BlankStorageKeyHint(*hints) != 4) {
+          REXLOG_WARN("[acfa] menu: {} in boot.bnd is not the table this port knows; its CHANGE STORAGE DEVICE hints stay", hints_name);
+        } else {
+          boot = with_layout.WithFile(uint32_t(hints_at), *hints, true);
+        }
       }
       if (changed) {
         if (auto old = ReadFile(boot_dest); !old || *old != boot) {

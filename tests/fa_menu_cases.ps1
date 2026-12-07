@@ -20,7 +20,7 @@
 # 0386 STABILIZER, 0387 PAINT, 0388 SHOP, 0389 DESIGN, 038A AC TEST, 038C OPTION; System menu 2328 SAVE GAME,
 # 2329 LOAD GAME, 232A DELETE, 232B GAME SETTINGS, 2401 VIDEO OPTIONS, 2402 KEYBOARD / MOUSE, 2403 NETWORK, 232E QUIT TO TITLE,
 # 2400 QUIT TO DESKTOP; the port's pages: rows 2410.., 2430 OK, 2431 DEFAULT; GAME SETTINGS rows 2332 233D 233E 233F
-# 2338, 2341 / 2342 the two storage buttons, 2339 OK, 233A DEFAULT; a prompt's buttons 0001, 0002.
+# 2338, 2339 OK, 233A DEFAULT; a prompt's buttons 0001, 0002.
 
 # One hover case per button: Hovers 'SAVE GAME' 2328 250 133 ...
 function Hovers([object[]]$list) {
@@ -138,8 +138,8 @@ $leftArrow = 476; $rightArrow = 1058
         Name = 'PAINT (no paint data)'
         Enter = "$toAcsis; click 200,274 8000"; EnterFocus = '0009'
         Leave = 'hover 640,695 300; right 5000'; LeaveFocus = '02C6'
-        Cases = @(Hovers @('STORAGE DEVICE SELECTION', '000C', 640, 443, 'CANCEL', '0002', 986, 443, 'CREATE NEW', '0009', 294, 443)) + @(
-            @{ Name = 'CANCEL says no paint data exists'; Steps = 'click 986,443 4000'; LogRx = 'press 0002'; Focus = '0001'; Shot = 'paint_cancel' }
+        Cases = @(Hovers @('CANCEL', '0002', 758, 428, 'CREATE NEW', '0009', 522, 428)) + @(
+            @{ Name = 'CANCEL says no paint data exists'; Steps = 'click 758,428 4000'; LogRx = 'press 0002'; Focus = '0001'; Shot = 'paint_cancel' }
             @{ Name = 'OK goes back to ACSIS'; Steps = 'click 640,383 5000'; LogRx = 'press 0001'; Focus = '0387' }
         )
     }
@@ -191,8 +191,7 @@ $leftArrow = 476; $rightArrow = 1058
         Enter = "$toSystem; click 250,295 4000; hover 640,690 500"
         Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(Hovers @('BRIGHTNESS', '2332', 200, 148, 'MUSIC', '233D', 200, 201, 'SOUND EFFECTS', '233E', 200, 254, 'VOICE', '233F', 200, 307,
-                           'VIBRATION', '2338', 200, 360, 'CHANGE DESIGN DATA STORAGE', '2341', 365, 431, 'CHANGE PAINT DATA STORAGE', '2342', 365, 484,
-                           'OK', '2339', 175, 607, 'DEFAULT', '233A', 386, 607))
+                           'VIBRATION', '2338', 200, 360, 'OK', '2339', 175, 431, 'DEFAULT', '233A', 386, 431))
     }
     @{
         Name = 'SAVE GAME'
@@ -235,7 +234,7 @@ $leftArrow = 476; $rightArrow = 1058
 # change with OK, DEFAULT, and the "abandon changes" question on the settings
 # pages; every value of every setting; KEY CONFIGURATION; typing a host address on NETWORK
 # (tools\fa_mp2.ps1 -Join -TypeAddress does that); GAME SETTINGS'
-# arrows and its storage buttons; equipping a part in ASSEMBLE; buying and selling in SHOP and its SELL list; a tuned value kept; everything inside PAINT and DESIGN (they need paint data made first), AC TEST,
+# arrows; equipping a part in ASSEMBLE; buying and selling in SHOP and its SELL list; a tuned value kept; everything inside PAINT and DESIGN (they need paint data made first), AC TEST,
 # the two NAME ENTRY keyboards of OPTION, OK and DEFAULT on its pages; the MULTI, SYSTEM LINK and LOBBY screens (driven by
 # tools\fa_mp2.ps1 and tools\fa_lobby.ps1 instead); the pad on each of these (tools\fa_goto.ps1 uses
 # it to boot).
