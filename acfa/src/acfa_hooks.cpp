@@ -259,6 +259,8 @@ REX_EXTERN(sub_823E01F0);  // TitleScene: open the storage device selector
 REX_EXTERN(sub_826BD1E0);  // a save object's "create new" (the first button of its "no data" question)
 REXCVAR_DEFINE_BOOL(acfa_create_paint_data, true, "ACFA",
                     "PAINT makes its paint data when there is none yet, without asking (false: the game's question)");
+REXCVAR_DEFINE_BOOL(acfa_create_schematic_data, true, "ACFA",
+                    "DESIGN makes its schematic data when there is none yet, without asking (false: the game's question)");
 
 REX_HOOK_RAW(sub_823F59C0) {
   constexpr uint32_t kStorageNoticeCaller = 0x823E07B4;
@@ -275,14 +277,20 @@ REX_HOOK_RAW(sub_823F59C0) {
   // load's result, sub_826BCD80 (r31 = the paint data's save object, already
   // in its "question up" state). On a PC there is nothing to decide, so the
   // question is not put up and the object gets CREATE NEW's answer at once
-  // (sub_826BD1E0, what the first button runs).
-  constexpr uint32_t kNoDataCaller = 0x826BCEE0, kNoPaintData = 15705, kNoDataTag = 0x327;
-  if (static_cast<uint32_t>(ctx.lr) == kNoDataCaller && ctx.r3.u32 == kNoPaintData && ctx.r5.u32 == kNoDataTag &&
-      REXCVAR_GET(acfa_create_paint_data)) {
-    REXLOG_INFO("[acfa] paint: no paint data yet; creating it without asking");
-    ctx.r3.u64 = ctx.r31.u32;
-    sub_826BD1E0(ctx, base);
-    return;
+  // (sub_826BD1E0, what the first button runs). DESIGN's schematic data is a
+  // save object of the same class and asks from the same place ("No AC
+  // schematic data found", message 17608); it gets the same answer.
+  constexpr uint32_t kNoDataCaller = 0x826BCEE0, kNoPaintData = 15705, kNoSchematicData = 17608, kNoDataTag = 0x327;
+  if (static_cast<uint32_t>(ctx.lr) == kNoDataCaller && ctx.r5.u32 == kNoDataTag) {
+    const bool paint = ctx.r3.u32 == kNoPaintData && REXCVAR_GET(acfa_create_paint_data);
+    const bool schematic = ctx.r3.u32 == kNoSchematicData && REXCVAR_GET(acfa_create_schematic_data);
+    if (paint || schematic) {
+      REXLOG_INFO("[acfa] {}: no {} data yet; creating it without asking", paint ? "paint" : "design",
+                  paint ? "paint" : "schematic");
+      ctx.r3.u64 = ctx.r31.u32;
+      sub_826BD1E0(ctx, base);
+      return;
+    }
   }
   __imp__sub_823F59C0(ctx, base);
 }

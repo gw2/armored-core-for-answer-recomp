@@ -143,10 +143,6 @@ $leftArrow = 476; $rightArrow = 1058
         Leave = 'hover 640,695 300; right 5000'; LeaveFocus = '0387'
         Cases = @()
     }
-    @{ Name = 'CANCEL says no paint data exists'; Steps = 'click 758,428 4000'; LogRx = 'press 0002'; Focus = '0001'; Shot = 'paint_cancel' }
-            @{ Name = 'OK goes back to ACSIS'; Steps = 'click 640,383 5000'; LogRx = 'press 0001'; Focus = '0387' }
-        )
-    }
     @{
         Name = 'System menu'
         Enter = $toSystem; EnterFocus = '2328'

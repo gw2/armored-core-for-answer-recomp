@@ -3,6 +3,29 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.14 – 2026-12-07
+
+DESIGN makes its schematic data without asking.
+
+- Changed: ACSIS > DESIGN no longer asks "No AC schematic data found" when
+  there is none: the schematic data is made at once and DESIGN opens, as PAINT
+  does since 0.5.13. It is the same save-object class asking from the same
+  place (message 17608 instead of 15705), so the one hook answers both.
+  `acfa_create_schematic_data = false` gives the question back.
+- New test, on its own (none of the menu suite): `tools/fa_design.ps1` (pad
+  only: DESIGN opens with its list up and no question; the data made, or read
+  when it is there).
+- Watched: with no schematic data, DESIGN's list came up with no question (ALL
+  tab, the game's own schematics listed), and ASSMBLY0000 was in player 1's
+  folder afterwards (it stays: that is the feature). Started again, DESIGN
+  read it (log check only, the picture was not looked at a second time).
+- Not done or not watched: the same in SPLIT-SCREEN's DESIGN for a player
+  with no schematic data (PLAYER 02 has the console's); a schematic saved into
+  the new data.
+- Fixed: `tests/fa_menu_cases.ps1` did not parse since 0.5.13 (two lines of
+  the old PAINT group were left behind). It parses again; the suite was not
+  run on this build.
+
 ## 0.5.13 – 2026-12-07
 
 SPLIT-SCREEN: each player's own saves. PAINT makes its paint data without
