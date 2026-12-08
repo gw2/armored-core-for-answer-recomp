@@ -586,6 +586,69 @@ bool AcfaPatchColoringScript(std::string& script) {
 }
 
 namespace {
+// EDIT COLOR (Paint\EditColor\EditColorScene.lua): with a colour set chosen,
+// which of its six colours is selected is the script's (left / right:
+// OnEditPlace_Prev / OnEditPlace_Next; A: OnColorSetSelect, which opens the
+// bars). The pointer's pick is asked for from the update of the dialog the
+// sets are on: the colour's number comes as that many yes answers, and the
+// selection is stepped to it with what the two handlers call.
+constexpr char kEditColorScript[] = R"lua(
+AcfaEc_Scene = nil;
+function AcfaEc_Flag( Request )
+	Sys_GetString( $CATEGORY$, Request );
+	return (Sys_IsMenuDebug() == 1);
+end
+function EditColorSelectDialog__Update( Self, dt )
+	local Scene = AcfaEc_Scene;
+	if( Scene == nil ) then
+		return;
+	end
+	if( AcfaEc_Flag( $EC_ANY$ ) == false ) then
+		return;
+	end
+	local Target = 0;
+	while( Target < 6 and AcfaEc_Flag( $EC_PLACE$ ) ) do
+		Target = Target + 1;
+	end
+	local n = 0;
+	while( n < 8 and ControlColorUtil__GetCurSelParts() ~= Target ) do
+		if( ControlColorUtil__GetCurSelParts() < Target ) then
+			UserColorSetControlDialog__EditPlace_Next( Scene );
+		else
+			UserColorSetControlDialog__EditPlace_Prev( Scene );
+		end
+		n = n + 1;
+	end
+	AcfaEc_Flag( $EC_AT$ + ControlColorUtil__GetCurSelParts() );
+	if( AcfaEc_Flag( $EC_PRESS$ ) and ControlColorUtil__GetCurSelParts() == Target ) then
+		EditColorScene__OnColorSetSelect( Scene );
+	end
+end
+)lua";
+}  // namespace
+
+bool AcfaPatchEditColorScript(std::string& script) {
+  const std::string init = "function EditColorScene__Initialize( Self)";
+  if (script.find(init) == std::string::npos || script.find("function EditColorSelectDialog__Update") != std::string::npos ||
+      script.find("function EditColorSelectDialog__Initialize( Self)") == std::string::npos ||
+      script.find("function ControlColorUtil__GetCurSelParts()") == std::string::npos ||
+      script.find("function UserColorSetControlDialog__EditPlace_Next( Self )") == std::string::npos ||
+      script.find("function UserColorSetControlDialog__EditPlace_Prev( Self )") == std::string::npos ||
+      script.find("function EditColorScene__OnColorSetSelect( Self )") == std::string::npos) {
+    return false;
+  }
+  script.insert(script.find(init) + init.size(), "\n\tAcfaEc_Scene = Self;");
+  std::string text = kEditColorScript;
+  Replace(text, "$CATEGORY$", std::to_string(kAcfaScriptCategory));
+  Replace(text, "$EC_ANY$", std::to_string(kAcfaScriptEcAny));
+  Replace(text, "$EC_PLACE$", std::to_string(kAcfaScriptEcPlace));
+  Replace(text, "$EC_PRESS$", std::to_string(kAcfaScriptEcPress));
+  Replace(text, "$EC_AT$", std::to_string(kAcfaScriptEcAt));
+  script += text;
+  return true;
+}
+
+namespace {
 // 1 after a request whose answer was yes, until it is read.
 uint32_t g_flag = 0;
 }  // namespace
@@ -609,7 +672,7 @@ REX_HOOK_RAW(sub_823E14E8) {
     } else {
       AcfaAskQuitToDesktop(ctx, base);
     }
-  } else if (request >= kAcfaScriptAsmAny && request <= kAcfaScriptColSkip) {
+  } else if ((request >= kAcfaScriptAsmAny && request <= kAcfaScriptColSkip) || (request >= kAcfaScriptEcAny && request < kAcfaScriptEcAt + 8)) {
     g_flag = AcfaMouseMenuScriptRequest(request) ? 1 : 0;
   } else {
     bool flag = false;

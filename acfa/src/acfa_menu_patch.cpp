@@ -1234,16 +1234,16 @@ bool InstallScripts(const std::filesystem::path& game_root, const std::filesyste
     }
     patched = again.WithFile(uint32_t(at), Bytes(lua.begin(), lua.end()), true);
   }
-  // PAINT's COLORING: the pointer's picks in the strip of parts.
-  if (!(test & 128)) {
+  // PAINT's COLORING: the pointer's picks in the strip of parts. EDIT COLOR: its picks among a colour set's colours.
+  for (int which = 0; which < 2 && !(test & 128); ++which) {
     FaBnd again;
     const Bytes so_far = patched;
-    const char* name = "Paint\\ColoringScene.lua";
+    const char* name = which == 0 ? "Paint\\ColoringScene.lua" : "Paint\\EditColor\\EditColorScene.lua";
     const int at = again.Parse(&so_far) ? again.Find(name) : -1;
     const auto text = at < 0 ? std::nullopt : again.Data(uint32_t(at));
     std::string lua = text ? std::string(text->begin(), text->end()) : std::string();
-    if (!text || !AcfaPatchColoringScript(lua)) {
-      REXLOG_WARN("[acfa] menu: {} is not the script this port knows; the mouse will not select parts in COLORING", name);
+    if (!text || !(which == 0 ? AcfaPatchColoringScript(lua) : AcfaPatchEditColorScript(lua))) {
+      REXLOG_WARN("[acfa] menu: {} is not the script this port knows; the mouse will do less in PAINT", name);
     } else {
       patched = again.WithFile(uint32_t(at), Bytes(lua.begin(), lua.end()), true);
     }

@@ -65,7 +65,11 @@ a click on a palette colour takes that colour. Saving a colour set or a
 colour is the X button (the back side button), the question about the
 stabilizers the Y button (the middle button).
 
-Not everything takes the mouse yet. PAINT's other screens (EDIT COLOR, EMBLEM,
+In EDIT COLOR, click a colour set, then the one of its six colours to change;
+or click one of the 36 colours. The bars work as in COLORING, and the PALETTE
+button under a single colour's bars opens the preset colours.
+
+Not everything takes the mouse yet. PAINT's other screens (EMBLEM,
 DECAL, EDIT IMAGE), DESIGN's own
 controls, AC TEST and the MATCH RESULTS screen need the pad or the keyboard; `acfa_mouse_menus = false` in `acfa.toml` turns the mouse off in the
 menus altogether.

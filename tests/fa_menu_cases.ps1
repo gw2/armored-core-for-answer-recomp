@@ -208,6 +208,56 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
+        # PAINT > EDIT COLOR: the player's own colour sets (16, six colours each) and colours (36). Both grids are
+        # panels of buttons. A click on a set chooses it; then one of its six colours is picked (the script's
+        # selection: "state: colour set place n") and edited with the bars. A click on a colour edits that colour,
+        # with the PALETTE button under the bars for the preset colours.
+        Name = 'PAINT: EDIT COLOR'
+        Enter = "$toAcsis; click 200,274 8000; click 200,187 5000"; EnterFocus = '200A'
+        Leave = 'hover 640,695 300; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
+        Cases = @(
+            @{ Name = 'pointing at the second colour set'; Steps = 'hover 540,174 800'; LogRx = 'panel 200A focus 2135' }
+            @{ Name = 'pointing at the last colour set'; Steps = 'hover 940,306 800'; LogRx = 'panel 200A focus 2143' }
+            @{ Name = 'pointing at the second colour'; Steps = 'hover 337,421 800'; LogRx = 'panel 200B focus 2167'; Focus = '200B' }
+            @{ Name = 'pointing at the last colour'; Steps = 'hover 1010,531 800'; LogRx = 'panel 200B focus 2189' }
+            @{ Name = 'a click on a colour set chooses it'; Steps = 'hover 540,218 600; click 540,218 2500'; LogRx = 'panel 200A focus 2139', '2139 told its dialog it was pressed'; Focus = '200A'; Shot = 'ec_set' }
+            @{ Name = 'set: pointing at its fourth colour selects it'; Steps = 'hover 570,218 1200'; LogRx = 'colour set place 3' }
+            @{ Name = 'set: pointing at its sixth colour selects it'; Steps = 'hover 618,218 1200'; LogRx = 'colour set place 5'; Shot = 'ec_set_sixth' }
+            @{ Name = 'set: a click on its first colour opens the bars'; Steps = 'click 470,218 2500'; LogRx = 'colour set place 0'; Focus = '1FD8'; Shot = 'ec_set_bars' }
+            @{ Name = 'set bars: a click on the GREEN bar sets it'; Steps = 'click 700,504 800'; LogRx = 'slider 0097 value 122' }
+            @{ Name = 'set bars: the GREEN bar, left arrow'; Steps = 'click 541,504 800'; LogRx = 'slider 0097 value 121' }
+            @{ Name = 'set bars: the GREEN bar, right arrow'; Steps = 'click 866,504 800'; LogRx = 'slider 0097 value 122' }
+            @{ Name = 'set bars: a drag along the RED bar'; Steps = 'drag 600,463 781,463 800'; LogRx = 'slider 0099 value 191' }
+            @{ Name = 'set bars: a click on the title goes to HSV'; Steps = 'click 381,465 1500'; LogRx = 'the bars. title', 'slider 1FE3 value'; Shot = 'ec_set_hsv' }
+            @{ Name = 'set bars: the H bar'; Steps = 'click 706,463 800'; LogRx = 'slider 1FE3 value 50' }
+            @{ Name = 'set bars: a click on the title goes back to RGB'; Steps = 'click 381,465 1500'; LogRx = 'the bars. title' }
+            @{ Name = 'set bars: pointing at a palette colour selects it'; Steps = 'hover 700,600 800'; LogRx = 'grid 8354 selected 6,0' }
+            @{ Name = "set bars: the palette's right arrow"; Steps = 'click 934,600 800'; LogRx = 'grid 8354 selected 12,0' }
+            @{ Name = "set bars: the palette's left arrow"; Steps = 'click 458,600 800'; LogRx = 'grid 8354 selected 11,0' }
+            @{ Name = 'set bars: a right click leaves them, the set still chosen'; Steps = 'hover 640,695 300; right 2500'; Focus = '200A' }
+            @{ Name = "set: its second colour, a click on a bar's name takes the colour"; Steps = 'click 520,218 2500; click 700,504 800; click 471,463 2500'; LogRx = 'colour set place 1', 'slider 0097 value 122', 'row \(A\)'; Focus = '200A'; Shot = 'ec_set_taken' }
+            @{ Name = 'set: its third colour, a click on a palette colour takes it'; Steps = 'click 543,218 2500; click 700,600 2500'; LogRx = 'colour set place 2', 'click on list grid 8354'; Focus = '200A'; Shot = 'ec_set_palette' }
+            @{ Name = 'set: its fifth colour, the X button opens SAVE COLOR PALETTE'; Steps = 'click 602,218 2500; hover 700,463 800; side 2500'; LogRx = 'colour set place 4'; Focus = '2009'; Shot = 'ec_palette_save' }
+            @{ Name = 'palette save: pointing at a place selects it'; Steps = 'hover 422,458 800'; LogRx = 'grid 2009 selected 1,1' }
+            @{ Name = 'palette save: a right click leaves it'; Steps = 'hover 640,695 300; right 2500'; Focus = '1FD8' }
+            @{ Name = 'palette save: a click on a place saves the colour there'; Steps = 'hover 700,463 800; side 2500; click 472,458 2500'; LogRx = 'grid 2009 selected 2,1', 'click on list grid 2009'; Shot = 'ec_palette_saved' }
+            @{ Name = 'and the bars are left'; Steps = 'hover 640,695 300; right 2500; right 2500'; Focus = '200A' }
+            @{ Name = 'set: a right click lets the set go'; Steps = 'hover 640,695 300; right 2500; hover 340,174 800'; LogRx = 'panel 200A focus 2134' }
+            @{ Name = 'a click on a colour opens its bars'; Steps = 'hover 337,421 600; click 337,421 3000'; LogRx = '2167 told its dialog it was pressed'; Focus = '1FD6'; Shot = 'ec_colour_bars' }
+            @{ Name = 'colour bars: a click on the GREEN bar sets it'; Steps = 'click 700,504 800'; LogRx = 'slider 0097 value 122' }
+            @{ Name = 'colour bars: a click on the title goes to HSV'; Steps = 'click 381,465 1500'; LogRx = 'the bars. title', 'slider 1FE3 value' }
+            @{ Name = 'colour bars: the V bar'; Steps = 'click 781,545 800'; LogRx = 'slider 1FE5 value 75' }
+            @{ Name = 'colour bars: a click on the title goes back to RGB'; Steps = 'click 381,465 1500'; LogRx = 'the bars. title' }
+            @{ Name = 'colour bars: pointing at PALETTE'; Steps = 'hover 640,600 800'; LogRx = 'panel 1FD6 focus 1FD8' }
+            @{ Name = 'colour bars: PALETTE opens the preset colours'; Steps = 'click 640,600 2500'; LogRx = 'click on PALETTE'; Focus = '1FEA'; Shot = 'ec_preset' }
+            @{ Name = 'preset colours: pointing at one selects it'; Steps = 'hover 471,555 800'; LogRx = 'grid 1FC2 selected 2,1' }
+            @{ Name = 'preset colours: a right click leaves them'; Steps = 'hover 640,695 300; right 2500'; Focus = '1FD6' }
+            @{ Name = 'preset colours: a click on one loads it'; Steps = 'click 640,600 2500; click 521,555 2500'; LogRx = 'grid 1FC2 selected 3,1', 'click on list grid 1FC2'; Focus = '1FD6'; Shot = 'ec_preset_loaded' }
+            @{ Name = "colour bars: a click on a bar's name takes the colour"; Steps = 'click 471,463 2500'; LogRx = 'row \(A\)'; Focus = '200B'; Shot = 'ec_colour_taken' }
+            @{ Name = 'colour bars: a right click leaves them'; Steps = 'hover 403,421 600; click 403,421 3000; hover 640,695 300; right 2500'; LogRx = '2168 told its dialog it was pressed'; Focus = '200B' }
+        )
+    }
+    @{
         Name = 'System menu'
         Enter = $toSystem; EnterFocus = '2328'
         Leave = 'right 4000'; LeaveFocus = '02C8'

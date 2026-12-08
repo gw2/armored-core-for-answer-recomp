@@ -3,6 +3,41 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.16 – 2026-12-07
+
+PAINT's EDIT COLOR with the mouse.
+
+- New: every control of ACSIS > PAINT > EDIT COLOR takes the mouse.
+  - The two grids (16 colour sets, 36 colours) are panels of buttons:
+    pointing selects, a click chooses the set or opens the colour's bars.
+  - With a set chosen, pointing at one of its six colours selects it and a
+    click opens the bars for it. Which colour is selected is the script's
+    (left / right on a pad), so the script is asked, as COLORING's strip is
+    (`Paint\EditColor\EditColorScene.lua` gets an update function; the
+    colour's number goes to it as that many yes answers). The set's button
+    does not take the highlight in that state, so the port finds the set by
+    the panel's highlighted button and the colour by where the pointer is
+    along it (the six share its width unevenly).
+  - The bars, their title, the palette and SAVE COLOR PALETTE work as in
+    COLORING; here they are panels inside a panel, so the highlight is now
+    put on every panel on the way down to the control.
+  - A single colour's bars have a PALETTE button under them, which opens the
+    preset colours. A on it is a command of the screen's key table (the
+    highlight arriving there switches the table), not a press, so a click
+    there gives the game its A key message. The preset colours are a grid: a
+    click loads the colour into the bars.
+- Tests: suite group `PAINT: EDIT COLOR`, 40 checks, all passed. The log has
+  two more kinds of line for them: "state: panel <id> focus <id>" (which
+  control of a panel has its highlight) and "state: colour set place n"
+  (which colour of the set the script has selected, told by the script after
+  a pick).
+- Watched (the suite's screenshots): the sixth colour of a set selected, a
+  colour of a set set with the bars and taken (green), another taken from the
+  palette (light blue), a preset colour (yellow) loaded into a colour's bars
+  and taken into the second of the 36 colours. Not told from the picture: the
+  colour saved with SAVE COLOR PALETTE (near black on black).
+- Not done: EMBLEM, DECAL and EDIT IMAGE.
+
 ## 0.5.15 – 2026-12-07
 
 PAINT's COLORING with the mouse.

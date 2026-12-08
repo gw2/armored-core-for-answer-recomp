@@ -34,3 +34,11 @@ bool AcfaPatchAssembleScript(std::string& script);
 // Adds the pointer's part of PAINT's COLORING (the strip of parts) to Paint\ColoringScene.lua. False if the script is
 // not the one this port knows.
 bool AcfaPatchColoringScript(std::string& script);
+// EDIT COLOR asks which of the six colours of the set being edited the pointer picked:
+inline constexpr uint32_t kAcfaScriptEcAny = 21010;    // is one picked? (then its number is told by kAcfaScriptEcPlace)
+inline constexpr uint32_t kAcfaScriptEcPlace = 21011;  // "one more?": yes as many times as the colour's number
+inline constexpr uint32_t kAcfaScriptEcPress = 21012;  // was it clicked?
+inline constexpr uint32_t kAcfaScriptEcAt = 21020;     // + the colour the script has selected now (told after a pick, for the log)
+// Adds the pointer's part of PAINT's EDIT COLOR to Paint\EditColor\EditColorScene.lua. False if the script is not the
+// one this port knows.
+bool AcfaPatchEditColorScript(std::string& script);

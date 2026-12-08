@@ -106,6 +106,11 @@ std::atomic<int> g_left_clicks{0}, g_right_clicks{0}, g_wheel{0};
 std::atomic<bool> g_menu_open{false};
 std::atomic<bool> g_left_down{false};   // the left button is held (a drag on a slider)
 std::atomic<bool> g_col_skip{false};    // COLORING: the part group's name was clicked (the script's "skip category")
+// EDIT COLOR: which of the six colours of the set being edited the pointer is on (-1: none), whether it was clicked,
+// and how many "one more" answers the script is still owed for the colour it was told (see kEditColorScript).
+std::atomic<int> g_ec_place{-1}, g_ec_count{0};
+std::atomic<bool> g_ec_press{false};
+std::atomic<int64_t> g_ec_ms{0};
 std::atomic<int64_t> g_title_seen_ms{0};  // when the title scene last ran (steady clock, ms)
 std::atomic<uint32_t> g_title_scene{0};   // the title scene and its state, as last seen by its update
 std::atomic<uint32_t> g_title_state{0};
@@ -269,6 +274,8 @@ struct Hit {
   bool across = false;   // the grid is a row (the slots), not a column (the parts)
   uint32_t dialog = 0;     // the dialog the control is in: the top one, or a panel in it
   uint32_t container = 0;  // the top dialog's control that the panel is (0: the control is in the top dialog itself)
+  // The panels the control is in, outermost first: each a dialog and its control that is the next panel.
+  std::vector<std::pair<uint32_t, uint32_t>> path;
   float ox = 0, oy = 0;    // where that dialog's rectangles start in menu space
   bool slider = false;     // a slider in a panel: rect is its row (bar and arrows), bar the bar
   int arrow = 0;           // an arrow at the end of a row that has more than it shows: -1 the left one, 1 the right one
@@ -375,6 +382,7 @@ bool HitTestAt(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y
       Hit h;
       if (HitTestAt(ctx, base, c + kChildDialogAt, x - r.l, y - r.t, dx + r.l, dy + r.t, depth + 1, h)) {
         h.container = c;
+        h.path.insert(h.path.begin(), {dialog, c});
         out = h;
         found = true;
         continue;
@@ -489,7 +497,8 @@ bool HitTestAt(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y
 }
 // For the tests (acfa_log_mouse_menu): what the grids and sliders of the
 // dialog on top, and of its panels, are set to, logged when it changes.
-// "state: grid <id> selected <across>,<down>" and "state: slider <id> value <n>".
+// "state: grid <id> selected <across>,<down>", "state: slider <id> value <n>" and, for a panel, which of its
+// controls has its highlight: "state: panel <id> focus <id>".
 void LogValues(const uint8_t* base, uint32_t dialog, int depth, std::vector<std::pair<uint32_t, uint64_t>>& seen) {
   const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
   if (depth > 2 || !Pointer(array) || count == 0 || count > 400) return;
@@ -498,6 +507,9 @@ void LogValues(const uint8_t* base, uint32_t dialog, int depth, std::vector<std:
     if (!Pointer(c)) continue;
     const uint32_t cls = Load32(base, c);
     if (cls == kChildDialogClass) {
+      // (a panel: which of its controls has its highlight)
+      const uint32_t at = Load32(base, c + kChildDialogAt + 0x68);
+      seen.push_back({c, Pointer(at) ? Load32(base, at + 4) : 0});
       LogValues(base, c + kChildDialogAt, depth + 1, seen);
     } else if (cls == kGridClass) {
       seen.push_back({c, (uint64_t(Load32(base, c + 0x44)) << 32) | Load32(base, c + 0x68)});
@@ -516,6 +528,8 @@ void LogValueChanges(const uint8_t* base, uint32_t dialog) {
     if (same) continue;
     if (Load32(base, c) == kGridClass) {
       REXLOG_INFO("[acfa] state: grid {:04X} selected {},{}", Load32(base, c + 4), uint32_t(v >> 32), uint32_t(v));
+    } else if (Load32(base, c) == kChildDialogClass) {
+      REXLOG_INFO("[acfa] state: panel {:04X} focus {:04X}", Load32(base, c + 4), uint32_t(v));
     } else {
       REXLOG_INFO("[acfa] state: slider {:04X} value {}", Load32(base, c + 4), uint32_t(v));
     }
@@ -612,7 +626,37 @@ REX_HOOK_RAW(sub_823E0880) {
   __imp__sub_823E0880(ctx, base);
 }
 
+// EDIT COLOR's script asks: is a colour of the set picked (then, as many
+// times as the colour's number, "one more?"), and was it clicked.
+bool EditColorRequest(uint32_t request) {
+  switch (request) {
+    case kAcfaScriptEcAny: {
+      const int place = g_ec_place.exchange(-1);
+      if (place < 0 || NowMs() - g_ec_ms.load() > 1000) {
+        g_ec_press = false;
+        return false;
+      }
+      g_ec_count = place;
+      return true;
+    }
+    case kAcfaScriptEcPlace: {
+      const int n = g_ec_count.load();
+      if (n <= 0) return false;
+      g_ec_count = n - 1;
+      return true;
+    }
+    case kAcfaScriptEcPress: return g_ec_press.exchange(false);
+  }
+  return false;
+}
+
 bool AcfaMouseMenuScriptRequest(uint32_t request) {
+  if (request >= kAcfaScriptEcAny && request <= kAcfaScriptEcPress) return EditColorRequest(request);
+  if (request >= kAcfaScriptEcAt && request < kAcfaScriptEcAt + 8) {
+    // (for the tests: which colour of the set the script has selected after a pick)
+    if (REXCVAR_GET(acfa_log_mouse_menu)) REXLOG_INFO("[acfa] state: colour set place {}", request - kAcfaScriptEcAt);
+    return false;
+  }
   if (NowMs() - g_asm_ms.load() > 1000) {
     g_asm_place = 0;
     g_asm_part = 0;
@@ -773,23 +817,67 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
       }
     }
   }
+  // EDIT COLOR, with a colour set chosen (A on it) and before one of its six
+  // colours is: the set's button no longer takes the highlight, and the
+  // screen's script keeps which colour is selected (left / right on a pad, A
+  // to edit it). Pointing at a colour of that set selects it and a click
+  // edits it, through the script (kEditColorScript). The set is the panel
+  // 0x200A's highlighted button, the colours share its width unevenly (the
+  // first is the widest), and the editor's panel (0x1FD8) does not take the
+  // highlight yet.
+  {
+    const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
+    uint32_t sets = 0, tool = 0;
+    for (uint32_t i = 0; i < count; ++i) {
+      const uint32_t c = Load32(base, array + i * 4);
+      if (!Pointer(c) || Load32(base, c) != kChildDialogClass) continue;
+      if (Load32(base, c + 4) == 0x200A) sets = c;
+      if (Load32(base, c + 4) == 0x1FD8) tool = c;
+    }
+    Rect panel, button;
+    if (sets && tool && (base[tool + 0x14] & 0x60) == 0x40 && (base[sets + 0x14] & 0x40) && ControlRect(ctx, base, sets, panel)) {
+      const uint32_t chosen = Load32(base, sets + kChildDialogAt + 0x68);
+      const uint32_t id = Pointer(chosen) ? Load32(base, chosen + 4) : 0;
+      if (id >= 0x2134 && id <= 0x2143 && (base[chosen + 0x14] & 0x60) == 0x40 &&
+          ControlRect(ctx, base, chosen, button, panel.l, panel.t)) {
+        const float bx = mx - panel.l, by = my - panel.t;
+        if (button.Holds(bx, by)) {
+          static constexpr float kEnds[6] = {0.22f, 0.42f, 0.60f, 0.74f, 0.87f, 1.01f};
+          const float t = (bx - button.l) / std::max(button.r - button.l, 1.0f);
+          int place = 0;
+          while (place < 5 && t > kEnds[place]) ++place;
+          static int last_place = -1;
+          if (left > 0 || place != last_place) {
+            if (log) REXLOG_INFO("[acfa] mouse menu: colour {} of set {:04X}{}", place, id, left > 0 ? " (click)" : "");
+            g_ec_place = place;
+            g_ec_press = left > 0;
+            g_ec_ms = NowMs();
+            last_place = place;
+          }
+          return;
+        }
+      }
+    }
+  }
   Hit hit;
   if (!HitTest(ctx, base, dialog, mx, my, hit)) return;
   const float dx = hit.ox, dy = hit.oy;
   // Something in a panel: the outer dialog's highlight goes to the panel
   // (which the screen's script is told of, as when the pad moves it there).
-  if (hit.container && Load32(base, dialog + 0x68) != hit.container) {
-    if (log) REXLOG_INFO("[acfa] mouse menu: highlight to panel {:04X}", Load32(base, hit.container + 4));
-    ctx.r3.u64 = dialog;
-    ctx.r4.u64 = hit.container;
+  for (const auto& [panel_dialog, panel] : hit.path) {
+    if (Load32(base, panel_dialog + 0x68) == panel) continue;
+    if (log) REXLOG_INFO("[acfa] mouse menu: highlight to panel {:04X}", Load32(base, panel + 4));
+    ctx.r3.u64 = panel_dialog;
+    ctx.r4.u64 = panel;
     sub_826454C0(ctx, base);
   }
   // A panel with nothing of its own under the pointer: its title (RGB or
   // HSV, at its left end) is where the two kinds of bars are switched (Y).
-  if (left > 0 && !hit.container && Load32(base, hit.control) == kChildDialogClass && (hit.id == 0x1FD6 || hit.id == 0x1FD7) &&
-      mx - dx - hit.rect.l < 115.0f) {
-    if (Load32(base, dialog + 0x68) != hit.control) {
-      ctx.r3.u64 = dialog;
+  if (left > 0 && Load32(base, hit.control) == kChildDialogClass && (hit.id == 0x1FD6 || hit.id == 0x1FD7) &&
+      mx - dx - hit.rect.l < 115.0f && hit.rect.r - hit.rect.l < 700.0f) {
+    const uint32_t owner = hit.dialog ? hit.dialog : dialog;
+    if (Load32(base, owner + 0x68) != hit.control) {
+      ctx.r3.u64 = owner;
       ctx.r4.u64 = hit.control;
       sub_826454C0(ctx, base);
     }
@@ -966,6 +1054,12 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
     } else if (at >= right_from && at <= right_to) {
       if (log) REXLOG_INFO("[acfa] mouse menu: right arrow of {:04X}", hit.id);
       QueueKey(kKeyRight);
+    } else if (hit.id == 0x1FD8 && Load32(base, hit.control) == kButtonClass) {
+      // EDIT COLOR's PALETTE button (under the bars of a single colour): A
+      // on it is a command of the screen's key table, which the highlight
+      // arriving there switches to, not a press of the button.
+      if (log) REXLOG_INFO("[acfa] mouse menu: click on PALETTE (A)");
+      QueueKey(kKeyA);
     } else {
       if (log) REXLOG_INFO("[acfa] mouse menu: press {:04X}", hit.id);
       ctx.r3.u64 = dialog;
