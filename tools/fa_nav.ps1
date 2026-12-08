@@ -167,6 +167,27 @@ function Fa-PaintRestore {
     return $true
 }
 
+# The player's schematic data (ASSMBLY0000 of player 1's saves) is the same
+# case: DESIGN writes it when it is left, so a test that goes into DESIGN keeps
+# a copy and puts it back afterwards (with the game closed).
+$script:FaDesignCopy = "$script:Root\work\fa_design_backup"
+function Fa-DesignBackup {
+    Remove-Item $script:FaDesignCopy -Recurse -Force -ErrorAction SilentlyContinue
+    if (-not (Test-Path "$script:FaPaintDir\00000001\ASSMBLY0000")) { return $false }
+    New-Item -ItemType Directory -Force $script:FaDesignCopy | Out-Null
+    Copy-Item "$script:FaPaintDir\00000001\ASSMBLY0000" "$script:FaDesignCopy\ASSMBLY0000" -Recurse
+    Copy-Item "$script:FaPaintDir\Headers\00000001\ASSMBLY0000.header" $script:FaDesignCopy -ErrorAction SilentlyContinue
+    return $true
+}
+function Fa-DesignRestore {
+    if (-not (Test-Path "$script:FaDesignCopy\ASSMBLY0000")) { return $false }
+    if (Get-Process acfa -ErrorAction SilentlyContinue) { return $false }
+    Remove-Item "$script:FaPaintDir\00000001\ASSMBLY0000" -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-Item "$script:FaDesignCopy\ASSMBLY0000" "$script:FaPaintDir\00000001\ASSMBLY0000" -Recurse
+    if (Test-Path "$script:FaDesignCopy\ASSMBLY0000.header") { Copy-Item "$script:FaDesignCopy\ASSMBLY0000.header" "$script:FaPaintDir\Headers\00000001\ASSMBLY0000.header" -Force }
+    return $true
+}
+
 # The virtual pad's sticks and triggers, held for a time (for the screens that are worked with them):
 #   Fa-PadStick L|R x y ms    a stick pushed (x, y from -1 to 1; up is +y)
 #   Fa-PadTrigger L|R ms      a trigger held

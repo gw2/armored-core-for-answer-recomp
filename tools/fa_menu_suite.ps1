@@ -89,6 +89,8 @@ function Report([string]$group, [string]$case, [string]$why) {
 # PAINT's groups change the player's paint data (PAINT writes it as it is
 # left): a copy is kept and put back when the game has been closed.
 $paintKept = Fa-PaintBackup
+# (DESIGN's group makes and deletes schematics, and DESIGN writes the schematic data as it is left: the same.)
+$designKept = Fa-DesignBackup
 if (-not $NoBoot) {
     # The mouse-only boot: each step is checked by fa_mouse_menu.ps1 itself.
     $r = & "$PSScriptRoot\fa_mouse_menu.ps1" -To menu
@@ -140,5 +142,6 @@ if (-not $KeepRunning) {
     Nav-Stop
     Start-Sleep -Seconds 2
     if ($paintKept) { if (Fa-PaintRestore) { "the paint data is as it was before the tests" } else { "the paint data could NOT be put back (the copy is in work\fa_paint_backup)" } }
-} elseif ($paintKept) { "the game is left running: the paint data is not put back (the copy is in work\fa_paint_backup)" }
+    if ($designKept) { if (Fa-DesignRestore) { "the schematic data is as it was before the tests" } else { "the schematic data could NOT be put back (the copy is in work\fa_design_backup)" } }
+} elseif ($paintKept -or $designKept) { "the game is left running: the paint and schematic data are not put back (the copies are in work\fa_paint_backup and work\fa_design_backup)" }
 exit $fails

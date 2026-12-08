@@ -80,9 +80,16 @@ pointer: moving the mouse turns the part, Shift + moving moves it, the wheel
 sizes the decal (Ctrl: width, Alt: height), the left button applies and the
 right button goes back.
 
-Not everything takes the mouse yet. DESIGN's own
-controls, AC TEST and the MATCH RESULTS screen need the pad or the keyboard; `acfa_mouse_menus = false` in `acfa.toml` turns the mouse off in the
-menus altogether.
+DESIGN: point at a schematic and click for its menu (the wheel scrolls the
+list), click a folder's tab (ALL, USER 01, ...) to see that folder, and click
+SWITCH in the top right corner (or the middle button) for the schematic's
+sheet; a click on the sheet goes back. A click on NEW DESIGN saves the AC as a
+new schematic. In FILE SETTINGS, AC NAME opens the keyboard and the arrows
+beside CATEGORY choose the folder.
+
+Not everything takes the mouse yet. AC TEST and the MATCH RESULTS screen need
+the pad or the keyboard; `acfa_mouse_menus = false` in `acfa.toml` turns the
+mouse off in the menus altogether.
 
 ## Keyboard
 

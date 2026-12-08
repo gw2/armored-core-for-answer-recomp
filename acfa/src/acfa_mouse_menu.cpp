@@ -88,6 +88,8 @@ REX_EXTERN(sub_8242B488);  // grid: move the selection(out, grid, position {x, y
 REX_EXTERN(sub_82646B30);  // control: tell its owner(control, what): 5 = the selection moved
 REX_EXTERN(sub_8242AC28);  // slider: set its value(slider, value), telling its dialog's script (message 259)
 REX_EXTERN(sub_82646AE8);  // control: send a message to its dialog's script(control, message): 258 = pressed
+REX_EXTERN(sub_82389818);  // DESIGN's scene: the folder before this one(scene) (its handler for Left)
+REX_EXTERN(sub_82389870);  // DESIGN's scene: the folder after this one(scene) (its handler for Right)
 
 namespace {
 
@@ -295,6 +297,7 @@ struct Hit {
   int dx = 0, dy = 0; // how far the cell is from the selected one
   bool scrolls = false;  // the grid has more than it shows, so it moves under the pointer when the selection does
   bool across = false;   // the grid is a row (the slots), not a column (the parts)
+  int tab = -1;          // DESIGN's row of tabs: which one (the row only shows the folder, it does not choose it)
   uint32_t dialog = 0;     // the dialog the control is in: the top one, or a panel in it
   uint32_t container = 0;  // the top dialog's control that the panel is (0: the control is in the top dialog itself)
   // The panels the control is in, outermost first: each a dialog and its control that is the next panel.
@@ -316,8 +319,16 @@ constexpr uint32_t kGridClass = 0x82068938;
 constexpr uint32_t kImageGridClass = 0x8204DB88;
 // (and the image editor's grid of pieces)
 constexpr uint32_t kPieceGridClass = 0x8206BB78;
-bool IsGridClass(uint32_t cls) { return cls == kGridClass || cls == kImageGridClass || cls == kPieceGridClass; }
+// (and DESIGN's: the schematics, one column of them, and the row of tabs over it)
+constexpr uint32_t kSchematicsClass = 0x8206AA58, kSchematicTabsClass = 0x8206AAB0;
+constexpr uint32_t kDesignSceneClass = 0x8204E210;
+// (the dialog the list is on, and the one that shows a schematic's sheet)
+constexpr uint32_t kSchematicsDialogClass = 0x8206ABF0, kSchematicSheetClass = 0x82047820;
+bool IsGridClass(uint32_t cls) {
+  return cls == kGridClass || cls == kImageGridClass || cls == kPieceGridClass || cls == kSchematicsClass || cls == kSchematicTabsClass;
+}
 constexpr uint32_t kSelectorClass = 0x82068F30;
+constexpr uint32_t kSchematicFolderSelector = 0x1399;
 constexpr uint32_t kButtonClass = 0x82068E30;
 struct Axis {
   int selected = 0, shown = 1, total = 1, first = 0;
@@ -445,6 +456,23 @@ bool HitTestAt(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y
       }
       continue;
     }
+    if (Load32(base, c) == kSchematicTabsClass) {
+      // DESIGN's tabs show which folder the list is of; the folder itself is the screen's (Left / Right on a pad).
+      const int tabs = int(Load32(base, c + 0x48));
+      if (tabs < 1 || tabs > 32 || !ControlRect(ctx, base, c, r, dx, dy) || !r.Holds(x, y)) continue;
+      const float cw = (r.r - r.l) / float(tabs);
+      Hit h;
+      h.control = c;
+      h.id = id;
+      h.tab = std::min(int((x - r.l) / cw), tabs - 1);
+      h.rect = {r.l + h.tab * cw, r.t, r.l + (h.tab + 1) * cw, r.b};
+      h.dialog = dialog;
+      h.ox = dx;
+      h.oy = dy;
+      out = h;
+      found = true;
+      continue;
+    }
     if (IsGridClass(Load32(base, c))) {
       Axis ax, ay;
       // A row with an id of its own that has more than it shows (the colour
@@ -560,6 +588,9 @@ void LogValues(const uint8_t* base, uint32_t dialog, int depth, std::vector<std:
       seen.push_back({c, (uint64_t(Load32(base, c + 0x44)) << 32) | Load32(base, c + 0x68)});
     } else if (cls == kSliderClass) {
       seen.push_back({c, Load32(base, c + 0x3C)});
+    } else if (cls == kSelectorClass && Load32(base, c + 4) == kSchematicFolderSelector) {
+      // (FILE SETTINGS' CATEGORY: which folder it is set to, 0 for USER 01)
+      seen.push_back({c, Load32(base, c + 0x34)});
     }
   }
 }
@@ -577,6 +608,8 @@ void LogValueChanges(const uint8_t* base, uint32_t dialog) {
       REXLOG_INFO("[acfa] state: panel {:04X} focus {:04X}", Load32(base, c + 4), uint32_t(v));
     } else if (Load32(base, c) == kDecalLayersClass || Load32(base, c) == kImageLayersClass) {
       REXLOG_INFO("[acfa] state: layers {:04X} row {}", Load32(base, c + 4), uint32_t(v));
+    } else if (Load32(base, c) == kSelectorClass) {
+      REXLOG_INFO("[acfa] state: selector {:04X} value {}", Load32(base, c + 4), uint32_t(v));
     } else {
       REXLOG_INFO("[acfa] state: slider {:04X} value {}", Load32(base, c + 4), uint32_t(v));
     }
@@ -611,7 +644,7 @@ void DumpDialog(PPCContext& ctx, uint8_t* base, uint32_t dialog, int depth = 0) 
     const uint32_t cls = Load32(base, c);
     if (cls != 0x82065308 && cls != 0x82065358 && cls != 0x820652B8 && cls != 0x82068E30) {
       std::string words;
-      for (uint32_t o = 0x18; o < 0x98; o += 4) words += fmt::format(" {:X}", Load32(base, c + o));
+      for (uint32_t o = 0x18; o < 0x118; o += 4) words += fmt::format(" {:X}", Load32(base, c + o));
       REXLOG_INFO("[acfa]       +18:{}", words);
     }
     int selected, shown, total, first;
@@ -990,7 +1023,35 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
   wheel_rest += wheel;
   const int notches = wheel_rest / 120;
   wheel_rest -= notches * 120;
-  for (int i = 0; i < std::min(std::abs(notches), 3); ++i) QueueKey(notches > 0 ? kKeyUp : kKeyDown);
+  if (notches != 0 && Load32(base, dialog) == kSchematicsDialogClass) {
+    // DESIGN: Up and Down go from the list's ends to the row of tabs and
+    // back, so there the wheel moves the list's selection itself (as pointing
+    // at a row does), and stops at the list's ends.
+    const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
+    for (uint32_t i = 0; Pointer(array) && i < count && i < 400; ++i) {
+      const uint32_t c = Load32(base, array + i * 4);
+      Axis ay;
+      if (!Pointer(c) || Load32(base, c) != kSchematicsClass || !ay.Load(base, c + 0x64)) continue;
+      const int to = std::clamp(ay.selected - std::clamp(notches, -3, 3), 0, ay.total - 1);
+      if (to == ay.selected) break;
+      if (log) REXLOG_INFO("[acfa] mouse menu: wheel, list grid {:04X} by 0,{}", Load32(base, c + 4), to - ay.selected);
+      Store32(base, g_scratch + 0x10, Load32(base, c + 0x44));
+      Store32(base, g_scratch + 0x14, Load32(base, c + 0x68));
+      Store32(base, g_scratch + 0x18, 0);
+      Store32(base, g_scratch + 0x1C, uint32_t(to - ay.selected));
+      ctx.r3.u64 = g_scratch + 0x20;
+      ctx.r4.u64 = c;
+      ctx.r5.u64 = g_scratch + 0x10;
+      ctx.r6.u64 = g_scratch + 0x18;
+      sub_8242B488(ctx, base);
+      ctx.r3.u64 = c;
+      ctx.r4.u64 = 5;
+      sub_82646B30(ctx, base);
+      break;
+    }
+  } else {
+    for (int i = 0; i < std::min(std::abs(notches), 3); ++i) QueueKey(notches > 0 ? kKeyUp : kKeyDown);
+  }
 
   const bool moved = g_moved.exchange(false);
   if (!moved && left == 0) return;
@@ -1122,6 +1183,16 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
       }
     }
   }
+  // DESIGN: Y shows the selected schematic's sheet, and Y again the list
+  // (the hint in the top right corner: "SWITCH", then "LIST"). A click on the
+  // hint is that Y, and so is a click anywhere on the sheet, which has
+  // nothing else to click.
+  if (left > 0 && (Load32(base, dialog) == kSchematicSheetClass ||
+                   (Load32(base, dialog) == kSchematicsDialogClass && mx >= 940.0f && mx <= 1056.0f && my >= 44.0f && my <= 72.0f))) {
+    if (log) REXLOG_INFO("[acfa] mouse menu: click on {} (Y)", Load32(base, dialog) == kSchematicSheetClass ? "the schematic's sheet" : "SWITCH");
+    QueueKey(kKeyY);
+    return;
+  }
   Hit hit;
   if (!HitTest(ctx, base, dialog, mx, my, hit)) return;
   const float dx = hit.ox, dy = hit.oy;
@@ -1185,6 +1256,27 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
       ctx.r4.u64 = uint32_t(value);
       sub_8242AC28(ctx, base);
     }
+    return;
+  }
+  if (hit.tab >= 0) {
+    // DESIGN's tabs show the folder the list is of. The folder is the
+    // scene's (class 0x8204E210, the dialog's owner): its keeper is at scene +
+    // 0x2BC, the keeper's data at + 4 and the folder's number in that at +
+    // 0x8380, -1 for ALL to 7 for ENEMY (one less than its tab). A click on a tab
+    // steps the folder to it with the scene's own handlers for Left and
+    // Right, which also fill the list again.
+    const uint32_t scene = Load32(base, dialog + 8);
+    if (left == 0 || !Pointer(scene) || Load32(base, scene) != kDesignSceneClass) return;
+    const uint32_t keeper = Load32(base, scene + 0x2BC), data = Pointer(keeper) ? Load32(base, keeper + 4) : 0;
+    if (!Pointer(data)) return;
+    for (int n = 0; n < 9; ++n) {
+      const int at = int(Load32(base, data + 0x8380)) + 1;
+      if (at == hit.tab || at < 0 || at > 8) break;
+      ctx.r3.u64 = scene;
+      if (at < hit.tab) sub_82389870(ctx, base);
+      else sub_82389818(ctx, base);
+    }
+    if (log) REXLOG_INFO("[acfa] mouse menu: click on tab {}; state: design folder tab {}", hit.tab, int(Load32(base, data + 0x8380)) + 1);
     return;
   }
   if (hit.grid && hit.id != 0) {

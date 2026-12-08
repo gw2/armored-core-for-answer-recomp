@@ -3,6 +3,50 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.19 – 2026-12-08
+
+DESIGN with the mouse: the list of schematics, the folders, a schematic's
+sheet, its menu and FILE SETTINGS.
+
+- The list of schematics and the row of folders over it are grids in classes
+  of their own (0x8206AA58, 0x8206AAB0), which the port now knows. Pointing at
+  a schematic selects it, a click opens its menu (on NEW DESIGN it makes a
+  schematic of the AC, as A does).
+- The wheel moves the list's selection itself and stops at the list's ends.
+  (Up and Down, which the wheel is elsewhere, go on from the list's last row
+  to the row of folders, where the next one changes nothing.)
+- The folders (ALL, USER 01 to 05, TRADE, COMPANY, ENEMY): a click on a tab
+  shows that folder. The row only shows the folder; the folder is the
+  scene's, and the click steps it with the scene's own handlers for Left and
+  Right (sub_82389818, sub_82389870), which fill the list again. Where the
+  folder is kept: scene + 0x2BC, + 4, + 0x8380 (-1 for ALL to 7 for ENEMY).
+  Pointing at a tab does nothing.
+- A schematic's sheet (Y on a pad: SWITCH, then LIST): a click on the hint in
+  the top right corner shows it, a click anywhere on the sheet goes back; the
+  middle button does both, as before.
+- A schematic's menu (OVERWRITE, LOAD, DELETE, PROPERTY), their questions and
+  FILE SETTINGS (AC NAME with the on-screen keyboard, CATEGORY's two arrows,
+  OK, CANCEL) were buttons and a selector the port knew already; they are now
+  watched and tested.
+- DESIGN is one of the game's own (compiled) screens: `Design\DesignScene.lua`
+  in `scene.bnd` is not what runs (lines added to it are never reached). Its
+  commands are in the message table at 0x82BA38C8, whose handlers the game
+  fills in when it starts.
+- Tests: suite group `DESIGN` (66 checks). It makes a schematic in USER 01,
+  renames it, moves it to USER 02, overwrites and deletes it. DESIGN writes
+  the schematic data (ASSMBLY0000) when it is left, so the suite keeps a copy
+  and puts it back afterwards, as it does for the paint data
+  (`Fa-DesignBackup` / `Fa-DesignRestore` in `tools\fa_nav.ps1`).
+  `tools\fa_design_goto.ps1` goes to DESIGN with the mouse for trying things.
+- For the tests: "state: design folder tab N" after a click on a tab, "state:
+  selector 1399 value N" for FILE SETTINGS' CATEGORY, and the control dump
+  shows more of each control.
+- Not tested: LOAD answered with OK (it would change the AC for the rest of
+  the suite). Not done: dragging the list's scroll bar; the second screen of
+  this kind (its commands are in the table at 0x82BA97E0: probably the
+  schematic list of a match or of PLAYER 02), whose scene is another class,
+  so its tabs do not take a click.
+
 ## 0.5.18 – 2026-12-08
 
 PAINT's EDIT IMAGE, EMBLEM and DECAL with the mouse, to the end: an image can
