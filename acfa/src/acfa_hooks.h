@@ -35,6 +35,8 @@ void AcfaAskRestart(PPCContext& ctx, uint8_t* base);
 
 // The dialog on top of the dialog list the menus last changed, or 0 if none is open.
 uint32_t AcfaTopDialog(const uint8_t* base);
+// The dialogs of the list the top dialog is on, bottom first.
+std::vector<uint32_t> AcfaTopDialogs(const uint8_t* base);
 // Whether the dialog has been closed and not opened again.
 bool AcfaDialogClosed(uint32_t dialog);
 void AcfaDialogInUse(uint32_t dialog);  // takes the closed mark off

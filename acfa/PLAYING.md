@@ -56,7 +56,17 @@ In TUNE, a click on a group along the top goes to it, pointing at one of the
 four rows goes into the group, the arrows at the ends of the bar step the
 value and a click on the row keeps it.
 
-Not everything takes the mouse yet. PAINT and DESIGN's own
+In PAINT's COLORING, a click on a part in the strip along the top goes to it
+(the arrows at its ends step one part, a click on the group's name over it
+goes to the next group). In the colour editor, click or drag on a bar to set
+it, click its arrows to step it, click the bar's name or its number to take
+the colour, and click the title (RGB / HSV) to switch the two kinds of bars;
+a click on a palette colour takes that colour. Saving a colour set or a
+colour is the X button (the back side button), the question about the
+stabilizers the Y button (the middle button).
+
+Not everything takes the mouse yet. PAINT's other screens (EDIT COLOR, EMBLEM,
+DECAL, EDIT IMAGE), DESIGN's own
 controls, AC TEST and the MATCH RESULTS screen need the pad or the keyboard; `acfa_mouse_menus = false` in `acfa.toml` turns the mouse off in the
 menus altogether.
 

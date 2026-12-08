@@ -524,6 +524,68 @@ bool AcfaPatchAssembleScript(std::string& script) {
 }
 
 namespace {
+// COLORING (Paint\ColoringScene.lua): the strip of the AC's parts along the
+// top shows the script's own selection (LB / RB step it: OnCmd_PervPlace and
+// OnCmd_NextPlace). The pointer's pick in the strip is asked for as ASSEMBLE's
+// slots are, from the update of the dialog the strip is on, and stepped with
+// what those two handlers call.
+constexpr char kColoringScript[] = R"lua(
+AcfaCol_Scene = nil;
+function AcfaCol_Flag( Request )
+	Sys_GetString( $CATEGORY$, Request );
+	return (Sys_IsMenuDebug() == 1);
+end
+function ColoringDialog__Update( Self, dt )
+	local Scene = AcfaCol_Scene;
+	if( Scene == nil or m_ColoringColorDialog == nil ) then
+		return;
+	end
+	if( AcfaCol_Flag( $ASM_ANY$ ) == false ) then
+		return;
+	end
+	local n = 0;
+	while( n < 45 and AcfaCol_Flag( $ASM_NEXT_PLACE$ ) ) do
+		ControlColorUtil__ColoringNextPlace();
+		n = n + 1;
+	end
+	while( n < 45 and AcfaCol_Flag( $ASM_PREV_PLACE$ ) ) do
+		ControlColorUtil__ColoringPervPlace();
+		n = n + 1;
+	end
+	if( AcfaCol_Flag( $COL_SKIP$ ) ) then
+		ControlColorUtil__SelectNextPartsCategory();
+		n = n + 1;
+	end
+	if( n > 0 ) then
+		ColoringDialog___UpdateView( m_ColoringColorDialog );
+		ColoringScene___ChangeAccelID( Scene );
+	end
+end
+)lua";
+}  // namespace
+
+bool AcfaPatchColoringScript(std::string& script) {
+  const std::string init = "function ColoringScene__Initialize( Self)";
+  if (script.find(init) == std::string::npos || script.find("local m_ColoringColorDialog") == std::string::npos ||
+      script.find("function ColoringDialog__Update") != std::string::npos ||
+      script.find("function ControlColorUtil__ColoringNextPlace()") == std::string::npos ||
+      script.find("function ControlColorUtil__ColoringPervPlace()") == std::string::npos ||
+      script.find("function ColoringDialog___UpdateView( Self )") == std::string::npos ||
+      script.find("function ColoringScene___ChangeAccelID( Self )") == std::string::npos) {
+    return false;
+  }
+  script.insert(script.find(init) + init.size(), "\n\tAcfaCol_Scene = Self;");
+  std::string text = kColoringScript;
+  Replace(text, "$CATEGORY$", std::to_string(kAcfaScriptCategory));
+  Replace(text, "$ASM_ANY$", std::to_string(kAcfaScriptAsmAny));
+  Replace(text, "$ASM_NEXT_PLACE$", std::to_string(kAcfaScriptAsmNextPlace));
+  Replace(text, "$ASM_PREV_PLACE$", std::to_string(kAcfaScriptAsmPrevPlace));
+  Replace(text, "$COL_SKIP$", std::to_string(kAcfaScriptColSkip));
+  script += text;
+  return true;
+}
+
+namespace {
 // 1 after a request whose answer was yes, until it is read.
 uint32_t g_flag = 0;
 }  // namespace
@@ -547,7 +609,7 @@ REX_HOOK_RAW(sub_823E14E8) {
     } else {
       AcfaAskQuitToDesktop(ctx, base);
     }
-  } else if (request >= kAcfaScriptAsmAny && request <= kAcfaScriptAsmPress) {
+  } else if (request >= kAcfaScriptAsmAny && request <= kAcfaScriptColSkip) {
     g_flag = AcfaMouseMenuScriptRequest(request) ? 1 : 0;
   } else {
     bool flag = false;

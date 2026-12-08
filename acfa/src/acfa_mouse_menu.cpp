@@ -12,7 +12,10 @@
 //   pointing     sub_826454C0(dialog, control): put the highlight on a control
 //                (what the pad's directions end in)
 //   left click   sub_82643278(dialog, id): press the control with this id (what
-//                A does on a button)
+//                A does on a button), and where that is not taken, as on
+//                PAINT's screens, the button's own "pressed" to its dialog's
+//                script (sub_82646AE8(control, 258)): the two things, in that
+//                order, that a button's key handler (sub_82429118) does for A
 //   right click, wheel, the other buttons
 //                the key message a pad button makes ({0x180, key}), given to
 //                the game at the point where it turns the frame's pad presses
@@ -25,6 +28,15 @@
 //                the pick is left for the screen's script, which steps its
 //                own selection (kAssembleScript in acfa_scripts.cpp)
 //   PRESS START  the title scene's own "a pad pressed START" word
+//   a panel inside a dialog (PAINT's colour editor: RGB, HSV, PALETTE)
+//                is a control that is a dialog of its own; the pointer goes
+//                into it, and the highlight is put on the panel in the outer
+//                dialog and on the control in the panel
+//   a slider (the colour editor's bars)
+//                the slider's own "set the value" (sub_8242AC28(slider,
+//                value), which tells the screen's script as a pad step does):
+//                a click or a drag on the bar sets the value under the
+//                pointer, a click on an arrow steps it
 //
 // Which dialog is on top comes from acfa_hooks.cpp (AcfaTopDialog); the title
 // menu, which is not on the game's lists, from the title scene.
@@ -39,6 +51,7 @@
 #include <deque>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <imgui.h>
@@ -73,6 +86,8 @@ REX_EXTERN(sub_82646FE0);  // control: get its rectangle(out, control)
 REX_EXTERN(sub_821D0790);  // operator new(size, file, line)
 REX_EXTERN(sub_8242B488);  // grid: move the selection(out, grid, position {x, y}, by {dx, dy})
 REX_EXTERN(sub_82646B30);  // control: tell its owner(control, what): 5 = the selection moved
+REX_EXTERN(sub_8242AC28);  // slider: set its value(slider, value), telling its dialog's script (message 259)
+REX_EXTERN(sub_82646AE8);  // control: send a message to its dialog's script(control, message): 258 = pressed
 
 namespace {
 
@@ -89,6 +104,8 @@ std::atomic<int> g_x{-1}, g_y{-1};
 std::atomic<bool> g_moved{false};
 std::atomic<int> g_left_clicks{0}, g_right_clicks{0}, g_wheel{0};
 std::atomic<bool> g_menu_open{false};
+std::atomic<bool> g_left_down{false};   // the left button is held (a drag on a slider)
+std::atomic<bool> g_col_skip{false};    // COLORING: the part group's name was clicked (the script's "skip category")
 std::atomic<int64_t> g_title_seen_ms{0};  // when the title scene last ran (steady clock, ms)
 std::atomic<uint32_t> g_title_scene{0};   // the title scene and its state, as last seen by its update
 std::atomic<uint32_t> g_title_state{0};
@@ -104,7 +121,7 @@ std::atomic<int64_t> g_asm_ms{0};
 int64_t NowMs() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
-bool AsmWaiting() { return g_asm_place.load() != 0 || g_asm_part.load() != 0 || g_asm_press.load(); }
+bool AsmWaiting() { return g_asm_place.load() != 0 || g_asm_part.load() != 0 || g_asm_press.load() || g_col_skip.load(); }
 
 // Keys waiting for the game's once-a-frame key route.
 std::mutex g_queue_mutex;
@@ -148,7 +165,10 @@ class Listener final : public rex::ui::WindowInputListener {
     }
     if (!g_menu_open) return;
     using Button = rex::ui::MouseEvent::Button;
-    if (e.button() == Button::kLeft) ++g_left_clicks;
+    if (e.button() == Button::kLeft) {
+      ++g_left_clicks;
+      g_left_down = true;
+    }
     else if (e.button() == Button::kRight) ++g_right_clicks;
     else if (e.button() == Button::kMiddle) QueueKey(kKeyY);
     else if (e.button() == Button::kX1) QueueKey(kKeyX);
@@ -157,6 +177,7 @@ class Listener final : public rex::ui::WindowInputListener {
     e.set_handled(true);  // not for the keyboard emulation's mouse-button keys
   }
   void OnMouseUp(rex::ui::MouseEvent& e) override {
+    if (e.button() == rex::ui::MouseEvent::Button::kLeft) g_left_down = false;
     if (!g_menu_open || ImGuiWantsMouse()) return;
     using Button = rex::ui::MouseEvent::Button;
     if (e.button() == Button::kLeft || e.button() == Button::kRight) e.set_handled(true);
@@ -246,6 +267,12 @@ struct Hit {
   int dx = 0, dy = 0; // how far the cell is from the selected one
   bool scrolls = false;  // the grid has more than it shows, so it moves under the pointer when the selection does
   bool across = false;   // the grid is a row (the slots), not a column (the parts)
+  uint32_t dialog = 0;     // the dialog the control is in: the top one, or a panel in it
+  uint32_t container = 0;  // the top dialog's control that the panel is (0: the control is in the top dialog itself)
+  float ox = 0, oy = 0;    // where that dialog's rectangles start in menu space
+  bool slider = false;     // a slider in a panel: rect is its row (bar and arrows), bar the bar
+  int arrow = 0;           // an arrow at the end of a row that has more than it shows: -1 the left one, 1 the right one
+  Rect bar;
 };
 
 // The grids of ASSEMBLE and the like (class 0x82068938: the parts down the
@@ -256,6 +283,7 @@ struct Hit {
 // list longer than it shows goes round (the cell after the last is the first).
 constexpr uint32_t kGridClass = 0x82068938;
 constexpr uint32_t kSelectorClass = 0x82068F30;
+constexpr uint32_t kButtonClass = 0x82068E30;
 struct Axis {
   int selected = 0, shown = 1, total = 1, first = 0;
   bool Load(const uint8_t* base, uint32_t a) {
@@ -326,12 +354,13 @@ void DialogOrigin(PPCContext& ctx, uint8_t* base, uint32_t dialog, float& dx, fl
 
 // The control under (x, y) in menu space: something shown, with an id, that is
 // not the dialog's whole background. The last match wins (drawn on top).
-bool HitTest(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y, Hit& out) {
+constexpr uint32_t kChildDialogClass = 0x82068E88;  // a control that is a dialog of its own (at control + 0x50)
+constexpr uint32_t kSliderClass = 0x82068EE0;       // +0x34 least, +0x38 most, +0x3C value, +0x40 step, +0x44 the bar (four floats)
+constexpr uint32_t kChildDialogAt = 0x50;
+// (x, y: in the dialog's own space; dx, dy: where that space starts in the menu's.)
+bool HitTestAt(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y, float dx, float dy, int depth, Hit& out) {
   const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
-  float dx = 0, dy = 0;
-  DialogOrigin(ctx, base, dialog, dx, dy);
-  x -= dx;
-  y -= dy;
+  if (!Pointer(array) || count == 0 || count > 400) return false;
   bool found = false;
   for (uint32_t i = 0; i < count; ++i) {
     const uint32_t c = Load32(base, array + i * 4);
@@ -339,8 +368,62 @@ bool HitTest(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y, 
     if (!Pointer(c) || !Readable(base + c + 0x14, 1) || (base[c + 0x14] & 0x60) != 0x60) continue;
     const uint32_t id = Load32(base, c + 4);
     Rect r;
+    // A panel (the colour editor's RGB, HSV and PALETTE): what is under the
+    // pointer inside it. With nothing there the panel itself is the hit, as
+    // any control with an id is.
+    if (Load32(base, c) == kChildDialogClass && depth < 2 && ControlRect(ctx, base, c, r, dx, dy) && r.Holds(x, y)) {
+      Hit h;
+      if (HitTestAt(ctx, base, c + kChildDialogAt, x - r.l, y - r.t, dx + r.l, dy + r.t, depth + 1, h)) {
+        h.container = c;
+        out = h;
+        found = true;
+        continue;
+      }
+    }
+    // A slider in a panel: its own rectangle is the filled part of the bar,
+    // so the bar itself is used, with the arrow at each end of it.
+    if (Load32(base, c) == kSliderClass && depth > 0 && id != 0 && id != 0xFFFFFFFFu) {
+      const Rect bar = {LoadFloat(base, c + 0x44), LoadFloat(base, c + 0x48), LoadFloat(base, c + 0x4C), LoadFloat(base, c + 0x50)};
+      // (the row: its name before the bar, its number after it)
+      const Rect row = {bar.l - 105.0f, bar.t - 8.0f, bar.r + 85.0f, bar.b + 8.0f};
+      if (bar.r - bar.l >= 20.0f && bar.b - bar.t >= 4.0f && row.Holds(x, y)) {
+        Hit h = {c, id, row};
+        h.slider = true;
+        h.bar = bar;
+        h.dialog = dialog;
+        h.ox = dx;
+        h.oy = dy;
+        out = h;
+        found = true;
+      }
+      continue;
+    }
     if (Load32(base, c) == kGridClass) {
       Axis ax, ay;
+      // A row with an id of its own that has more than it shows (the colour
+      // editor's PALETTE, 12 of 72) has an arrow just outside each end.
+      if (id != 0 && id != 0xFFFFFFFFu && ControlRect(ctx, base, c, r, dx, dy) && y >= r.t && y <= r.b &&
+          ((x >= r.l - 20.0f && x < r.l) || (x > r.r && x <= r.r + 20.0f)) && ax.Load(base, c + 0x40) &&
+          ay.Load(base, c + 0x64) && ay.shown == 1 && ax.total > ax.shown) {
+        Hit h;
+        h.control = c;
+        h.id = id;
+        h.grid = true;
+        h.across = true;
+        h.arrow = x < r.l ? -1 : 1;
+        // (one past the end of what shows: the row scrolls by one)
+        int at_first = 0, at_last = 0;
+        ax.Delta(0, at_first);
+        ax.Delta(ax.shown - 1, at_last);
+        h.dx = h.arrow < 0 ? at_first - 1 : at_last + 1;
+        h.rect = {x < r.l ? r.l - 20.0f : r.r, r.t, x < r.l ? r.l : r.r + 20.0f, r.b};
+        h.dialog = dialog;
+        h.ox = dx;
+        h.oy = dy;
+        out = h;
+        found = true;
+        continue;
+      }
       if (!ControlRect(ctx, base, c, r, dx, dy) || !r.Holds(x, y) || !ax.Load(base, c + 0x40) || !ay.Load(base, c + 0x64)) continue;
       const float cw = (r.r - r.l) / float(ax.shown), ch = (r.b - r.t) / float(ay.shown);
       const int cx = std::min(int((x - r.l) / cw), ax.shown - 1), cy = std::min(int((y - r.t) / ch), ay.shown - 1);
@@ -356,6 +439,9 @@ bool HitTest(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y, 
       h.rect = {r.l + cx * cw, r.t + cy * ch, r.l + (cx + 1) * cw, r.t + (cy + 1) * ch};
       // (a cell at the edge of a column that has more beyond it: selecting it would scroll)
       h.edge = (cy == ay.shown - 1 && ay.first + ay.shown < ay.total) || (cy == 0 && ay.first > 0);
+      h.dialog = dialog;
+      h.ox = dx;
+      h.oy = dy;
       out = h;
       found = true;
       continue;
@@ -373,8 +459,15 @@ bool HitTest(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y, 
       r.r += 14.0f;
     }
     if (r.r - r.l > 1200.0f && r.b - r.t > 600.0f) continue;
+    // COLORING's PATTERN button has its caption over it as a control of its
+    // own (id 0x3F0), which the highlight cannot leave: the button under it
+    // is the one to point at.
+    if (id == 0x03F0 && found && out.id == 0x1FB9) continue;
     if (r.Holds(x, y)) {
       Hit h = {c, id, r};
+      h.dialog = dialog;
+      h.ox = dx;
+      h.oy = dy;
       h.selector = selector;
       int selected, shown, total, first;
       if (ListRows(base, c, r, selected, shown, total, first)) {
@@ -394,9 +487,51 @@ bool HitTest(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y, 
   }
   return found;
 }
-
-void DumpDialog(PPCContext& ctx, uint8_t* base, uint32_t dialog) {
+// For the tests (acfa_log_mouse_menu): what the grids and sliders of the
+// dialog on top, and of its panels, are set to, logged when it changes.
+// "state: grid <id> selected <across>,<down>" and "state: slider <id> value <n>".
+void LogValues(const uint8_t* base, uint32_t dialog, int depth, std::vector<std::pair<uint32_t, uint64_t>>& seen) {
   const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
+  if (depth > 2 || !Pointer(array) || count == 0 || count > 400) return;
+  for (uint32_t i = 0; i < count; ++i) {
+    const uint32_t c = Load32(base, array + i * 4);
+    if (!Pointer(c)) continue;
+    const uint32_t cls = Load32(base, c);
+    if (cls == kChildDialogClass) {
+      LogValues(base, c + kChildDialogAt, depth + 1, seen);
+    } else if (cls == kGridClass) {
+      seen.push_back({c, (uint64_t(Load32(base, c + 0x44)) << 32) | Load32(base, c + 0x68)});
+    } else if (cls == kSliderClass) {
+      seen.push_back({c, Load32(base, c + 0x3C)});
+    }
+  }
+}
+void LogValueChanges(const uint8_t* base, uint32_t dialog) {
+  static std::vector<std::pair<uint32_t, uint64_t>> last;
+  std::vector<std::pair<uint32_t, uint64_t>> now;
+  LogValues(base, dialog, 0, now);
+  for (const auto& [c, v] : now) {
+    bool same = false;
+    for (const auto& [lc, lv] : last) same = same || (lc == c && lv == v);
+    if (same) continue;
+    if (Load32(base, c) == kGridClass) {
+      REXLOG_INFO("[acfa] state: grid {:04X} selected {},{}", Load32(base, c + 4), uint32_t(v >> 32), uint32_t(v));
+    } else {
+      REXLOG_INFO("[acfa] state: slider {:04X} value {}", Load32(base, c + 4), uint32_t(v));
+    }
+  }
+  last = std::move(now);
+}
+
+bool HitTest(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y, Hit& out) {
+  float dx = 0, dy = 0;
+  DialogOrigin(ctx, base, dialog, dx, dy);
+  return HitTestAt(ctx, base, dialog, x - dx, y - dy, dx, dy, 0, out);
+}
+
+void DumpDialog(PPCContext& ctx, uint8_t* base, uint32_t dialog, int depth = 0) {
+  const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
+  if (depth > 3 || !Pointer(array) || count > 400) return;
   REXLOG_INFO("[acfa] mouse menu: dialog {:08X} class {:08X}, {} controls, highlight {:08X}", dialog, Load32(base, dialog), count,
               Load32(base, dialog + 0x68));
   {
@@ -421,6 +556,7 @@ void DumpDialog(PPCContext& ctx, uint8_t* base, uint32_t dialog) {
     int selected, shown, total, first;
     if (ok && Load32(base, c + 4) != 0 && ListRows(base, c, r, selected, shown, total, first))
       REXLOG_INFO("[acfa]       a list: row {} selected, {} shown of {}, first {}", selected, shown, total, first);
+    if (cls == kChildDialogClass) DumpDialog(ctx, base, c + kChildDialogAt, depth + 1);
   }
 }
 
@@ -481,6 +617,7 @@ bool AcfaMouseMenuScriptRequest(uint32_t request) {
     g_asm_place = 0;
     g_asm_part = 0;
     g_asm_press = false;
+    g_col_skip = false;
     return false;
   }
   auto step = [](std::atomic<int>& n, int way) {
@@ -496,6 +633,7 @@ bool AcfaMouseMenuScriptRequest(uint32_t request) {
     case kAcfaScriptAsmNextPlace: return step(g_asm_place, 1);
     case kAcfaScriptAsmPrevPlace: return step(g_asm_place, -1);
     case kAcfaScriptAsmPress: return g_asm_press.exchange(false);
+    case kAcfaScriptColSkip: return g_col_skip.exchange(false);
   }
   return false;
 }
@@ -552,6 +690,7 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
   }
   const int left = g_left_clicks.exchange(0), right = g_right_clicks.exchange(0), wheel = g_wheel.exchange(0);
   if (!dialog) return;
+  if (log) LogValueChanges(base, dialog);
 
   // The picture is 1280 x 720 shown at the shape the game is set to (16:9 in
   // the menus, the display's during a mission), in the middle of the window.
@@ -572,8 +711,15 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
 
   const bool moved = g_moved.exchange(false);
   if (!moved && left == 0) return;
+  const bool held = g_left_down.load();
   // (For the test tools: the pointer put in the picture's top left corner logs the controls again.)
   if (log && moved && mx >= 0.0f && mx < 6.0f && my >= 0.0f && my < 6.0f) DumpDialog(ctx, base, dialog);
+  // (and at the bottom left corner, the dialogs under it on its list)
+  if (log && moved && mx >= 0.0f && mx < 6.0f && my > 714.0f && my <= 720.0f) {
+    for (uint32_t d : AcfaTopDialogs(base)) {
+      if (d != dialog && Live(base, d)) DumpDialog(ctx, base, d);
+    }
+  }
   // TUNE: the bar of the thing being tuned has an arrow at each end (at 205
   // and 679, 276 in menu space); a click on one is Left or Right, which the
   // screen's script takes as one step down or up. TUNE is told by its column
@@ -591,10 +737,105 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
       }
     }
   }
+  // COLORING: the strip of the AC's parts along the top (a grid from 98 to
+  // 679, the only one there) has an arrow at each end; a click on one is one
+  // part back or on, taken by the screen's script as a pick in the strip is.
+  if (left > 0 && my >= 150.0f && my <= 180.0f && ((mx >= 78.0f && mx < 98.0f) || (mx > 679.0f && mx <= 696.0f))) {
+    const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
+    for (uint32_t i = 0; i < count; ++i) {
+      const uint32_t c = Load32(base, array + i * 4);
+      Rect r;
+      if (!Pointer(c) || Load32(base, c) != kGridClass || Load32(base, c + 4) != 0 || !ControlRect(ctx, base, c, r)) continue;
+      if (std::abs(r.l - 98.0f) < 3.0f && std::abs(r.r - 679.0f) < 3.0f && std::abs(r.t - 117.0f) < 3.0f) {
+        if (log) REXLOG_INFO("[acfa] mouse menu: the part strip's {} arrow", mx < 400.0f ? "left" : "right");
+        g_asm_place = mx < 400.0f ? -1 : 1;
+        g_asm_part = 0;
+        g_asm_press = false;
+        g_asm_ms = NowMs();
+        return;
+      }
+    }
+  }
+  // COLORING: the name over the strip (ALL, ALL FRAME, HEAD, ...) is the
+  // group of parts the strip is in; a click on it goes to the next group
+  // (the screen's "skip category", RB on a pad).
+  if (left > 0 && my >= 112.0f && my <= 135.0f && mx >= 98.0f && mx <= 400.0f) {
+    const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
+    for (uint32_t i = 0; i < count; ++i) {
+      const uint32_t c = Load32(base, array + i * 4);
+      Rect r;
+      if (!Pointer(c) || Load32(base, c) != kGridClass || Load32(base, c + 4) != 0 || !ControlRect(ctx, base, c, r)) continue;
+      if (std::abs(r.l - 98.0f) < 3.0f && std::abs(r.r - 679.0f) < 3.0f && std::abs(r.t - 117.0f) < 3.0f && my < r.t + 18.0f) {
+        if (log) REXLOG_INFO("[acfa] mouse menu: the part strip's group name (the next group)");
+        g_col_skip = true;
+        g_asm_ms = NowMs();
+        return;
+      }
+    }
+  }
   Hit hit;
   if (!HitTest(ctx, base, dialog, mx, my, hit)) return;
-  float dx = 0, dy = 0;
-  DialogOrigin(ctx, base, dialog, dx, dy);
+  const float dx = hit.ox, dy = hit.oy;
+  // Something in a panel: the outer dialog's highlight goes to the panel
+  // (which the screen's script is told of, as when the pad moves it there).
+  if (hit.container && Load32(base, dialog + 0x68) != hit.container) {
+    if (log) REXLOG_INFO("[acfa] mouse menu: highlight to panel {:04X}", Load32(base, hit.container + 4));
+    ctx.r3.u64 = dialog;
+    ctx.r4.u64 = hit.container;
+    sub_826454C0(ctx, base);
+  }
+  // A panel with nothing of its own under the pointer: its title (RGB or
+  // HSV, at its left end) is where the two kinds of bars are switched (Y).
+  if (left > 0 && !hit.container && Load32(base, hit.control) == kChildDialogClass && (hit.id == 0x1FD6 || hit.id == 0x1FD7) &&
+      mx - dx - hit.rect.l < 115.0f) {
+    if (Load32(base, dialog + 0x68) != hit.control) {
+      ctx.r3.u64 = dialog;
+      ctx.r4.u64 = hit.control;
+      sub_826454C0(ctx, base);
+    }
+    if (log) REXLOG_INFO("[acfa] mouse menu: click on the bars' title (Y: the other kind of bars)");
+    QueueKey(kKeyY);
+    return;
+  }
+  dialog = hit.dialog ? hit.dialog : dialog;
+  if (hit.slider) {
+    if (Load32(base, dialog + 0x68) != hit.control) {
+      if (log) REXLOG_INFO("[acfa] mouse menu: highlight to slider {:04X} at {:.0f},{:.0f}", hit.id, mx, my);
+      ctx.r3.u64 = dialog;
+      ctx.r4.u64 = hit.control;
+      sub_826454C0(ctx, base);
+    }
+    if (left == 0 && !(held && moved)) return;
+    const int least = int(Load32(base, hit.control + 0x34)), most = int(Load32(base, hit.control + 0x38)),
+              now_at = int(Load32(base, hit.control + 0x3C)), step = std::max(int(Load32(base, hit.control + 0x40)), 1);
+    if (most <= least || most - least > 100000) return;
+    const float lx = mx - dx;
+    int value = now_at;
+    if (lx < hit.bar.l - 24.0f || lx > hit.bar.r + 24.0f) {
+      // The row's name or its number: a click there is A on the row, which
+      // on these bars takes the colour (the pad's "Color Settings").
+      if (left > 0) {
+        if (log) REXLOG_INFO("[acfa] mouse menu: click on slider {:04X}'s row (A)", hit.id);
+        QueueKey(kKeyA);
+      }
+      return;
+    }
+    if (lx < hit.bar.l - 3.0f || lx > hit.bar.r + 3.0f) {
+      if (left == 0) return;  // (an arrow: one step a click, nothing while dragging past the end)
+      value = now_at + (lx < hit.bar.l ? -step : step);
+    } else {
+      const float t = std::clamp((lx - hit.bar.l) / (hit.bar.r - hit.bar.l), 0.0f, 1.0f);
+      value = least + int(std::lround(t * float(most - least)));
+    }
+    value = std::clamp(value, least, most);
+    if (value != now_at) {
+      if (log) REXLOG_INFO("[acfa] mouse menu: slider {:04X} to {}", hit.id, value);
+      ctx.r3.u64 = hit.control;
+      ctx.r4.u64 = uint32_t(value);
+      sub_8242AC28(ctx, base);
+    }
+    return;
+  }
   if (hit.grid && hit.id != 0) {
     // A grid with an id of its own is a list the screen reads: KEY ASSIGN's
     // (0x238C), whose script is told by the grid when its selection moves
@@ -606,6 +847,7 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
     // it is Left or Right, which the screen takes as the previous or next
     // button for that action.
     const bool here = hit.dx == 0 && hit.dy == 0;
+    if (hit.arrow != 0 && left == 0) return;  // (an arrow does nothing until it is clicked)
     if (!here && (left > 0 || !hit.edge)) {
       if (log) REXLOG_INFO("[acfa] mouse menu: list grid {:04X} by {},{}", hit.id, hit.dx, hit.dy);
       Store32(base, g_scratch + 0x10, Load32(base, hit.control + 0x44));
@@ -625,6 +867,7 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
       }
     }
     constexpr uint32_t kKeyAssignList = 0x238C;
+    if (hit.arrow != 0) return;
     if (left > 0 && hit.id != kKeyAssignList) {
       // (Any other list of this kind, the sort list of ASSEMBLE and SHOP for one: a click on a row is A on it.)
       if (log) REXLOG_INFO("[acfa] mouse menu: click on list grid {:04X}", hit.id);
@@ -690,7 +933,8 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
     ctx.r4.u64 = hit.control;
     sub_826454C0(ctx, base);
   }
-  if (left > 0) {
+  // (A panel is not pressed: what is in it is.)
+  if (left > 0 && Load32(base, hit.control) != kChildDialogClass) {
     // A setting's row (the game's GAME SETTINGS rows and this port's pages
     // share one frame, 1130 wide) draws an arrow at about a third of its
     // width and another near its right end: a click on one steps the value
@@ -727,6 +971,23 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
       ctx.r3.u64 = dialog;
       ctx.r4.u64 = hit.id;
       sub_82643278(ctx, base);
+      // A button nobody took the press of tells its dialog's script "pressed"
+      // (258), and makes its sound if that was taken: the rest of what its
+      // key handler does for A. COLORING's buttons are of this kind.
+      if (ctx.r3.u32 == 0 && Load32(base, hit.control) == kButtonClass) {
+        ctx.r3.u64 = hit.control;
+        ctx.r4.u64 = 258;
+        sub_82646AE8(ctx, base);
+        const uint32_t sound = Load32(base, hit.control + 0x34);
+        if (ctx.r3.u32 != 0) {
+          if (log) REXLOG_INFO("[acfa] mouse menu: {:04X} told its dialog it was pressed", hit.id);
+          if (sound != 0) {
+            ctx.r3.u64 = hit.control;
+            ctx.r4.u64 = sound;
+            sub_82646B30(ctx, base);
+          }
+        }
+      }
     }
   }
 }

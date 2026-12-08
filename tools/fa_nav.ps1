@@ -49,6 +49,7 @@ function Fa-Press([string]$Id, [string]$Key = 's') {
 # --- the mouse (the real pointer: the game window is brought to the front) ---
 #   Fa-MouseTo x y        move the pointer to a place in the menu's own 1280 x 720 space
 #   Fa-Click [x y]        left click (after moving, if a place is given)
+#   Fa-Drag x y x y       the left button held from the first place to the second
 #   Fa-RightClick, Fa-Wheel <notches>  (positive = up)
 #   Fa-MousePark          put the pointer in the window's bottom right corner, off every control
 Add-Type -MemberDefinition @'
@@ -73,6 +74,17 @@ function Fa-Click([double]$x = -1, [double]$y = -1) {
     if ($x -ge 0) { Fa-MouseTo $x $y }
     [FaMs.Ms]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [FaMs.Ms]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 300
+}
+# Presses the left button at one place, moves to another with it held, and lets go.
+function Fa-Drag([double]$x1, [double]$y1, [double]$x2, [double]$y2) {
+    Fa-MouseTo $x1 $y1
+    [FaMs.Ms]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 150
+    for ($i = 1; $i -le 8; $i++) {
+        $p = Fa-Point ($x1 + ($x2 - $x1) * $i / 8) ($y1 + ($y2 - $y1) * $i / 8)
+        [FaMs.Ms]::SetCursorPos($p[0], $p[1]) | Out-Null; Start-Sleep -Milliseconds 60
+    }
+    Start-Sleep -Milliseconds 150
+    [FaMs.Ms]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300
 }
 function Fa-RightClick {
     if (-not (Nav-Focus)) { return }
@@ -130,4 +142,27 @@ function Fa-Guard {
 foreach ($name in 'Nav-Focus', 'Nav-Keys', 'Nav-Strokes', 'Nav-PadPress', 'Nav-PadConnect') {
     $original = (Get-Item "function:$name").ScriptBlock
     Set-Item "function:$name" ([scriptblock]::Create("Fa-Guard; & { $original } @args"))
+}
+
+# The player's paint data (colour sets, colours, emblems: PAINT0000 of player
+# 1's saves). PAINT writes it when it is left, whatever is answered there, so
+# a test that goes into PAINT keeps a copy and puts it back afterwards (with
+# the game closed).
+$script:FaPaintDir = "$env:USERPROFILE\Saved Games\Armored Core For Answer\B13EBABEBABEBABE\465307DA"
+$script:FaPaintCopy = "$script:Root\work\fa_paint_backup"
+function Fa-PaintBackup {
+    Remove-Item $script:FaPaintCopy -Recurse -Force -ErrorAction SilentlyContinue
+    if (-not (Test-Path "$script:FaPaintDir\00000001\PAINT0000")) { return $false }
+    New-Item -ItemType Directory -Force $script:FaPaintCopy | Out-Null
+    Copy-Item "$script:FaPaintDir\00000001\PAINT0000" "$script:FaPaintCopy\PAINT0000" -Recurse
+    Copy-Item "$script:FaPaintDir\Headers\00000001\PAINT0000.header" $script:FaPaintCopy -ErrorAction SilentlyContinue
+    return $true
+}
+function Fa-PaintRestore {
+    if (-not (Test-Path "$script:FaPaintCopy\PAINT0000")) { return $false }
+    if (Get-Process acfa -ErrorAction SilentlyContinue) { return $false }
+    Remove-Item "$script:FaPaintDir\00000001\PAINT0000" -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-Item "$script:FaPaintCopy\PAINT0000" "$script:FaPaintDir\00000001\PAINT0000" -Recurse
+    if (Test-Path "$script:FaPaintCopy\PAINT0000.header") { Copy-Item "$script:FaPaintCopy\PAINT0000.header" "$script:FaPaintDir\Headers\00000001\PAINT0000.header" -Force }
+    return $true
 }

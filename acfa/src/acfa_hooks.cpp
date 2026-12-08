@@ -774,6 +774,23 @@ uint32_t AcfaTopDialog(const uint8_t* base) {
   return 0;
 }
 
+// The dialogs of the list the top dialog is on, bottom first.
+std::vector<uint32_t> AcfaTopDialogs(const uint8_t* base) {
+  std::lock_guard<std::mutex> lock(g_dialog_mutex);
+  std::vector<uint32_t> all;
+  for (auto list = g_lists.rbegin(); list != g_lists.rend(); ++list) {
+    if (*list < 0x10000 || *list >= 0xF0000000u) continue;
+    const uint32_t n = GuestWord(base, *list + 0x84);
+    if (n == 0 || n > 32) continue;
+    for (uint32_t i = 0; i < n; ++i) {
+      const uint32_t dialog = GuestWord(base, *list + 4 + i * 4);
+      if (dialog >= 0x10000 && dialog < 0xF0000000u) all.push_back(dialog);
+    }
+    if (!all.empty()) return all;
+  }
+  return all;
+}
+
 bool AcfaDialogClosed(uint32_t dialog) {
   std::lock_guard<std::mutex> lock(g_dialog_mutex);
   return g_closed_dialogs.count(dialog) != 0;

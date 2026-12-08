@@ -3,6 +3,64 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.15 – 2026-12-07
+
+PAINT's COLORING with the mouse.
+
+- New: every control of ACSIS > PAINT > COLORING takes the mouse.
+  - COLOR SET, PATTERN and the seven colours (MAIN to EYE) open with a click.
+    Before, a click did nothing: these buttons do not report to the scene as
+    the other menus' do, they tell their dialog's script "pressed" (message
+    258). A click now does both things a button's own A handler
+    (sub_82429118) does, in its order: the press (sub_82643278), and where
+    nobody took it, the "pressed" to the dialog (sub_82646AE8), with the
+    button's sound.
+  - The strip of the AC's parts along the top: a click on a part goes to it,
+    the arrow at each end steps one part, and a click on the group's name
+    over the strip (ALL, HEAD, ...) goes to the next group (RB on a pad). The
+    strip shows the script's own selection, so the script is asked, as
+    ASSEMBLE's is (`Paint\ColoringScene.lua` gets an update function that
+    steps it with the functions LB / RB / the d-pad end in).
+  - The colour editor (what MAIN to EYE open): its RGB and HSV bars and its
+    PALETTE are panels, controls that are dialogs of their own (class
+    0x82068E88, the dialog at control + 0x50), which the pointer now goes
+    into. A click or a drag on a bar sets the value under the pointer and a
+    click on an arrow steps it, with the slider's own "set the value"
+    (sub_8242AC28, which tells the script as a pad step does). A click on a
+    bar's name or number takes the colour (A), a click on the title (RGB /
+    HSV) switches the two (Y), pointing at a palette colour selects it, a
+    click takes it, and the arrow at each end of the palette turns its page.
+  - The grids COLOR SET and PATTERN open, SAVE COLOR SET and SAVE COLOR
+    PALETTE (the X button: the mouse's back side button) and the question
+    about the stabilizers (Y: the middle button) took the mouse already, once
+    they could be opened.
+- Fixed: pointing at PATTERN put the highlight on its caption (a control of
+  its own, id 0x3F0), which the highlight could not leave by pad or wheel.
+- PAINT writes the paint data (PAINT0000) when it is left, whatever is
+  answered to "Apply new settings to craft?". The menu suite now keeps a copy
+  of the paint data before it starts and puts it back after the game is
+  closed (`Fa-PaintBackup` / `Fa-PaintRestore` in `tools/fa_nav.ps1`). While
+  this was being found out a test colour set was saved into the user's paint
+  data; the paint data was put back to a new one (it had been made that
+  morning by 0.5.13 and held nothing), and the changed copy is in
+  `work\paint_modified_1207`.
+- Tests: a new group in the menu suite, `PAINT: COLORING`, 55 checks, all of
+  them passed; the suite run whole on this build: 195 checks, none failed. For them the game
+  logs, under `acfa_log_mouse_menu`, what its grids and sliders hold
+  ("state: grid <id> selected x,y", "state: slider <id> value n") when that
+  changes. The suite's steps have a `drag x,y x,y`. New tools:
+  `tools/fa_probe.ps1` (tries steps on a running game and prints what it
+  reported) and `tools/fa_paint_goto.ps1` (to PAINT or one of its screens).
+- Watched (the suite's screenshots): the colour set and the pattern taken on
+  the AC, the bars at 191 / 128 / 255 after the drag and the clicks, the HSV
+  bars, MAIN's colour taken with a click on the bar's name, a colour set
+  saved in the place clicked, the strip on HEAD after a click on the group's
+  name. Not told from the picture: whether the colour saved to the palette
+  is in its place (the colour was near black).
+- Not done: the key hints at the top right (X SAVE, KEY GUIDE) are not
+  clickable; those are the mouse's side buttons. EDIT COLOR, EMBLEM, DECAL
+  and EDIT IMAGE come next.
+
 ## 0.5.14 – 2026-12-07
 
 DESIGN makes its schematic data without asking.

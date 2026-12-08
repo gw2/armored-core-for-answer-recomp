@@ -1,4 +1,4 @@
-# Armored Core: For Answer: the menu test suite. Boots the game once to the
+﻿# Armored Core: For Answer: the menu test suite. Boots the game once to the
 # mission menu with the mouse alone (which is itself the first test) and runs
 # every case in tests\fa_menu_cases.ps1: each group enters a screen, tries its
 # controls, checks what the game reported, and leaves again. Run it between
@@ -50,7 +50,7 @@ function FocusOf($lines) {
     return ''
 }
 
-# Steps: "hover x,y [ms]; click x,y [ms]; right [ms]; middle [ms]; side [ms]; wheel n [ms]; wait ms; pad:<keys>"
+# Steps: "hover x,y [ms]; click x,y [ms]; drag x,y x,y [ms]; right [ms]; middle [ms]; side [ms]; wheel n [ms]; wait ms; pad:<keys>"
 # separated by ';' (middle is the game's Y, side the back side button, the game's X).
 # Positions are in the menu's 1280x720 space. The number after a mouse step is how long to wait after it (default 500 ms).
 function Run-Steps([string]$steps) {
@@ -66,6 +66,7 @@ function Run-Steps([string]$steps) {
             'wheel' { if ($p.Count -gt 2) { $settle = [int]$p[2] }; Fa-Wheel ([int]$p[1]) }
             'middle' { if ($p.Count -gt 1) { $settle = [int]$p[1] }; Fa-MiddleClick }
             'side' { if ($p.Count -gt 1) { $settle = [int]$p[1] }; Fa-SideClick 1 }
+            'drag' { $a = $p[1] -split ','; $b = $p[2] -split ','; if ($p.Count -gt 3) { $settle = [int]$p[3] }; Fa-Drag ([double]$a[0]) ([double]$a[1]) ([double]$b[0]) ([double]$b[1]) }
             'wait' { $settle = [int]$p[1] }
             default { throw "unknown step '$s'" }
         }
@@ -85,6 +86,9 @@ function Report([string]$group, [string]$case, [string]$why) {
     $script:results += $line; $line
 }
 
+# PAINT's groups change the player's paint data (PAINT writes it as it is
+# left): a copy is kept and put back when the game has been closed.
+$paintKept = Fa-PaintBackup
 if (-not $NoBoot) {
     # The mouse-only boot: each step is checked by fa_mouse_menu.ps1 itself.
     $r = & "$PSScriptRoot\fa_mouse_menu.ps1" -To menu
@@ -132,5 +136,9 @@ foreach ($g in $groups) {
 }
 "" ; "$($results.Count) checks, $fails failed"
 $results + "$($results.Count) checks, $fails failed" | Set-Content $out
-if (-not $KeepRunning) { Nav-Stop }
+if (-not $KeepRunning) {
+    Nav-Stop
+    Start-Sleep -Seconds 2
+    if ($paintKept) { if (Fa-PaintRestore) { "the paint data is as it was before the tests" } else { "the paint data could NOT be put back (the copy is in work\fa_paint_backup)" } }
+} elseif ($paintKept) { "the game is left running: the paint data is not put back (the copy is in work\fa_paint_backup)" }
 exit $fails

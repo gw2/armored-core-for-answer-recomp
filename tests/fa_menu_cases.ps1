@@ -151,6 +151,63 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
+        # PAINT > COLORING. Its buttons tell their dialog's script they were pressed (not the scene); the strip of
+        # parts along the top is the script's own; the colour editor's bars and palette are panels inside a dialog.
+        # The log lines "state: grid <id> selected x,y" and "state: slider <id> value n" are what the game holds.
+        Name = 'PAINT: COLORING'
+        Enter = "$toAcsis; click 200,274 8000; click 200,133 5000"; EnterFocus = '1FB8'
+        Leave = 'hover 640,695 300; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
+        Cases = @(Hovers @('PATTERN', '1FB9', 190, 273, 'MAIN', '1FBA', 190, 331, 'SUB', '1FBB', 190, 377, 'SUPPORT', '1FBC', 190, 423,
+                           'OPTIONAL', '1FBD', 190, 469, 'JOINT', '1FBE', 190, 515, 'DEVICE', '1FBF', 190, 561, 'EYE', '1FC0', 190, 607,
+                           'COLOR SET', '1FB8', 190, 227)) + @(
+            @{ Name = 'COLOR SET opens its grid'; Steps = 'click 190,227 2500'; LogRx = 'press 1FB8', '1FB8 told its dialog it was pressed'; Focus = '1FC2'; Shot = 'col_colorset' }
+            @{ Name = 'COLOR SET: pointing at a colour set selects it'; Steps = 'hover 310,537 800'; LogRx = 'grid 1FC2 selected 1,1' }
+            @{ Name = 'COLOR SET: the wheel goes down a row'; Steps = 'wheel -1 800'; LogRx = 'grid 1FC2 selected 1,2' }
+            @{ Name = 'COLOR SET: a right click leaves it'; Steps = 'hover 640,695 300; right 2500'; Focus = '1FB8' }
+            @{ Name = 'COLOR SET: a click on a colour set takes it'; Steps = 'click 190,227 2500; click 460,537 2500'; LogRx = 'grid 1FC2 selected 2,1', 'click on list grid 1FC2'; Focus = '1FB8'; Shot = 'col_colorset_taken' }
+            @{ Name = 'PATTERN opens its grid'; Steps = 'click 190,273 2500'; LogRx = 'press 1FB9'; Focus = '1FCC'; Shot = 'col_pattern' }
+            @{ Name = 'PATTERN: pointing at a pattern selects it'; Steps = 'hover 333,583 800'; LogRx = 'grid 1FCC selected 2,1' }
+            @{ Name = 'PATTERN: a right click leaves it'; Steps = 'hover 640,695 300; right 2500'; Focus = '1FB9' }
+            @{ Name = 'PATTERN: a click on a pattern takes it'; Steps = 'click 190,273 2500; click 234,517 2500'; LogRx = 'grid 1FCC selected 1,0', 'click on list grid 1FCC'; Focus = '1FB9'; Shot = 'col_pattern_taken' }
+            @{ Name = 'MAIN opens the colour editor'; Steps = 'click 190,331 2500'; LogRx = 'press 1FBA', 'slider 0099 value'; Focus = '1FD6'; Shot = 'col_editor' }
+            @{ Name = 'editor: a click on the GREEN bar sets it'; Steps = 'click 450,504 800'; LogRx = 'slider 0097 value 128' }
+            @{ Name = 'editor: the GREEN bar, left arrow'; Steps = 'click 285,504 800'; LogRx = 'slider 0097 value 127' }
+            @{ Name = 'editor: the GREEN bar, right arrow'; Steps = 'click 610,504 800'; LogRx = 'slider 0097 value 128' }
+            @{ Name = 'editor: a drag along the RED bar'; Steps = 'drag 360,463 525,463 800'; LogRx = 'slider 0099 value 191' }
+            @{ Name = 'editor: a click at the end of the BLUE bar'; Steps = 'click 600,545 800'; LogRx = 'slider 0098 value 255'; Shot = 'col_editor_rgb' }
+            @{ Name = 'editor: a click on the title goes to HSV'; Steps = 'click 130,465 1500'; LogRx = 'the bars. title'; Focus = '1FD7'; Shot = 'col_editor_hsv' }
+            @{ Name = 'editor: the H bar'; Steps = 'click 450,463 800'; LogRx = 'slider 1FE3 value 50' }
+            @{ Name = 'editor: the S bar'; Steps = 'click 375,504 800'; LogRx = 'slider 1FE4 value 25' }
+            @{ Name = 'editor: the V bar'; Steps = 'click 525,545 800'; LogRx = 'slider 1FE5 value 75' }
+            @{ Name = 'editor: a click on the title goes back to RGB'; Steps = 'click 130,465 1500'; Focus = '1FD6' }
+            @{ Name = 'editor: pointing at a palette colour selects it'; Steps = 'hover 500,600 800'; LogRx = 'highlight to panel 1FD8', 'grid 8354 selected 7,0'; Focus = '1FD8' }
+            @{ Name = "editor: the palette's right arrow"; Steps = 'click 676,600 800'; LogRx = 'grid 8354 selected 12,0' }
+            @{ Name = "editor: the palette's left arrow"; Steps = 'click 204,600 800'; LogRx = 'grid 8354 selected 11,0' }
+            @{ Name = 'editor: a right click leaves it'; Steps = 'hover 640,695 300; right 2500'; Focus = '1FBA' }
+            @{ Name = "editor: a click on a bar's name takes the colour"; Steps = 'click 190,331 2500; click 450,463 800; click 215,463 2500'; LogRx = 'slider 0099 value 128', 'row \(A\)'; Focus = '1FBA'; Shot = 'col_main_taken' }
+            @{ Name = 'editor: a click on a palette colour takes it'; Steps = 'click 190,377 2500; click 500,600 2500'; LogRx = 'click on list grid 8354'; Focus = '1FBB'; Shot = 'col_sub_taken' }
+            @{ Name = 'editor: the X button opens SAVE COLOR PALETTE'; Steps = 'click 190,423 2500; hover 450,463 800; side 2500'; Focus = '2009'; Shot = 'col_palette_save' }
+            @{ Name = 'palette save: pointing at a place selects it'; Steps = 'hover 422,458 800'; LogRx = 'grid 2009 selected 1,1' }
+            @{ Name = 'palette save: a right click leaves it'; Steps = 'hover 640,695 300; right 2500'; Focus = '1FD6' }
+            @{ Name = 'palette save: a click on a place saves the colour there'; Steps = 'hover 450,463 800; side 2500; click 422,458 2500'; LogRx = 'click on list grid 2009'; Shot = 'col_palette_saved' }
+            @{ Name = 'and the editor is left'; Steps = 'hover 640,695 300; right 2500; right 2500'; Focus = '1FBC' }
+            @{ Name = 'the X button opens SAVE COLOR SET'; Steps = 'side 2500'; Focus = '2008'; Shot = 'col_set_save' }
+            @{ Name = 'colour set save: pointing at a place selects it'; Steps = 'hover 564,468 800'; LogRx = 'grid 2008 selected 1,2' }
+            @{ Name = 'colour set save: a right click leaves it'; Steps = 'hover 640,695 300; right 2500'; Focus = '1FBC' }
+            @{ Name = 'colour set save: a click on a place saves the set there'; Steps = 'side 2500; click 564,468 2500'; LogRx = 'click on list grid 2008'; Shot = 'col_set_saved' }
+            @{ Name = 'and SAVE COLOR SET is left'; Steps = 'hover 640,695 300; right 2500'; Focus = '1FBC' }
+            @{ Name = 'the middle button asks about the stabilizers'; Steps = 'middle 2500'; Focus = '1FF4'; Shot = 'col_stabilizer' }
+            @{ Name = 'stabilizers: CANCEL under the pointer'; Steps = 'hover 750,572 600'; Focus = '1FF6' }
+            @{ Name = 'stabilizers: OK under the pointer'; Steps = 'hover 528,572 600'; Focus = '1FF4' }
+            @{ Name = 'stabilizers: CANCEL closes the question'; Steps = 'click 750,572 2500'; LogRx = 'press 1FF6'; Focus = '1FBC' }
+            @{ Name = 'stabilizers: OK closes the question'; Steps = 'middle 2500; click 528,572 2500'; LogRx = 'press 1FF4'; Focus = '1FBC' }
+            @{ Name = 'strip: a click on the third part'; Steps = 'click 303,165 1500'; LogRx = 'grid 0000 selected 2,0'; Shot = 'col_strip' }
+            @{ Name = "strip: the right arrow"; Steps = 'click 684,165 1500'; LogRx = 'right arrow', 'grid 0000 selected 3,0' }
+            @{ Name = "strip: the left arrow"; Steps = 'click 88,165 1500'; LogRx = 'left arrow', 'grid 0000 selected 2,0' }
+            @{ Name = "strip: a click on the group's name goes to the next group"; Steps = 'click 250,123 1500'; LogRx = 'group name', 'grid 0000 selected 4,0'; Shot = 'col_strip_group' }
+        )
+    }
+    @{
         Name = 'System menu'
         Enter = $toSystem; EnterFocus = '2328'
         Leave = 'right 4000'; LeaveFocus = '02C8'

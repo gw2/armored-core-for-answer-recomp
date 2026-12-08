@@ -22,6 +22,7 @@ inline constexpr uint32_t kAcfaScriptAsmPrevPart = 21002;
 inline constexpr uint32_t kAcfaScriptAsmNextPlace = 21003;  // one more step to the next slot?
 inline constexpr uint32_t kAcfaScriptAsmPrevPlace = 21004;
 inline constexpr uint32_t kAcfaScriptAsmPress = 21005;      // was the selected part clicked?
+inline constexpr uint32_t kAcfaScriptColSkip = 21006;       // COLORING: was the part group's name clicked?
 
 // Adds VIDEO OPTIONS to the text of SystemSetting\MenuSysSelectScene.lua.
 // Returns false, leaving the text as it was, if the script is not the one
@@ -30,3 +31,6 @@ inline constexpr uint32_t kAcfaScriptAsmPress = 21005;      // was the selected 
 bool AcfaPatchSystemMenuScript(std::string& script, bool handlers = true, bool functions = true);
 // Adds the pointer's part of ASSEMBLE / SHOP to their script. False if the script is not the one this port knows.
 bool AcfaPatchAssembleScript(std::string& script);
+// Adds the pointer's part of PAINT's COLORING (the strip of parts) to Paint\ColoringScene.lua. False if the script is
+// not the one this port knows.
+bool AcfaPatchColoringScript(std::string& script);

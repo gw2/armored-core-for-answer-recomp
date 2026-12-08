@@ -1234,6 +1234,20 @@ bool InstallScripts(const std::filesystem::path& game_root, const std::filesyste
     }
     patched = again.WithFile(uint32_t(at), Bytes(lua.begin(), lua.end()), true);
   }
+  // PAINT's COLORING: the pointer's picks in the strip of parts.
+  if (!(test & 128)) {
+    FaBnd again;
+    const Bytes so_far = patched;
+    const char* name = "Paint\\ColoringScene.lua";
+    const int at = again.Parse(&so_far) ? again.Find(name) : -1;
+    const auto text = at < 0 ? std::nullopt : again.Data(uint32_t(at));
+    std::string lua = text ? std::string(text->begin(), text->end()) : std::string();
+    if (!text || !AcfaPatchColoringScript(lua)) {
+      REXLOG_WARN("[acfa] menu: {} is not the script this port knows; the mouse will not select parts in COLORING", name);
+    } else {
+      patched = again.WithFile(uint32_t(at), Bytes(lua.begin(), lua.end()), true);
+    }
+  }
   if (auto old = ReadFile(dest); !old || *old != patched) {
     std::filesystem::create_directories(dest.parent_path(), ec);
     if (!WriteFile(dest, patched)) return Fail(fmt::format("could not write {}", dest.string()));
