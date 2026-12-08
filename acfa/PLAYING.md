@@ -69,8 +69,11 @@ In EDIT COLOR, click a colour set, then the one of its six colours to change;
 or click one of the 36 colours. The bars work as in COLORING, and the PALETTE
 button under a single colour's bars opens the preset colours.
 
-Not everything takes the mouse yet. PAINT's other screens (EMBLEM,
-DECAL, EDIT IMAGE), DESIGN's own
+EMBLEM, DECAL and EDIT IMAGE take the mouse on the screens they open with
+(the list of images, DECAL's parts, EDIT / COPY / DELETE); from their lists
+of layers on they need the pad or the keyboard.
+
+Not everything takes the mouse yet. PAINT's layers and image editor, DESIGN's own
 controls, AC TEST and the MATCH RESULTS screen need the pad or the keyboard; `acfa_mouse_menus = false` in `acfa.toml` turns the mouse off in the
 menus altogether.
 

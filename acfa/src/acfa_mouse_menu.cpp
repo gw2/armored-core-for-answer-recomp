@@ -289,6 +289,9 @@ struct Hit {
 // the first shown. The cells share the control's rectangle evenly, and a
 // list longer than it shows goes round (the cell after the last is the first).
 constexpr uint32_t kGridClass = 0x82068938;
+// (PAINT's EMBLEM and EDIT IMAGE list their images in a grid of a class of its own, made from that one.)
+constexpr uint32_t kImageGridClass = 0x8204DB88;
+bool IsGridClass(uint32_t cls) { return cls == kGridClass || cls == kImageGridClass; }
 constexpr uint32_t kSelectorClass = 0x82068F30;
 constexpr uint32_t kButtonClass = 0x82068E30;
 struct Axis {
@@ -406,7 +409,7 @@ bool HitTestAt(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y
       }
       continue;
     }
-    if (Load32(base, c) == kGridClass) {
+    if (IsGridClass(Load32(base, c))) {
       Axis ax, ay;
       // A row with an id of its own that has more than it shows (the colour
       // editor's PALETTE, 12 of 72) has an arrow just outside each end.
@@ -511,7 +514,7 @@ void LogValues(const uint8_t* base, uint32_t dialog, int depth, std::vector<std:
       const uint32_t at = Load32(base, c + kChildDialogAt + 0x68);
       seen.push_back({c, Pointer(at) ? Load32(base, at + 4) : 0});
       LogValues(base, c + kChildDialogAt, depth + 1, seen);
-    } else if (cls == kGridClass) {
+    } else if (IsGridClass(cls)) {
       seen.push_back({c, (uint64_t(Load32(base, c + 0x44)) << 32) | Load32(base, c + 0x68)});
     } else if (cls == kSliderClass) {
       seen.push_back({c, Load32(base, c + 0x3C)});
@@ -526,7 +529,7 @@ void LogValueChanges(const uint8_t* base, uint32_t dialog) {
     bool same = false;
     for (const auto& [lc, lv] : last) same = same || (lc == c && lv == v);
     if (same) continue;
-    if (Load32(base, c) == kGridClass) {
+    if (IsGridClass(Load32(base, c))) {
       REXLOG_INFO("[acfa] state: grid {:04X} selected {},{}", Load32(base, c + 4), uint32_t(v >> 32), uint32_t(v));
     } else if (Load32(base, c) == kChildDialogClass) {
       REXLOG_INFO("[acfa] state: panel {:04X} focus {:04X}", Load32(base, c + 4), uint32_t(v));
@@ -682,6 +685,15 @@ bool AcfaMouseMenuScriptRequest(uint32_t request) {
   return false;
 }
 
+// Dialogs the game does not open with the call the port watches (PAINT's
+// EMBLEM, DECAL and EDIT IMAGE are of this kind): a dialog that is given its
+// highlight tells the port where its list is (AcfaNoteDialog).
+REX_EXTERN(__imp__sub_826454C0);
+REX_HOOK_RAW(sub_826454C0) {
+  AcfaNoteDialog(base, ctx.r3.u32);
+  __imp__sub_826454C0(ctx, base);
+}
+
 void AcfaMouseMenuSetHost(AcfaMouseMenuHost host) { g_window_size = std::move(host.window_size); }
 rex::ui::WindowInputListener* AcfaMouseMenuListener() { return &g_listener; }
 
@@ -773,7 +785,7 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
     for (uint32_t i = 0; i < count; ++i) {
       const uint32_t c = Load32(base, array + i * 4);
       Rect r;
-      if (!Pointer(c) || Load32(base, c) != kGridClass || !ControlRect(ctx, base, c, r)) continue;
+      if (!Pointer(c) || !IsGridClass(Load32(base, c)) || !ControlRect(ctx, base, c, r)) continue;
       if (std::abs(r.t - 192.0f) < 3.0f && std::abs(r.b - 412.0f) < 3.0f && r.r < 200.0f) {
         if (log) REXLOG_INFO("[acfa] mouse menu: TUNE's {} arrow", mx < 400.0f ? "left" : "right");
         QueueKey(mx < 400.0f ? kKeyLeft : kKeyRight);
@@ -789,7 +801,7 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
     for (uint32_t i = 0; i < count; ++i) {
       const uint32_t c = Load32(base, array + i * 4);
       Rect r;
-      if (!Pointer(c) || Load32(base, c) != kGridClass || Load32(base, c + 4) != 0 || !ControlRect(ctx, base, c, r)) continue;
+      if (!Pointer(c) || !IsGridClass(Load32(base, c)) || Load32(base, c + 4) != 0 || !ControlRect(ctx, base, c, r)) continue;
       if (std::abs(r.l - 98.0f) < 3.0f && std::abs(r.r - 679.0f) < 3.0f && std::abs(r.t - 117.0f) < 3.0f) {
         if (log) REXLOG_INFO("[acfa] mouse menu: the part strip's {} arrow", mx < 400.0f ? "left" : "right");
         g_asm_place = mx < 400.0f ? -1 : 1;
@@ -808,7 +820,7 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
     for (uint32_t i = 0; i < count; ++i) {
       const uint32_t c = Load32(base, array + i * 4);
       Rect r;
-      if (!Pointer(c) || Load32(base, c) != kGridClass || Load32(base, c + 4) != 0 || !ControlRect(ctx, base, c, r)) continue;
+      if (!Pointer(c) || !IsGridClass(Load32(base, c)) || Load32(base, c + 4) != 0 || !ControlRect(ctx, base, c, r)) continue;
       if (std::abs(r.l - 98.0f) < 3.0f && std::abs(r.r - 679.0f) < 3.0f && std::abs(r.t - 117.0f) < 3.0f && my < r.t + 18.0f) {
         if (log) REXLOG_INFO("[acfa] mouse menu: the part strip's group name (the next group)");
         g_col_skip = true;

@@ -3,6 +3,44 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.17 – 2026-12-08
+
+PAINT's EMBLEM, DECAL and EDIT IMAGE: the mouse on the screens they open
+with. Their editors are not done.
+
+- New: the port finds the dialogs of EMBLEM, DECAL and EDIT IMAGE, where the
+  mouse did nothing at all before (a click there was taken for START). These
+  screens are scenes that keep one dialog of their own and never put it on a
+  dialog list, which is where the port looked. Now a dialog that is given
+  its highlight (sub_826454C0, hooked) is noted if its owner (dialog + 8) is
+  one of these three scenes (classes 0x8204FBA8, 0x8204D648, 0x8204F300),
+  and it counts as the dialog on top, when no list has one, for as long as
+  the scene still points at it (the offset is found by looking: + 0x24,
+  + 0x20, + 0x28) and both are still the classes they were. Only these three
+  scenes: other owners point at dialogs that are not up (the system's own,
+  the title menu before PRESS START), and a dialog taken for "up" in a
+  mission would free the pointer and stop the mouse look.
+- With that, and with the grid class of the two image lists (0x8204DB88)
+  taken for a grid:
+  - EMBLEM: a click on REMOVE IMAGE (the list's only entry while no image
+    has been made) gives the game's notice, OK or a right click closes it.
+  - DECAL: HEAD, CORE, R ARM, L ARM, LEGS and REMOVE ALL under the pointer
+    and with a click; REMOVE ALL's question; a right click back from a
+    part's layers.
+  - EDIT IMAGE: a click on NEW IMAGE opens EDIT / COPY / DELETE, which take
+    the pointer and a click; EDIT opens the layers; a right click goes back.
+- Not done, and the mouse does not work there: the lists of layers (DECAL
+  after a part, EDIT IMAGE after EDIT; controls of classes of their own,
+  0x8204CDA0 and 0x8206B7E8) and everything past them: choosing an image for
+  a layer, placing, turning and sizing it, the image editor's shapes and
+  colours. EMBLEM's and DECAL's lists with images in them were not seen
+  either: there is no image until one is made in EDIT IMAGE's editor.
+- Tests: suite groups `PAINT: EMBLEM` (3 checks), `PAINT: DECAL` (17) and
+  `PAINT: EDIT IMAGE` (10), all passed. The suite run whole on this build:
+  263 checks, none failed.
+- Watched (screenshots): EMBLEM's notice, DECAL's question and HEAD's
+  layers, EDIT IMAGE's menu and its layers.
+
 ## 0.5.16 – 2026-12-07
 
 PAINT's EDIT COLOR with the mouse.

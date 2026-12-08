@@ -762,6 +762,26 @@ uint32_t g_last_list = 0;  // the dialog list that was last opened on (guarded b
 // recently used first.
 std::vector<uint32_t> g_lists;  // most recently used last (guarded by g_dialog_mutex)
 
+// Some screens (PAINT's EMBLEM, DECAL and EDIT IMAGE) are scenes that keep
+// one dialog of their own and never put it on a list: the scene has it at
+// + 0x24, and the dialog has its scene at + 8. Such a dialog is noted when it
+// is given its highlight (AcfaNoteDialog), and counts as the one on top,
+// when no list has one, for as long as the two still point at each other and
+// are still the classes they were. Only for the scenes known to be of this
+// kind: other owners point at dialogs that are not up (the system's own
+// dialogs, the title menu before PRESS START), and a dialog taken for "up"
+// during a mission would free the pointer and stop the mouse look.
+struct NotedDialog {
+  uint32_t dialog, dialog_class, owner, owner_class;
+  uint32_t at = 0;  // where the owner points at the dialog (0: not found yet)
+};
+bool SceneWithOwnDialog(uint32_t owner_class) {
+  return owner_class == 0x8204FBA8u    // PAINT > EMBLEM
+         || owner_class == 0x8204D648u  // PAINT > DECAL
+         || owner_class == 0x8204F300u; // PAINT > EDIT IMAGE
+}
+std::vector<NotedDialog> g_noted;  // the newest last (guarded by g_dialog_mutex)
+
 uint32_t AcfaTopDialog(const uint8_t* base) {
   std::lock_guard<std::mutex> lock(g_dialog_mutex);
   for (auto list = g_lists.rbegin(); list != g_lists.rend(); ++list) {
@@ -771,7 +791,58 @@ uint32_t AcfaTopDialog(const uint8_t* base) {
     const uint32_t dialog = GuestWord(base, *list + 4 + (n - 1) * 4);
     if (dialog >= 0x10000 && dialog < 0xF0000000u) return dialog;
   }
+  for (auto noted = g_noted.rbegin(); noted != g_noted.rend(); ++noted) {
+    if (GuestWord(base, noted->dialog) != noted->dialog_class || GuestWord(base, noted->dialog + 8) != noted->owner ||
+        GuestWord(base, noted->owner) != noted->owner_class) {
+      continue;
+    }
+    if (noted->at == 0) {
+      for (uint32_t o = 0x10; o < 0x100 && noted->at == 0; o += 4) {
+        if (GuestWord(base, noted->owner + o) == noted->dialog) noted->at = o;
+      }
+      if (noted->at != 0 && REXCVAR_GET(acfa_log_state)) {
+        REXLOG_INFO("[acfa] state: scene {:08X} (class {:08X}) has its dialog {:08X} at +{:X}", noted->owner, noted->owner_class,
+                    noted->dialog, noted->at);
+      }
+    }
+    if (noted->at != 0 && GuestWord(base, noted->owner + noted->at) == noted->dialog) return noted->dialog;
+  }
   return 0;
+}
+
+void AcfaNoteDialog(const uint8_t* base, uint32_t dialog) {
+  auto pointer = [](uint32_t p) { return p >= 0x40000000u && p < 0xC0000000u && (p & 3) == 0; };
+  if (!pointer(dialog)) return;
+  const uint32_t owner = GuestWord(base, dialog + 8);
+  // (The scripts' dialogs and the questions are on lists. The scene does not
+  // point at its dialog yet when the dialog is first given its highlight, as
+  // it is made: that is looked at when the dialog is asked for.)
+  const uint32_t cls = GuestWord(base, dialog);
+  if (!pointer(owner) || cls == 0x82059078u || cls == 0x8206D238u) return;
+  NotedDialog noted = {dialog, cls, owner, GuestWord(base, owner)};
+  if (REXCVAR_GET(acfa_log_state) && !SceneWithOwnDialog(noted.owner_class)) {
+    static uint32_t last = 0;
+    if (last != dialog) {
+      last = dialog;
+      REXLOG_INFO("[acfa] state: (dialog {:08X} class {:08X}, owner {:08X} class {:08X}: not a scene the port takes dialogs from)", dialog,
+                  cls, owner, noted.owner_class);
+    }
+  }
+  if (!SceneWithOwnDialog(noted.owner_class)) return;
+  std::lock_guard<std::mutex> lock(g_dialog_mutex);
+  for (size_t i = 0; i < g_noted.size(); ++i) {
+    if (g_noted[i].dialog == dialog) {
+      // (noted before: where its scene points at it is kept, if it is the same dialog of the same scene)
+      if (g_noted[i].dialog_class == noted.dialog_class && g_noted[i].owner == noted.owner && g_noted[i].owner_class == noted.owner_class) {
+        noted.at = g_noted[i].at;
+      }
+      g_noted.erase(g_noted.begin() + i);
+      break;
+    }
+  }
+  g_noted.push_back(noted);
+  if (g_noted.size() > 8) g_noted.erase(g_noted.begin());
+
 }
 
 // The dialogs of the list the top dialog is on, bottom first.

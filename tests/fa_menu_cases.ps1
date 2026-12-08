@@ -258,6 +258,55 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
+        # PAINT > EMBLEM, DECAL, EDIT IMAGE: scenes that keep a dialog of their own, which the port finds through the
+        # scene (AcfaNoteDialog). Covered here: the lists and menus they open with. NOT covered, and not working with
+        # the mouse: the lists of layers (DECAL after a part, EDIT IMAGE after EDIT) and everything past them.
+        # (With no image made yet, EMBLEM's list has REMOVE IMAGE alone and EDIT IMAGE's NEW IMAGE alone.)
+        Name = 'PAINT: EMBLEM'
+        Enter = "$toAcsis; click 200,274 8000; click 200,241 5000"; EnterFocus = '32C8'
+        Leave = 'hover 640,695 300; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
+        Cases = @(
+            @{ Name = 'a click on REMOVE IMAGE says no emblem is set'; Steps = 'click 228,172 3000'; LogRx = 'click on list grid 32C8'; Focus = '0001'; Shot = 'emblem_none' }
+            @{ Name = 'OK closes the notice'; Steps = 'click 640,383 2500'; LogRx = 'press 0001'; Focus = '32C8' }
+            @{ Name = 'a right click closes the notice too'; Steps = 'click 228,172 3000; hover 640,695 300; right 2500'; Focus = '32C8' }
+        )
+    }
+    @{
+        Name = 'PAINT: DECAL'
+        Enter = "$toAcsis; click 200,274 8000; click 200,295 5000"; EnterFocus = '2AF8'
+        Leave = 'hover 640,695 300; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
+        Cases = @(Hovers @('CORE', '2AF9', 190, 187, 'R ARM', '2AFA', 190, 241, 'L ARM', '2AFB', 190, 295, 'LEGS', '2AFC', 190, 349,
+                           'REMOVE ALL', '2AFD', 190, 414, 'HEAD', '2AF8', 190, 133)) + @(
+            @{ Name = 'REMOVE ALL asks'; Steps = 'click 190,414 3000'; LogRx = 'press 2AFD'; Focus = '0006'; Shot = 'decal_remove_all' }
+            @{ Name = 'REMOVE ALL: NO under the pointer'; Steps = 'hover 745,383 600'; Focus = '0007' }
+            @{ Name = 'REMOVE ALL: YES under the pointer'; Steps = 'hover 535,383 600'; Focus = '0006' }
+            @{ Name = 'REMOVE ALL: NO closes the question'; Steps = 'click 745,383 2500'; LogRx = 'press 0007'; Focus = '2AFD' }
+            @{ Name = 'REMOVE ALL: YES closes the question'; Steps = 'click 190,414 3000; click 535,383 3000'; LogRx = 'press 0006'; Focus = '2AFD'; Shot = 'decal_removed' }
+            @{ Name = "HEAD opens its layers"; Steps = 'click 190,133 4000'; LogRx = 'press 2AF8'; Focus = '2B02'; Shot = 'decal_head' }
+            @{ Name = "HEAD: a right click goes back"; Steps = 'hover 640,695 300; right 3000'; Focus = '2AF8' }
+            @{ Name = "CORE opens its layers, a right click goes back"; Steps = 'click 190,187 4000; hover 640,695 300; right 3000'; LogRx = 'press 2AF9', 'focus 2B02'; Focus = '2AF9' }
+            @{ Name = "R ARM opens its layers, a right click goes back"; Steps = 'click 190,241 4000; hover 640,695 300; right 3000'; LogRx = 'press 2AFA', 'focus 2B02'; Focus = '2AFA' }
+            @{ Name = "L ARM opens its layers, a right click goes back"; Steps = 'click 190,295 4000; hover 640,695 300; right 3000'; LogRx = 'press 2AFB', 'focus 2B02'; Focus = '2AFB' }
+            @{ Name = "LEGS opens its layers, a right click goes back"; Steps = 'click 190,349 4000; hover 640,695 300; right 3000'; LogRx = 'press 2AFC', 'focus 2B02'; Focus = '2AFC' }
+        )
+    }
+    @{
+        Name = 'PAINT: EDIT IMAGE'
+        Enter = "$toAcsis; click 200,274 8000; click 200,349 5000"; EnterFocus = '2EE0'
+        Leave = 'hover 640,695 300; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
+        Cases = @(
+            @{ Name = 'a click on NEW IMAGE opens its menu'; Steps = 'click 228,172 3000'; LogRx = 'click on list grid 2EE0'; Focus = '2EEA'; Shot = 'image_menu' }
+            @{ Name = 'menu: COPY under the pointer'; Steps = 'hover 420,372 600'; Focus = '2EEB' }
+            @{ Name = 'menu: DELETE under the pointer'; Steps = 'hover 420,425 600'; Focus = '2EEC' }
+            @{ Name = 'menu: EDIT under the pointer'; Steps = 'hover 420,319 600'; Focus = '2EEA' }
+            @{ Name = 'menu: a right click closes it'; Steps = 'hover 640,695 300; right 2500'; Focus = '2EE0' }
+            @{ Name = 'menu: COPY does nothing for NEW IMAGE'; Steps = 'click 228,172 3000; click 420,372 3000'; LogRx = 'press 2EEB'; Focus = '2EEB'; Shot = 'image_copy' }
+            @{ Name = 'menu: DELETE does nothing for NEW IMAGE'; Steps = 'click 420,425 3000'; LogRx = 'press 2EEC'; Focus = '2EEC'; Shot = 'image_delete' }
+            @{ Name = 'menu: EDIT opens the layers'; Steps = 'click 420,319 5000'; LogRx = 'press 2EEA'; Focus = '2EF4'; Shot = 'image_layers' }
+            @{ Name = 'layers: a right click goes back to the images'; Steps = 'hover 640,695 300; right 3000'; Focus = '2EE0' }
+        )
+    }
+    @{
         Name = 'System menu'
         Enter = $toSystem; EnterFocus = '2328'
         Leave = 'right 4000'; LeaveFocus = '02C8'
