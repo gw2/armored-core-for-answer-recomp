@@ -97,13 +97,18 @@ constexpr uint32_t kSourceFile = 0x82059020;  // a file name string in the game,
 // The game's key messages (type 0x180, then one of these): what a pad button arrives as.
 constexpr uint32_t kMessageKey = 0x180;
 constexpr uint32_t kKeyB = 0x5800, kKeyA = 0x5801, kKeyX = 0x5802, kKeyY = 0x5803, kKeyRB = 0x5804, kKeyLB = 0x5805,
-                   kKeyUp = 0x5810, kKeyDown = 0x5811, kKeyLeft = 0x5812, kKeyRight = 0x5813, kKeyStart = 0x5814;
+                   kKeyLT = 0x5806, kKeyRT = 0x5807, kKeyUp = 0x5810, kKeyDown = 0x5811, kKeyLeft = 0x5812, kKeyRight = 0x5813, kKeyStart = 0x5814;
 
 std::function<std::pair<uint32_t, uint32_t>()> g_window_size;
 std::atomic<int> g_x{-1}, g_y{-1};
 std::atomic<bool> g_moved{false};
 std::atomic<int> g_left_clicks{0}, g_right_clicks{0}, g_wheel{0};
 std::atomic<bool> g_menu_open{false};
+// DECAL's APPLY DECAL screen (see the tick): on while it is up, its object, when an image was last picked for a layer.
+std::atomic<bool> g_apply_decal{false};
+std::atomic<uint32_t> g_apply_decal_object{0};
+std::atomic<int64_t> g_decal_pick_ms{0};
+std::atomic<int> g_middle_clicks{0}, g_side_clicks{0};  // counted for the piece editor, where they flip the piece
 std::atomic<bool> g_left_down{false};   // the left button is held (a drag on a slider)
 std::atomic<bool> g_col_skip{false};    // COLORING: the part group's name was clicked (the script's "skip category")
 // EDIT COLOR: which of the six colours of the set being edited the pointer is on (-1: none), whether it was clicked,
@@ -155,6 +160,19 @@ class Listener final : public rex::ui::WindowInputListener {
       e.set_handled(true);
       return;
     }
+    // APPLY DECAL: there is no pointer there (moving the mouse turns the
+    // part, as it looks around in a mission). The left button applies (A),
+    // the right one goes back (B), the middle and side buttons are Y and X.
+    if (g_apply_decal.load() && !g_menu_open) {
+      using Button = rex::ui::MouseEvent::Button;
+      if (e.button() == Button::kLeft) QueueKey(kKeyA);
+      else if (e.button() == Button::kRight) QueueKey(kKeyB);
+      else if (e.button() == Button::kMiddle) QueueKey(kKeyY);
+      else if (e.button() == Button::kX1) QueueKey(kKeyX);
+      else return;
+      e.set_handled(true);
+      return;
+    }
     // With no menu up and no mission running the game is on a logo or on
     // PRESS START BUTTON: a click is START there.
     if (!g_menu_open && !AcfaInGameplay()) {
@@ -175,8 +193,13 @@ class Listener final : public rex::ui::WindowInputListener {
       g_left_down = true;
     }
     else if (e.button() == Button::kRight) ++g_right_clicks;
-    else if (e.button() == Button::kMiddle) QueueKey(kKeyY);
-    else if (e.button() == Button::kX1) QueueKey(kKeyX);
+    else if (e.button() == Button::kMiddle) {
+      QueueKey(kKeyY);
+      ++g_middle_clicks;
+    } else if (e.button() == Button::kX1) {
+      QueueKey(kKeyX);
+      ++g_side_clicks;
+    }
     else if (e.button() == Button::kX2) QueueKey(kKeyStart);
     else return;
     e.set_handled(true);  // not for the keyboard emulation's mouse-button keys
@@ -188,7 +211,7 @@ class Listener final : public rex::ui::WindowInputListener {
     if (e.button() == Button::kLeft || e.button() == Button::kRight) e.set_handled(true);
   }
   void OnMouseWheel(rex::ui::MouseEvent& e) override {
-    if (!g_menu_open || ImGuiWantsMouse()) return;
+    if ((!g_menu_open && !g_apply_decal.load()) || ImGuiWantsMouse()) return;
     g_wheel += e.scroll_y();
     e.set_handled(true);
   }
@@ -291,7 +314,9 @@ struct Hit {
 constexpr uint32_t kGridClass = 0x82068938;
 // (PAINT's EMBLEM and EDIT IMAGE list their images in a grid of a class of its own, made from that one.)
 constexpr uint32_t kImageGridClass = 0x8204DB88;
-bool IsGridClass(uint32_t cls) { return cls == kGridClass || cls == kImageGridClass; }
+// (and the image editor's grid of pieces)
+constexpr uint32_t kPieceGridClass = 0x8206BB78;
+bool IsGridClass(uint32_t cls) { return cls == kGridClass || cls == kImageGridClass || cls == kPieceGridClass; }
 constexpr uint32_t kSelectorClass = 0x82068F30;
 constexpr uint32_t kButtonClass = 0x82068E30;
 struct Axis {
@@ -322,8 +347,19 @@ struct Axis {
 // in Armored Core 4: control + 0x34 is the selected row, + 0x38 how many rows
 // show, + 0x3C how many there are, + 0x40 the first row shown. The rows share
 // the control's rectangle evenly.
+// (PAINT's lists of layers, DECAL's and EDIT IMAGE's, are lists of this kind in classes of their own, 180 wide.)
+constexpr uint32_t kDecalLayersClass = 0x8204CDA0, kImageLayersClass = 0x8206B7E8;
+// EDIT IMAGE's piece editor: its dialog and scene, where the picture is on the screen, the row of colours under it.
+constexpr uint32_t kPieceEditorClass = 0x8206B210, kPieceEditorSceneClass = 0x8204F290;
+// DECAL: the grid of images a layer's SELECT opens, and the APPLY DECAL screen's object.
+constexpr uint32_t kDecalImagesGrid = 0x2B16, kDecalLayerMove = 0x2B0D, kApplyDecalClass = 0x8204D1F0;
+constexpr int kDecalSizeLeast = 4, kDecalSizeMost = 252;
+constexpr float kPictureLeft = 312.0f, kPictureTop = 115.0f, kPictureSize = 510.0f, kPieceUnitsPerPixel = 0.5f;
+constexpr float kSwatchLeft = 871.0f, kSwatchPitch = 42.9f, kSwatchTop = 552.0f;
 bool ListRows(const uint8_t* base, uint32_t control, const Rect& r, int& selected, int& shown, int& total, int& first) {
-  if (r.b - r.t < 200.0f || r.r - r.l < 200.0f) return false;
+  const uint32_t cls = Load32(base, control);
+  const bool layers = cls == kDecalLayersClass || cls == kImageLayersClass;
+  if (r.b - r.t < 200.0f || (r.r - r.l < 200.0f && !layers)) return false;
   selected = int(Load32(base, control + 0x34));
   shown = int(Load32(base, control + 0x38));
   total = int(Load32(base, control + 0x3C));
@@ -490,6 +526,9 @@ bool HitTestAt(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y
         // (The list scrolls on when its last row shown is selected and there are more below, and the same at
         // the top: pointing there would run through the whole list a row at a time.)
         h.edge = (at == shown - 1 && first + shown < total) || (at == 0 && first > 0);
+        // (A list of layers keeps the selected layer in one place and moves the others past it: pointing there
+        // would run through the whole list, so only a click selects.)
+        if (cls == kDecalLayersClass || cls == kImageLayersClass) h.edge = true;
         h.rect = {r.l, r.t + at * pitch, r.r, r.t + (at + 1) * pitch};
       }
       out = h;
@@ -514,6 +553,9 @@ void LogValues(const uint8_t* base, uint32_t dialog, int depth, std::vector<std:
       const uint32_t at = Load32(base, c + kChildDialogAt + 0x68);
       seen.push_back({c, Pointer(at) ? Load32(base, at + 4) : 0});
       LogValues(base, c + kChildDialogAt, depth + 1, seen);
+    } else if (cls == kDecalLayersClass || cls == kImageLayersClass) {
+      // (a list of layers: which layer is selected)
+      seen.push_back({c, Load32(base, c + 0x34)});
     } else if (IsGridClass(cls)) {
       seen.push_back({c, (uint64_t(Load32(base, c + 0x44)) << 32) | Load32(base, c + 0x68)});
     } else if (cls == kSliderClass) {
@@ -533,6 +575,8 @@ void LogValueChanges(const uint8_t* base, uint32_t dialog) {
       REXLOG_INFO("[acfa] state: grid {:04X} selected {},{}", Load32(base, c + 4), uint32_t(v >> 32), uint32_t(v));
     } else if (Load32(base, c) == kChildDialogClass) {
       REXLOG_INFO("[acfa] state: panel {:04X} focus {:04X}", Load32(base, c + 4), uint32_t(v));
+    } else if (Load32(base, c) == kDecalLayersClass || Load32(base, c) == kImageLayersClass) {
+      REXLOG_INFO("[acfa] state: layers {:04X} row {}", Load32(base, c + 4), uint32_t(v));
     } else {
       REXLOG_INFO("[acfa] state: slider {:04X} value {}", Load32(base, c + 4), uint32_t(v));
     }
@@ -694,6 +738,8 @@ REX_HOOK_RAW(sub_826454C0) {
   __imp__sub_826454C0(ctx, base);
 }
 
+bool AcfaMouseMenuApplyDecal() { return g_apply_decal.load(); }
+
 void AcfaMouseMenuSetHost(AcfaMouseMenuHost host) { g_window_size = std::move(host.window_size); }
 rex::ui::WindowInputListener* AcfaMouseMenuListener() { return &g_listener; }
 
@@ -745,6 +791,75 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
     else REXLOG_INFO("[acfa] mouse menu: no dialog");
   }
   const int left = g_left_clicks.exchange(0), right = g_right_clicks.exchange(0), wheel = g_wheel.exchange(0);
+  if (!dialog || Load32(base, dialog) != kPieceEditorClass) {
+    g_middle_clicks = 0;
+    g_side_clicks = 0;
+  }
+  // DECAL's APPLY DECAL screen (after an image is picked for a layer): it
+  // has no dialog, the pad works on the part and the decal themselves. It is
+  // up from the moment the list of images goes away after a pick there, for
+  // as long as its object (class 0x8204D1F0, looked for once in the menus'
+  // memory) is still that and no dialog is up. The object has the decal's
+  // width and height at + 0x240 / + 0x244 (the d-pad's "Adj. Size").
+  //   moving the mouse    turns the part (the mouse look's right stick)
+  //   Shift + moving      moves the part (its left stick; acfa_mouse_look.cpp)
+  //   wheel               sizes the decal; with Ctrl its width, with Alt its height
+  //   left / right button apply / back; middle and side buttons Y and X
+  {
+    uint32_t object = g_apply_decal_object.load();
+    bool on = g_apply_decal.load();
+    // (A question over it, "Apply decal to the selected location?", does not
+    // end it: the screen is back when the question goes. Any other dialog
+    // does, and so does its object becoming something else.)
+    const bool question = dialog != 0 && Load32(base, dialog) == kPromptClass;
+    if (object != 0 && (Load32(base, object) != kApplyDecalClass || AcfaInGameplay() || (dialog != 0 && !question))) {
+      object = 0;
+      on = false;
+      if (log) REXLOG_INFO("[acfa] state: APPLY DECAL is over");
+    } else if (object != 0) {
+      on = dialog == 0;
+    } else if (dialog == 0 && NowMs() - g_decal_pick_ms.load() < 3000) {
+      for (uint32_t a = 0x41000000u; a < 0x41800000u && !on; a += 0x10) {
+        if (Load32(base, a) == kApplyDecalClass) {
+          object = a;
+          on = true;
+        }
+      }
+      g_decal_pick_ms = 0;
+      if (on && log) REXLOG_INFO("[acfa] state: APPLY DECAL is up (object {:08X})", object);
+    }
+    g_apply_decal_object = object;
+    g_apply_decal = on;
+    if (on) {
+      static int wheel_left = 0;
+      wheel_left += wheel;
+      const int notches = wheel_left / 120;
+      wheel_left -= notches * 120;
+      if (notches != 0) {
+#ifdef _WIN32
+        const bool ctrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0, alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+#else
+        const bool ctrl = false, alt = false;
+#endif
+        // (4 a notch, the d-pad's step; kept between the sizes the d-pad stops at)
+        auto grow = [&](uint32_t o) {
+          Store32(base, object + o, uint32_t(std::clamp(int(Load32(base, object + o)) + notches * 4, kDecalSizeLeast, kDecalSizeMost)));
+        };
+        if (!alt) grow(0x240);
+        if (!ctrl) grow(0x244);
+      }
+      if (log) {
+        static uint32_t last_w = 0, last_h = 0;
+        const uint32_t w = Load32(base, object + 0x240), h = Load32(base, object + 0x244);
+        if (w != last_w || h != last_h) {
+          last_w = w;
+          last_h = h;
+          REXLOG_INFO("[acfa] state: decal size {},{}", w, h);
+        }
+      }
+      return;
+    }
+  }
   if (!dialog) return;
   if (log) LogValueChanges(base, dialog);
 
@@ -757,6 +872,118 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
   const float ox = (float(w) - picture_w) * 0.5f, oy = (float(h) - picture_h) * 0.5f;
   const float mx = (float(g_x.load()) - ox) * kMenuWidth / picture_w, my = (float(g_y.load()) - oy) * kMenuHeight / picture_h;
 
+  // EDIT IMAGE's piece editor (a piece of a layer being placed): there is no
+  // highlight there, the pad's sticks, d-pad and triggers work on the piece
+  // itself. The piece is the scene's (the dialog's owner): + 0x36C / + 0x370
+  // where it is, + 0x374 / + 0x378 how wide and high (negative: flipped),
+  // + 0x37C how far it is turned; its colour is the dialog's + 0x138.
+  //   drag on the picture      moves the piece
+  //   wheel                    sizes it (both ways at once); with Ctrl its width, with Alt its height
+  //   Shift + wheel            turns it
+  //   click on a colour        takes that colour
+  //   click on OK / Back in the list of keys, or right click for Back
+  if (Load32(base, dialog) == kPieceEditorClass) {
+    const uint32_t scene = Load32(base, dialog + 8);
+    if (!Pointer(scene) || Load32(base, scene) != kPieceEditorSceneClass) return;
+    static bool dragging = false;
+    static float last_x = 0, last_y = 0, rest_x = 0, rest_y = 0;
+    static int wheel_left = 0;
+    const bool moved_now = g_moved.exchange(false);
+    const bool down = g_left_down.load();
+    const bool on_picture = mx >= kPictureLeft && mx <= kPictureLeft + kPictureSize && my >= kPictureTop && my <= kPictureTop + kPictureSize;
+    auto get = [&](uint32_t o) { return int32_t(Load32(base, scene + o)); };
+    auto put = [&](uint32_t o, int v) { Store32(base, scene + o, uint32_t(v)); };
+    bool changed = false;
+    if (right > 0) QueueKey(kKeyB);
+    // Flip (X and Y on a pad, which this screen reads from the pad itself and
+    // not as key messages): the side button and the middle button turn over
+    // the piece's two "flipped" bits (+ 0x388: 1 left to right, 2 top to bottom).
+    {
+      const int middle = g_middle_clicks.exchange(0), side = g_side_clicks.exchange(0);
+      int flips = get(0x388);
+      if (side & 1) flips ^= 1;
+      if (middle & 1) flips ^= 2;
+      if (flips != get(0x388)) {
+        put(0x388, flips);
+        changed = true;
+      }
+    }
+    if (left > 0 && on_picture) {
+      dragging = true;
+      last_x = mx;
+      last_y = my;
+      rest_x = rest_y = 0;
+    }
+    if (!down) dragging = false;
+    if (dragging && moved_now) {
+      rest_x += (mx - last_x) * kPieceUnitsPerPixel;
+      rest_y += (my - last_y) * kPieceUnitsPerPixel;
+      last_x = mx;
+      last_y = my;
+      const int sx = int(rest_x), sy = int(rest_y);
+      if (sx != 0 || sy != 0) {
+        rest_x -= float(sx);
+        rest_y -= float(sy);
+        // (the pad's own limits)
+        put(0x36C, std::clamp(get(0x36C) + sx, -255, 255));
+        put(0x370, std::clamp(get(0x370) + sy, -255, 255));
+        changed = true;
+      }
+    }
+    wheel_left += wheel;
+    const int notches = wheel_left / 120;
+    wheel_left -= notches * 120;
+    if (notches != 0) {
+#ifdef _WIN32
+      const bool shift = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0, ctrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0,
+                 alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+#else
+      const bool shift = false, ctrl = false, alt = false;
+#endif
+      auto grow = [&](uint32_t o) {
+        const int v = get(o), size = std::abs(v) + notches;
+        put(o, (v < 0 ? -1 : 1) * std::clamp(size, 1, 127));
+      };
+      if (shift) {
+        // (4096 to the full turn, kept from -2048 to 2047 as the game keeps it)
+        put(0x37C, ((get(0x37C) + notches * 64 + 2048) % 4096 + 4096) % 4096 - 2048);
+      } else {
+        if (!alt) grow(0x374);
+        if (!ctrl) grow(0x378);
+      }
+      changed = true;
+    }
+    if (left > 0 && !on_picture) {
+      if (my >= kSwatchTop && my <= kSwatchTop + 36.0f && mx >= kSwatchLeft - 20.0f && mx <= kSwatchLeft + 7.5f * kSwatchPitch) {
+        // The colour is stepped as the triggers step it (their key messages:
+        // the screen's own handler moves its mark along the row too).
+        const int colour = std::clamp(int(std::lround((mx - kSwatchLeft) / kSwatchPitch)), 0, 7);
+        const int steps = colour - int(Load32(base, dialog + 0x138));
+        if (log) REXLOG_INFO("[acfa] mouse menu: piece editor, colour {} ({} steps)", colour, steps);
+        for (int i = 0; i < std::abs(steps); ++i) QueueKey(steps > 0 ? kKeyRT : kKeyLT);
+      } else if (mx >= 838.0f && mx <= 1172.0f && my >= 420.0f && my <= 446.0f) {
+        if (log) REXLOG_INFO("[acfa] mouse menu: piece editor, OK");
+        QueueKey(kKeyA);
+      } else if (mx >= 838.0f && mx <= 1172.0f && my >= 468.0f && my <= 494.0f) {
+        if (log) REXLOG_INFO("[acfa] mouse menu: piece editor, Back");
+        QueueKey(kKeyB);
+      }
+    }
+    if (log) {
+      // (+ 0x388: 1 flipped left to right, 2 top to bottom. Logged on every change, and once on coming in.)
+      static int last[7] = {0x7FFFFFFF};
+      static int64_t last_ms = 0;
+      const int now[7] = {get(0x36C), get(0x370), get(0x374), get(0x378), get(0x37C), int(Load32(base, dialog + 0x138)), get(0x388) & 3};
+      const int64_t ms = NowMs();
+      if (std::memcmp(last, now, sizeof now) != 0 || ms - last_ms > 500) {
+        std::memcpy(last, now, sizeof now);
+        REXLOG_INFO("[acfa] state: piece at {},{} size {},{} turned {} colour {} flip {}{}", now[0], now[1], now[2], now[3], now[4],
+                    now[5], now[6], changed ? " (mouse)" : "");
+      }
+      last_ms = ms;
+    }
+    return;
+  }
   if (right > 0) QueueKey(kKeyB);
   // (The wheel reports 120 a notch; a finer wheel adds up to notches here. One row a notch, three at most in a tick.)
   static int wheel_rest = 0;
@@ -770,6 +997,18 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
   const bool held = g_left_down.load();
   // (For the test tools: the pointer put in the picture's top left corner logs the controls again.)
   if (log && moved && mx >= 0.0f && mx < 6.0f && my >= 0.0f && my < 6.0f) DumpDialog(ctx, base, dialog);
+  // (and at the top right corner, the dialog's and its owner's own memory, for comparing before and after)
+  if (log && moved && mx > 1274.0f && mx <= 1280.0f && my >= 0.0f && my < 6.0f) {
+    for (int which = 0; which < 2; ++which) {
+      const uint32_t at = which == 0 ? dialog : Load32(base, dialog + 8);
+      if (!Pointer(at)) continue;
+      for (uint32_t o = 0; o < 0x500; o += 0x20) {
+        std::string words;
+        for (uint32_t k = 0; k < 0x20; k += 4) words += fmt::format(" {:08X}", Load32(base, at + o + k));
+        REXLOG_INFO("[acfa] raw: {} {:08X} +{:03X}:{}", which == 0 ? "dialog" : "owner", at, o, words);
+      }
+    }
+  }
   // (and at the bottom left corner, the dialogs under it on its list)
   if (log && moved && mx >= 0.0f && mx < 6.0f && my > 714.0f && my <= 720.0f) {
     for (uint32_t d : AcfaTopDialogs(base)) {
@@ -810,6 +1049,18 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
         g_asm_ms = NowMs();
         return;
       }
+    }
+  }
+  // EDIT IMAGE's pieces (a grid from 848 to 1168 across, 193 down): the
+  // "<<" and ">>" beside the page's name over it turn the page (LB / RB).
+  if (left > 0 && my >= 136.0f && my <= 166.0f && ((mx >= 880.0f && mx <= 925.0f) || (mx >= 1125.0f && mx <= 1170.0f))) {
+    const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
+    for (uint32_t i = 0; i < count; ++i) {
+      const uint32_t c = Load32(base, array + i * 4);
+      if (!Pointer(c) || Load32(base, c) != kPieceGridClass) continue;
+      if (log) REXLOG_INFO("[acfa] mouse menu: the pieces' {} page", mx < 1000.0f ? "previous" : "next");
+      QueueKey(mx < 1000.0f ? kKeyLB : kKeyRB);
+      return;
     }
   }
   // COLORING: the name over the strip (ALL, ALL FRAME, HEAD, ...) is the
@@ -971,6 +1222,7 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
     if (left > 0 && hit.id != kKeyAssignList) {
       // (Any other list of this kind, the sort list of ASSEMBLE and SHOP for one: a click on a row is A on it.)
       if (log) REXLOG_INFO("[acfa] mouse menu: click on list grid {:04X}", hit.id);
+      if (hit.id == kDecalImagesGrid) g_decal_pick_ms = NowMs();
       QueueKey(kKeyA);
     } else if (left > 0) {
       const float at = (mx - dx - hit.rect.l) / std::max(hit.rect.r - hit.rect.l, 1.0f);
@@ -1074,6 +1326,8 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
       QueueKey(kKeyA);
     } else {
       if (log) REXLOG_INFO("[acfa] mouse menu: press {:04X}", hit.id);
+      // (MOVE in the menu of a DECAL layer opens APPLY DECAL as picking an image does)
+      if (hit.id == kDecalLayerMove) g_decal_pick_ms = NowMs();
       ctx.r3.u64 = dialog;
       ctx.r4.u64 = hit.id;
       sub_82643278(ctx, base);

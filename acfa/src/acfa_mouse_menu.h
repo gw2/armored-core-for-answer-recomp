@@ -31,3 +31,6 @@ void AcfaMouseMenuFrameKeys(PPCContext& ctx, uint8_t* base, uint32_t app);
 
 // ASSEMBLE / SHOP: their script's question about what the pointer picked (kAcfaScriptAsm... in acfa_scripts.h).
 bool AcfaMouseMenuScriptRequest(uint32_t request);
+
+// DECAL's APPLY DECAL screen is up: there the mouse look moves the part while Shift is held (its left stick).
+bool AcfaMouseMenuApplyDecal();

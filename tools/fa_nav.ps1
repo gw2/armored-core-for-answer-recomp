@@ -166,3 +166,28 @@ function Fa-PaintRestore {
     if (Test-Path "$script:FaPaintCopy\PAINT0000.header") { Copy-Item "$script:FaPaintCopy\PAINT0000.header" "$script:FaPaintDir\Headers\00000001\PAINT0000.header" -Force }
     return $true
 }
+
+# The virtual pad's sticks and triggers, held for a time (for the screens that are worked with them):
+#   Fa-PadStick L|R x y ms    a stick pushed (x, y from -1 to 1; up is +y)
+#   Fa-PadTrigger L|R ms      a trigger held
+function Fa-PadStick([string]$Which, [double]$x, [double]$y, [int]$Ms = 300) {
+    if (-not (Nav-Focus)) { return }
+    Nav-PadConnect
+    if ($script:Pad -eq 'server') { "the pad server has no sticks"; return }
+    $ax = [Nefarius.ViGEm.Client.Targets.Xbox360.Xbox360Axis]
+    $ax_x = if ($Which -eq 'R') { $ax::RightThumbX } else { $ax::LeftThumbX }
+    $ax_y = if ($Which -eq 'R') { $ax::RightThumbY } else { $ax::LeftThumbY }
+    $script:Pad.SetAxisValue($ax_x, [int16]([math]::Round($x * 32767))); $script:Pad.SetAxisValue($ax_y, [int16]([math]::Round($y * 32767)))
+    Start-Sleep -Milliseconds $Ms
+    $script:Pad.SetAxisValue($ax_x, [int16]0); $script:Pad.SetAxisValue($ax_y, [int16]0)
+    Start-Sleep -Milliseconds 150
+}
+function Fa-PadTrigger([string]$Which, [int]$Ms = 300) {
+    if (-not (Nav-Focus)) { return }
+    Nav-PadConnect
+    if ($script:Pad -eq 'server') { "the pad server has no triggers"; return }
+    $sl = [Nefarius.ViGEm.Client.Targets.Xbox360.Xbox360Slider]
+    $t = if ($Which -eq 'R') { $sl::RightTrigger } else { $sl::LeftTrigger }
+    $script:Pad.SetSliderValue($t, [byte]255); Start-Sleep -Milliseconds $Ms
+    $script:Pad.SetSliderValue($t, [byte]0); Start-Sleep -Milliseconds 150
+}

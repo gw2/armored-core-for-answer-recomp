@@ -3,6 +3,72 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.18 – 2026-12-08
+
+PAINT's EDIT IMAGE, EMBLEM and DECAL with the mouse, to the end: an image can
+be made, set as the emblem and put on a part as a decal with the mouse alone.
+
+- EDIT IMAGE:
+  - The list of layers (and DECAL's): a click on a layer selects it and
+    opens its menu, the wheel goes up and down. They are lists like the save
+    slots' in classes of their own (0x8206B7E8, 0x8204CDA0), which keep the
+    selected layer in one place and move the others past it, so pointing
+    does not select there.
+  - A layer's menu (SELECT, EDIT, LEVEL UP, LEVEL DOWN, REMOVE) and the
+    questions it and the editor ask were buttons already.
+  - The pieces (a grid of a class of its own, 0x8206BB78): pointing selects,
+    a click takes the piece, and "<<" / ">>" beside the page's name turn the
+    page (LB / RB).
+  - The piece editor has no highlight: on a pad the sticks, the d-pad and
+    the triggers work on the piece itself. With the mouse: a drag on the
+    picture moves the piece (it stays under the pointer), the wheel sizes it
+    (with Ctrl its width only, with Alt its height only), Shift + wheel turns
+    it, a click on one of the eight colours takes that colour, the middle
+    and the back side button flip it, and a click on OK or Back in the
+    screen's list of keys (or a right click, for Back) ends it. The piece's
+    numbers are the scene's (the dialog's owner: where it is at + 0x36C /
+    + 0x370, its size at + 0x374 / + 0x378, its turn at + 0x37C, its two
+    "flipped" bits at + 0x388) and are set there, within the pad's own limits
+    (255 either way, 127, a full turn of 4096); the game draws from them
+    each frame. The colour is stepped with the triggers' key messages, so the
+    screen's mark moves along the row as on a pad. (X and Y are read from the
+    pad itself on this screen, not as key messages, hence the bits.)
+  - The images' own menu on a real image: COPY, then a click on where the
+    copy goes and its question; DELETE and its question.
+- EMBLEM: a click on an image makes it the emblem; REMOVE IMAGE and its
+  question.
+- DECAL: the layers and their menu as above; SELECT's list of images (one
+  more scene with a dialog of its own, class 0x8204DB20); and APPLY DECAL.
+  That screen has no dialog and no pointer: moving the mouse turns the part
+  as it looks around in a mission (the mouse look's right stick). Now the
+  left button applies (A), the right one goes back or removes (B), the
+  middle and side buttons are Y and X, the wheel sizes the decal (with Ctrl
+  its width, with Alt its height: the object's + 0x240 / + 0x244, where the
+  d-pad's "Adj. Size" is), and with Shift held the mouse moves the part (the
+  mouse look gives its left stick then). The port knows the screen is up
+  from an image being picked for a layer, or MOVE in a layer's menu,
+  followed by no dialog, and finds its object (class 0x8204D1F0) by looking
+  through the menus' memory once; a question over it does not end it.
+- Tests: suite groups `PAINT: EDIT IMAGE` (60 checks), `PAINT: EMBLEM` (10)
+  and `PAINT: DECAL` (45). The suite run whole: 349 checks, none failed. EDIT IMAGE runs first and makes the image the
+  other two use; the suite puts the paint data back afterwards. New log
+  lines for them: "state: layers <id> row n", "state: piece at x,y size w,h
+  turned r colour c flip f", "state: decal size w,h", "state: APPLY DECAL is
+  up / over". The test tools have sticks and triggers for the virtual pad
+  (`Fa-PadStick`, `Fa-PadTrigger`), used to find the piece's numbers.
+- Watched (screenshots): a piece moved, sized, coloured and put on layer 15;
+  the image in the list, copied and the copy deleted; the image as the
+  emblem on PAINT's screen and gone again after REMOVE IMAGE; the decal
+  smaller after the wheel, applied to the CORE (red on the part and on the
+  AC), and APPLY DECAL opened again by MOVE.
+- Not tested: Shift, Ctrl and Alt with the wheel, and Shift with the mouse on
+  APPLY DECAL (the tests do not touch the keyboard; none of these was tried
+  by hand either, except the plain wheel and drag); turning the part with
+  the mouse on APPLY DECAL (it is the mouse look, which needs MOUSE LOOK on).
+  Not done: the part's roll there (the triggers) has nothing on the mouse.
+- Found on the way: a helper that called itself made 0.5.17's last test
+  builds stop at the title (never committed).
+
 ## 0.5.17 – 2026-12-08
 
 PAINT's EMBLEM, DECAL and EDIT IMAGE: the mouse on the screens they open

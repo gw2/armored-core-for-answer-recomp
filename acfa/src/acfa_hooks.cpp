@@ -778,7 +778,8 @@ struct NotedDialog {
 bool SceneWithOwnDialog(uint32_t owner_class) {
   return owner_class == 0x8204FBA8u    // PAINT > EMBLEM
          || owner_class == 0x8204D648u  // PAINT > DECAL
-         || owner_class == 0x8204F300u; // PAINT > EDIT IMAGE
+         || owner_class == 0x8204F300u  // PAINT > EDIT IMAGE
+         || owner_class == 0x8204DB20u; // PAINT > DECAL > a layer's SELECT: the images
 }
 std::vector<NotedDialog> g_noted;  // the newest last (guarded by g_dialog_mutex)
 

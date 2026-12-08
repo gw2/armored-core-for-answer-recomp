@@ -258,39 +258,12 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        # PAINT > EMBLEM, DECAL, EDIT IMAGE: scenes that keep a dialog of their own, which the port finds through the
-        # scene (AcfaNoteDialog). Covered here: the lists and menus they open with. NOT covered, and not working with
-        # the mouse: the lists of layers (DECAL after a part, EDIT IMAGE after EDIT) and everything past them.
-        # (With no image made yet, EMBLEM's list has REMOVE IMAGE alone and EDIT IMAGE's NEW IMAGE alone.)
-        Name = 'PAINT: EMBLEM'
-        Enter = "$toAcsis; click 200,274 8000; click 200,241 5000"; EnterFocus = '32C8'
-        Leave = 'hover 640,695 300; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
-        Cases = @(
-            @{ Name = 'a click on REMOVE IMAGE says no emblem is set'; Steps = 'click 228,172 3000'; LogRx = 'click on list grid 32C8'; Focus = '0001'; Shot = 'emblem_none' }
-            @{ Name = 'OK closes the notice'; Steps = 'click 640,383 2500'; LogRx = 'press 0001'; Focus = '32C8' }
-            @{ Name = 'a right click closes the notice too'; Steps = 'click 228,172 3000; hover 640,695 300; right 2500'; Focus = '32C8' }
-        )
-    }
-    @{
-        Name = 'PAINT: DECAL'
-        Enter = "$toAcsis; click 200,274 8000; click 200,295 5000"; EnterFocus = '2AF8'
-        Leave = 'hover 640,695 300; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
-        Cases = @(Hovers @('CORE', '2AF9', 190, 187, 'R ARM', '2AFA', 190, 241, 'L ARM', '2AFB', 190, 295, 'LEGS', '2AFC', 190, 349,
-                           'REMOVE ALL', '2AFD', 190, 414, 'HEAD', '2AF8', 190, 133)) + @(
-            @{ Name = 'REMOVE ALL asks'; Steps = 'click 190,414 3000'; LogRx = 'press 2AFD'; Focus = '0006'; Shot = 'decal_remove_all' }
-            @{ Name = 'REMOVE ALL: NO under the pointer'; Steps = 'hover 745,383 600'; Focus = '0007' }
-            @{ Name = 'REMOVE ALL: YES under the pointer'; Steps = 'hover 535,383 600'; Focus = '0006' }
-            @{ Name = 'REMOVE ALL: NO closes the question'; Steps = 'click 745,383 2500'; LogRx = 'press 0007'; Focus = '2AFD' }
-            @{ Name = 'REMOVE ALL: YES closes the question'; Steps = 'click 190,414 3000; click 535,383 3000'; LogRx = 'press 0006'; Focus = '2AFD'; Shot = 'decal_removed' }
-            @{ Name = "HEAD opens its layers"; Steps = 'click 190,133 4000'; LogRx = 'press 2AF8'; Focus = '2B02'; Shot = 'decal_head' }
-            @{ Name = "HEAD: a right click goes back"; Steps = 'hover 640,695 300; right 3000'; Focus = '2AF8' }
-            @{ Name = "CORE opens its layers, a right click goes back"; Steps = 'click 190,187 4000; hover 640,695 300; right 3000'; LogRx = 'press 2AF9', 'focus 2B02'; Focus = '2AF9' }
-            @{ Name = "R ARM opens its layers, a right click goes back"; Steps = 'click 190,241 4000; hover 640,695 300; right 3000'; LogRx = 'press 2AFA', 'focus 2B02'; Focus = '2AFA' }
-            @{ Name = "L ARM opens its layers, a right click goes back"; Steps = 'click 190,295 4000; hover 640,695 300; right 3000'; LogRx = 'press 2AFB', 'focus 2B02'; Focus = '2AFB' }
-            @{ Name = "LEGS opens its layers, a right click goes back"; Steps = 'click 190,349 4000; hover 640,695 300; right 3000'; LogRx = 'press 2AFC', 'focus 2B02'; Focus = '2AFC' }
-        )
-    }
-    @{
+        # PAINT > EDIT IMAGE, EMBLEM, DECAL: scenes that keep a dialog of their own, which the port finds through the
+        # scene (AcfaNoteDialog). EDIT IMAGE comes first: it makes an image (one piece on layer 15), which EMBLEM and
+        # DECAL then have in their lists. The suite puts the paint data back afterwards.
+        # Log lines: "state: layers <id> row n" (the layer selected), "state: piece at x,y size w,h turned r colour c".
+        # NOT tested: turning a piece and sizing one side of it (Shift, Ctrl or Alt with the wheel: the tests do not
+        # touch the keyboard), DECAL's APPLY DECAL screen (the mouse does not work there).
         Name = 'PAINT: EDIT IMAGE'
         Enter = "$toAcsis; click 200,274 8000; click 200,349 5000"; EnterFocus = '2EE0'
         Leave = 'hover 640,695 300; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
@@ -302,8 +275,127 @@ $leftArrow = 476; $rightArrow = 1058
             @{ Name = 'menu: a right click closes it'; Steps = 'hover 640,695 300; right 2500'; Focus = '2EE0' }
             @{ Name = 'menu: COPY does nothing for NEW IMAGE'; Steps = 'click 228,172 3000; click 420,372 3000'; LogRx = 'press 2EEB'; Focus = '2EEB'; Shot = 'image_copy' }
             @{ Name = 'menu: DELETE does nothing for NEW IMAGE'; Steps = 'click 420,425 3000'; LogRx = 'press 2EEC'; Focus = '2EEC'; Shot = 'image_delete' }
-            @{ Name = 'menu: EDIT opens the layers'; Steps = 'click 420,319 5000'; LogRx = 'press 2EEA'; Focus = '2EF4'; Shot = 'image_layers' }
-            @{ Name = 'layers: a right click goes back to the images'; Steps = 'hover 640,695 300; right 3000'; Focus = '2EE0' }
+            @{ Name = 'menu: EDIT opens the layers'; Steps = 'click 420,319 5000'; LogRx = 'press 2EEA', 'layers 2EF4 row 15'; Focus = '2EF4'; Shot = 'image_layers' }
+            @{ Name = 'layers: pointing does not move the selection'; Steps = 'hover 208,220 1000'; NoLogRx = 'layers 2EF4 row' }
+            @{ Name = 'layers: the wheel goes up a layer'; Steps = 'wheel 1 1000'; LogRx = 'layers 2EF4 row 14' }
+            @{ Name = 'layers: the wheel goes down a layer'; Steps = 'wheel -1 1000'; LogRx = 'layers 2EF4 row 15' }
+            @{ Name = 'layers: a click on a layer selects it and opens its menu'; Steps = 'click 208,440 3000'; LogRx = 'click on list 2EF4 row 14'; Focus = '2EFE'; Shot = 'image_layer_menu' }
+            @{ Name = 'layer menu: a right click closes it'; Steps = 'hover 640,695 300; right 2500'; Focus = '2EF4' }
+            @{ Name = 'layer menu: SELECT opens the pieces'; Steps = 'click 208,440 3000; click 566,266 4000'; LogRx = 'press 2EFE'; Focus = '2F08'; Shot = 'image_pieces' }
+            @{ Name = 'pieces: pointing at one selects it'; Steps = 'hover 968,302 800'; LogRx = 'grid 2F08 selected 1,1' }
+            @{ Name = 'pieces: ">>" turns the page'; Steps = 'click 1147,150 1500'; LogRx = 'next page', 'grid 2F08 selected 0,0'; Shot = 'image_pieces_next' }
+            @{ Name = 'pieces: "<<" turns it back'; Steps = 'click 899,150 1500'; LogRx = 'previous page'; Shot = 'image_pieces_back' }
+            @{ Name = 'pieces: a right click leaves them'; Steps = 'hover 640,695 300; right 2500'; Focus = '2EFE' }
+            @{ Name = 'pieces: a click on one puts it on the picture'; Steps = 'click 566,266 4000; click 968,229 4000'; LogRx = 'click on list grid 2F08', 'piece at 0,0 size 32,32 turned 0 colour 0'; Shot = 'image_piece' }
+            @{ Name = 'piece: a drag moves it'; Steps = 'drag 500,300 628,364 1000'; LogRx = 'piece at 64,32 size 32,32'; Shot = 'image_piece_moved' }
+            @{ Name = 'piece: the wheel makes it smaller'; Steps = 'wheel -8 1000'; LogRx = 'piece at 64,32 size 24,24' }
+            @{ Name = 'piece: the wheel makes it bigger'; Steps = 'wheel 2 1000'; LogRx = 'piece at 64,32 size 26,26' }
+            @{ Name = 'piece: a click on a colour takes it'; Steps = 'click 957,570 2000'; LogRx = 'colour 2 \(2 steps\)', 'size 26,26 turned 0 colour 2'; Shot = 'image_piece_red' }
+            @{ Name = 'piece: a click on the last colour'; Steps = 'click 1171,570 2500'; LogRx = 'turned 0 colour 7' }
+            @{ Name = 'piece: a click on the first colour'; Steps = 'click 871,570 3000'; LogRx = 'turned 0 colour 0' }
+            @{ Name = 'piece: the middle button flips it (Y)'; Steps = 'middle 1000'; LogRx = 'colour 0 flip 2' }
+            @{ Name = 'piece: the side button flips it (X)'; Steps = 'side 1000'; LogRx = 'colour 0 flip 3' }
+            @{ Name = 'piece: a click on Back in the list of keys goes back to the pieces'; Steps = 'click 1000,481 3000'; LogRx = 'piece editor, Back'; Focus = '2F08' }
+            @{ Name = 'piece: a right click goes back too'; Steps = 'click 968,229 4000; hover 640,695 300; right 3000'; LogRx = 'piece at'; Focus = '2F08' }
+            @{ Name = 'piece: a click on OK puts it on the layer'; Steps = 'click 968,229 4000; drag 500,300 600,400 800; click 957,570 2000; click 1000,434 4000'; LogRx = 'piece at 50,50', 'colour 2', 'piece editor, OK'; Focus = '2EF4'; Shot = 'image_layer_set' }
+            @{ Name = 'layer menu, with a piece on the layer: EDIT under the pointer'; Steps = 'click 208,440 3000; hover 566,319 600'; Focus = '2EFF' }
+            @{ Name = 'layer menu: LEVEL UP under the pointer'; Steps = 'hover 566,372 600'; Focus = '2F00' }
+            @{ Name = 'layer menu: LEVEL DOWN under the pointer'; Steps = 'hover 566,425 600'; Focus = '2F01' }
+            @{ Name = 'layer menu: REMOVE under the pointer'; Steps = 'hover 566,478 600'; Focus = '2F02' }
+            @{ Name = 'layer menu: SELECT under the pointer'; Steps = 'hover 566,266 600'; Focus = '2EFE' }
+            @{ Name = 'layer menu: EDIT opens the piece again'; Steps = 'click 566,319 4000'; LogRx = 'press 2EFF', 'piece at 50,50 size 32,32 turned 0 colour 2 flip 0'; Shot = 'image_piece_edit' }
+            @{ Name = 'and OK keeps it'; Steps = 'click 1000,434 4000'; LogRx = 'piece editor, OK'; Focus = '2EF4' }
+            @{ Name = 'layer menu: LEVEL UP moves the piece up a layer (the menu stays)'; Steps = 'click 208,440 3000; click 566,372 3000'; LogRx = 'press 2F00'; Focus = '2F00'; Shot = 'image_level_up' }
+            @{ Name = 'layer menu: LEVEL DOWN moves it down again'; Steps = 'click 566,425 3000'; LogRx = 'press 2F01'; Focus = '2F01'; Shot = 'image_level_down' }
+            @{ Name = 'layer menu: REMOVE asks'; Steps = 'click 566,478 3000'; LogRx = 'press 2F02'; Focus = '0006'; Shot = 'image_remove' }
+            @{ Name = 'remove: NO under the pointer'; Steps = 'hover 746,384 600'; Focus = '0007' }
+            @{ Name = 'remove: YES under the pointer'; Steps = 'hover 534,384 600'; Focus = '0006' }
+            @{ Name = 'remove: NO keeps the layer'; Steps = 'click 746,384 3000'; LogRx = 'press 0007'; Focus = '2F02' }
+            @{ Name = 'remove: YES empties the layer'; Steps = 'click 566,478 3000; click 534,384 4000'; LogRx = 'press 0006'; Shot = 'image_removed' }
+            @{ Name = 'a piece is put on the layer again'; Steps = 'hover 640,695 300; right 2500; click 208,440 3000; click 566,266 4000; click 968,229 4000; click 957,570 2000; click 1000,434 4000'; LogRx = 'piece editor, OK'; Focus = '2EF4'; Shot = 'image_again' }
+            @{ Name = 'layers: a right click asks whether to apply the changes'; Steps = 'hover 640,695 300; right 3000'; Focus = '0006'; Shot = 'image_apply' }
+            @{ Name = 'apply: NO under the pointer'; Steps = 'hover 640,383 600'; Focus = '0007' }
+            @{ Name = 'apply: CANCEL under the pointer'; Steps = 'hover 850,383 600'; Focus = '0002' }
+            @{ Name = 'apply: YES under the pointer'; Steps = 'hover 430,383 600'; Focus = '0006' }
+            @{ Name = 'apply: CANCEL stays in the layers'; Steps = 'click 850,383 3000'; LogRx = 'press 0002'; Focus = '2EF4' }
+            @{ Name = 'apply: YES keeps the image and goes back to the images'; Steps = 'hover 640,695 300; right 3000; click 430,383 5000'; LogRx = 'press 0006'; Focus = '2EE0'; Shot = 'image_kept' }
+            @{ Name = 'images: pointing at NEW IMAGE, now the second'; Steps = 'hover 310,172 800'; LogRx = 'grid 2EE0 selected 1,0' }
+            @{ Name = 'images: pointing at the image'; Steps = 'hover 228,172 800'; LogRx = 'grid 2EE0 selected 0,0' }
+            @{ Name = 'image: COPY, then a click on where the copy goes, asks'; Steps = 'click 228,172 3000; click 420,372 3000; click 310,172 4000'; LogRx = 'press 2EEB'; Focus = '0006'; Shot = 'image_copy_ask' }
+            @{ Name = 'copy: NO under the pointer'; Steps = 'hover 746,384 600'; Focus = '0007' }
+            @{ Name = 'copy: NO makes none'; Steps = 'click 746,384 3000'; LogRx = 'press 0007'; Focus = '2EE0'; Shot = 'image_copy_no' }
+            @{ Name = 'copy: YES makes the copy'; Steps = 'click 310,172 4000; click 534,384 4000'; LogRx = 'press 0006'; Focus = '2EE0'; Shot = 'image_copied' }
+            @{ Name = 'the copy: DELETE asks'; Steps = 'click 310,172 3000; click 420,425 3000'; LogRx = 'press 2EEC'; Focus = '0006'; Shot = 'image_delete_ask' }
+            @{ Name = 'delete: NO keeps the copy'; Steps = 'click 746,384 3000'; LogRx = 'press 0007'; Focus = '2EEC'; Shot = 'image_delete_no' }
+            @{ Name = 'delete: YES deletes it'; Steps = 'click 420,425 3000; click 534,384 4000'; LogRx = 'press 0006'; Focus = '2EE0'; Shot = 'image_deleted' }
+        )
+    }
+    @{
+        # (after PAINT: EDIT IMAGE: its image is the first of the list here, REMOVE IMAGE the second)
+        Name = 'PAINT: EMBLEM'
+        Enter = "$toAcsis; click 200,274 8000; click 200,241 5000"; EnterFocus = '32C8'
+        Leave = 'hover 640,695 300; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
+        Cases = @(
+            @{ Name = 'pointing at REMOVE IMAGE'; Steps = 'hover 310,172 800'; LogRx = 'grid 32C8 selected 1,0' }
+            @{ Name = 'pointing at the image'; Steps = 'hover 228,172 800'; LogRx = 'grid 32C8 selected 0,0' }
+            @{ Name = 'a click on REMOVE IMAGE, with no emblem set, says so'; Steps = 'click 310,172 3000'; LogRx = 'click on list grid 32C8'; Focus = '0001'; Shot = 'emblem_none' }
+            @{ Name = 'OK closes the notice'; Steps = 'click 640,383 2500'; LogRx = 'press 0001'; Focus = '32C8' }
+            @{ Name = 'a right click closes the notice too'; Steps = 'click 310,172 3000; hover 640,695 300; right 2500'; Focus = '32C8' }
+            @{ Name = 'a click on the image makes it the emblem'; Steps = 'click 228,172 5000'; LogRx = 'click on list grid 32C8'; Focus = '1F42'; Shot = 'emblem_set' }
+            @{ Name = 'EMBLEM again: a click on REMOVE IMAGE asks'; Steps = 'click 200,241 5000; click 310,172 4000'; LogRx = 'click on list grid 32C8'; Focus = '0001'; Shot = 'emblem_remove_ask' }
+            @{ Name = 'remove: CANCEL under the pointer'; Steps = 'hover 745,383 600'; Focus = '0002' }
+            @{ Name = 'remove: CANCEL keeps the emblem'; Steps = 'click 745,383 3000'; LogRx = 'press 0002'; Focus = '32C8' }
+            @{ Name = 'remove: OK takes the emblem off'; Steps = 'click 310,172 4000; click 535,383 5000'; LogRx = 'press 0001'; Focus = '1F42'; Shot = 'emblem_removed' }
+        )
+    }
+    @{
+        # DECAL: a part, a layer of it, an image for the layer, and APPLY DECAL, which has no dialog and no pointer:
+        # the wheel sizes the decal ("state: decal size w,h"), the left button applies, the right one goes back.
+        # NOT tested: turning and moving the part there (the mouse look's sticks).
+        Name = 'PAINT: DECAL'
+        Enter = "$toAcsis; click 200,274 8000; click 200,295 5000"; EnterFocus = '2AF8'
+        Leave = 'hover 640,695 300; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
+        Cases = @(Hovers @('CORE', '2AF9', 190, 187, 'R ARM', '2AFA', 190, 241, 'L ARM', '2AFB', 190, 295, 'LEGS', '2AFC', 190, 349,
+                           'REMOVE ALL', '2AFD', 190, 414, 'HEAD', '2AF8', 190, 133)) + @(
+            @{ Name = 'REMOVE ALL asks'; Steps = 'click 190,414 3000'; LogRx = 'press 2AFD'; Focus = '0006'; Shot = 'decal_remove_all' }
+            @{ Name = 'REMOVE ALL: NO under the pointer'; Steps = 'hover 745,383 600'; Focus = '0007' }
+            @{ Name = 'REMOVE ALL: YES under the pointer'; Steps = 'hover 535,383 600'; Focus = '0006' }
+            @{ Name = 'REMOVE ALL: NO closes the question'; Steps = 'click 745,383 2500'; LogRx = 'press 0007'; Focus = '2AFD' }
+            @{ Name = 'REMOVE ALL: YES closes the question'; Steps = 'click 190,414 3000; click 535,383 3000'; LogRx = 'press 0006'; Focus = '2AFD'; Shot = 'decal_removed' }
+            @{ Name = "HEAD opens its layers"; Steps = 'click 190,133 4000'; LogRx = 'press 2AF8', 'layers 2B02 row 7'; Focus = '2B02'; Shot = 'decal_head' }
+            @{ Name = "HEAD: a right click goes back"; Steps = 'hover 640,695 300; right 3000'; Focus = '2AF8' }
+            @{ Name = "R ARM opens its layers, a right click goes back"; Steps = 'click 190,241 4000; hover 640,695 300; right 3000'; LogRx = 'press 2AFA', 'focus 2B02'; Focus = '2AFA' }
+            @{ Name = "L ARM opens its layers, a right click goes back"; Steps = 'click 190,295 4000; hover 640,695 300; right 3000'; LogRx = 'press 2AFB', 'focus 2B02'; Focus = '2AFB' }
+            @{ Name = "LEGS opens its layers, a right click goes back"; Steps = 'click 190,349 4000; hover 640,695 300; right 3000'; LogRx = 'press 2AFC', 'focus 2B02'; Focus = '2AFC' }
+            @{ Name = "CORE opens its layers"; Steps = 'click 190,187 4000'; LogRx = 'press 2AF9', 'layers 2B02 row 7'; Focus = '2B02' }
+            @{ Name = 'layers: pointing does not move the selection'; Steps = 'hover 208,220 1000'; NoLogRx = 'layers 2B02 row' }
+            @{ Name = 'layers: the wheel goes up a layer'; Steps = 'wheel 1 1000'; LogRx = 'layers 2B02 row 6' }
+            @{ Name = 'layers: the wheel goes down a layer'; Steps = 'wheel -1 1000'; LogRx = 'layers 2B02 row 7' }
+            @{ Name = 'layers: a click on a layer selects it and opens its menu'; Steps = 'click 208,440 3000'; LogRx = 'click on list 2B02 row 6'; Focus = '2B0C'; Shot = 'decal_layer_menu' }
+            @{ Name = 'layer menu: a right click closes it'; Steps = 'hover 640,695 300; right 2500'; Focus = '2B02' }
+            @{ Name = 'layer menu: SELECT opens the images'; Steps = 'click 208,440 3000; click 504,266 4000'; LogRx = 'press 2B0C'; Focus = '2B16'; Shot = 'decal_images' }
+            @{ Name = 'images: a click on the image opens APPLY DECAL'; Steps = 'click 228,172 5000'; LogRx = 'click on list grid 2B16', 'APPLY DECAL is up', 'decal size 128,128'; Shot = 'decal_apply' }
+            @{ Name = 'apply: the wheel makes the decal smaller'; Steps = 'wheel -12 1500'; LogRx = 'decal size 80,80'; Shot = 'decal_small' }
+            @{ Name = 'apply: the wheel makes it bigger'; Steps = 'wheel 3 1000'; LogRx = 'decal size 92,92' }
+            @{ Name = 'apply: the right button goes back to the layers'; Steps = 'right 3000'; LogRx = 'APPLY DECAL is over'; Focus = '2B02' }
+            @{ Name = 'apply: the left button applies'; Steps = 'click 208,440 3000; click 504,266 4000; click 228,172 5000; click 640,400 5000'; LogRx = 'APPLY DECAL is up', 'key 5801 given'; Shot = 'decal_applied' }
+            @{ Name = 'apply: the left button again asks'; Steps = 'click 640,400 4000'; Focus = '0006'; Shot = 'decal_ask' }
+            @{ Name = 'apply question: NO under the pointer'; Steps = 'hover 745,383 600'; Focus = '0007' }
+            @{ Name = 'apply question: NO goes back to the part'; Steps = 'click 745,383 3000'; LogRx = 'press 0007'; NoLogRx = 'APPLY DECAL is over' }
+            @{ Name = 'apply question: YES puts the decal on the layer'; Steps = 'click 640,400 4000; click 640,400 4000; click 535,383 5000'; LogRx = 'press 0006', 'APPLY DECAL is over'; Focus = '2B02'; Shot = 'decal_on_layer' }
+            @{ Name = 'layer menu, with a decal on the layer: MOVE under the pointer'; Steps = 'click 208,440 3000; hover 504,319 600'; Focus = '2B0D' }
+            @{ Name = 'layer menu: LEVEL UP under the pointer'; Steps = 'hover 504,372 600'; Focus = '2B0E' }
+            @{ Name = 'layer menu: LEVEL DOWN under the pointer'; Steps = 'hover 504,425 600'; Focus = '2B0F' }
+            @{ Name = 'layer menu: REMOVE under the pointer'; Steps = 'hover 504,478 600'; Focus = '2B10' }
+            @{ Name = 'layer menu: SELECT under the pointer'; Steps = 'hover 504,266 600'; Focus = '2B0C' }
+            @{ Name = 'layer menu: MOVE opens APPLY DECAL'; Steps = 'click 504,319 5000'; LogRx = 'press 2B0D', 'APPLY DECAL is up'; Shot = 'decal_move' }
+            @{ Name = 'and the right button leaves it'; Steps = 'right 3000'; LogRx = 'APPLY DECAL is over'; Shot = 'decal_move_back' }
+            @{ Name = 'layer menu: LEVEL UP moves the decal up a layer (the menu stays)'; Steps = 'click 208,440 3000; click 504,372 3000'; LogRx = 'press 2B0E'; Focus = '2B0E'; Shot = 'decal_level_up' }
+            @{ Name = 'layer menu: LEVEL DOWN moves it down again'; Steps = 'click 504,425 3000'; LogRx = 'press 2B0F'; Focus = '2B0F'; Shot = 'decal_level_down' }
+            @{ Name = 'layer menu: REMOVE asks'; Steps = 'click 504,478 3000'; LogRx = 'press 2B10'; Focus = '0006'; Shot = 'decal_remove' }
+            @{ Name = 'remove: NO keeps the decal'; Steps = 'click 746,384 3000'; LogRx = 'press 0007'; Focus = '2B10' }
+            @{ Name = 'remove: YES takes it off the layer'; Steps = 'click 504,478 3000; click 534,384 4000'; LogRx = 'press 0006'; Shot = 'decal_layer_removed' }
+            @{ Name = 'and the layers are left for the parts'; Steps = 'hover 640,695 300; right 2500; right 3000'; Focus = '2AF9' }
         )
     }
     @{

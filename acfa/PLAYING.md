@@ -69,11 +69,18 @@ In EDIT COLOR, click a colour set, then the one of its six colours to change;
 or click one of the 36 colours. The bars work as in COLORING, and the PALETTE
 button under a single colour's bars opens the preset colours.
 
-EMBLEM, DECAL and EDIT IMAGE take the mouse on the screens they open with
-(the list of images, DECAL's parts, EDIT / COPY / DELETE); from their lists
-of layers on they need the pad or the keyboard.
+EDIT IMAGE: click a layer for its menu (the wheel scrolls the layers), SELECT
+a piece ("<<" and ">>" turn the pages), then on the picture drag the piece to
+move it, turn the wheel to size it (Ctrl: width only, Alt: height only),
+Shift + wheel to turn it, click a colour, middle or side button to flip it,
+and click OK (or Back) in the list of keys.
 
-Not everything takes the mouse yet. PAINT's layers and image editor, DESIGN's own
+DECAL: choose a part, a layer, SELECT and an image. On APPLY DECAL there is no
+pointer: moving the mouse turns the part, Shift + moving moves it, the wheel
+sizes the decal (Ctrl: width, Alt: height), the left button applies and the
+right button goes back.
+
+Not everything takes the mouse yet. DESIGN's own
 controls, AC TEST and the MATCH RESULTS screen need the pad or the keyboard; `acfa_mouse_menus = false` in `acfa.toml` turns the mouse off in the
 menus altogether.
 
