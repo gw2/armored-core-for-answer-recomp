@@ -6,7 +6,8 @@
 #
 #   powershell -File tools\fa_menu_suite.ps1               run everything
 #   powershell -File tools\fa_menu_suite.ps1 -Only video   only the groups / cases whose name matches (a regular expression)
-#   powershell -File tools\fa_menu_suite.ps1 -NoBoot       use a game that is already at the mission menu
+#   powershell -File tools\fa_menu_suite.ps1 -New          only the groups marked New = $true in the cases file
+#   powershell -File tools\fa_menu_suite.ps1 -NoBoot      use a game that is already at the mission menu
 #   powershell -File tools\fa_menu_suite.ps1 -List         print the cases and stop
 #   powershell -File tools\fa_menu_suite.ps1 -KeepRunning  leave the game up afterwards
 #
@@ -17,12 +18,14 @@
 # look at. Results go to work\fa_menu_suite.txt; the exit code is the number
 # of failures. What the suite does NOT cover is listed at the end of
 # tests\fa_menu_cases.ps1.
-param([string]$Only = '', [switch]$NoBoot, [switch]$List, [switch]$KeepRunning)
+param([string]$Only = '', [switch]$New, [switch]$NoBoot, [switch]$List, [switch]$KeepRunning)
 $root = Split-Path $PSScriptRoot -Parent
 . "$PSScriptRoot\fa_nav.ps1"
 $out = "$root\work\fa_menu_suite.txt"
 
 $groups = & "$root\tests\fa_menu_cases.ps1"
+# -New: only the groups marked New = $true, the ones written since the whole suite was last run.
+if ($New) { $groups = @($groups | Where-Object { $_.New }); if (-not $groups.Count) { 'no group is marked New'; return } }
 if ($Only) {
     $groups = @($groups | ForEach-Object {
         $g = $_
@@ -50,13 +53,23 @@ function FocusOf($lines) {
     return ''
 }
 
-# Steps: "hover x,y [ms]; click x,y [ms]; drag x,y x,y [ms]; right [ms]; middle [ms]; side [ms]; wheel n [ms]; wait ms; pad:<keys>"
+# Steps: "hover x,y [ms]; click x,y [ms]; drag x,y x,y [ms]; right [ms]; middle [ms]; side [ms]; wheel n [ms]; wait ms; pad:<keys>; pause <id>"
 # separated by ';' (middle is the game's Y, side the back side button, the game's X).
 # Positions are in the menu's 1280x720 space. The number after a mouse step is how long to wait after it (default 500 ms).
 function Run-Steps([string]$steps) {
     foreach ($s in ($steps -split ';')) {
         $s = $s.Trim(); if (-not $s) { continue }
         if ($s -like 'pad:*') { Nav-Keys $s.Substring(4); Nav-PadDisconnect; continue }
+        # "pause <id>": the pad's START until the highlight is <id> (a pause menu's first button). A press right
+        # after a test field starts is not always taken, and a second one on an open menu would close it again.
+        if ($s -like 'pause *') {
+            $want = ($s -split '\s+')[1]
+            for ($try = 0; $try -lt 5; $try++) {
+                if ((FocusOf (ReadLog)) -eq $want) { break }
+                Nav-Keys 'enter'; Nav-PadDisconnect; Start-Sleep -Milliseconds 2500
+            }
+            continue
+        }
         $p = $s -split '\s+'
         $settle = 500
         switch ($p[0]) {
@@ -117,8 +130,8 @@ foreach ($g in $groups) {
         try { Run-Steps $c.Steps } catch { $why = "$_" }
         Start-Sleep -Milliseconds $(if ($c.Settle) { $c.Settle } else { 300 })
         $all = @(ReadLog)
-        $new = if ($all.Count -gt $before) { $all[$before..($all.Count - 1)] } else { @() }
-        $text = $new -join "`n"
+        $fresh = if ($all.Count -gt $before) { $all[$before..($all.Count - 1)] } else { @() }
+        $text = $fresh -join "`n"
         if (-not $why -and -not (Nav-Game)) { $why = 'the game closed' }
         if (-not $why -and $c.Focus) { if (-not (Wait-FocusIs $c.Focus 3000)) { $why = "highlight on $(FocusOf (ReadLog)), expected $($c.Focus)" } }
         if (-not $why -and $c.NotFocus) { $f = FocusOf (ReadLog); if ($f -eq $c.NotFocus) { $why = "highlight went to $f" } }

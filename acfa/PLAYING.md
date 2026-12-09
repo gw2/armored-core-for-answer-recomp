@@ -87,7 +87,10 @@ sheet; a click on the sheet goes back. A click on NEW DESIGN saves the AC as a
 new schematic. In FILE SETTINGS, AC NAME opens the keyboard and the arrows
 beside CATEGORY choose the folder.
 
-Not everything takes the mouse yet. AC TEST and the MATCH RESULTS screen need
+AC TEST starts with a click; its pause menu (CONTINUE, RESTART, TARGET SETTING,
+QUIT TEST) and their questions take the mouse like any other.
+
+Not everything takes the mouse yet. The MATCH RESULTS screen needs
 the pad or the keyboard; `acfa_mouse_menus = false` in `acfa.toml` turns the
 mouse off in the menus altogether.
 

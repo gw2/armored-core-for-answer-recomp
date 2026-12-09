@@ -2,7 +2,7 @@
 # returns a list of groups; a group enters a screen from the mission menu,
 # runs its cases one after the other, and leaves again.
 #
-#   Name        the group's name
+#   Name        the group's name                    New: $true while the group has not been in a run of the whole suite (-New runs those)
 #   Enter       steps to reach the screen from the mission menu
 #   EnterFocus  the control id that must be highlighted once there
 #   Leave       steps back to the mission menu      LeaveFocus: the highlight expected there
@@ -475,6 +475,43 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
+        # AC TEST: the click on it in ACSIS starts the test field at once. Its pause menu (START; 2774 CONTINUE,
+        # 2775 RESTART, 2776 TARGET SETTING, 2778 QUIT TEST) and TARGET SETTING (277E NO TARGET, 2781 MT, 2782 NORMAL,
+        # 2783 NEXT; each asks "Change test settings?") are buttons. The menus are drawn wider over the field
+        # than in the garage: the positions here are where the buttons are on the screen (question: OK 498, CANCEL 780).
+        # The pause menu is opened with the pad's START ("pause 2774"). NOT tested: anything in the field itself.
+        Name = 'AC TEST'; New = $true
+        Enter = "$toAcsis; click 200,415 12000; pause 2774"; EnterFocus = '2774'
+        Leave = 'click 640,434 3000; click 498,383 10000; hover 640,690 300; right 5000'; LeaveFocus = '02C6'
+        Cases = @(Hovers @('RESTART', '2775', 640, 328, 'TARGET SETTING', '2776', 640, 381, 'QUIT TEST', '2778', 640, 434, 'CONTINUE', '2774', 640, 275)) + @(
+            @{ Name = 'the wheel moves the highlight down'; Steps = 'hover 640,695 300; wheel -1 700'; Focus = '2775'; Shot = 'actest_menu' }
+            @{ Name = 'CONTINUE closes the menu'; Steps = 'click 640,275 2500'; LogRx = 'press 2774', 'dialog 00000000 focus 0000'; After = 'wait 1000; pause 2774'; AfterFocus = '2774' }
+            @{ Name = 'a right click closes the menu too'; Steps = 'hover 640,695 300; right 2500'; LogRx = 'dialog 00000000 focus 0000'; After = 'wait 1000; pause 2774'; AfterFocus = '2774' }
+            @{ Name = 'RESTART asks'; Steps = 'click 640,328 3000'; LogRx = 'press 2775'; Focus = '0002'; Shot = 'actest_restart_ask' }
+            @{ Name = 'restart: OK under the pointer'; Steps = 'hover 498,383 600'; Focus = '0001' }
+            @{ Name = 'restart: CANCEL under the pointer'; Steps = 'hover 780,383 600'; Focus = '0002' }
+            @{ Name = 'restart: CANCEL goes back to the menu'; Steps = 'click 780,383 2500'; LogRx = 'press 0002'; Focus = '2775' }
+            @{ Name = 'restart: a right click closes the question too'; Steps = 'click 640,328 3000; hover 640,695 300; right 2500'; Focus = '2775' }
+            @{ Name = 'restart: OK starts the test again'; Steps = 'click 640,328 3000; click 498,383 3000'; LogRx = 'press 0001', 'dialog 00000000 focus 0000'; Shot = 'actest_restarted'
+               After = 'wait 4000; pause 2774'; AfterFocus = '2774' }
+            @{ Name = 'TARGET SETTING opens'; Steps = 'click 640,381 3000'; LogRx = 'press 2776', 'opened dialog'; Shot = 'actest_targets' }
+        ) + @(Hovers @('targets: NO TARGET', '277E', 460, 260, 'targets: NORMAL', '2782', 460, 374, 'targets: NEXT', '2783', 460, 429, 'targets: MT', '2781', 460, 317)) + @(
+            @{ Name = 'targets: MT asks'; Steps = 'click 460,317 2500'; LogRx = 'press 2781'; Focus = '0002'; Shot = 'actest_change_ask' }
+            @{ Name = 'targets: CANCEL leaves the targets'; Steps = 'click 780,383 2500'; LogRx = 'press 0002'; Focus = '2781' }
+            @{ Name = 'targets: a right click goes back to the menu'; Steps = 'hover 640,695 300; right 2500'; Focus = '2776' }
+            @{ Name = 'targets: NORMAL and OK start the test with them'; Steps = 'click 640,381 3000; click 460,374 2500; click 498,383 3000'; LogRx = 'press 2782', 'press 0001', 'dialog 00000000 focus 0000'; Shot = 'actest_normal'
+               After = 'wait 4000; pause 2774'; AfterFocus = '2774' }
+            @{ Name = 'targets: NEXT and OK'; Steps = 'click 640,381 3000; click 460,429 2500; click 498,383 3000'; LogRx = 'press 2783', 'press 0001', 'dialog 00000000 focus 0000'; Shot = 'actest_next'
+               After = 'wait 4000; pause 2774'; AfterFocus = '2774' }
+            @{ Name = 'targets: NO TARGET and OK'; Steps = 'click 640,381 3000; click 460,260 2500; click 498,383 3000'; LogRx = 'press 277E', 'press 0001', 'dialog 00000000 focus 0000'; Shot = 'actest_none'
+               After = 'wait 4000; pause 2774'; AfterFocus = '2774' }
+            @{ Name = 'targets: MT and OK (as it was)'; Steps = 'click 640,381 3000; click 460,317 2500; click 498,383 3000'; LogRx = 'press 2781', 'press 0001', 'dialog 00000000 focus 0000'; Shot = 'actest_mt'
+               After = 'wait 4000; pause 2774'; AfterFocus = '2774' }
+            @{ Name = 'QUIT TEST asks'; Steps = 'click 640,434 3000'; LogRx = 'press 2778'; Focus = '0002'; Shot = 'actest_quit_ask' }
+            @{ Name = 'quit: CANCEL stays in the test'; Steps = 'click 780,383 2500'; LogRx = 'press 0002'; Focus = '2778' }
+        )
+    }
+    @{
         Name = 'System menu'
         Enter = $toSystem; EnterFocus = '2328'
         Leave = 'right 4000'; LeaveFocus = '02C8'
@@ -565,7 +602,7 @@ $leftArrow = 476; $rightArrow = 1058
 # change with OK, DEFAULT, and the "abandon changes" question on the settings
 # pages; every value of every setting; KEY CONFIGURATION; typing a host address on NETWORK
 # (tools\fa_mp2.ps1 -Join -TypeAddress does that); GAME SETTINGS'
-# arrows; equipping a part in ASSEMBLE; buying and selling in SHOP and its SELL list; a tuned value kept; DESIGN's LOAD answered with OK and its scroll bar, AC TEST,
+# arrows; equipping a part in ASSEMBLE; buying and selling in SHOP and its SELL list; a tuned value kept; DESIGN's LOAD answered with OK and its scroll bar, the test field of AC TEST itself,
 # the two NAME ENTRY keyboards of OPTION, OK and DEFAULT on its pages; the MULTI, SYSTEM LINK and LOBBY screens (driven by
 # tools\fa_mp2.ps1 and tools\fa_lobby.ps1 instead); the pad on each of these (tools\fa_goto.ps1 uses
 # it to boot).
