@@ -3,6 +3,26 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.20 – 2026-12-09
+
+MATCH RESULTS takes the mouse: OK can be clicked.
+
+- The results' dialog is on none of the lists the port reads; its scene
+  (class 0x8205C000) keeps it at + 0x4FC. That scene is now one of those the
+  port takes a dialog from when the dialog is given its highlight (as PAINT's
+  EMBLEM, DECAL and EDIT IMAGE are), and the search for where a scene keeps
+  its dialog goes further into the scene (to + 0x600; it stopped at + 0x100).
+- Test: `tools\fa_match_results.ps1` (6 checks, about nine minutes, none of
+  the menu suite): a SPLIT-SCREEN match left alone until its five minutes are
+  up, the pointer on OK, a click on it (back at the SPLIT SCREEN setup), and a
+  second match in the same session. In both matches no dialog may count as
+  open (that would free the pointer in a match).
+- AC TEST needed nothing new; its suite group and the suite's `-New` option
+  (only the groups not yet in a run of the whole suite) came between 0.5.19
+  and this.
+- Not tested: MATCH RESULTS after a SYSTEM LINK match (expected to be the same
+  scene), with more than two players, and a mission's own result screens.
+
 ## 0.5.19 – 2026-12-08
 
 DESIGN with the mouse: the list of schematics, the folders, a schematic's

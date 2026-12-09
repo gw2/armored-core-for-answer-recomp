@@ -779,7 +779,8 @@ bool SceneWithOwnDialog(uint32_t owner_class) {
   return owner_class == 0x8204FBA8u    // PAINT > EMBLEM
          || owner_class == 0x8204D648u  // PAINT > DECAL
          || owner_class == 0x8204F300u  // PAINT > EDIT IMAGE
-         || owner_class == 0x8204DB20u; // PAINT > DECAL > a layer's SELECT: the images
+         || owner_class == 0x8204DB20u  // PAINT > DECAL > a layer's SELECT: the images
+         || owner_class == 0x8205C000u; // MATCH RESULTS, after a match
 }
 std::vector<NotedDialog> g_noted;  // the newest last (guarded by g_dialog_mutex)
 
@@ -798,7 +799,8 @@ uint32_t AcfaTopDialog(const uint8_t* base) {
       continue;
     }
     if (noted->at == 0) {
-      for (uint32_t o = 0x10; o < 0x100 && noted->at == 0; o += 4) {
+      // (PAINT's scenes have it at + 0x20 to + 0x28; the others are further in.)
+      for (uint32_t o = 0x10; o < 0x600 && noted->at == 0; o += 4) {
         if (GuestWord(base, noted->owner + o) == noted->dialog) noted->at = o;
       }
       if (noted->at != 0 && REXCVAR_GET(acfa_log_state)) {

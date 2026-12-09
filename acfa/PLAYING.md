@@ -90,8 +90,9 @@ beside CATEGORY choose the folder.
 AC TEST starts with a click; its pause menu (CONTINUE, RESTART, TARGET SETTING,
 QUIT TEST) and their questions take the mouse like any other.
 
-Not everything takes the mouse yet. The MATCH RESULTS screen needs
-the pad or the keyboard; `acfa_mouse_menus = false` in `acfa.toml` turns the
+MATCH RESULTS: click OK.
+
+`acfa_mouse_menus = false` in `acfa.toml` turns the
 mouse off in the menus altogether.
 
 ## Keyboard
