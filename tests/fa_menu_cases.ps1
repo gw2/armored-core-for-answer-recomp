@@ -106,6 +106,38 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
+        # SHOP for real: the spare left arm rifle of the test save (GAN02-NSS-WR, 100000 C) is sold and bought
+        # back, so the AC, the parts and the funds end as they began (and nothing is saved: the suite never
+        # saves the game). The questions' buttons are 0001 OK and 0002 CANCEL, the notices' OK is 0001.
+        # It relies on that save: one spare part in L ARM UNIT, and the same rifle first in BUY's list there.
+        Name = 'SHOP: SELL and BUY'; New = $true
+        Enter = "$toAcsis; click 200,321 7000"; EnterFocus = '0450'
+        Leave = 'hover 640,690 300; right 5000; right 5000'; LeaveFocus = '02C6'
+        Cases = @(
+            @{ Name = 'SELL opens its parts'; Steps = 'click 200,187 8000; hover 640,690 500'; LogRx = 'press 0452', 'opened dialog'; Shot = 'shop_sell' }
+            @{ Name = 'SELL: a click on the second slot goes to it'; Steps = 'click 222,155 2000'; LogRx = 'grid [0-9A-F]+ by 1,0'; Shot = 'shop_sell_larm' }
+            @{ Name = 'SELL: a click on the part asks'; Steps = 'click 140,235 3000'; LogRx = 'click on the selected part', 'opened dialog'; Focus = '0001'; Shot = 'shop_sell_ask' }
+            @{ Name = 'sell: CANCEL under the pointer'; Steps = 'hover 746,441 600'; Focus = '0002' }
+            @{ Name = 'sell: OK under the pointer'; Steps = 'hover 535,441 600'; Focus = '0001' }
+            @{ Name = 'sell: CANCEL keeps the part'; Steps = 'click 746,441 2500'; LogRx = 'press 0002'; Focus = '0000' }
+            @{ Name = 'sell: a right click closes the question and stays in SELL'; Steps = 'click 140,235 3000; hover 640,690 300; right 2500'; NoLogRx = 'focus 0452'; Focus = '0000' }
+            @{ Name = 'sell: OK sells the part'; Steps = 'click 140,235 3000; click 535,441 4000'; LogRx = 'press 0001'; Focus = '0001'; Shot = 'shop_sold' }
+            @{ Name = 'sell: the notice''s OK'; Steps = 'click 640,383 2500'; LogRx = 'press 0001'; Focus = '0000'; Shot = 'shop_sold_after' }
+            @{ Name = 'SELL: with nothing left there a click says so'; Steps = 'click 140,235 3000'; LogRx = 'opened dialog'; Focus = '0001'; Shot = 'shop_sell_none'
+               After = 'click 640,383 2500'; AfterFocus = '0000' }
+            @{ Name = 'SELL closes with a right click'; Steps = 'hover 640,690 300; right 5000'; Focus = '0452' }
+            @{ Name = 'BUY, and its second slot'; Steps = 'click 200,133 8000; hover 640,690 500; click 222,155 2000'; LogRx = 'press 0450', 'grid [0-9A-F]+ by 1,0'; Shot = 'shop_buy_larm' }
+            @{ Name = 'BUY: a click on the first part asks'; Steps = 'click 140,235 3000'; LogRx = 'click on the selected part', 'opened dialog'; Focus = '0001'; Shot = 'shop_buy_ask' }
+            @{ Name = 'buy: CANCEL under the pointer'; Steps = 'hover 746,441 600'; Focus = '0002' }
+            @{ Name = 'buy: OK under the pointer'; Steps = 'hover 535,441 600'; Focus = '0001' }
+            @{ Name = 'buy: CANCEL buys nothing'; Steps = 'click 746,441 2500'; LogRx = 'press 0002'; Focus = '0000' }
+            @{ Name = 'buy: a right click closes the question and stays in BUY'; Steps = 'click 140,235 3000; hover 640,690 300; right 2500'; NoLogRx = 'focus 0450'; Focus = '0000' }
+            @{ Name = 'buy: OK buys the part'; Steps = 'click 140,235 3000; click 535,441 4000'; LogRx = 'press 0001'; Focus = '0001'; Shot = 'shop_bought' }
+            @{ Name = 'buy: the notice''s OK'; Steps = 'click 640,383 2500'; LogRx = 'press 0001'; Focus = '0000'; Shot = 'shop_bought_after' }
+            @{ Name = 'BUY closes with a right click'; Steps = 'hover 640,690 300; right 5000'; Focus = '0450' }
+        )
+    }
+    @{
         Name = 'OPTION'
         Enter = "$toAcsis; click 200,462 7000"
         Leave = 'hover 640,695 300; right 5000; right 5000'; LeaveFocus = '02C6'
@@ -602,7 +634,7 @@ $leftArrow = 476; $rightArrow = 1058
 # change with OK, DEFAULT, and the "abandon changes" question on the settings
 # pages; every value of every setting; KEY CONFIGURATION; typing a host address on NETWORK
 # (tools\fa_mp2.ps1 -Join -TypeAddress does that); GAME SETTINGS'
-# arrows; equipping a part in ASSEMBLE; buying and selling in SHOP and its SELL list; a tuned value kept; DESIGN's LOAD answered with OK and its scroll bar, the test field of AC TEST itself,
+# arrows; equipping a part in ASSEMBLE; SHOP with a save that has other parts than the test save's; a tuned value kept; DESIGN's LOAD answered with OK and its scroll bar, the test field of AC TEST itself,
 # the two NAME ENTRY keyboards of OPTION, OK and DEFAULT on its pages; the MULTI, SYSTEM LINK and LOBBY screens (driven by
 # tools\fa_mp2.ps1 and tools\fa_lobby.ps1 instead); the pad on each of these (tools\fa_goto.ps1 uses
 # it to boot).
