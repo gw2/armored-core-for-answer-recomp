@@ -227,6 +227,7 @@ std::string AcfaServerPilot(const std::string& server, const std::string& name, 
   std::string path = "/v1/pilots/";
   for (char c : name) path += c == ' ' ? std::string("%20") : std::string(1, c);  // (a name is letters, digits, space . _ -)
   const Reply r = Http("GET", server, path + "?limit=4&game=" + kGame, "", "");
+  if (r.status == 404) return "This pilot has no record on the server yet";
   if (r.status != 200) return Trouble(r);
   const size_t recent = r.body.find("\"recent\"");
   ReadTotals(r.body.substr(0, recent), &out->total);

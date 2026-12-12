@@ -670,6 +670,7 @@ REX_HOOK_RAW(sub_82477B88) {
 
 REX_EXTERN(__imp__sub_823FE9E8);
 REX_EXTERN(__imp__sub_823FE7C8);
+static std::atomic<bool> g_briefing_movie{false};
 
 // AppMoviePlayer open/start.
 REX_HOOK_RAW(sub_823FE9E8) {
@@ -689,6 +690,7 @@ REX_HOOK_RAW(sub_823FE9E8) {
       (lr == kFullScreenMovieCaller || lr == kBriefingMovieCaller) && ctx.r3.u32 != 0;
   REXLOG_INFO("[acfa] movie open: caller={:08X} '{}' {}x{} -> {}{}", lr, s4, r5, r6, ctx.r3.u32,
               full_screen ? " (16:9 pillarbox on)" : "");
+  g_briefing_movie = full_screen && lr == kBriefingMovieCaller;
   SetMovieMode(full_screen);
 }
 
@@ -748,6 +750,7 @@ bool IsSaveLoadDialog(const uint8_t* base, uint32_t dialog) {
 }  // namespace
 
 bool AcfaMovieActive() { return g_movie_active.load(); }
+bool AcfaMovieIsBriefing() { return g_movie_active.load() && g_briefing_movie.load(); }
 bool AcfaInGameplay() { return g_in_gameplay.load(); }
 
 uint32_t g_last_list = 0;  // the dialog list that was last opened on (guarded by g_dialog_mutex)

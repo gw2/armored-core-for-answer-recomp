@@ -165,11 +165,11 @@ class Listener final : public rex::ui::WindowInputListener {
       e.set_handled(true);
       return;
     }
-    // A click skips a full-screen movie (START does). (Not with a dialog up:
+    // A click skips a full-screen movie (START does, or A for a part of a briefing). (Not with a dialog up:
     // the briefing's movie is still counted as playing behind "Accept this
     // mission?", where a click is for OK or CANCEL.)
     if (AcfaMovieActive() && !g_menu_open) {
-      QueueKey(kKeyStart);
+      QueueKey(AcfaMovieIsBriefing() ? kKeyA : kKeyStart);
       e.set_handled(true);
       return;
     }
@@ -422,8 +422,14 @@ void DialogOrigin(PPCContext& ctx, uint8_t* base, uint32_t dialog, float& dx, fl
 
 // Whether the dialog is a message that shows no button: its three buttons
 // are always there, and the ones a message does not use have the id 0.
+// So is a page that ends with "PRESS A BUTTON": the Mission Report (scene MissionDebriefingScene).
+constexpr uint32_t kMissionReportSceneClass = 0x82053EE8;
+constexpr uint32_t kPartnerReportSceneClass = 0x820453D0;  // the same after a mission with a partner
 bool PromptWithoutButtons(const uint8_t* base, uint32_t dialog) {
-  if (Load32(base, dialog) != kPromptClass) return false;
+  const uint32_t owner = Load32(base, dialog + 8);
+  const uint32_t scene = Pointer(owner) ? Load32(base, owner) : 0;
+  const bool report = scene == kMissionReportSceneClass || scene == kPartnerReportSceneClass;
+  if (Load32(base, dialog) != kPromptClass && !report) return false;
   const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
   if (!Pointer(array) || count == 0 || count > 400) return false;
   for (uint32_t i = 0; i < count; ++i) {

@@ -71,6 +71,9 @@ REX_EXTERN(__imp__sub_823A7748);  // CREATE MATCH (scene)
 REX_EXTERN(__imp__sub_8236B300);  // COOPERATION, online: look for a partner (scene)
 REX_EXTERN(__imp__sub_8236B260);  // COOPERATION, online: create (scene)
 REX_EXTERN(sub_823A48C0);         // the match menu: show a message (pages, text id, UTF-16 text for its %s)
+REX_EXTERN(__imp__sub_82693FC0);  // CREATE MATCH's OK: make the room (session object)
+REX_EXTERN(__imp__sub_82690110);  // COOPERATION: the same (session, conditions, on Xbox Live)
+REX_EXTERN(__imp__sub_82369618);  // COOPERATION: the page's OK was pressed: make the room (scene)
 REX_EXTERN(__imp__sub_82A002A0);  // the host service: start answering searches (service)
 REX_EXTERN(__imp__sub_829FF500);  // the host service: stop (service)
 REX_EXTERN(__imp__sub_8269DE50);  // the rooms a search found, for the list (search, out)
@@ -102,8 +105,12 @@ constexpr uint32_t kLiveStateReaders[] = {
     0x823A466C,  // every frame of it: is ONLINE lit?
     0x82698090,  // ONLINE pressed
     0x82369BE8,  // COOPERATION's online menu opens
+    0x823AF4F4,  // the mission list of the story, every frame: is its PARTNERSHIP lit?
 };
-constexpr uint32_t kPrivilegeReader = 0x826981C4;  // ONLINE pressed: may this player play online?
+constexpr uint32_t kPrivilegeReaders[] = {
+    0x826981C4,  // ONLINE pressed: may this player play online?
+    0x823E1404,  // the story's PARTNERSHIP pressed: the same
+};
 
 uint32_t Load32(const uint8_t* base, uint32_t a) {
   return (uint32_t(base[a]) << 24) | (uint32_t(base[a + 1]) << 16) | (uint32_t(base[a + 2]) << 8) | base[a + 3];
@@ -285,6 +292,7 @@ struct Hosting {
 };
 std::mutex g_hosting_mutex;
 Hosting g_hosting;
+std::atomic<bool> g_private{false};  // the room being made is PRIVATE
 
 // The form was answered for a host.
 void Host(const AcfaConnectResult& form, const Step& step) {
@@ -425,7 +433,9 @@ REX_HOOK_RAW(sub_823F6408) {
 REX_HOOK_RAW(sub_823F5878) {
   const uint32_t caller = uint32_t(ctx.lr);
   __imp__sub_823F5878(ctx, base);
-  if (REXCVAR_GET(acfa_online) && caller == kPrivilegeReader) ctx.r3.u64 = 1;
+  if (!REXCVAR_GET(acfa_online)) return;
+  for (uint32_t reader : kPrivilegeReaders)
+    if (caller == reader) ctx.r3.u64 = 1;
 }
 
 REX_HOOK_RAW(sub_8266B4C0) {
@@ -469,6 +479,36 @@ REX_HOOK_RAW(sub_823A7708) { Button(ctx, base, __imp__sub_823A7708, false); }
 REX_HOOK_RAW(sub_823A7748) { Button(ctx, base, __imp__sub_823A7748, true); }
 REX_HOOK_RAW(sub_8236B300) { Button(ctx, base, __imp__sub_8236B300, false); }
 REX_HOOK_RAW(sub_8236B260) { Button(ctx, base, __imp__sub_8236B260, true); }
+// The pilot's name, from the player's data: the other players and the matchmaking server are told it.
+void TakePilotName(const uint8_t* base, uint32_t player) {
+  constexpr uint32_t kPilotName = 0x7CD4;
+  std::string plain;
+  std::u16string full;
+  for (uint32_t i = 0; i < kMostNameLetters; ++i) {
+    const char16_t c = char16_t(Load16(base, player + kPilotName + i * 2));
+    if (!c) break;
+    full += c;
+    plain += char(std::min<uint32_t>(c, 127));
+  }
+  AcfaServerPilotName(plain);
+  AcfaTunnelSetName(full);
+}
+
+// A mission taken on with a partner from the story's own mission list comes straight to the page where the room is made: the form
+// is asked at that page's OK instead.
+REX_HOOK_RAW(sub_82369618) {
+  constexpr uint32_t kContext = 0x14, kGame = 4, kPlayerInUse = 0x1B4, kPlayer = 0x1B8;
+  const uint32_t game = Load32(base, Load32(base, ctx.r3.u32 + kContext) + kGame);
+  const uint32_t in_use = Load32(base, game + kPlayerInUse);
+  TakePilotName(base, in_use ? in_use : Load32(base, game + kPlayer));
+  bool asked;
+  {
+    std::lock_guard<std::mutex> lock(g_hosting_mutex);
+    asked = g_hosting.port != 0;
+  }
+  if (asked) __imp__sub_82369618(ctx, base);
+  else Button(ctx, base, __imp__sub_82369618, true);
+}
 REX_HOOK_RAW(sub_823A6628) { NeedsXboxLive(ctx, base, __imp__sub_823A6628); }
 REX_HOOK_RAW(sub_823A8740) { NeedsXboxLive(ctx, base, __imp__sub_823A8740); }
 REX_HOOK_RAW(sub_823A8748) {
@@ -483,27 +523,10 @@ REX_HOOK_RAW(sub_823A8748) {
   __imp__sub_823A8748(ctx, base);
 }
 
-// The pilot's name, in the player's data (session object + 0x10): its address, and how many letters it has.
-uint32_t PilotName(const uint8_t* base, uint32_t session, uint32_t* letters) {
-  constexpr uint32_t kPlayerData = 0x10, kPilotName = 0x7CD4;
-  const uint32_t name = Load32(base, session + kPlayerData) + kPilotName;
-  *letters = 0;
-  while (*letters < kMostNameLetters && Load16(base, name + *letters * 2) != 0) ++*letters;
-  return name;
-}
-
-// The match menu: go online, or to SYSTEM LINK. (The matchmaking server is told the pilot's name.)
+// The match menu: go online, or to SYSTEM LINK.
 REX_HOOK_RAW(sub_82698050) {
-  uint32_t letters = 0;
-  const uint32_t name = PilotName(base, ctx.r3.u32, &letters);
-  std::string plain;
-  std::u16string full;
-  for (uint32_t i = 0; i < letters; ++i) {
-    full += char16_t(Load16(base, name + i * 2));
-    plain += char(std::min<uint32_t>(full.back(), 127));
-  }
-  AcfaServerPilotName(plain);
-  AcfaTunnelSetName(full);
+  constexpr uint32_t kPlayerData = 0x10;
+  TakePilotName(base, Load32(base, ctx.r3.u32 + kPlayerData));
   __imp__sub_82698050(ctx, base);
 }
 
@@ -530,6 +553,19 @@ REX_HOOK_RAW(sub_829B9DD0) {
   sub_821B3310(ctx, base);
 }
 
+// STATUS on the page where a room is made: 0 OPEN, 1 PRIVATE, "if you do not want your room to be searchable". SYSTEM LINK knows no
+// private rooms. Here it stays off the server's list, and those who have the address join it.
+REX_HOOK_RAW(sub_82693FC0) {
+  constexpr uint32_t kStatus = 0x394;
+  g_private = Load32(base, ctx.r3.u32 + kStatus) != 0;
+  __imp__sub_82693FC0(ctx, base);
+}
+REX_HOOK_RAW(sub_82690110) {
+  constexpr uint32_t kStatus = 0x18;
+  g_private = Load32(base, ctx.r4.u32 + kStatus) != 0;
+  __imp__sub_82690110(ctx, base);
+}
+
 REX_HOOK_RAW(sub_82A002A0) {
   const uint32_t service = ctx.r3.u32;
   __imp__sub_82A002A0(ctx, base);
@@ -538,10 +574,14 @@ REX_HOOK_RAW(sub_82A002A0) {
   {
     std::lock_guard<std::mutex> lock(g_hosting_mutex);
     hosting = g_hosting;
+    if (g_private.load()) hosting.server = g_hosting.server = "";
   }
   // (no port: the host left and the game made this player the host. The others cannot reach this copy, so it is not listed.)
   REXLOG_INFO("[acfa] online: hosting on port {}{}", hosting.port, hosting.server.empty() ? "" : ", listed on " + hosting.server);
-  if (hosting.port == 0) return;
+  if (hosting.port == 0) {
+    AcfaOnlineNotice("The host left, and the room is yours now.\nNobody else can join it: make a room of your own for that.");
+    return;
+  }
   AcfaTunnelSetRoom([base, service] { return Load32(base, service + kServiceCount); });
   if (hosting.server.empty()) return;
   AcfaServerListRoom(hosting.server, hosting.port, [base, service] {

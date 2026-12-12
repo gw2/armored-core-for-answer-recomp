@@ -17,7 +17,7 @@
 # 1280x720 and share the mouse, so do not touch it meanwhile. To drive one copy
 # afterwards: $env:NAV_PID / $env:NAV_LOG (printed at the end), then dot-source
 # tools\fa_nav.ps1.
-param([switch]$NoDrive, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [switch]$SameId, [string[]]$GameArgs = @())
+param([switch]$NoDrive, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [switch]$SameId, [switch]$Ask, [string[]]$GameArgs = @())
 if ($Join) { $Create = $true }
 $root = Split-Path $PSScriptRoot -Parent
 $exe = "$root\acfa\out\build\win-amd64-relwithdebinfo\acfa.exe"
@@ -49,7 +49,7 @@ if ($Online) {
     Remove-Item "$dirA\online.txt", "$profB\online.txt" -ErrorAction SilentlyContinue
     "mode=$(if ($Server) { 2 } else { 0 })`naddress=127.0.0.1`nport=5003`nserver=$Server`nlist=$(if ($Server) { 1 } else { 0 })" |
         Set-Content "$dirA\online.txt", "$profB\online.txt" -Encoding ascii
-    $both = @('--acfa_online_ask=false', '--acfa_online_bind=127.0.0.1', '--acfa_online_mm_host=127.0.0.1')
+    $both = @("--acfa_online_ask=$(if ($Ask) { 'true' } else { 'false' })", '--acfa_online_bind=127.0.0.1', '--acfa_online_mm_host=127.0.0.1')
     $onlineA = $both + '--acfa_online_name=PilotA'
     $onlineB = $both + '--acfa_online_name=PilotB'
 }

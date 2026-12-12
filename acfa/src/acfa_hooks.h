@@ -64,5 +64,7 @@ std::vector<std::pair<uint32_t, uint32_t>> AcfaAllDialogs();
 
 // A full-screen movie (the intro, cutscenes) is playing.
 bool AcfaMovieActive();
+// ... and it is one of a briefing's or chapter's parts, which A or B ends (the others end with START).
+bool AcfaMovieIsBriefing();
 // A mission, arena match or versus round is running (the player's HUD exists; pausing keeps it).
 bool AcfaInGameplay();

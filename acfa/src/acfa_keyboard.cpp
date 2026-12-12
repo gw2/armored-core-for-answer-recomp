@@ -827,7 +827,7 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
         font.Draw(dl, fs, ImVec2(rect.second.x - 24 * sc - vs.x, (rect.first.y + rect.second.y - fs) * 0.5f), white, value.c_str());
       }
       if (!ses.conn_host && ses.conn.mode == 2)
-        font.Draw(dl, 17.0f * sc, P(250, row_y0 + 3 * row_step - 4), grey, "MATCHMAKING: QUICK MATCH joins the first match, CUSTOM MATCH shows the list");
+        font.Draw(dl, 17.0f * sc, P(250, row_y0 + 3 * row_step - 4), grey, "MATCHMAKING: the search goes to every room on the server's list");
       for (int c = 0; c < 2; ++c) {
         const auto rect = btn_rect(c);
         paint(rect, ses.row == R && ses.col == c);

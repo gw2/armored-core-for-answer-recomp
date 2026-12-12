@@ -538,7 +538,6 @@ void AcfaEarlyProfileId() {
 // --- Call trace of the session calls (testing; each calls the original unchanged) ---
 #define ACFA_TRACE(addr, name)                                                                                             REX_EXTERN(__imp__sub_##addr);                                                                                           REX_HOOK_RAW(sub_##addr) {                                                                                                 const uint32_t a = ctx.r3.u32, b = ctx.r4.u32, c = ctx.r5.u32, d = ctx.r6.u32, lr = uint32_t(ctx.lr);                   __imp__sub_##addr(ctx, base);                                                                                            if (On()) REXLOG_INFO("[acfa] net: " name "({:X}, {:X}, {:X}, {:X}) = {:X} (lr {:08X})", a, b, c, d, ctx.r3.u32, lr);   }
 // The matching layer (NexusRevolution2; nothing of it pairs with Armored Core 4's code):
-ACFA_TRACE(82693FC0, "match: create start")   // CREATE MATCH's OK, after the regulation is chosen ("..Create Session..")
 ACFA_TRACE(826940E0, "match: join start")     // ENTER MATCH ("Joining Session")
 ACFA_TRACE(829EF148, "link session: make key")  // Xbox360SystemLinkSession: XNetCreateKey, then the host service
 ACFA_TRACE(829EF6F0, "link session: start")
