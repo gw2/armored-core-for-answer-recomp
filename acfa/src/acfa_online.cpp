@@ -331,11 +331,12 @@ void Ask(bool host, const Step& step, const std::string& error) {
 }
 
 // A button that starts a search or a room: the form first while ONLINE is on.
-void Button(PPCContext& ctx, uint8_t* base, GameFunction game, bool host) {
+void Button(PPCContext& ctx, uint8_t* base, GameFunction game, bool host, bool partner) {
   if (!g_online.load()) {
     game(ctx, base);
     return;
   }
+  AcfaTunnelSetPartner(partner);
   if (!host) {  // (a room of this player's that was left: searching needs no fixed port)
     bool hosted;
     {
@@ -474,11 +475,11 @@ REX_HOOK_RAW(sub_8266AD38) {
   AcfaTunnelClose();
 }
 
-REX_HOOK_RAW(sub_823A3CB0) { Button(ctx, base, __imp__sub_823A3CB0, false); }
-REX_HOOK_RAW(sub_823A7708) { Button(ctx, base, __imp__sub_823A7708, false); }
-REX_HOOK_RAW(sub_823A7748) { Button(ctx, base, __imp__sub_823A7748, true); }
-REX_HOOK_RAW(sub_8236B300) { Button(ctx, base, __imp__sub_8236B300, false); }
-REX_HOOK_RAW(sub_8236B260) { Button(ctx, base, __imp__sub_8236B260, true); }
+REX_HOOK_RAW(sub_823A3CB0) { Button(ctx, base, __imp__sub_823A3CB0, false, false); }
+REX_HOOK_RAW(sub_823A7708) { Button(ctx, base, __imp__sub_823A7708, false, false); }
+REX_HOOK_RAW(sub_823A7748) { Button(ctx, base, __imp__sub_823A7748, true, false); }
+REX_HOOK_RAW(sub_8236B300) { Button(ctx, base, __imp__sub_8236B300, false, true); }
+REX_HOOK_RAW(sub_8236B260) { Button(ctx, base, __imp__sub_8236B260, true, true); }
 // The pilot's name, from the player's data: the other players and the matchmaking server are told it.
 void TakePilotName(const uint8_t* base, uint32_t player) {
   constexpr uint32_t kPilotName = 0x7CD4;
@@ -507,7 +508,7 @@ REX_HOOK_RAW(sub_82369618) {
     asked = g_hosting.port != 0;
   }
   if (asked) __imp__sub_82369618(ctx, base);
-  else Button(ctx, base, __imp__sub_82369618, true);
+  else Button(ctx, base, __imp__sub_82369618, true, true);
 }
 REX_HOOK_RAW(sub_823A6628) { NeedsXboxLive(ctx, base, __imp__sub_823A6628); }
 REX_HOOK_RAW(sub_823A8740) { NeedsXboxLive(ctx, base, __imp__sub_823A8740); }

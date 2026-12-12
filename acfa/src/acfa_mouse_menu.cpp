@@ -84,6 +84,8 @@ REXCVAR_DECLARE(int32_t, video_mode_height);
 REX_EXTERN(sub_826454C0);  // dialog: put the highlight on a control(dialog, control)
 REX_EXTERN(sub_82643278);  // dialog: press the control with this id(dialog, id)
 REX_EXTERN(sub_823BC6B8);  // the ranking scene: the input goes from the list to the buttons, or back (scene)
+REX_EXTERN(sub_823D5C30);  // MATCH RESULTS: the input went from the list of pilots to OK, or back (scene)
+REX_EXTERN(sub_8242A0B0);  // a list: select a row(list, row), telling its dialog
 REX_EXTERN(sub_82448970);  // COOPERATION's lobby: the members' list's selection moved (list dialog)
 REX_EXTERN(sub_82361E98);  // COOPERATION's lobby: back from the members' list to its menu (scene)
 REX_EXTERN(sub_82448908);  // a match's lobby: the members' list's selection moved (list dialog)
@@ -95,6 +97,8 @@ REX_EXTERN(sub_82646B30);  // control: tell its owner(control, what): 5 = the se
 REX_EXTERN(sub_8242AC28);  // slider: set its value(slider, value), telling its dialog's script (message 259)
 REX_EXTERN(sub_82646AE8);  // control: send a message to its dialog's script(control, message): 258 = pressed
 REX_EXTERN(sub_82389818);  // DESIGN's scene: the folder before this one(scene) (its handler for Left)
+REX_EXTERN(sub_823CEC30);  // TRADE's scene: the folder before this one(scene)
+REX_EXTERN(sub_823CECB0);  // TRADE's scene: the folder after this one(scene)
 REX_EXTERN(sub_82389870);  // DESIGN's scene: the folder after this one(scene) (its handler for Right)
 
 namespace {
@@ -332,6 +336,7 @@ constexpr uint32_t kImageGridClass = 0x8204DB88;
 constexpr uint32_t kPieceGridClass = 0x8206BB78;
 // (and DESIGN's: the schematics, one column of them, and the row of tabs over it)
 constexpr uint32_t kSchematicsClass = 0x8206AA58, kSchematicTabsClass = 0x8206AAB0;
+constexpr uint32_t kTradeSceneClass = 0x8205AAE8;
 constexpr uint32_t kDesignSceneClass = 0x8204E210;
 // (the dialog the list is on, and the one that shows a schematic's sheet)
 constexpr uint32_t kSchematicsDialogClass = 0x8206ABF0, kSchematicSheetClass = 0x82047820;
@@ -1285,6 +1290,50 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
       }
     }
   }
+  // MATCH RESULTS after a match of three or more: the pilots are a list of their own beside the page with OK, and the scene keeps
+  // which of the two has the input (+ 0x1648: 1 the list, 2 OK). Pointing at a pilot selects it, which shows its numbers on the
+  // left, and a click shows its card (X, as the hint says).
+  {
+    constexpr uint32_t kResultsSceneClass = 0x8205C000, kMode = 0x1648, kPilot = 0x164C, kPilots = 0x720, kListDialog = 0x508;
+    constexpr uint32_t kListControl = 0x138, kList = 1, kOk = 2;
+    const uint32_t scene = Load32(base, dialog + 8);
+    if (Pointer(scene) && Load32(base, scene) == kResultsSceneClass && Load32(base, scene + kPilots) > 2 &&
+        Pointer(Load32(base, scene + kListDialog))) {
+      const uint32_t pilots = Load32(base, scene + kListDialog), list = pilots + kListControl, mode = Load32(base, scene + kMode);
+      const int shown = int(Load32(base, list + 0x38)), total = int(Load32(base, list + 0x3C)), first = std::max(int(Load32(base, list + 0x40)), 0);
+      Rect r;
+      float px = 0, py = 0;  // (the list's page has a corner of its own)
+      DialogOrigin(ctx, base, pilots, px, py);
+      const bool have = ControlRect(ctx, base, list, r, px, py);
+      if (have && r.Holds(mx - px, my - py) && shown >= 1 && shown <= 16) {
+        const int row = first + std::min(int((my - py - r.t) * float(shown) / (r.b - r.t)), shown - 1);
+        if (row >= total) return;
+        if (mode != kList) {
+          Store32(base, scene + kMode, kList);
+          ctx.r3.u64 = scene;
+          sub_823D5C30(ctx, base);
+        }
+        if (mode != kList || row != int(Load32(base, list + 0x34))) {
+          if (log) REXLOG_INFO("[acfa] mouse menu: pilot {} of {}", row + 1, total);
+          ctx.r3.u64 = list;
+          ctx.r4.u64 = uint32_t(row);
+          sub_8242A0B0(ctx, base);
+          Store32(base, scene + kPilot, uint32_t(row));
+        }
+        if (left > 0) {
+          if (log) REXLOG_INFO("[acfa] mouse menu: click on pilot {} (X)", row + 1);
+          QueueKey(kKeyX);
+        }
+        return;
+      }
+      Hit button;
+      if (mode == kList && HitTest(ctx, base, dialog, mx, my, button)) {
+        Store32(base, scene + kMode, kOk);
+        ctx.r3.u64 = scene;
+        sub_823D5C30(ctx, base);
+      }
+    }
+  }
   // The lobby's MEMBERS: MEMBER STATS and KICK OUT hand the input to the list of members, which is a dialog of its own beside the
   // menu and says so itself (+ 0x2E0). Pointing at a member selects it and a click picks it; a click on the menu takes the input
   // back first, as B does.
@@ -1413,7 +1462,22 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
     // steps the folder to it with the scene's own handlers for Left and
     // Right, which also fill the list again.
     const uint32_t scene = Load32(base, dialog + 8);
-    if (left == 0 || !Pointer(scene) || Load32(base, scene) != kDesignSceneClass) return;
+    if (left == 0 || !Pointer(scene)) return;
+    if (Load32(base, scene) == kTradeSceneClass) {
+      // TRADE's list of schematics looks the same, but has the player's own folders only (USER 01 to 05, 0 to 4, going round).
+      const uint32_t data = Load32(base, scene + 0x258);
+      if (!Pointer(data) || hit.tab < 1 || hit.tab > 5) return;
+      for (int n = 0; n < 5; ++n) {
+        const int at = int(Load32(base, data + 0x8380)) + 1;
+        if (at == hit.tab || at < 1 || at > 5) break;
+        ctx.r3.u64 = scene;
+        if (at < hit.tab) sub_823CECB0(ctx, base);
+        else sub_823CEC30(ctx, base);
+      }
+      if (log) REXLOG_INFO("[acfa] mouse menu: click on tab {}; state: trade folder tab {}", hit.tab, int(Load32(base, data + 0x8380)) + 1);
+      return;
+    }
+    if (Load32(base, scene) != kDesignSceneClass) return;
     const uint32_t keeper = Load32(base, scene + 0x2BC), data = Pointer(keeper) ? Load32(base, keeper + 4) : 0;
     if (!Pointer(data)) return;
     for (int n = 0; n < 9; ++n) {

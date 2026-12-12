@@ -5,15 +5,18 @@ Version numbers follow the same scheme as the Armored Core 4 port
 
 ## 0.5.22 – 2026-12-12
 
-ONLINE: the game's own Xbox Live menus, over the internet. Written from the
-game's code; it builds, and NOTHING of it has been tried in the game yet.
+ONLINE: the game's own Xbox Live menus, over the internet: matches, co-op
+missions, trading and leaderboards. Tried in the game with two and three copies
+on one PC, through one UDP port and a local matchmaking server; not between two
+PCs yet.
 
 - MULTIPLAYER's ONLINE is lit. PLAYER MATCH has QUICK MATCH, CUSTOM MATCH (the
   game's own page of conditions and its list of rooms) and CREATE MATCH, and
-  COOPERATION its own two. Each asks first where to: the host's address or
+  PARTNERSHIP (co-op) its own two. Each asks first where to: the host's address or
   name, or a matchmaking server; a host is asked for the port and whether to be
-  listed. RANKED MATCH needs Xbox Live and says so. LEADERBOARDS shows the
-  server's ranking, a row of it that pilot's page.
+  listed. RANKED MATCH needs Xbox Live and says so. LEADERBOARD is the game's
+  own screen with the server's ranking in it; a click or A on a row shows that
+  pilot's page (`acfa_ranking.cpp`).
 - How: For Answer keeps "Xbox Live or SYSTEM LINK" once for the menus and once
   for the network library. ONLINE is the first on Xbox Live and the second on
   SYSTEM LINK (`acfa_online.cpp`), so the menus are the game's, and what they
@@ -35,17 +38,51 @@ game's code; it builds, and NOTHING of it has been tried in the game yet.
 - New: a click during the logos skips them all (`acfa_skip_logos`, on), and
   `acfa_skip_intro = true` starts at the title screen, without logos and
   opening movie. The test tools start the game that way.
-- New: in TUNE, a click on the bar sets it there, and it can be dragged.
+- Co-op in the story: the PARTNERSHIP button beside the mission list was dark
+  because its script asks for an Xbox Live sign-in. It is lit, and the page
+  where the room is made asks for the port like the others.
+- Pilots' names. Xbox Live knew the players' gamertags and SYSTEM LINK has none,
+  so lobbies, co-op rooms and TRADE showed blanks. The library's one function
+  for a player's gamertag (`sub_829B9DD0`) now answers with the name of the
+  pilot at that player's address; the copies tell each other their names, and a
+  host passes them on.
+- A search says whether it is for a match or for a partner, and only rooms of
+  that kind answer. (SYSTEM LINK knows matches only: QUICK MATCH joined a co-op
+  room and crashed.)
+- A room made PRIVATE stays off the server's list. A room the server would not
+  take (or forgot) is offered again every 20 seconds, and the player is told.
+- INVITE and SHOW GAMER CARD opened pages of the console's. INVITE now says how
+  a friend gets in, and the card is the pilot's record on the server.
+- All copies have the same profile ID (the SDK's). The lobby tells players apart
+  by address, so that does no harm; tried with three copies.
+- Mouse: the lobby's list of members (TRADE, MEMBER STATS, KICK OUT), the list of
+  pilots on MATCH RESULTS after a match of three or more, the folders in TRADE's
+  list of schematics, the Mission Report after a mission, alone or with a
+  partner, and the list on LEADERBOARD. In TUNE, a click on the bar sets it
+  there, and it can be dragged.
+- Fixed: a click did not skip a mission's briefing or a chapter's movie (they
+  take A or B, not START).
+- Fixed: two copies with `acfa_xuid_offset` looked for saves before the ID was
+  moved (testing only).
 - Settings: `acfa_online`, `acfa_online_name` (the name on the server);
   `online.txt` and `online_key.txt` next to the saves keep the last connection
   and this player's key on the server.
-- Test: `tools\fa_mp2.ps1 -Online -Join [-Quick] [-Server ...]`.
-  Run once: both copies crashed at the start, because the skipped opening
-  movie was still drawn for a moment without having been opened. Fixed, not
-  run again yet.
+- Watched, on one PC: CREATE MATCH, QUICK MATCH by address and by server, CUSTOM
+  MATCH with its conditions and room list, a full room leaving the list; a draw,
+  a win and a loss, and a rematch, each counted on the server; a three-way
+  match; KICK OUT; a schematic traded; a room handed on when its host left; a
+  port already in use; a co-op mission lost, one won (its end was forced with a
+  test build, not fought for), the shared report, back to the lobby; the story's
+  first mission with a partner, and the next missions after it; LEADERBOARD; the
+  logos, a briefing and a chapter movie skipped; TUNE's bar.
+- Not tested: two PCs, with or without a router between them; more than three
+  players; a team match; voice; the menu suite (no cases for these pages yet).
+- Test: `tools\fa_mp2.ps1 -Online -Join [-Quick] [-Server ...]`; `-Load` stops at
+  "Load game progress?", `-SameId` gives both copies the same profile ID, `-Ask`
+  shows the connect form. Both copies play on throwaway profiles, and only
+  copies the script started are stopped.
 - The test tools' mouse helpers press nothing unless the game's window is in
-  front and under the pointer. (In that run they went on clicking after the
-  game had gone.)
+  front and under the pointer.
 - ROADMAP: matchmaking and co-op have plans of their own.
 
 ## 0.5.21 – 2026-12-12

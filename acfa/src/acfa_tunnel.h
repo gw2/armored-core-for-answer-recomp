@@ -29,6 +29,9 @@ void AcfaTunnelJoin(uint32_t address);
 // Where a copy known by `address` is (ip 0: not heard from).
 AcfaEndpoint AcfaTunnelWhere(uint32_t address);
 
+// What this copy looks for or hosts: a match, or a partner for a mission. SYSTEM LINK knows matches only, so the game's search does not
+// tell the two apart (and joins a room of the wrong kind, and crashes): a host is not given a search for the other kind.
+void AcfaTunnelSetPartner(bool partner);
 // The pilot's name of this copy, which the others are told, and of the copy known by `address` (empty: not heard).
 void AcfaTunnelSetName(const std::u16string& name);
 std::u16string AcfaTunnelNameOf(uint32_t address);

@@ -19,7 +19,7 @@ yet.
 | 0.3 | In-game video settings | Done: VIDEO OPTIONS, QUIT TO DESKTOP |
 | 0.4 | Graphical enhancements | Field of view and the performance overlay carried over and watched. FRAME RATE above 60 works in missions (measured: 90 gives 90.0; 120 gives about 104, this PC's limit in the first mission); menus and videos stay 60 |
 | 0.4.9x | Keyboard, mouse look, mouse menus | Keyboard and mouse settings and key configuration done; mouse look watched in a mission, the keyboard's keys in a mission not. Mouse in the menus: done for most screens (list below), PAINT, DESIGN, AC TEST and MATCH RESULTS included |
-| 0.5 | Multiplayer over IP | SYSTEM LINK between two copies works (lobby, match, results, back to the lobby); a host can be joined by address from the NETWORK page; SPLIT-SCREEN works, each player with saves of their own. ONLINE (the game's Xbox Live menus through one UDP port, a matchmaking server, leaderboards) is written and not tried in the game yet |
+| 0.5 | Multiplayer over IP | SYSTEM LINK between two copies works (lobby, match, results, back to the lobby); a host can be joined by address from the NETWORK page; SPLIT-SCREEN works, each player with saves of their own. ONLINE (the game's Xbox Live menus through one UDP port, a matchmaking server, leaderboards, co-op, trading) works between copies on one PC; two PCs not tried |
 
 ## Done
 
@@ -64,10 +64,11 @@ address. The server is shared with the Armored Core 4 port (`server/` in its
 repository).
 
 - [x] The server keeps a list of rooms, a ranking and pilot pages for each game, and counts results over several matches in one room (14 unit tests; not on the NAS yet)
-- [x] Written, not tried in the game: hosting lists the room, QUICK MATCH and CUSTOM MATCH search the rooms listed, results are reported
-- [ ] Two copies on one PC through a server: QUICK MATCH, CUSTOM MATCH with its conditions and room list, a full room off the list, a counted result, a rematch counted
-- [ ] LEADERBOARDS and a pilot's page, with the results of those matches; then the game's own ranking board fed by the server, as in the Armored Core 4 port
-- [ ] Three and four players, a team match
+- [x] Hosting lists the room, QUICK MATCH and CUSTOM MATCH search the rooms listed, results are reported
+- [x] Two copies on one PC through a server: QUICK MATCH, CUSTOM MATCH with its conditions and room list, a full room off the list, a counted result, a rematch counted
+- [x] The game's own LEADERBOARD fed by the server, and a pilot's page, as in the Armored Core 4 port
+- [x] Three players in one room, the two who joined reaching each other through the host
+- [ ] Four players and more, a team match
 - [ ] The server updated on the NAS (its database backed up first)
 - [ ] Two PCs on two networks, the host with its port forwarded
 - [ ] Hosting without forwarding a port: the server introduces the two players to each other (UDP hole punching; the one-port connection of 0.5.22 makes it possible), with the host's forwarded port as the fallback
@@ -78,21 +79,22 @@ repository).
 The missions for two players: PARTNERSHIP in the mission menu and COOPERATION
 in MULTIPLAYER's ONLINE.
 
-- [x] Written, not tried in the game: COOPERATION's two buttons (create, look for a partner) over ONLINE's connection, by address or server
-- [ ] Two copies on one PC: a mission chosen, a partner found, the lobby, the sortie, the mission played to its end, its result screen, back to the lobby
-- [ ] PARTNERSHIP in the mission menu: find out why it is greyed out in the saves seen so far (the game's progress, or Xbox Live), then the same over ONLINE
+- [x] PARTNERSHIP's two buttons (create, search) over ONLINE's connection, by address or server
+- [x] Two copies on one PC: a mission chosen, a partner found, the lobby, the sortie, the mission played to its end, its result screen, back to the lobby
+- [x] PARTNERSHIP beside the story's mission list (dark without an Xbox Live sign-in), and a story mission played with a partner
+- [ ] A co-op mission fought to a win (the one watched had its end forced)
 - [ ] What the game asks of both players (the mission finished before, the same regulation) and what it says when that is missing
-- [ ] Co-op rooms and versus rooms told apart on the server's list
-- [ ] The mouse on the co-op screens
+- [x] Co-op rooms and versus rooms do not get mixed up: a search says what it looks for, and only rooms of that kind answer
+- [x] The mouse on the co-op screens
 - [ ] Two PCs on two networks
 
 ## Not done yet
 
 - [ ] The keyboard's keys in a mission have not been watched (the test tools do not press the PC's keys).
-- [ ] Mouse in the menus, the rest: TUNE's bar (written in 0.5.22, not tried), the part's roll on APPLY DECAL (the triggers), DESIGN's second screen (the table at 0x82BA97E0, another scene class: its folders' tabs) and its scroll bar, opening a mission's or AC TEST's pause menu with the mouse (not tried), picking a player in the lobby's MEMBERS list, and dragging a slider or a scroll bar. Two kinds of grid exist (class 0x82068938): one with an id, which tells its script when its selection moves (KEY ASSIGN: move the grid with sub_8242B488), and one without, whose selection the script keeps (ASSEMBLE, SHOP, STABILIZER, TUNE: the script is given lines that ask the port, `kAssembleScript` in `acfa_scripts.cpp`).
-- [ ] Mouse on a mission's own result screens (not looked at). MATCH RESULTS showed the way for a screen whose dialog is on none of the lists the port reads: with `--acfa_log_state=true` the game's log names the dialog and its scene when the dialog is given its highlight ("not a scene the port takes dialogs from"); the scene's class goes into `SceneWithOwnDialog` (`acfa_hooks.cpp`), and the port then finds where the scene keeps the dialog. MATCH RESULTS after a SYSTEM LINK match is not tried.
+- [ ] Mouse in the menus, the rest: the part's roll on APPLY DECAL (the triggers), DESIGN's scroll bar, opening a mission's or AC TEST's pause menu with the mouse (not tried), and dragging a slider or a scroll bar. Two kinds of grid exist (class 0x82068938): one with an id, which tells its script when its selection moves (KEY ASSIGN: move the grid with sub_8242B488), and one without, whose selection the script keeps (ASSEMBLE, SHOP, STABILIZER, TUNE: the script is given lines that ask the port, `kAssembleScript` in `acfa_scripts.cpp`).
+- [x] Mouse on the Mission Report. For a screen whose dialog is on none of the lists the port reads: with `--acfa_log_state=true` the game's log names the dialog and its scene when the dialog is given its highlight ("not a scene the port takes dialogs from"); the scene's class goes into `SceneWithOwnDialog` (`acfa_hooks.cpp`), and the port then finds where the scene keeps the dialog.
 - [ ] SYSTEM LINK, the rest: a fight between the two copies, more players, the other match types, two real PCs on a LAN (the broadcast path).
-- [ ] ONLINE (0.5.22, `acfa_online.cpp`, `acfa_tunnel.cpp`, `acfa_match_server.cpp`) has not been tried in the game: two copies on one PC first (`tools\fa_mp2.ps1 -Online -Join`), then QUICK and CUSTOM MATCH by server, a result counted, LEADERBOARDS, COOPERATION, three players, two PCs with a router between them. What can be expected to need work: what the online pages of the menu ask of Xbox Live that SYSTEM LINK does not have (INVITE, the rank on the members' list), a host leaving a room (the game makes another player the host, whom the others cannot reach), and the mouse on the list of rooms. Not planned: RANKED MATCH (its classes, seasons and replays are kept on Xbox Live's leaderboards) and TRADE (by invitation only). LEADERBOARDS is the port's own list; the game's ranking board (`RankingScene.cpp`) shows what the class system's manager (0x82C93E34, rows of 0xA4 bytes at + 0x18C) has fetched, which is where the server's rows would go in. One thing to know from 0.5.0: the library takes the address 127.0.0.1 for "no address" and its session start then waits for ever.
+- [ ] ONLINE (0.5.22, `acfa_online.cpp`, `acfa_tunnel.cpp`, `acfa_match_server.cpp`), the rest: two PCs with a router between them; a room whose host left (the game makes another player the host, whom newcomers cannot reach, and with three or more the others lose each other too, as their traffic went through the old host); voice; suite cases for its pages. Not planned: RANKED MATCH (its classes, seasons and replays are kept on Xbox Live's leaderboards). One thing to know from 0.5.0: the library takes the address 127.0.0.1 for "no address" and its session start then waits for ever.
 - [ ] SPLIT-SCREEN saves, the rest: a schematic of player 2's loaded and taken into a match; saving as player 2 (a schematic, paint data); PAINT for PLAYER 02; a mouse click on a row of P2's LOAD GAME list (the list belongs to the second pad); players 3 and 4.
 - [ ] FRAME RATE, the rest: the game's speed at a high rate compared against a clock (its time step follows the frame time, which says it should be right); a fight and a multiplayer match at a high rate; a rate changed in the middle of a mission; OK on VIDEO OPTIONS saving it. Why 120 gives about 104 here: the frame's start waits about 6 ms for the graphics thread (the swap callback, sub_823FA1C0, which Direct3D calls from sub_82753688 when the graphics processor reaches the swap); whether that is drawing cost or a wait inside the SDK is not known.
 - [ ] The suite, the rest: every control of every screen with a check of what it did. The end of `tests\fa_menu_cases.ps1` lists what is not covered.

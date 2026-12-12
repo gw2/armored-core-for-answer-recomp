@@ -12,7 +12,7 @@
 //
 //   0  "AFT1"      4  from (address)     8  to (address)     12  from (port)   14  to (port)   16  the game's data
 //
-// (big-endian; "to" 255.255.255.255 is a search). Where a copy is on the real network is learned from what it sends. A player
+// (big-endian; "to" 255.255.255.255 is a search for a match, 255.255.255.254 one for a co-op partner). Where a copy is on the real network is learned from what it sends. A player
 // who joins has sent first, so the answers find the way back through the router; only the host needs its port forwarded.
 // Players who joined the same host have never sent each other anything, so what they have for each other goes to the host,
 // which passes it on.
@@ -60,7 +60,7 @@ constexpr uint32_t kRoomSize = 9, kNameHeader = 9, kMostLetters = 31;
 constexpr auto kNameEvery = std::chrono::seconds(5);
 constexpr uint32_t kHeader = 16;
 constexpr uint32_t kMaxDatagram = 4096;       // (the largest seen is about 300 bytes)
-constexpr uint32_t kBroadcast = 0xFFFFFFFFu;
+constexpr uint32_t kBroadcast = 0xFFFFFFFFu, kPartnerSearch = 0xFFFFFFFEu;
 constexpr size_t kMaxQueued = 512;            // per game port: what the game does not fetch is dropped, as a socket would
 constexpr size_t kMaxPeers = 64;
 constexpr auto kPeerForgotten = std::chrono::seconds(60);
@@ -84,6 +84,7 @@ std::thread g_thread;
 uint32_t g_address = 0;
 uint32_t g_hub = 0;  // the host this copy joined
 bool g_hosting = false;
+bool g_partner = false;
 std::vector<AcfaEndpoint> g_hosts;
 std::map<uint32_t, Peer> g_peers;
 std::map<uint16_t, std::deque<Packet>> g_waiting;
@@ -206,14 +207,16 @@ void Arrived(const uint8_t* p, int size, const AcfaEndpoint& at) {
   if (size < int(kHeader) || std::memcmp(p, kMagic, sizeof kMagic) != 0) return;
   const uint32_t from = Get32(p + 4), to = Get32(p + 8);
   std::lock_guard<std::mutex> lock(g_mutex);
-  if (from == g_address || from == 0 || from == kBroadcast) return;
+  if (from == g_address || from == 0 || from >= kPartnerSearch) return;
   if (!Heard(from, at)) return;
-  if (to != g_address && to != kBroadcast) {  // for another player: the host passes it on
+  const bool search = to >= kPartnerSearch;
+  if (search && (to == kPartnerSearch) != g_partner) return;  // for a room of the other kind
+  if (to != g_address && !search) {  // for another player: the host passes it on
     const auto it = g_peers.find(to);
     if (g_hosting && it != g_peers.end() && !(it->second.at == at)) SendTo(it->second.at, p, size_t(size));
     return;
   }
-  if (to == kBroadcast && g_hosting && g_room) {
+  if (search && g_hosting && g_room) {
     TellRoom(at);
     TellName(at, g_address, g_name);
   }
@@ -330,6 +333,11 @@ AcfaEndpoint AcfaTunnelWhere(uint32_t address) {
   return it == g_peers.end() ? AcfaEndpoint{} : it->second.at;
 }
 
+void AcfaTunnelSetPartner(bool partner) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  g_partner = partner;
+}
+
 void AcfaTunnelSetName(const std::u16string& name) {
   std::lock_guard<std::mutex> lock(g_mutex);
   g_name = name.substr(0, kMostLetters);
@@ -365,6 +373,7 @@ void AcfaTunnelSend(uint16_t from_port, uint32_t to, uint16_t to_port, const uin
   if (g_socket == INVALID_SOCKET) return;
   Put32(&out[4], g_address);
   if (to == kBroadcast) {
+    if (g_partner) Put32(&out[8], kPartnerSearch);
     for (const AcfaEndpoint& host : g_hosts) {
       TellName(host, g_address, g_name);
       SendTo(host, out.data(), out.size());

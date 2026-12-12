@@ -143,7 +143,8 @@ DESKTOP.
 
 There is no Xbox Live. MULTIPLAYER's ONLINE plays over the internet without it.
 
-- **ONLINE** (new in 0.5.22, not tried yet): PLAYER MATCH, then one player
+- **ONLINE** (new in 0.5.22; played between copies on one PC only, not
+  between two PCs yet): PLAYER MATCH, then one player
   chooses CREATE MATCH and the others QUICK MATCH or CUSTOM MATCH. The port asks
   where to first:
   - *By address or name:* type the host's address. Both use the same PORT (5003
@@ -155,7 +156,18 @@ There is no Xbox Live. MULTIPLAYER's ONLINE plays over the internet without it.
     you by your pilot's name; `acfa_online_name` in `acfa.toml` sets another.
   - The host's router has to let one UDP port through to the host's PC: the PORT
     in the form. Players who join need nothing opened.
-  - LEADERBOARDS is the server's ranking; RANKED MATCH is not available.
+  - *Co-op:* PARTNERSHIP on the ONLINE page, then one player creates and the
+    other searches. In the story, PARTNERSHIP beside the mission list does the
+    same for the mission you pick, and its rewards and progress count; the
+    partner joins through ONLINE.
+  - A room made with STATUS: PRIVATE is not on the server's list. Friends join
+    it by your address.
+  - In the lobby, MEMBERS has TRADE (schematics and images), KICK OUT, and
+    MEMBER STATS, where a click on a pilot shows their record on the server.
+    INVITE tells you what your friends need to find the room.
+  - If the host leaves, the next player gets the room, but nobody new can join
+    it: make a new room for that.
+  - LEADERBOARD is the server's ranking; RANKED MATCH is not available.
 - **SPLIT-SCREEN** works with two pads.
 - **SYSTEM LINK** works between two copies of the game: one chooses CREATE
   MATCH, the other ENTER MATCH. It has been tested with two copies on one PC
