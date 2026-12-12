@@ -736,7 +736,7 @@ SYSTEM LINK.
 - Fixed (found by the suite): one notch of the wheel moved the highlight
   three rows.
 - For testing: `tools/fa_mp2.ps1 [-Create]` launches the two copies (A on the
-  player's own data at 127.0.0.2, B on a copy in `C:/Users/GW2/acfa_prof_b`
+  player's own data at 127.0.0.2, B on a copy in `%USERPROFILE%/acfa_prof_b`
   at 127.0.0.3) and brings each to the MULTI menu.
 
 ## 0.4.0 – 2026-12-06

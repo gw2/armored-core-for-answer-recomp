@@ -1,0 +1,238 @@
+# Shared helpers for driving the game from scripts (dot-sourced by drive.ps1 and
+# menu_test.ps1, so the key-press code is compiled once per run, not once per call).
+#
+#   Nav-Launch [args]   start the game with keyboard emulation (closes a running copy)
+#   Nav-Keys "a,b,..."  press buttons on a virtual Xbox pad (ViGEmBus), so the game needs no
+#                       focus and the keyboard is left alone. Items: enter=Start,
+#                       space=A, backspace=B, tab=Back, up/down/left/right and w/a/s/d=D-pad,
+#                       l=X, k=Y, q=LB, e=RB, "pad:a" "pad:start" ... for any button by
+#                       name, "wait:<seconds>", or "kb:<key>" for a real keystroke (needs
+#                       the game focused; for typing into the key-capture screen)
+#   Nav-Probe x y       r,g,b of a pixel (x,y in half-size screenshot coordinates)
+#   Nav-Lit x y         true if that pixel is the orange menu highlight
+#   Nav-Shot name [-Full]  screenshot of the game window to work\<name>.png
+#   Nav-Stop            close the game
+$script:Root = Split-Path $PSScriptRoot -Parent
+# Drives Armored Core: For Answer (NAV_GAME names the project folder and program; default: acfa).
+$script:Game = if ($env:NAV_GAME) { $env:NAV_GAME } else { 'acfa' }
+$script:Build = "$script:Root\$script:Game\out\build\win-amd64-relwithdebinfo"
+Add-Type -AssemblyName System.Drawing
+if (-not ('Drv' -as [type])) {
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public class Drv {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+  [DllImport("user32.dll")] public static extern IntPtr GetShellWindow();
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint type);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  // Sends the key straight to the window, so the game need not have the focus
+  // (and the person at the keyboard keeps theirs).
+  public static void Post(IntPtr h, byte vk, bool extended, int holdMs) {
+    PostMessage(h, 0x0007, IntPtr.Zero, IntPtr.Zero);  // WM_SETFOCUS: the game's input only listens while it believes it has focus
+    uint scan = MapVirtualKey(vk, 0);
+    uint ext = extended ? 1u : 0u;
+    IntPtr down = (IntPtr)(1 | (scan << 16) | (ext << 24));
+    IntPtr up = (IntPtr)(1 | (scan << 16) | (ext << 24) | (1u << 30) | (1u << 31));
+    PostMessage(h, 0x100, (IntPtr)vk, down);
+    System.Threading.Thread.Sleep(holdMs);
+    PostMessage(h, 0x101, (IntPtr)vk, up);
+  }
+  // Keeps the window above others without activating it (no keyboard focus), so
+  // screenshots of it are not covered by whatever the person is using.
+  public static void KeepOnTop(IntPtr h) {
+    SetWindowPos(h, (IntPtr)(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);  // NOSIZE | NOMOVE | NOACTIVATE
+  }
+  public static void Press(byte vk, bool extended, int holdMs) {
+    byte scan = (byte)MapVirtualKey(vk, 0);
+    uint ext = extended ? 1u : 0u;
+    keybd_event(vk, scan, ext, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(holdMs);
+    keybd_event(vk, scan, ext | 2u, UIntPtr.Zero);
+  }
+}
+"@
+}
+[Drv]::SetProcessDPIAware() | Out-Null
+
+# The virtual pad (ViGEmBus driver + client library in work\vigem).
+$script:PadDll = "$script:Root\work\vigem\lib\netstandard2.0\Nefarius.ViGEm.Client.dll"
+$script:Pad = $null
+$script:PadMap = @{
+    enter = 'Start'; space = 'A'; backspace = 'B'; tab = 'Back'
+    up = 'Up'; down = 'Down'; left = 'Left'; right = 'Right'
+    w = 'Up'; s = 'Down'; a = 'Left'; d = 'Right'
+    l = 'X'; k = 'Y'; q = 'LeftShoulder'; e = 'RightShoulder'
+}
+if (-not ('XPad' -as [type])) {
+Add-Type -MemberDefinition '[DllImport("xinput1_4.dll")] public static extern int XInputGetState(int i, out long s);' -Name XPad -Namespace NavNative
+}
+function Nav-PadSlotTaken([int]$i) {
+    $st = 0L
+    return ([NavNative.XPad]::XInputGetState($i, [ref]$st) -eq 0)
+}
+# A pad server (work\padserver.ps1) keeps one virtual pad connected for a whole session; while it runs, presses are handed to it
+# and nothing connects or disconnects.
+function Nav-PadServerAlive {
+    $f = "$script:Root\work\pad.alive"
+    if (-not (Test-Path $f)) { return $false }
+    return (((Get-Date).Ticks - [int64](Get-Content $f)) -lt 30000000)
+}
+function Nav-PadConnect {
+    if ($script:Pad) { return }
+    if (Nav-PadServerAlive) { $script:Pad = 'server'; return }
+    # The game treats controller 1 (XInput slot 0) as the signed-in player; START from
+    # any other slot pops up a "sign in to save game data" question. A real pad in slot 0
+    # pushes the virtual one to slot 1, so refuse to run rather than mis-navigate.
+    if (Nav-PadSlotTaken 0) {
+        throw "A controller is already connected in XInput slot 0 (your real pad?). Turn it off or unplug it so the virtual pad can be player 1; otherwise the game asks to sign in."
+    }
+    Add-Type -Path $script:PadDll
+    $script:PadClient = New-Object Nefarius.ViGEm.Client.ViGEmClient
+    $script:Pad = $script:PadClient.CreateXbox360Controller()
+    $script:Pad.Connect()
+    Start-Sleep -Milliseconds 800     # the game notices a new pad on its next poll
+}
+function Nav-PadDisconnect {
+    if ($script:Pad -eq 'server') { $script:Pad = $null; return }
+    if ($script:Pad) { $script:Pad.Disconnect(); $script:Pad = $null }
+}
+function Nav-PadPress([string]$Name) {
+    if ($script:Pad -eq 'server') {
+        $dir = "$script:Root\work"
+        Remove-Item "$dir\pad.done" -ErrorAction SilentlyContinue
+        Set-Content "$dir\pad.cmd" "$Name,WaitMs=0"
+        $end = (Get-Date).AddSeconds(10)
+        while (-not (Test-Path "$dir\pad.done") -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 20 }
+        Start-Sleep -Milliseconds 110
+        return
+    }
+    $btn = [Nefarius.ViGEm.Client.Targets.Xbox360.Xbox360Button]
+    $b = $null
+    foreach ($f in $btn.GetFields('Public,Static')) { if ($f.Name -ieq $Name) { $b = $f.GetValue($null) } }
+    if ($null -eq $b) { "unknown pad button '$Name'"; return }
+    $script:Pad.SetButtonState($b, $true)
+    Start-Sleep -Milliseconds 70
+    $script:Pad.SetButtonState($b, $false)
+    Start-Sleep -Milliseconds 110
+}
+
+$script:Vk = @{ enter = 0x0D; space = 0x20; backspace = 0x08; esc = 0x1B; tab = 0x09
+                up = 0x26; down = 0x28; left = 0x25; right = 0x27 }
+1..12 | ForEach-Object { $script:Vk["f$_"] = 0x6F + $_ }
+$script:Extended = @('up', 'down', 'left', 'right')
+
+# NAV_PID picks one of several running copies (two-copy multiplayer tests).
+function Nav-Game { if ($env:NAV_PID) { Get-Process -Id ([int]$env:NAV_PID) -ErrorAction SilentlyContinue } else { Get-Process $script:Game -ErrorAction SilentlyContinue | Select-Object -First 1 } }
+
+function Nav-Stop { Get-Process $script:Game -ErrorAction SilentlyContinue | Stop-Process -Force }
+
+function Nav-Launch([string[]]$GameArgs = @()) {
+    Nav-Stop
+    Start-Sleep -Milliseconds 500
+    Remove-Item "$script:Root\$script:Game\run.log" -ErrorAction SilentlyContinue
+    $launch = @{ FilePath = "$script:Build\$script:Game.exe"; WorkingDirectory = $script:Build }
+    if ($GameArgs.Count) { $launch.ArgumentList = $GameArgs }
+    Start-Process @launch | Out-Null
+}
+
+function Nav-Focus {
+    $p = Nav-Game
+    if (-not $p) { return $false }
+    if ([Drv]::GetForegroundWindow() -ne $p.MainWindowHandle) {
+        [Drv]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
+        Start-Sleep -Milliseconds 200
+    }
+    return $true
+}
+
+# The game only listens to the keyboard while Windows says it has the focus, so
+# the script takes the focus for the moment of each key press and hands it back to
+# the window the person was using (waits and polling in between leave it alone).
+function Nav-Strokes([string]$Keys) {
+    $prev = [IntPtr]::Zero
+    foreach ($item in $Keys.Split(',')) {
+        $k = $item.Trim().ToLower()
+        $game = Nav-Game
+        if (-not $game) { "game is not running (stopped at '$item')"; break }
+        if ($k -like 'wait:*') {
+            if ($prev -ne [IntPtr]::Zero) { [Drv]::SetForegroundWindow($prev) | Out-Null; $prev = [IntPtr]::Zero }
+            Start-Sleep -Milliseconds ([int]([double]$k.Substring(5) * 1000)); continue
+        }
+        $code = if ($script:Vk.ContainsKey($k)) { $script:Vk[$k] } elseif ($k.Length -eq 1) { [int][char]$k.ToUpper() } else { $null }
+        if ($null -eq $code) { "unknown key '$item'"; continue }
+        $now = [Drv]::GetForegroundWindow()
+        if ($now -ne $game.MainWindowHandle) {
+            if ($prev -eq [IntPtr]::Zero) { $prev = $now }
+            [Drv]::SetForegroundWindow($game.MainWindowHandle) | Out-Null
+            Start-Sleep -Milliseconds 120
+        }
+        [Drv]::Press([byte]$code, ($script:Extended -contains $k), 70)
+        Start-Sleep -Milliseconds 140
+    }
+    if ($prev -ne [IntPtr]::Zero) { [Drv]::SetForegroundWindow($prev) | Out-Null }
+}
+
+function Nav-Rect {
+    $p = Nav-Game
+    if (-not $p) { return $null }
+    $r = New-Object Drv+RECT
+    [Drv]::GetWindowRect($p.MainWindowHandle, [ref]$r) | Out-Null
+    return $r
+}
+
+function Nav-Probe([int]$x, [int]$y) {
+    $r = Nav-Rect
+    if (-not $r) { return $null }
+    $bmp = New-Object Drawing.Bitmap 1, 1
+    $g = [Drawing.Graphics]::FromImage($bmp)
+    $g.CopyFromScreen($r.L + 2 * $x, $r.T + 2 * $y, 0, 0, $bmp.Size)
+    $c = $bmp.GetPixel(0, 0)
+    $g.Dispose(); $bmp.Dispose()
+    return @([int]$c.R, [int]$c.G, [int]$c.B)
+}
+
+function Nav-Lit([int]$x, [int]$y) {
+    $c = Nav-Probe $x $y
+    # Orange, even while it fades in: red clearly above green and blue.
+    # Unlit buttons are neutral grey (r ~ g ~ b); the highlight is orange-brown even while
+    # it fades in dim, so look for red clearly above blue and above green, not for brightness.
+    return ($null -ne $c -and $c[0] -ge 45 -and ($c[0] - $c[2]) -ge 14 -and $c[0] -ge 1.15 * $c[1])
+}
+
+function Nav-Shot([string]$Name, [switch]$Full) {
+    if (-not (Nav-Game)) { "game is not running; no screenshot"; return }
+    $r = Nav-Rect
+    $w = $r.R - $r.L; $h = $r.B - $r.T
+    $bmp = New-Object Drawing.Bitmap $w, $h
+    $g = [Drawing.Graphics]::FromImage($bmp)
+    $g.CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size)
+    $out = "$script:Root\work\$Name.png"
+    if ($Full) {
+        $bmp.Save($out)
+    } else {
+        # Half size is plenty for reading menus and keeps the files small.
+        $small = New-Object Drawing.Bitmap $bmp, ([int]($w / 2)), ([int]($h / 2))
+        $small.Save($out); $small.Dispose()
+    }
+    $g.Dispose(); $bmp.Dispose()
+    "shot -> $out"
+}
+
+function Nav-Keys([string]$Keys) {
+    Nav-PadConnect
+    foreach ($item in $Keys.Split(',')) {
+        $k = $item.Trim().ToLower()
+        if (-not (Nav-Game)) { "game is not running (stopped at '$item')"; break }
+        if ($k -like 'wait:*') { Start-Sleep -Milliseconds ([int]([double]$k.Substring(5) * 1000)); continue }
+        if ($k -like 'kb:*') { Nav-Strokes $k.Substring(3); continue }
+        if ($k -like 'pad:*') { Nav-PadPress $k.Substring(4); continue }
+        if ($script:PadMap.ContainsKey($k)) { Nav-PadPress $script:PadMap[$k]; continue }
+        "unknown key '$item'"
+    }
+}

@@ -1,6 +1,6 @@
 # Armored Core: For Answer: two copies of the game on one PC for SYSTEM LINK
 # tests. Copy A (127.0.0.2) runs on the real player folder, copy B (127.0.0.3)
-# on a copy of it in C:\Users\GW2\acfa_prof_b with the next profile ID.
+# on a copy of it in %USERPROFILE%\acfa_prof_b with the next profile ID.
 #
 #   tools\fa_mp2.ps1            launch both and bring each to the MULTI menu with the mouse
 #   tools\fa_mp2.ps1 -NoDrive   launch only
@@ -10,7 +10,7 @@
 #                               B is started without the list of addresses to search; it sets A's address on the
 #                               System menu's NETWORK page (typed on the keyboard) before ENTER MATCH
 #
-# Logs: A acfa\run.log, B C:\Users\GW2\acfa_prof_b\b.log. The windows are
+# Logs: A acfa\run.log, B %USERPROFILE%\acfa_prof_b\b.log. The windows are
 # 1280x720 and share the mouse, so do not touch it meanwhile. To drive one copy
 # afterwards: $env:NAV_PID / $env:NAV_LOG (printed at the end), then dot-source
 # tools\fa_nav.ps1.
@@ -19,7 +19,7 @@ if ($Join) { $Create = $true }
 $root = Split-Path $PSScriptRoot -Parent
 $exe = "$root\acfa\out\build\win-amd64-relwithdebinfo\acfa.exe"
 $dir = Split-Path $exe
-$profB = 'C:\Users\GW2\acfa_prof_b'
+$profB = "$env:USERPROFILE\acfa_prof_b"
 $saved = "$env:USERPROFILE\Saved Games\Armored Core For Answer"
 Get-Process acfa -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Seconds 1
@@ -36,7 +36,7 @@ $a = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList
 Start-Sleep -Seconds 12
 # (--user_data_root skips the settings file, so B gets what it needs here.)
 $argsB = $common + @(
-    "--user_data_root=$profB", '--log_file=C:/Users/GW2/acfa_prof_b/b.log', '--log_level=debug', '--gpu_plugin=xenos',
+    "--user_data_root=$profB", "--log_file=$($profB -replace '\\','/')/b.log", '--log_level=debug', '--gpu_plugin=xenos',
     '--input_backend=xinput', '--video_mode_width=1280', '--video_mode_height=720', '--render_target_path_d3d12=rov',
     '--readback_resolve=fast', '--acfa_net_ip=127.0.0.3', '--acfa_xuid_offset=1')
 if (-not $TypeAddress) { $argsB += $peers }

@@ -1,0 +1,17 @@
+# --- Copyrighted game material: never commit ---
+/iso/
+/game_fa/
+/work/
+/downloads/
+/backups/
+
+# Recompiled game code (derived from default.xex) and everything built from it
+/acfa/generated/default/
+/acfa/out/
+
+# --- Re-downloadable / machine-local ---
+/sdk/
+*.log
+/acfa/codegen_console.txt
+CMakeUserPresets.json
+__pycache__/

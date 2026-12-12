@@ -2,7 +2,7 @@
 
 This port needs your own copy of the game (Xbox 360, USA). It ships with no
 game code or game files: you build it once from your disc image (see the
-[README](../README.md#armored-core-for-answer)).
+[README](../README.md#building)).
 
 It is younger than the Armored Core 4 port. What works and what has only been
 looked at by its own test tools is in [ROADMAP.md](ROADMAP.md); nothing here
