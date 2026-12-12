@@ -57,6 +57,35 @@ yet.
 - [x] A menu test suite, `tools\fa_menu_suite.ps1` (last run whole on 0.5.19, 415 checks), a lobby test, `tools\fa_lobby.ps1` (10 checks), and player instructions ([PLAYING.md](PLAYING.md))
 - [x] Builds from a clean clone by the README's steps (code generation 89 s, build 137 s on this PC), and that build runs
 
+## Planned: matchmaking
+
+Finding and joining matches over the internet without typing a player's
+address. The server is shared with the Armored Core 4 port (`server/` in its
+repository).
+
+- [x] The server keeps a list of rooms, a ranking and pilot pages for each game, and counts results over several matches in one room (14 unit tests; not on the NAS yet)
+- [x] Written, not tried in the game: hosting lists the room, QUICK MATCH and CUSTOM MATCH search the rooms listed, results are reported
+- [ ] Two copies on one PC through a server: QUICK MATCH, CUSTOM MATCH with its conditions and room list, a full room off the list, a counted result, a rematch counted
+- [ ] LEADERBOARDS and a pilot's page, with the results of those matches; then the game's own ranking board fed by the server, as in the Armored Core 4 port
+- [ ] Three and four players, a team match
+- [ ] The server updated on the NAS (its database backed up first)
+- [ ] Two PCs on two networks, the host with its port forwarded
+- [ ] Hosting without forwarding a port: the server introduces the two players to each other (UDP hole punching; the one-port connection of 0.5.22 makes it possible), with the host's forwarded port as the fallback
+- [ ] Decide where a server for everybody runs, and make its address the default
+
+## Planned: co-op
+
+The missions for two players: PARTNERSHIP in the mission menu and COOPERATION
+in MULTIPLAYER's ONLINE. On the console both need Xbox Live.
+
+- [x] Written, not tried in the game: COOPERATION's two buttons (create, look for a partner) over ONLINE's connection, by address or server
+- [ ] Two copies on one PC: a mission chosen, a partner found, the lobby, the sortie, the mission played to its end, its result screen, back to the lobby
+- [ ] PARTNERSHIP in the mission menu, which is greyed out without Xbox Live: the same over ONLINE
+- [ ] What the game asks of both players (the mission finished before, the same regulation) and what it says when that is missing
+- [ ] Co-op rooms and versus rooms told apart on the server's list
+- [ ] The mouse on the co-op screens
+- [ ] Two PCs on two networks
+
 ## Not done yet
 
 - [ ] The keyboard's keys in a mission have not been watched (the test tools do not press the PC's keys).

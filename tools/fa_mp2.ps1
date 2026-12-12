@@ -38,22 +38,25 @@ $peers = @('--acfa_net_peers=127.0.0.2,127.0.0.3')
 $onlineA = @(); $onlineB = @()
 if ($Online) {
     $peers = @()
-    $dirA = "$env:TEMP\acfa_online_a"     # (A's online.txt and online_key.txt: not the player's own)
-    Remove-Item $dirA, "$profB\online.txt", "$profB\online_key.txt" -Recurse -ErrorAction SilentlyContinue
-    New-Item -ItemType Directory -Force $dirA | Out-Null
+    $dirA = "$env:USERPROFILE\acfa_prof_a"     # (A plays on a copy too: nothing of the player's own is touched)
+    if (-not (Test-Path "$dirA\B13EBABEBABEBABE")) {
+        New-Item -ItemType Directory -Force $dirA | Out-Null
+        Copy-Item "$saved\B13EBABEBABEBABE" "$dirA\B13EBABEBABEBABE" -Recurse
+    }
+    Remove-Item "$dirA\online*.txt", "$profB\online*.txt" -ErrorAction SilentlyContinue
     "mode=$(if ($Server) { 2 } else { 0 })`naddress=127.0.0.1`nport=5003`nserver=$Server`nlist=$(if ($Server) { 1 } else { 0 })" |
         Set-Content "$dirA\online.txt", "$profB\online.txt" -Encoding ascii
     $both = @('--acfa_online_ask=false', '--acfa_online_bind=127.0.0.1', '--acfa_online_mm_host=127.0.0.1')
-    $onlineA = $both + "--acfa_online_dir=$($dirA -replace '\\','/')" + '--acfa_online_name=PilotA'
-    $onlineB = $both + "--acfa_online_dir=$($profB -replace '\\','/')" + '--acfa_online_name=PilotB'
+    $onlineA = $both + '--acfa_online_name=PilotA'
+    $onlineB = $both + '--acfa_online_name=PilotB'
 }
+# (--user_data_root skips the settings file, so a copy with a folder of its own gets what it needs here.)
+$alone = @('--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput', '--video_mode_width=1280', '--video_mode_height=720',
+           '--render_target_path_d3d12=rov', '--readback_resolve=fast')
+if ($Online) { $onlineA += $alone + "--user_data_root=$dirA" + "--log_file=`"$($root -replace '\\','/')/acfa/run.log`"" }
 $a = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList ($common + $peers + $onlineA + '--acfa_net_ip=127.0.0.2')
 Start-Sleep -Seconds 12
-# (--user_data_root skips the settings file, so B gets what it needs here.)
-$argsB = $common + @(
-    "--user_data_root=$profB", "--log_file=$($profB -replace '\\','/')/b.log", '--log_level=debug', '--gpu_plugin=xenos',
-    '--input_backend=xinput', '--video_mode_width=1280', '--video_mode_height=720', '--render_target_path_d3d12=rov',
-    '--readback_resolve=fast', '--acfa_net_ip=127.0.0.3', '--acfa_xuid_offset=1')
+$argsB = $common + $alone + @("--user_data_root=$profB", "--log_file=$($profB -replace '\\','/')/b.log", '--acfa_net_ip=127.0.0.3', '--acfa_xuid_offset=1')
 if (-not $TypeAddress) { $argsB += $peers }
 $argsB += $onlineB
 $b = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList $argsB
@@ -67,7 +70,7 @@ function Use-Copy([string]$which) {
 foreach ($which in 'A', 'B') {
     Use-Copy $which
     . "$PSScriptRoot\fa_nav.ps1"
-    if (-not (Fa-MouseTitle -NoLaunch)) { "${which}: the title menu did not come up"; continue }
+    if (-not (Fa-MouseTitle -NoLaunch)) { "${which}: the title menu did not come up"; return }
     Fa-Click 640 508                       # MULTIPLAYER
     Start-Sleep -Seconds 6
     Fa-Click 745 473                       # NO on "Load game progress?" (the preset AC is used)

@@ -6,7 +6,8 @@
 // fade-in and with its fade-out, and the rating's takes no button at all.)
 //
 // The opening movie is a scene too. When its file cannot be opened the game goes on as if it had ended; acfa_skip_intro takes
-// that way. Both are by scene number, so the other scenes made from the same classes (chapter movies) are left alone.
+// that way. (The scene is still drawn until the next one is there, and drawing a movie that was never opened crashes, so that
+// is left out.) Both are by scene number, so the other scenes made from the same classes (chapter movies) are left alone.
 
 #include "acfa_intro.h"
 
@@ -26,11 +27,12 @@ REXCVAR_DEFINE_BOOL(acfa_skip_intro, false, "ACFA", "Start at the title screen: 
 REX_EXTERN(__imp__sub_823CA3B8);  // a logo: every frame (scene, seconds in f1)
 REX_EXTERN(__imp__sub_82354938);  // a scene's parent: go to another scene (parent, scene, fade-out seconds in f1, fade-in seconds in f2)
 REX_EXTERN(__imp__sub_823B7440);  // a movie's scene: open the movie (scene)
+REX_EXTERN(__imp__sub_823B7508);  // a movie's scene: draw the movie (scene, where)
 REX_EXTERN(sub_82354738);         // a scene: tell its parent it is done (scene, how)
 
 namespace {
 
-constexpr uint32_t kSceneNumber = 0x04, kElapsed = 0x90, kTimeToLive = 0x94;
+constexpr uint32_t kSceneNumber = 0x04, kElapsed = 0x90, kTimeToLive = 0x94, kMovieOpened = 0x148;
 constexpr uint32_t kFirstLogo = 0x4B1, kLastLogo = 0x4B3, kOpeningMovie = 0x4B4;
 
 using Clock = std::chrono::steady_clock;
@@ -85,4 +87,10 @@ REX_HOOK_RAW(sub_823B7440) {
     return;
   }
   __imp__sub_823B7440(ctx, base);
+}
+
+REX_HOOK_RAW(sub_823B7508) {
+  const uint32_t scene = ctx.r3.u32;
+  if (Load32(base, scene + kSceneNumber) == kOpeningMovie && Load32(base, scene + kMovieOpened) != 1) return;
+  __imp__sub_823B7508(ctx, base);
 }

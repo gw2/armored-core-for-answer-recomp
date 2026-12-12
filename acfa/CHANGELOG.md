@@ -39,7 +39,14 @@ game's code; it builds, and NOTHING of it has been tried in the game yet.
 - Settings: `acfa_online`, `acfa_online_name` (the name on the server);
   `online.txt` and `online_key.txt` next to the saves keep the last connection
   and this player's key on the server.
-- Test: `tools\fa_mp2.ps1 -Online -Join [-Quick] [-Server ...]` (not run yet).
+- Test: `tools\fa_mp2.ps1 -Online -Join [-Quick] [-Server ...]`.
+  Run once: both copies crashed at the start, because the skipped opening
+  movie was still drawn for a moment without having been opened. Fixed, not
+  run again yet.
+- The test tools' mouse helpers press nothing unless the game's window is in
+  front and under the pointer. (In that run they went on clicking after the
+  game had gone.)
+- ROADMAP: matchmaking and co-op have plans of their own.
 
 ## 0.5.21 – 2026-12-12
 

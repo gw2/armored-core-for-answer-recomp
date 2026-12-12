@@ -70,14 +70,37 @@ function Fa-MouseTo([double]$x, [double]$y) {
     [FaMs.Ms]::SetCursorPos($p[0], $p[1]) | Out-Null
     Start-Sleep -Milliseconds 250
 }
+# Whether a click would land in the game: its window is there, in front, and the pointer is on it. Anything else on the
+# screen is the user's, so every button press here asks first. (2026-12-12: the game had not started, and clicks went to
+# whatever was under the pointer.)
+Add-Type -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)] public struct P { public int X, Y; }
+[DllImport("user32.dll")] public static extern bool GetCursorPos(out P p);
+[DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(P p);
+[DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
+'@ -Name At -Namespace FaMs -ErrorAction SilentlyContinue
+function Fa-OnGame {
+    $g = Nav-Game
+    if (-not $g -or $g.MainWindowHandle -eq [IntPtr]::Zero) { Write-Warning 'no click: the game is not running'; return $false }
+    $p = New-Object FaMs.At+P
+    [FaMs.At]::GetCursorPos([ref]$p) | Out-Null
+    $under = [FaMs.At]::GetAncestor([FaMs.At]::WindowFromPoint($p), 2)
+    if ($under -ne $g.MainWindowHandle -or [Drv]::GetForegroundWindow() -ne $g.MainWindowHandle) {
+        Write-Warning 'no click: the pointer is not on the game, or the game is not in front'
+        return $false
+    }
+    return $true
+}
 function Fa-Click([double]$x = -1, [double]$y = -1) {
     if ($x -ge 0) { Fa-MouseTo $x $y }
+    if (-not (Fa-OnGame)) { return }
     [FaMs.Ms]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [FaMs.Ms]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 300
 }
 # Presses the left button at one place, moves to another with it held, and lets go.
 function Fa-Drag([double]$x1, [double]$y1, [double]$x2, [double]$y2) {
     Fa-MouseTo $x1 $y1
+    if (-not (Fa-OnGame)) { return }
     [FaMs.Ms]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 150
     for ($i = 1; $i -le 8; $i++) {
         $p = Fa-Point ($x1 + ($x2 - $x1) * $i / 8) ($y1 + ($y2 - $y1) * $i / 8)
@@ -87,12 +110,12 @@ function Fa-Drag([double]$x1, [double]$y1, [double]$x2, [double]$y2) {
     [FaMs.Ms]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300
 }
 function Fa-RightClick {
-    if (-not (Nav-Focus)) { return }
+    if (-not (Nav-Focus) -or -not (Fa-OnGame)) { return }
     [FaMs.Ms]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [FaMs.Ms]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 300
 }
 function Fa-Wheel([int]$Notches) {
-    if (-not (Nav-Focus)) { return }
+    if (-not (Nav-Focus) -or -not (Fa-OnGame)) { return }
     [FaMs.Ms]::mouse_event(0x800, 0, 0, $Notches * 120, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300
 }
 function Fa-MousePark { Fa-MouseTo 1270 715 }
@@ -121,8 +144,8 @@ function Fa-LogSince([string]$After, [int]$Max = 80, [string]$Pattern = 'mouse m
 # Has the game log the top dialog's controls again (needs --acfa_log_mouse_menu=true).
 function Fa-Dump { Fa-MouseTo 300 300; Start-Sleep -Milliseconds 200; Fa-MouseTo 2 2; Start-Sleep -Milliseconds 400 }
 # The mouse's other buttons: middle (the game's Y), back side button (X), forward side button (START).
-function Fa-MiddleClick { if (-not (Nav-Focus)) { return }; [FaMs.Ms]::mouse_event(0x20, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [FaMs.Ms]::mouse_event(0x40, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300 }
-function Fa-SideClick([int]$Button = 1) { if (-not (Nav-Focus)) { return }; [FaMs.Ms]::mouse_event(0x80, 0, 0, $Button, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [FaMs.Ms]::mouse_event(0x100, 0, 0, $Button, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300 }
+function Fa-MiddleClick { if (-not (Nav-Focus) -or -not (Fa-OnGame)) { return }; [FaMs.Ms]::mouse_event(0x20, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [FaMs.Ms]::mouse_event(0x40, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300 }
+function Fa-SideClick([int]$Button = 1) { if (-not (Nav-Focus) -or -not (Fa-OnGame)) { return }; [FaMs.Ms]::mouse_event(0x80, 0, 0, $Button, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [FaMs.Ms]::mouse_event(0x100, 0, 0, $Button, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300 }
 
 # A Windows Security question (the firewall asking about acfa.exe when the game
 # first listens on the network, say) is the user's to answer, never a test's.
