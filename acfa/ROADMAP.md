@@ -63,13 +63,13 @@ Finding and joining matches over the internet without typing a player's
 address. The server is shared with the Armored Core 4 port (`server/` in its
 repository).
 
-- [x] The server keeps a list of rooms, a ranking and pilot pages for each game, and counts results over several matches in one room (14 unit tests; not on the NAS yet)
+- [x] The server keeps a list of rooms, a ranking and pilot pages for each game, and counts results over several matches in one room (14 unit tests)
 - [x] Hosting lists the room, QUICK MATCH and CUSTOM MATCH search the rooms listed, results are reported
 - [x] Two copies on one PC through a server: QUICK MATCH, CUSTOM MATCH with its conditions and room list, a full room off the list, a counted result, a rematch counted
 - [x] The game's own LEADERBOARD fed by the server, and a pilot's page, as in the Armored Core 4 port
 - [x] Three players in one room, the two who joined reaching each other through the host
 - [ ] Four players and more, a team match
-- [ ] The server updated on the NAS (its database backed up first)
+- [x] The server updated on the NAS (2026-12-12; its database backed up first)
 - [ ] Two PCs on two networks, the host with its port forwarded
 - [ ] Hosting without forwarding a port: the server introduces the two players to each other (UDP hole punching; the one-port connection of 0.5.22 makes it possible), with the host's forwarded port as the fallback
 - [ ] Decide where a server for everybody runs, and make its address the default
