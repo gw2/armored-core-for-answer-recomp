@@ -201,15 +201,13 @@ REX_HOOK_RAW(sub_821DD3A8) {
 // The "+0x188" flag (latest file downloaded from Xbox Live, which gates the
 // online menus) is left alone unless ONLINE is on.
 REXCVAR_DECLARE(bool, acfa_online);
-REXCVAR_DECLARE(std::string, user_data_root);
 REX_EXTERN(sub_823DFB50);  // TitleScene::SetState(this, state)
 
 namespace {
 // Is there a regulation save in any profile of the player's folder?
 bool RegulationSaveInstalled() {
   std::error_code ec;
-  std::filesystem::path root = REXCVAR_GET(user_data_root);
-  if (root.empty()) root = AcfaUserDataRoot();
+  const std::filesystem::path root = AcfaPlayerFolder();
   if (root.empty()) return false;
   for (const auto& profile : std::filesystem::directory_iterator(root, ec)) {
     if (std::filesystem::is_regular_file(profile.path() / "465307DA" / "00000001" / "REGULAT0000" / "REGU.DAT", ec)) {

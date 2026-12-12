@@ -29,6 +29,16 @@ void AcfaTunnelJoin(uint32_t address);
 // Where a copy known by `address` is (ip 0: not heard from).
 AcfaEndpoint AcfaTunnelWhere(uint32_t address);
 
+// What a search is told about a room besides the game's own answer: how many pilots are in it and who made it.
+struct AcfaTunnelRoom {
+  uint32_t pilots = 0;
+  std::u16string host;
+};
+// A host's: asked whenever somebody searches (on the connection's own thread).
+void AcfaTunnelSetRoom(std::function<AcfaTunnelRoom()> look);
+// What the copy known by `address` said of its room (no pilots: nothing).
+AcfaTunnelRoom AcfaTunnelRoomOf(uint32_t address);
+
 // The game's datagrams (addresses in host order). Receive returns the size, or -1 when nothing is waiting for that port.
 void AcfaTunnelSend(uint16_t from_port, uint32_t to, uint16_t to_port, const uint8_t* data, uint32_t size);
 int AcfaTunnelReceive(uint16_t port, uint8_t* data, uint32_t size, uint32_t* from, uint16_t* from_port);

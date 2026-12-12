@@ -16,6 +16,9 @@
 // who joins has sent first, so the answers find the way back through the router; only the host needs its port forwarded.
 // Players who joined the same host have never sent each other anything, so what they have for each other goes to the host,
 // which passes it on.
+//
+// A host answers a search with a datagram of its own as well, for the list of rooms ("2 / 4", who made it), which Xbox Live knew and
+// SYSTEM LINK's answer does not say: "AFTR", its address, the number of pilots, the letters in the host's name, the name (UTF-16).
 
 #include "acfa_tunnel.h"
 
@@ -46,6 +49,8 @@ namespace {
 using Clock = std::chrono::steady_clock;
 
 constexpr uint8_t kMagic[4] = {'A', 'F', 'T', '1'};
+constexpr uint8_t kRoomMagic[4] = {'A', 'F', 'T', 'R'};
+constexpr uint32_t kRoomHeader = 10, kMostLetters = 31;
 constexpr uint32_t kHeader = 16;
 constexpr uint32_t kMaxDatagram = 4096;       // (the largest seen is about 300 bytes)
 constexpr uint32_t kBroadcast = 0xFFFFFFFFu;
@@ -61,6 +66,7 @@ struct Packet {
 struct Peer {
   AcfaEndpoint at;
   Clock::time_point heard;
+  AcfaTunnelRoom room;
 };
 
 std::mutex g_mutex;  // everything below
@@ -72,6 +78,7 @@ bool g_hosting = false;
 std::vector<AcfaEndpoint> g_hosts;
 std::map<uint32_t, Peer> g_peers;
 std::map<uint16_t, std::deque<Packet>> g_waiting;
+std::function<AcfaTunnelRoom()> g_room;
 std::atomic<bool> g_open{false};
 
 uint32_t Get32(const uint8_t* p) { return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | p[3]; }
@@ -112,15 +119,45 @@ bool Heard(uint32_t address, const AcfaEndpoint& at) {
     std::erase_if(g_peers, [now](const auto& p) { return now - p.second.heard > kPeerForgotten; });
     if (g_peers.size() >= kMaxPeers) return false;
     REXLOG_INFO("[acfa] tunnel: {} is at {}", Text({address, 0}), Text(at));
-    g_peers[address] = {at, now};
+    g_peers[address] = {at, now, {}};
     return true;
   }
   if (!(it->second.at == at)) REXLOG_INFO("[acfa] tunnel: {} is now at {}", Text({address, 0}), Text(at));
-  it->second = {at, now};
+  it->second.at = at;
+  it->second.heard = now;
   return true;
 }
 
+// (with g_mutex held)
+void TellRoom(const AcfaEndpoint& to) {
+  const AcfaTunnelRoom room = g_room();
+  const size_t letters = std::min<size_t>(room.host.size(), kMostLetters);
+  std::vector<uint8_t> out(kRoomHeader + letters * 2);
+  std::memcpy(out.data(), kRoomMagic, sizeof kRoomMagic);
+  Put32(&out[4], g_address);
+  out[8] = uint8_t(room.pilots);
+  out[9] = uint8_t(letters);
+  for (size_t i = 0; i < letters; ++i) Put16(&out[kRoomHeader + i * 2], uint16_t(room.host[i]));
+  SendTo(to, out.data(), out.size());
+}
+
+void RoomTold(const uint8_t* p, int size, const AcfaEndpoint& at) {
+  const uint32_t letters = p[9];
+  if (letters > kMostLetters || size < int(kRoomHeader + letters * 2)) return;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  const uint32_t from = Get32(p + 4);
+  if (from == g_address || !Heard(from, at)) return;
+  AcfaTunnelRoom& room = g_peers[from].room;
+  room.pilots = p[8];
+  room.host.clear();
+  for (uint32_t i = 0; i < letters; ++i) room.host.push_back(char16_t(Get16(p + kRoomHeader + i * 2)));
+}
+
 void Arrived(const uint8_t* p, int size, const AcfaEndpoint& at) {
+  if (size >= int(kRoomHeader) && std::memcmp(p, kRoomMagic, sizeof kRoomMagic) == 0) {
+    RoomTold(p, size, at);
+    return;
+  }
   if (size < int(kHeader) || std::memcmp(p, kMagic, sizeof kMagic) != 0) return;
   const uint32_t from = Get32(p + 4), to = Get32(p + 8);
   std::lock_guard<std::mutex> lock(g_mutex);
@@ -131,6 +168,7 @@ void Arrived(const uint8_t* p, int size, const AcfaEndpoint& at) {
     if (g_hosting && it != g_peers.end() && !(it->second.at == at)) SendTo(it->second.at, p, size_t(size));
     return;
   }
+  if (to == kBroadcast && g_hosting && g_room) TellRoom(at);
   auto& queue = g_waiting[Get16(p + 14)];
   if (queue.size() >= kMaxQueued) queue.pop_front();
   queue.push_back({from, Get16(p + 12), std::vector<uint8_t>(p + kHeader, p + size)});
@@ -207,6 +245,7 @@ void AcfaTunnelClose() {
     g_hosts.clear();
     g_peers.clear();
     g_waiting.clear();
+    g_room = nullptr;
     thread = std::move(g_thread);
   }
   if (thread.joinable()) thread.join();
@@ -241,6 +280,17 @@ AcfaEndpoint AcfaTunnelWhere(uint32_t address) {
   std::lock_guard<std::mutex> lock(g_mutex);
   const auto it = g_peers.find(address);
   return it == g_peers.end() ? AcfaEndpoint{} : it->second.at;
+}
+
+void AcfaTunnelSetRoom(std::function<AcfaTunnelRoom()> look) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  g_room = std::move(look);
+}
+
+AcfaTunnelRoom AcfaTunnelRoomOf(uint32_t address) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  const auto it = g_peers.find(address);
+  return it == g_peers.end() ? AcfaTunnelRoom{} : it->second.room;
 }
 
 void AcfaTunnelSend(uint16_t from_port, uint32_t to, uint16_t to_port, const uint8_t* data, uint32_t size) {

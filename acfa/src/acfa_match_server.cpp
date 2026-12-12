@@ -22,8 +22,7 @@
 
 #include "acfa_userdata.h"
 
-REXCVAR_DEFINE_STRING(acfa_online_name, "Pilot", "ACFA", "ONLINE: the name the matchmaking server knows this player by (1 to 24 letters, digits, space . _ -)");
-REXCVAR_DEFINE_STRING(acfa_online_dir, "", "ACFA", "Testing: keep online.txt and online_key.txt in this folder instead of next to the saves (two copies on one PC)");
+REXCVAR_DEFINE_STRING(acfa_online_name, "", "ACFA", "ONLINE: the name the matchmaking server knows this player by (1 to 24 letters, digits, space . _ -; empty: the pilot's name)");
 
 namespace {
 
@@ -129,12 +128,15 @@ void ReadTotals(const std::string& json, AcfaBoardRow* row) {
   row->best_ap = Number(json, "best_ap");
 }
 
+std::mutex g_pilot_mutex;
+std::string g_pilot;  // the pilot's name in the game
+
 // This player's key on the server: registered on first use, kept in online_key.txt next to the saves, for that server.
 std::string PlayerKey(const std::string& server, std::string* error) {
   static std::mutex mutex;
   std::lock_guard<std::mutex> lock(mutex);
-  const std::string dir = REXCVAR_GET(acfa_online_dir), base = Base(server);
-  const std::filesystem::path root = dir.empty() ? AcfaUserDataRoot() : std::filesystem::path(dir);
+  const std::string base = Base(server);
+  const std::filesystem::path root = AcfaPlayerFolder();
   const std::filesystem::path file = root.empty() ? std::filesystem::path() : root / "online_key.txt";
   std::string kept_for, key, line;
   if (!file.empty()) {
@@ -145,8 +147,12 @@ std::string PlayerKey(const std::string& server, std::string* error) {
     }
   }
   if (!key.empty() && kept_for == base) return key;
-  std::string name;
-  for (char c : REXCVAR_GET(acfa_online_name))
+  std::string name, wanted = REXCVAR_GET(acfa_online_name);
+  if (wanted.empty()) {
+    std::lock_guard<std::mutex> pilot(g_pilot_mutex);
+    wanted = g_pilot;
+  }
+  for (char c : wanted)
     if (isalnum(uint8_t(c)) || c == ' ' || c == '.' || c == '_' || c == '-') name.push_back(c);
   if (name.find_first_not_of(' ') == std::string::npos) name = "Pilot";
   const Reply r = Http("POST", base, "/v1/players", "", "{\"name\": \"" + name.substr(0, 24) + "\"}");
@@ -172,6 +178,11 @@ Room g_room;
 int g_listing = 0;  // which ListRoom is the latest (0: none)
 
 }  // namespace
+
+void AcfaServerPilotName(const std::string& name) {
+  std::lock_guard<std::mutex> lock(g_pilot_mutex);
+  g_pilot = name;
+}
 
 std::string AcfaServerMatches(const std::string& server, std::vector<AcfaListedMatch>* out) {
   std::string error;

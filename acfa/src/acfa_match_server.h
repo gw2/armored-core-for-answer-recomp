@@ -12,6 +12,9 @@
 // All of these wait for the server: never call them on a game thread. `server` is "http://host:port" or just "host:port".
 // Each returns "" or what went wrong, in words for the player.
 
+// The pilot's name in the game: what the server is told when acfa_online_name is empty.
+void AcfaServerPilotName(const std::string& name);
+
 struct AcfaListedMatch {
   std::string id, host;  // host: its address as the server saw it
   int port = 0;

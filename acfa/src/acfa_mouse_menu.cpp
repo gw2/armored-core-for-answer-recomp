@@ -83,6 +83,7 @@ REXCVAR_DECLARE(int32_t, video_mode_height);
 
 REX_EXTERN(sub_826454C0);  // dialog: put the highlight on a control(dialog, control)
 REX_EXTERN(sub_82643278);  // dialog: press the control with this id(dialog, id)
+REX_EXTERN(sub_823BC6B8);  // the ranking scene: the input goes from the list to the buttons, or back (scene)
 REX_EXTERN(sub_82646FE0);  // control: get its rectangle(out, control)
 REX_EXTERN(sub_821D0790);  // operator new(size, file, line)
 REX_EXTERN(sub_8242B488);  // grid: move the selection(out, grid, position {x, y}, by {dx, dy})
@@ -1238,6 +1239,41 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
     if (log) REXLOG_INFO("[acfa] mouse menu: click on {} (Y)", Load32(base, dialog) == kSchematicSheetClass ? "the schematic's sheet" : "SWITCH");
     QueueKey(kKeyY);
     return;
+  }
+  // LEADERBOARD: the list is a dialog of its own under the one with SEARCH and EXIT, and the scene keeps which of the two has the
+  // input (+ 0x219C: 1 the list, 6 the buttons). Pointing at the buttons, and a click on a row, hand it over with the scene's own
+  // step for that (the pad's left and right).
+  {
+    constexpr uint32_t kRankingSceneClass = 0x82056840, kMode = 0x219C, kListDialog = 0x228, kListControl = 0x138, kList = 1, kButtons = 6;
+    const uint32_t scene = Load32(base, dialog + 8);
+    if (Pointer(scene) && Load32(base, scene) == kRankingSceneClass && Pointer(Load32(base, scene + kListDialog))) {
+      const uint32_t list = Load32(base, scene + kListDialog) + kListControl, mode = Load32(base, scene + kMode);
+      int selected = 0, shown = 0, total = 0, first = 0;
+      Rect r;
+      if (ControlRect(ctx, base, list, r) && r.Holds(mx, my) && ListRows(base, list, r, selected, shown, total, first)) {
+        const int row = first + std::min(int((my - r.t) * float(shown) / (r.b - r.t)), shown - 1);
+        if (row >= total || (mode != kList && (mode != kButtons || left == 0))) return;
+        if (mode == kButtons) {
+          ctx.r3.u64 = scene;
+          sub_823BC6B8(ctx, base);
+        }
+        const bool edge = (row == first && first > 0) || (row == first + shown - 1 && first + shown < total);
+        if (row != selected && (left > 0 || !edge)) {
+          if (log) REXLOG_INFO("[acfa] mouse menu: ranking row {}", row);
+          Store32(base, list + 0x34, uint32_t(row));
+        }
+        if (left > 0) {
+          if (log) REXLOG_INFO("[acfa] mouse menu: click on ranking row {}", row);
+          QueueKey(kKeyA);
+        }
+        return;
+      }
+      Hit button;
+      if (mode == kList && HitTest(ctx, base, dialog, mx, my, button)) {
+        ctx.r3.u64 = scene;
+        sub_823BC6B8(ctx, base);
+      }
+    }
   }
   Hit hit;
   if (!HitTest(ctx, base, dialog, mx, my, hit)) {

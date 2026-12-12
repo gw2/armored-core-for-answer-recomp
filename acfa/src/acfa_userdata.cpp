@@ -24,6 +24,8 @@ REXCVAR_DEFINE_BOOL(acfa_list_settings, false, "ACFA",
                     "Developer aid: write every available setting to settings_list.txt in the "
                     "player data folder at start-up");
 
+REXCVAR_DECLARE(std::string, user_data_root);
+
 namespace {
 
 // "C:\..." or "\\server\..."
@@ -195,4 +197,9 @@ std::filesystem::path AcfaUserDataRoot() {
 #else
   return {};
 #endif
+}
+
+std::filesystem::path AcfaPlayerFolder() {
+  const std::string given = REXCVAR_GET(user_data_root);
+  return given.empty() ? AcfaUserDataRoot() : std::filesystem::path(given);
 }

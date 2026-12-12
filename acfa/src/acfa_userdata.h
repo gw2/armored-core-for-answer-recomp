@@ -11,6 +11,9 @@
 // folder (so it follows the user if they relocate that folder). Empty if the
 // folder cannot be resolved, in which case the SDK default is kept.
 std::filesystem::path AcfaUserDataRoot();
+// The folder this run keeps the player's files in: the one given with
+// --user_data_root (the two-copy tests do), or the one above.
+std::filesystem::path AcfaPlayerFolder();
 
 // The settings overlay saves Windows paths with bare backslashes
 // (log_file = "C:\Users\..."), which is not valid TOML: the whole file then

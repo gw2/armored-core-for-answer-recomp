@@ -11,7 +11,7 @@
 # 2430 OK, 2431 DEFAULT; ACSIS: 0384 ASSEMBLE .. 038C OPTION.
 $env:NAV_GAME = 'acfa'
 . "$PSScriptRoot\nav.ps1"
-$script:FaLog = "$script:Root\acfa\run.log"
+$script:FaLog = if ($env:NAV_LOG) { $env:NAV_LOG } else { "$script:Root\acfa\run.log" }   # (NAV_PID and NAV_LOG: one of two copies)
 
 function Fa-Focus {
     $line = Select-String -Path $script:FaLog -Pattern 'state: dialog [0-9A-F]+ focus ([0-9A-F]{4})' | Select-Object -Last 1

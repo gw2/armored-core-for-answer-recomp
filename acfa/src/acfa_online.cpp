@@ -25,7 +25,9 @@
 #include <ws2tcpip.h>
 
 #include <atomic>
+#include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -43,6 +45,7 @@
 #include "acfa_keep_registers.h"
 #include "acfa_keyboard.h"
 #include "acfa_match_server.h"
+#include "acfa_ranking.h"
 #include "acfa_tunnel.h"
 #include "acfa_userdata.h"
 
@@ -51,8 +54,8 @@ REXCVAR_DEFINE_BOOL(acfa_online_ask, true, "ACFA", "ONLINE: ask for the address 
 REXCVAR_DEFINE_STRING(acfa_online_host, "", "ACFA", "ONLINE: the host address the form starts with (empty: the last one used)");
 REXCVAR_DEFINE_INT32(acfa_online_port, 0, "ACFA", "ONLINE: the port the form starts with (0: the last one used, 5003 at first)");
 REXCVAR_DEFINE_STRING(acfa_online_server, "", "ACFA", "ONLINE: the matchmaking server the form starts with, as http://host:port (empty: the last one used)");
+REXCVAR_DEFINE_BOOL(acfa_online_game_board, true, "ACFA", "LEADERBOARDS shows the game's own ranking screen (false: the port's list, with a page for each pilot)");
 REXCVAR_DEFINE_STRING(acfa_online_mm_host, "", "ACFA", "Testing: search at this address instead of the ones the matchmaking server lists (two copies on one PC)");
-REXCVAR_DECLARE(std::string, acfa_online_dir);
 
 REX_EXTERN(__imp__sub_823F6408);  // the signed-in state of the game's user (out, users)
 REX_EXTERN(__imp__sub_823F5878);  // whether a user may play online (users, user)
@@ -70,7 +73,10 @@ REX_EXTERN(__imp__sub_8236B260);  // COOPERATION, online: create (scene)
 REX_EXTERN(sub_823A48C0);         // the match menu: show a message (pages, text id, UTF-16 text for its %s)
 REX_EXTERN(__imp__sub_82A002A0);  // the host service: start answering searches (service)
 REX_EXTERN(__imp__sub_829FF500);  // the host service: stop (service)
+REX_EXTERN(__imp__sub_8269DE50);  // the rooms a search found, for the list (search, out)
 REX_EXTERN(__imp__sub_823A7268);  // the match is over: fill the MATCH RESULTS screen (scene, results, match)
+REX_EXTERN(__imp__sub_82698050);  // the match menu's session object: go online or to SYSTEM LINK (session, online)
+REX_EXTERN(__imp__sub_82693AA0);  // what this player is to the others in a room (out: a member, session object)
 REX_EXTERN(sub_826A10A8);         // a room's member by number (out: 0x38 bytes, members, number)
 
 namespace {
@@ -106,6 +112,8 @@ void Store32(uint8_t* base, uint32_t a, uint32_t v) {
 }
 
 std::atomic<bool> g_online{false};  // the network runs for ONLINE
+std::mutex g_pilot_mutex;
+std::u16string g_pilot;  // the pilot's name
 
 // --- the connect form's settings --------------------------------------------------------------------------------------
 
@@ -114,8 +122,7 @@ AcfaConnectResult g_settings;
 bool g_settings_loaded = false;
 
 std::filesystem::path SettingsFile() {
-  const std::string dir = REXCVAR_GET(acfa_online_dir);
-  const std::filesystem::path root = dir.empty() ? AcfaUserDataRoot() : std::filesystem::path(dir);
+  const std::filesystem::path root = AcfaPlayerFolder();
   return root.empty() ? root : root / "online.txt";
 }
 
@@ -194,6 +201,7 @@ void SetTargets(std::vector<Target> targets, const std::string& server) {
 
 // The address of "a.b.c.d" or a name, in host order; 0 if it is neither. (A name can take a while: not on a game thread.)
 uint32_t Resolve(const std::string& text) {
+  if (text.empty()) return 0;  // (Windows answers an empty name with this PC's own addresses)
   in_addr address{};
   if (inet_pton(AF_INET, text.c_str(), &address) == 1) return ntohl(address.s_addr);
   addrinfo hints{}, *found = nullptr;
@@ -421,6 +429,7 @@ REX_HOOK_RAW(sub_8266AD38) {
   if (!g_online.exchange(false)) return;
   Ready({});
   AcfaServerLeaveRoom();
+  AcfaRankingClose();
   {
     std::lock_guard<std::mutex> lock(g_hosting_mutex);
     g_hosting = {};
@@ -436,7 +445,54 @@ REX_HOOK_RAW(sub_8236B260) { Button(ctx, base, __imp__sub_8236B260, true); }
 REX_HOOK_RAW(sub_823A6628) { NeedsXboxLive(ctx, base, __imp__sub_823A6628); }
 REX_HOOK_RAW(sub_823A8740) { NeedsXboxLive(ctx, base, __imp__sub_823A8740); }
 REX_HOOK_RAW(sub_823A8748) {
-  if (g_online.load()) ShowBoard(0); else __imp__sub_823A8748(ctx, base);
+  if (g_online.load()) {
+    const std::string server = LoadSettings().server;
+    if (server.empty() || !REXCVAR_GET(acfa_online_game_board)) {
+      ShowBoard(0);
+      return;
+    }
+    AcfaRankingOpen(server);
+  }
+  __imp__sub_823A8748(ctx, base);
+}
+
+// The pilot's name, in the player's data (session object + 0x10): its address, and how many letters it has.
+uint32_t PilotName(const uint8_t* base, uint32_t session, uint32_t* letters) {
+  constexpr uint32_t kPlayerData = 0x10, kPilotName = 0x7CD4, kMostLetters = 23;
+  const uint32_t name = Load32(base, session + kPlayerData) + kPilotName;
+  *letters = 0;
+  while (*letters < kMostLetters && Load16(base, name + *letters * 2) != 0) ++*letters;
+  return name;
+}
+
+// The match menu: go online, or to SYSTEM LINK. (The matchmaking server is told the pilot's name.)
+REX_HOOK_RAW(sub_82698050) {
+  uint32_t letters = 0;
+  const uint32_t name = PilotName(base, ctx.r3.u32, &letters);
+  std::string plain;
+  std::u16string full;
+  for (uint32_t i = 0; i < letters; ++i) {
+    full += char16_t(Load16(base, name + i * 2));
+    plain += char(std::min<uint32_t>(full.back(), 127));
+  }
+  AcfaServerPilotName(plain);
+  {
+    std::lock_guard<std::mutex> lock(g_pilot_mutex);
+    g_pilot = full;
+  }
+  __imp__sub_82698050(ctx, base);
+}
+
+// A member of a room begins with its name: on Xbox Live the gamertag, which is empty here; in SYSTEM LINK the pilot's name,
+// which ONLINE takes too.
+REX_HOOK_RAW(sub_82693AA0) {
+  const uint32_t member = ctx.r3.u32, session = ctx.r4.u32;
+  __imp__sub_82693AA0(ctx, base);
+  if (!g_online.load() || Load16(base, member) != 0) return;
+  uint32_t letters = 0;
+  const uint32_t name = PilotName(base, session, &letters);
+  std::memcpy(base + member, base + name, letters * 2);
+  base[member + letters * 2] = base[member + letters * 2 + 1] = 0;
 }
 
 REX_HOOK_RAW(sub_82A002A0) {
@@ -450,7 +506,12 @@ REX_HOOK_RAW(sub_82A002A0) {
   }
   // (no port: the host left and the game made this player the host. The others cannot reach this copy, so it is not listed.)
   REXLOG_INFO("[acfa] online: hosting on port {}{}", hosting.port, hosting.server.empty() ? "" : ", listed on " + hosting.server);
-  if (hosting.port == 0 || hosting.server.empty()) return;
+  if (hosting.port == 0) return;
+  AcfaTunnelSetRoom([base, service] {
+    std::lock_guard<std::mutex> lock(g_pilot_mutex);
+    return AcfaTunnelRoom{Load32(base, service + kServiceCount), g_pilot};
+  });
+  if (hosting.server.empty()) return;
   AcfaServerListRoom(hosting.server, hosting.port, [base, service] {
     AcfaRoomState room;
     room.max_players = int(Load32(base, service + kServiceMost));
@@ -461,8 +522,34 @@ REX_HOOK_RAW(sub_82A002A0) {
 }
 
 REX_HOOK_RAW(sub_829FF500) {
-  if (g_online.load()) AcfaServerUnlistRoom();
+  if (g_online.load()) {
+    AcfaServerUnlistRoom();
+    AcfaTunnelSetRoom(nullptr);
+  }
   __imp__sub_829FF500(ctx, base);
+}
+
+// The rooms a search with conditions found, made ready for the list on the screen (search, out: 0x12C bytes a room) -> how many.
+// Each came with the host's address in its session (the results are 0x60 bytes each, from search + 0x88 on).
+REX_HOOK_RAW(sub_8269DE50) {
+  constexpr uint32_t kFound = 0x88, kFoundSize = 0x60, kSession = 0x30, kHostAddress = 0x18;
+  constexpr uint32_t kRoomSize = 0x12C, kRoomPilots = 0x60, kRoomHost = 0x64;
+  const uint32_t found = Load32(base, ctx.r3.u32 + kFound), out = ctx.r4.u32;
+  __imp__sub_8269DE50(ctx, base);
+  if (!g_online.load() || !out) return;
+  for (uint32_t i = 0; i < ctx.r3.u32; ++i) {
+    const uint32_t session = Load32(base, found + i * kFoundSize + kSession), room = out + i * kRoomSize;
+    if (!session) continue;
+    const AcfaTunnelRoom told = AcfaTunnelRoomOf(Load32(base, session + kHostAddress));
+    if (told.pilots == 0) continue;
+    Store32(base, room + kRoomPilots, told.pilots);
+    const uint32_t letters = std::min<uint32_t>(uint32_t(told.host.size()), 23);
+    for (uint32_t n = 0; n <= letters; ++n) {
+      const char16_t c = n < letters ? told.host[n] : u'\0';
+      base[room + kRoomHost + n * 2] = uint8_t(c >> 8);
+      base[room + kRoomHost + n * 2 + 1] = uint8_t(c);
+    }
+  }
 }
 
 // What the MATCH RESULTS screen (scene +0x409E4) shows: the number of pilots, the match's time, and a record for each.

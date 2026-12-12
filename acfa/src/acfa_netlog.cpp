@@ -9,6 +9,7 @@
 #pragma comment(lib, "dbghelp.lib")
 #pragma comment(lib, "ws2_32.lib")
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <chrono>
@@ -23,6 +24,7 @@
 #include <rex/hook.h>
 #include <rex/logging.h>
 #include <rex/ppc.h>
+#include <rex/system/function_dispatcher.h>
 #include <rex/system/kernel_state.h>
 #include <rex/system/xsocket.h>
 
@@ -563,4 +565,32 @@ REX_HOOK_RAW(sub_8277A0D8) {
     ctx.r3.s64 = 0;
   }
   if (On()) REXLOG_INFO("[acfa] net: XNetGetOpt(option {}) = {} (SDK said {}; {})", option, ctx.r3.s32, sdk, Hex(base, buffer, 13));
+}
+
+// A search is sent twice, in two versions of the protocol, one right after the other. The socket's buffer holds one search with
+// conditions (CUSTOM MATCH: nearly 300 bytes) but not two, and when the second does not fit the whole search is given up at once:
+// "No rooms found". (SYSTEM LINK, which this code is for, searches without conditions: 125 bytes.) The network's own thread empties
+// the buffer within milliseconds, so the second one waits for that.
+REX_EXTERN(__imp__sub_829F0D38);  // the search: write it (search, stream, conditions, protocol)
+REX_HOOK_RAW(sub_829F0D38) {
+  constexpr uint32_t kSpaceLeft = 2 * 4;  // (in the stream's function table)
+  static uint32_t most = 0;
+  const PPCContext asked = ctx;
+  const uint32_t stream = ctx.r4.u32;
+  uint32_t space = 0, waited = 0;
+  for (; waited < 250; waited += 5) {
+    ctx = asked;
+    ctx.r3.u64 = stream;
+    const uint32_t function = Be32(base, Be32(base, stream) + kSpaceLeft);
+    PPCFunc* const call = REX_KERNEL_STATE()->function_dispatcher()->GetFunction(function);
+    if (!call) break;
+    call(ctx, base);
+    space = ctx.r3.u32;
+    if (space >= most) break;
+    Sleep(5);
+  }
+  most = std::max(most, space);
+  ctx = asked;
+  __imp__sub_829F0D38(ctx, base);
+  if (On()) REXLOG_INFO("[acfa] net: search written = {} (room for {} bytes after {} ms)", ctx.r3.u32 & 0xFF, space, waited);
 }

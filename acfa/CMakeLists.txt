@@ -35,6 +35,7 @@ set(ACFA_SOURCES
     src/acfa_netlog.cpp
     src/acfa_perf_overlay.cpp
     src/acfa_port_menu.cpp
+    src/acfa_ranking.cpp
     src/acfa_regulations.cpp
     src/acfa_relaunch.cpp
     src/acfa_scripts.cpp

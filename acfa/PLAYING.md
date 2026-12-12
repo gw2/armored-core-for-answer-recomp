@@ -151,8 +151,8 @@ There is no Xbox Live. MULTIPLAYER's ONLINE plays over the internet without it.
   - *By matchmaking server:* type the server's address; QUICK MATCH takes a room
     that is listed there, CUSTOM MATCH shows the ones that meet the conditions
     you set. Someone has to run the server: it is the one in the Armored Core 4
-    port's repository (`server/`), and one server does for both games. Set
-    `acfa_online_name` in `acfa.toml` to the name it should know you by.
+    port's repository (`server/`), and one server does for both games. It knows
+    you by your pilot's name; `acfa_online_name` in `acfa.toml` sets another.
   - The host's router has to let one UDP port through to the host's PC: the PORT
     in the form. Players who join need nothing opened.
   - LEADERBOARDS is the server's ranking; RANKED MATCH is not available.
