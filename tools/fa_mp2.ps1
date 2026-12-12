@@ -9,12 +9,15 @@
 #   tools\fa_mp2.ps1 -Join -TypeAddress
 #                               B is started without the list of addresses to search; it sets A's address on the
 #                               System menu's NETWORK page (typed on the keyboard) before ENTER MATCH
+#   tools\fa_mp2.ps1 -Online [-Create | -Join] [-Quick] [-Server http://127.0.0.1:8080]
+#                               the same through ONLINE, PLAYER MATCH (B by CUSTOM MATCH, or QUICK MATCH with -Quick), without the
+#                               connect form: B searches at A's port on 127.0.0.1, or at the rooms -Server lists
 #
 # Logs: A acfa\run.log, B %USERPROFILE%\acfa_prof_b\b.log. The windows are
 # 1280x720 and share the mouse, so do not touch it meanwhile. To drive one copy
 # afterwards: $env:NAV_PID / $env:NAV_LOG (printed at the end), then dot-source
 # tools\fa_nav.ps1.
-param([switch]$NoDrive, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [string[]]$GameArgs = @())
+param([switch]$NoDrive, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [string[]]$GameArgs = @())
 if ($Join) { $Create = $true }
 $root = Split-Path $PSScriptRoot -Parent
 $exe = "$root\acfa\out\build\win-amd64-relwithdebinfo\acfa.exe"
@@ -30,9 +33,21 @@ if (-not (Test-Path "$profB\B13EBABEBABEBABF")) {
 }
 Remove-Item "$root\acfa\run.log", "$profB\b.log", "$profB\acfa.toml" -ErrorAction SilentlyContinue
 $common = @('--fullscreen=false', '--window_width=1280', '--window_height=720', '--acfa_log_net=true', '--acfa_log_state=true',
-            '--acfa_log_mouse_menu=true') + $GameArgs
-$peers = '--acfa_net_peers=127.0.0.2,127.0.0.3'
-$a = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList ($common + $peers + '--acfa_net_ip=127.0.0.2')
+            '--acfa_log_mouse_menu=true', '--acfa_skip_intro=true') + $GameArgs
+$peers = @('--acfa_net_peers=127.0.0.2,127.0.0.3')
+$onlineA = @(); $onlineB = @()
+if ($Online) {
+    $peers = @()
+    $dirA = "$env:TEMP\acfa_online_a"     # (A's online.txt and online_key.txt: not the player's own)
+    Remove-Item $dirA, "$profB\online.txt", "$profB\online_key.txt" -Recurse -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force $dirA | Out-Null
+    "mode=$(if ($Server) { 2 } else { 0 })`naddress=127.0.0.1`nport=5003`nserver=$Server`nlist=$(if ($Server) { 1 } else { 0 })" |
+        Set-Content "$dirA\online.txt", "$profB\online.txt" -Encoding ascii
+    $both = @('--acfa_online_ask=false', '--acfa_online_bind=127.0.0.1', '--acfa_online_mm_host=127.0.0.1')
+    $onlineA = $both + "--acfa_online_dir=$($dirA -replace '\\','/')" + '--acfa_online_name=PilotA'
+    $onlineB = $both + "--acfa_online_dir=$($profB -replace '\\','/')" + '--acfa_online_name=PilotB'
+}
+$a = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList ($common + $peers + $onlineA + '--acfa_net_ip=127.0.0.2')
 Start-Sleep -Seconds 12
 # (--user_data_root skips the settings file, so B gets what it needs here.)
 $argsB = $common + @(
@@ -40,6 +55,7 @@ $argsB = $common + @(
     '--input_backend=xinput', '--video_mode_width=1280', '--video_mode_height=720', '--render_target_path_d3d12=rov',
     '--readback_resolve=fast', '--acfa_net_ip=127.0.0.3', '--acfa_xuid_offset=1')
 if (-not $TypeAddress) { $argsB += $peers }
+$argsB += $onlineB
 $b = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList $argsB
 "A pid $($a.Id) log $root\acfa\run.log"
 "B pid $($b.Id) log $profB\b.log"
@@ -57,6 +73,36 @@ foreach ($which in 'A', 'B') {
     Fa-Click 745 473                       # NO on "Load game progress?" (the preset AC is used)
     Start-Sleep -Seconds 3
     "${which}: at MULTI (highlight $(Fa-Focus))"
+}
+if ($Online -and $Create) {
+    Use-Copy 'A'
+    . "$PSScriptRoot\fa_nav.ps1"
+    Fa-Click 218 133; Start-Sleep -Seconds 8      # ONLINE
+    Nav-Shot 'fa_mp2_online' | Out-Null
+    Fa-Click 218 186; Start-Sleep -Seconds 4      # PLAYER MATCH
+    Fa-Click 218 239; Start-Sleep -Seconds 5      # CREATE MATCH
+    Nav-Shot 'fa_mp2_a_form' | Out-Null
+    Fa-Click 175 607; Start-Sleep -Seconds 8      # OK
+    Nav-Shot 'fa_mp2_a' | Out-Null
+    "A: ONLINE, CREATE MATCH pressed (highlight $(Fa-Focus); 1B8A is the lobby's READY)"
+    if ($Join) {
+        Use-Copy 'B'
+        . "$PSScriptRoot\fa_nav.ps1"
+        Fa-Click 218 133; Start-Sleep -Seconds 8  # ONLINE
+        Fa-Click 218 186; Start-Sleep -Seconds 4  # PLAYER MATCH
+        if ($Quick) {
+            Fa-Click 218 133; Start-Sleep -Seconds 12   # QUICK MATCH
+        } else {
+            Fa-Click 218 186; Start-Sleep -Seconds 5    # CUSTOM MATCH
+            Nav-Shot 'fa_mp2_b_conditions' | Out-Null
+            Fa-Click 175 607; Start-Sleep -Seconds 8    # OK: the list of rooms
+            Nav-Shot 'fa_mp2_b_rooms' | Out-Null
+            Fa-Click 612 145; Start-Sleep -Seconds 10   # the first one
+        }
+        Nav-Shot 'fa_mp2_b' | Out-Null
+        "B: $(if ($Quick) { 'QUICK' } else { 'CUSTOM' }) MATCH pressed (highlight $(Fa-Focus))"
+    }
+    return
 }
 if ($Create) {
     Use-Copy 'A'

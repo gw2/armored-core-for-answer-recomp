@@ -23,6 +23,10 @@ inline constexpr uint32_t kAcfaScriptAsmNextPlace = 21003;  // one more step to 
 inline constexpr uint32_t kAcfaScriptAsmPrevPlace = 21004;
 inline constexpr uint32_t kAcfaScriptAsmPress = 21005;      // was the selected part clicked?
 inline constexpr uint32_t kAcfaScriptColSkip = 21006;       // COLORING: was the part group's name clicked?
+inline constexpr uint32_t kAcfaScriptTuneTaken = 21007;     // TUNE: the bar has been set as asked
+inline constexpr uint32_t kAcfaScriptTuneUp = 21100;        // TUNE, + a setting of the bar (0 to 50): should it be higher than this?
+inline constexpr uint32_t kAcfaScriptTuneDown = 21200;      // the same, lower
+inline constexpr int kAcfaTuneMost = 50;
 
 // Adds VIDEO OPTIONS to the text of SystemSetting\MenuSysSelectScene.lua.
 // Returns false, leaving the text as it was, if the script is not the one

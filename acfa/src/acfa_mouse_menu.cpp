@@ -64,6 +64,7 @@
 #include <rex/ui/window_listener.h>
 
 #include "acfa_hooks.h"
+#include "acfa_intro.h"
 #include "acfa_keep_registers.h"
 #include "acfa_scripts.h"
 
@@ -129,11 +130,12 @@ std::atomic<bool> g_press_start{false};  // a click with no menu up, for the tit
 // on a screen whose script does not ask, is dropped).
 std::atomic<int> g_asm_place{0}, g_asm_part{0};
 std::atomic<bool> g_asm_press{false};
+std::atomic<int> g_tune_to{-1};  // TUNE: where the pointer put the bar of the thing being tuned (-1: nowhere)
 std::atomic<int64_t> g_asm_ms{0};
 int64_t NowMs() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
-bool AsmWaiting() { return g_asm_place.load() != 0 || g_asm_part.load() != 0 || g_asm_press.load() || g_col_skip.load(); }
+bool AsmWaiting() { return g_asm_place.load() != 0 || g_asm_part.load() != 0 || g_asm_press.load() || g_col_skip.load() || g_tune_to.load() >= 0; }
 
 // Keys waiting for the game's once-a-frame key route.
 std::mutex g_queue_mutex;
@@ -154,6 +156,10 @@ class Listener final : public rex::ui::WindowInputListener {
   }
   void OnMouseDown(rex::ui::MouseEvent& e) override {
     if (!REXCVAR_GET(acfa_mouse_menus) || ImGuiWantsMouse()) return;
+    if (AcfaSkipLogos()) {
+      e.set_handled(true);
+      return;
+    }
     // A click skips a full-screen movie (START does). (Not with a dialog up:
     // the briefing's movie is still counted as playing behind "Accept this
     // mission?", where a click is for OK or CANCEL.)
@@ -755,8 +761,11 @@ bool AcfaMouseMenuScriptRequest(uint32_t request) {
     g_asm_part = 0;
     g_asm_press = false;
     g_col_skip = false;
+    g_tune_to = -1;
     return false;
   }
+  if (request >= kAcfaScriptTuneDown) return g_tune_to.load() >= 0 && g_tune_to.load() < int(request - kAcfaScriptTuneDown);
+  if (request >= kAcfaScriptTuneUp) return g_tune_to.load() > int(request - kAcfaScriptTuneUp);
   auto step = [](std::atomic<int>& n, int way) {
     const int v = n.load();
     if (v * way <= 0) return false;
@@ -771,6 +780,7 @@ bool AcfaMouseMenuScriptRequest(uint32_t request) {
     case kAcfaScriptAsmPrevPlace: return step(g_asm_place, -1);
     case kAcfaScriptAsmPress: return g_asm_press.exchange(false);
     case kAcfaScriptColSkip: return g_col_skip.exchange(false);
+    case kAcfaScriptTuneTaken: g_tune_to = -1; return false;
   }
   return false;
 }
@@ -1089,22 +1099,45 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
       if (d != dialog && Live(base, d)) DumpDialog(ctx, base, d);
     }
   }
-  // TUNE: the bar of the thing being tuned has an arrow at each end (at 205
-  // and 679, 276 in menu space); a click on one is Left or Right, which the
-  // screen's script takes as one step down or up. TUNE is told by its column
-  // of four (the only grid from 192 to 412 down the left).
-  if (left > 0 && my >= 264.0f && my <= 288.0f && ((mx >= 194.0f && mx <= 216.0f) || (mx >= 668.0f && mx <= 690.0f))) {
+  // TUNE: the bar of the thing being tuned runs from 216 to 668, 276 down (50
+  // steps), with an arrow at each end. A click on an arrow is Left or Right,
+  // which the screen's script takes as one step down or up. A click on the bar
+  // sets it to the step under the pointer, and moving with the button held
+  // drags it: where to is left for the script (kAssembleScript), which moves
+  // it with the pad's own step. TUNE is told by its column of four (the only
+  // grid from 192 to 412 down the left).
+  {
+    static bool dragging = false;
+    if (!held) dragging = false;
+    const bool on_row = my >= 264.0f && my <= 288.0f && mx >= 194.0f && mx <= 690.0f;
+    bool tune = false;
     const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
-    for (uint32_t i = 0; i < count; ++i) {
+    for (uint32_t i = 0; (dragging || (left > 0 && on_row)) && !tune && i < count; ++i) {
       const uint32_t c = Load32(base, array + i * 4);
       Rect r;
-      if (!Pointer(c) || !IsGridClass(Load32(base, c)) || !ControlRect(ctx, base, c, r)) continue;
-      if (std::abs(r.t - 192.0f) < 3.0f && std::abs(r.b - 412.0f) < 3.0f && r.r < 200.0f) {
+      tune = Pointer(c) && IsGridClass(Load32(base, c)) && ControlRect(ctx, base, c, r) && std::abs(r.t - 192.0f) < 3.0f &&
+             std::abs(r.b - 412.0f) < 3.0f && r.r < 200.0f;
+    }
+    if (tune) {
+      constexpr float kBarLeft = 216.0f, kBarRight = 668.0f;
+      if (!dragging && (mx < kBarLeft || mx > kBarRight)) {
         if (log) REXLOG_INFO("[acfa] mouse menu: TUNE's {} arrow", mx < 400.0f ? "left" : "right");
         QueueKey(mx < 400.0f ? kKeyLeft : kKeyRight);
         return;
       }
+      static int last_to = -1;
+      const float at = std::clamp((mx - kBarLeft) / (kBarRight - kBarLeft), 0.0f, 1.0f);
+      const int to = int(std::lround(at * float(kAcfaTuneMost)));
+      if (!dragging || to != last_to) {
+        if (log) REXLOG_INFO("[acfa] mouse menu: TUNE's bar to {}", to);
+        last_to = to;
+        g_tune_to = to;
+        g_asm_ms = NowMs();
+      }
+      dragging = true;
+      return;
     }
+    dragging = false;
   }
   // COLORING: the strip of the AC's parts along the top (a grid from 98 to
   // 679, the only one there) has an arrow at each end; a click on one is one

@@ -3,6 +3,44 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.22 – 2026-12-12
+
+ONLINE: the game's own Xbox Live menus, over the internet. Written from the
+game's code; it builds, and NOTHING of it has been tried in the game yet.
+
+- MULTIPLAYER's ONLINE is lit. PLAYER MATCH has QUICK MATCH, CUSTOM MATCH (the
+  game's own page of conditions and its list of rooms) and CREATE MATCH, and
+  COOPERATION its own two. Each asks first where to: the host's address or
+  name, or a matchmaking server; a host is asked for the port and whether to be
+  listed. RANKED MATCH needs Xbox Live and says so. LEADERBOARDS shows the
+  server's ranking, a row of it that pilot's page.
+- How: For Answer keeps "Xbox Live or SYSTEM LINK" once for the menus and once
+  for the network library. ONLINE is the first on Xbox Live and the second on
+  SYSTEM LINK (`acfa_online.cpp`), so the menus are the game's, and what they
+  start is the SYSTEM LINK code that already works.
+- SYSTEM LINK's search cannot cross a router: it carries the searcher's own
+  address, and the host opens a connection of its own to that address to
+  answer. So ONLINE puts all of the game's traffic (eight UDP ports) through
+  one (`acfa_tunnel.cpp`): only the host has one UDP port to forward, 5003
+  unless another is chosen; a player who joins forwards nothing. Players who
+  joined the same host reach each other through it. Tested by itself, outside
+  the game: three copies of it on one PC, a search, its answer, 1200 bytes
+  there and back, and two joiners talking through the host.
+- The server is the Armored Core 4 port's, from the version that keeps a list
+  and a ranking for each of the two games. A room is listed while it is open,
+  hidden while it is full or in a match, and may play many matches; a result
+  counts once every pilot of the match has reported the same.
+- After a match each copy reports win, loss or draw with its AP, kills, deaths
+  and the match's time, read from what MATCH RESULTS shows.
+- New: a click during the logos skips them all (`acfa_skip_logos`, on), and
+  `acfa_skip_intro = true` starts at the title screen, without logos and
+  opening movie. The test tools start the game that way.
+- New: in TUNE, a click on the bar sets it there, and it can be dragged.
+- Settings: `acfa_online`, `acfa_online_name` (the name on the server);
+  `online.txt` and `online_key.txt` next to the saves keep the last connection
+  and this player's key on the server.
+- Test: `tools\fa_mp2.ps1 -Online -Join [-Quick] [-Server ...]` (not run yet).
+
 ## 0.5.21 – 2026-12-12
 
 SYSTEM > IMPORT DATA: Armored Core 4's AC schematics and paint data.

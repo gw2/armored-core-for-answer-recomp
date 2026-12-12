@@ -1,5 +1,5 @@
 // Armored Core: For Answer - messages that talk about the console's storage
-// devices, reworded.
+// devices, and the few about Xbox Live that ONLINE shows, reworded.
 //
 // A PC has one place for the game's data (the Saved Games folder), and the
 // port takes away the buttons that opened the console's storage device
@@ -33,6 +33,10 @@ struct Reworded {
 
 // In order of id.
 constexpr Reworded kReworded[] = {
+    // ONLINE (acfa_online.cpp): the help lines of its buttons. (The buttons of RANKED MATCH and TRADE answer with message 50089.)
+    {7000, u"Play a multiplayer game using Xbox LIVE.", u"Play a match over the internet."},
+    {7020, u"Play a ranked online game.", u"Not available on PC."},
+    {7022, u"Invite a friend to your own private trading room.", u"Not available: this needs Xbox LIVE."},
     {15700, u"Paint data is corrupted and could not be loaded.\nPlease create new paint data or select",
      u"Paint data is corrupted and could not be loaded.\nPlease create new paint data.\n\nCreating new paint data will overwrite "
      u"the old paint data."},
@@ -45,6 +49,8 @@ constexpr Reworded kReworded[] = {
      u"data."},
     {15708, u"Insufficient space to create paint data.\n\nPlease select", u"Insufficient space to create paint data."},
     {15710, u"Paint data already exists on the selected storage device.", u"Paint data already exists.\nOverwrite?"},
+    {16054, u"Connecting to Xbox LIVE", u"Connecting"},
+    {16055, u"Leaving Xbox LIVE", u"Leaving ONLINE"},
     {17602, u"Insufficient space to create AC schematic data.\n\nPlease select", u"Insufficient space to create AC schematic data."},
     {17604, u"The selected storage device already contains AC schematic data.", u"AC schematic data already exists.\nOverwrite?"},
     {17608, u"No AC schematic data found.\nCreate new AC schematic data or select",
@@ -63,6 +69,10 @@ constexpr Reworded kReworded[] = {
     {43372, u"Please select the storage device containing conversion data.", u"ARMORED CORE 4's save data will be read."},
     {43373, u"Import?\n\nIf conversion data has been created with ARMORED CORE 4",
      u"Import?\n\nAC schematic data and paint data from ARMORED CORE 4 can be transferred to\nARMORED CORE for Answer."},
+    // ONLINE
+    {50009, u"QUIT XBOX LIVE?", u"LEAVE ONLINE?"},
+    {50089, u"You cannot play online matches through Xbox LIVE because the regulations",
+     u"This needs Xbox LIVE, which this version of the game does not have.\n\nPLAYER MATCH plays over the internet without it."},
 };
 
 bool Readable(uint32_t address) { return address >= 0x40000000u && address < 0xA0000000u; }
@@ -90,7 +100,7 @@ REX_HOOK_RAW(sub_826158C0) {
       p[i * 2 + 1] = uint8_t(r.text[i]);
     }
     p[r.text.size() * 2] = p[r.text.size() * 2 + 1] = 0;
-    REXLOG_INFO("[acfa] texts: message {} reworded (no storage devices on a PC)", id);
+    REXLOG_INFO("[acfa] texts: message {} reworded", id);
     return;
   }
 }

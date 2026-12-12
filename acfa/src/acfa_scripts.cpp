@@ -428,6 +428,24 @@ function AcfaAsm_Poll()
 		while( up < 6 and AcfaAsm_Flag( $ASM_PREV_PART$ ) ) do
 			up = up + 1;
 		end
+		-- The bar: where the pointer put it. It is moved as far as the pad's
+		-- steps would move it (the tuner stops at the memory that is left).
+		local cur = m_AcsisAcTuner:GetCurTuneNum();
+		local want = cur;
+		while( want < $TUNE_MOST$ and AcfaAsm_Flag( $TUNE_UP$ + want ) ) do
+			want = want + 1;
+		end
+		while( want > 0 and AcfaAsm_Flag( $TUNE_DOWN$ + want ) ) do
+			want = want - 1;
+		end
+		AcfaAsm_Flag( $TUNE_TAKEN$ );
+		if( want ~= cur ) then
+			if( AcfaAsm_Tuning ~= true ) then
+				AssembleScene__OnBtnAccel_SelectCategory( Self );
+			end
+			AssembleScene___ModifyTuneParam( want - cur );
+			return;
+		end
 		local press = AcfaAsm_Flag( $ASM_PRESS$ );
 		if( press and AcfaAsm_Tuning == true and down == 0 and up == 0 ) then
 			-- (a click on the row being tuned is A there: keep the tuning)
@@ -519,6 +537,10 @@ bool AcfaPatchAssembleScript(std::string& script) {
   Replace(text, "$ASM_NEXT_PLACE$", std::to_string(kAcfaScriptAsmNextPlace));
   Replace(text, "$ASM_PREV_PLACE$", std::to_string(kAcfaScriptAsmPrevPlace));
   Replace(text, "$ASM_PRESS$", std::to_string(kAcfaScriptAsmPress));
+  Replace(text, "$TUNE_UP$", std::to_string(kAcfaScriptTuneUp));
+  Replace(text, "$TUNE_DOWN$", std::to_string(kAcfaScriptTuneDown));
+  Replace(text, "$TUNE_TAKEN$", std::to_string(kAcfaScriptTuneTaken));
+  Replace(text, "$TUNE_MOST$", std::to_string(kAcfaTuneMost));
   script += text;
   return true;
 }
@@ -672,7 +694,7 @@ REX_HOOK_RAW(sub_823E14E8) {
     } else {
       AcfaAskQuitToDesktop(ctx, base);
     }
-  } else if ((request >= kAcfaScriptAsmAny && request <= kAcfaScriptColSkip) || (request >= kAcfaScriptEcAny && request < kAcfaScriptEcAt + 8)) {
+  } else if ((request >= kAcfaScriptAsmAny && request <= kAcfaScriptTuneTaken) || (request >= kAcfaScriptTuneUp && request <= kAcfaScriptTuneDown + kAcfaTuneMost) || (request >= kAcfaScriptEcAny && request < kAcfaScriptEcAt + 8)) {
     g_flag = AcfaMouseMenuScriptRequest(request) ? 1 : 0;
   } else {
     bool flag = false;

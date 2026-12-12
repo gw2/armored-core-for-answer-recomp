@@ -66,8 +66,8 @@ In ASSEMBLE and SHOP, pointing at a part selects it and a click on the selected
 part equips or buys it; a click on a slot along the top goes to that slot.
 
 In TUNE, a click on a group along the top goes to it, pointing at one of the
-four rows goes into the group, the arrows at the ends of the bar step the
-value and a click on the row keeps it.
+four rows goes into the group, a click on the bar sets it there (hold to drag
+it), the arrows at its ends step the value and a click on the row keeps it.
 
 In PAINT's COLORING, a click on a part in the strip along the top goes to it
 (the arrows at its ends step one part, a click on the group's name over it
@@ -141,8 +141,21 @@ DESKTOP.
 
 ## Multiplayer
 
-There is no Xbox Live, and MULTIPLAYER's ONLINE button is greyed out.
+There is no Xbox Live. MULTIPLAYER's ONLINE plays over the internet without it.
 
+- **ONLINE** (new in 0.5.22, not tried yet): PLAYER MATCH, then one player
+  chooses CREATE MATCH and the others QUICK MATCH or CUSTOM MATCH. The port asks
+  where to first:
+  - *By address or name:* type the host's address. Both use the same PORT (5003
+    unless the host chose another).
+  - *By matchmaking server:* type the server's address; QUICK MATCH takes a room
+    that is listed there, CUSTOM MATCH shows the ones that meet the conditions
+    you set. Someone has to run the server: it is the one in the Armored Core 4
+    port's repository (`server/`), and one server does for both games. Set
+    `acfa_online_name` in `acfa.toml` to the name it should know you by.
+  - The host's router has to let one UDP port through to the host's PC: the PORT
+    in the form. Players who join need nothing opened.
+  - LEADERBOARDS is the server's ranking; RANKED MATCH is not available.
 - **SPLIT-SCREEN** works with two pads.
 - **SYSTEM LINK** works between two copies of the game: one chooses CREATE
   MATCH, the other ENTER MATCH. It has been tested with two copies on one PC
@@ -164,7 +177,7 @@ A copy of the game must not be given the address 127.0.0.1 (`acfa_net_ip`):
 the game takes it for "no network" and CREATE MATCH then never finishes.
 
 **Windows Firewall.** The first time the game creates or looks for a SYSTEM
-LINK match, Windows asks "Do you want to allow public and private networks to
+LINK or ONLINE match, Windows asks "Do you want to allow public and private networks to
 access this app?" for `acfa.exe`. It is your decision: other PCs can only
 reach a match you host if you allow it (private networks are enough at home).
 The question comes up on top of the game, in the middle of the screen, and it

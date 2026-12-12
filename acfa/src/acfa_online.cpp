@@ -1,0 +1,503 @@
+// Armored Core For Answer - ONLINE: the game's Xbox Live menus over the internet, without Xbox Live.
+//
+// The game's menus keep "Xbox Live or SYSTEM LINK" in two places. The match menu's own copy (its session object, +0x320) says which
+// pages, buttons and texts are shown. The network manager's copy (+0x58, set by the one function that starts the network,
+// sub_8266B4C0) says which half of the matching library does the work. ONLINE is the first one on Xbox Live and the second one on
+// SYSTEM LINK: the player gets the game's own online pages (QUICK MATCH, CUSTOM MATCH with its conditions and its list of rooms,
+// CREATE MATCH), and what they start is SYSTEM LINK's search and sessions, carried over the internet by acfa_tunnel.cpp.
+//
+//   - The Xbox Live button is lit, and lets the player through, when the signed-in state reads 2 (signed in to Live). It is made 2
+//     for the readers that decide just that (kLiveStateReaders), and nowhere else.
+//   - Where a search goes and which port a host listens on is asked with the connect form (acfa_keyboard.cpp) before the game's own
+//     page: at QUICK MATCH, CUSTOM MATCH and CREATE MATCH, and at the two buttons of COOPERATION's online menu. By address or name the
+//     search goes to that host; by server it goes to every room listed there, and the rooms that meet the conditions answer
+//     themselves, so the game's list shows what it would show on the console.
+//   - A host with LIST ON SERVER is listed for as long as the game's host service (which answers searches) is there.
+//   - After a match the result is sent to the server. It is read where the game hands the match's results to its MATCH RESULTS screen.
+//   - LEADERBOARDS shows the server's ranking. RANKED MATCH and TRADE need Xbox Live and say so.
+//
+// The hooks are on the functions the buttons' commands run (the menu's message table, 0x82BA5D58), so the pad, the keyboard and the
+// mouse all come through them.
+
+#include "acfa_online.h"
+
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
+#include <atomic>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <rex/cvar.h>
+#include <rex/hook.h>
+#include <rex/logging.h>
+#include <rex/ppc.h>
+#include <rex/system/kernel_state.h>
+
+#include "acfa_keep_registers.h"
+#include "acfa_keyboard.h"
+#include "acfa_match_server.h"
+#include "acfa_tunnel.h"
+#include "acfa_userdata.h"
+
+REXCVAR_DEFINE_BOOL(acfa_online, true, "ACFA", "MULTIPLAYER: ONLINE plays over the internet, by address or through a matchmaking server (false: it stays dark, as without Xbox Live)");
+REXCVAR_DEFINE_BOOL(acfa_online_ask, true, "ACFA", "ONLINE: ask for the address or server with the connect form (false: use the settings below and online.txt at once, for tests)");
+REXCVAR_DEFINE_STRING(acfa_online_host, "", "ACFA", "ONLINE: the host address the form starts with (empty: the last one used)");
+REXCVAR_DEFINE_INT32(acfa_online_port, 0, "ACFA", "ONLINE: the port the form starts with (0: the last one used, 5003 at first)");
+REXCVAR_DEFINE_STRING(acfa_online_server, "", "ACFA", "ONLINE: the matchmaking server the form starts with, as http://host:port (empty: the last one used)");
+REXCVAR_DEFINE_STRING(acfa_online_mm_host, "", "ACFA", "Testing: search at this address instead of the ones the matchmaking server lists (two copies on one PC)");
+REXCVAR_DECLARE(std::string, acfa_online_dir);
+
+REX_EXTERN(__imp__sub_823F6408);  // the signed-in state of the game's user (out, users)
+REX_EXTERN(__imp__sub_823F5878);  // whether a user may play online (users, user)
+REX_EXTERN(__imp__sub_8266B4C0);  // the network manager: start (manager, on Xbox Live)
+REX_EXTERN(__imp__sub_8266AD38);  // the network manager: stop (manager)
+REX_EXTERN(sub_8266AD38);
+REX_EXTERN(__imp__sub_823A6628);  // RANKED MATCH (scene)
+REX_EXTERN(__imp__sub_823A8740);  // TRADE (scene)
+REX_EXTERN(__imp__sub_823A8748);  // LEADERBOARDS (scene)
+REX_EXTERN(__imp__sub_823A3CB0);  // QUICK MATCH (scene)
+REX_EXTERN(__imp__sub_823A7708);  // CUSTOM MATCH (scene)
+REX_EXTERN(__imp__sub_823A7748);  // CREATE MATCH (scene)
+REX_EXTERN(__imp__sub_8236B300);  // COOPERATION, online: look for a partner (scene)
+REX_EXTERN(__imp__sub_8236B260);  // COOPERATION, online: create (scene)
+REX_EXTERN(sub_823A48C0);         // the match menu: show a message (pages, text id, UTF-16 text for its %s)
+REX_EXTERN(__imp__sub_82A002A0);  // the host service: start answering searches (service)
+REX_EXTERN(__imp__sub_829FF500);  // the host service: stop (service)
+REX_EXTERN(__imp__sub_823A7268);  // the match is over: fill the MATCH RESULTS screen (scene, results, match)
+REX_EXTERN(sub_826A10A8);         // a room's member by number (out: 0x38 bytes, members, number)
+
+namespace {
+
+constexpr uint32_t kEmptyText = 0x82093068;         // L""
+constexpr uint32_t kNeedsXboxLiveText = 50089;      // (reworded in acfa_texts.cpp)
+
+// The network manager.
+constexpr uint32_t kManagerStarted = 0x61;
+// The match menu's inner scene.
+constexpr uint32_t kScenePages = 0x5C;
+// The host service.
+constexpr uint32_t kServiceMost = 0x54, kServiceCount = 0x58, kServiceOpen = 0x5C;
+
+// Return addresses in the functions that ask whether the player is signed in to Xbox Live only to light the button and let them in.
+constexpr uint32_t kLiveStateReaders[] = {
+    0x823A0584,  // the MULTI page opens: which button has the highlight first
+    0x823A466C,  // every frame of it: is ONLINE lit?
+    0x82698090,  // ONLINE pressed
+    0x82369BE8,  // COOPERATION's online menu opens
+};
+constexpr uint32_t kPrivilegeReader = 0x826981C4;  // ONLINE pressed: may this player play online?
+
+uint32_t Load32(const uint8_t* base, uint32_t a) {
+  return (uint32_t(base[a]) << 24) | (uint32_t(base[a + 1]) << 16) | (uint32_t(base[a + 2]) << 8) | base[a + 3];
+}
+uint32_t Load16(const uint8_t* base, uint32_t a) { return (uint32_t(base[a]) << 8) | base[a + 1]; }
+void Store32(uint8_t* base, uint32_t a, uint32_t v) {
+  base[a] = uint8_t(v >> 24);
+  base[a + 1] = uint8_t(v >> 16);
+  base[a + 2] = uint8_t(v >> 8);
+  base[a + 3] = uint8_t(v);
+}
+
+std::atomic<bool> g_online{false};  // the network runs for ONLINE
+
+// --- the connect form's settings --------------------------------------------------------------------------------------
+
+std::mutex g_settings_mutex;
+AcfaConnectResult g_settings;
+bool g_settings_loaded = false;
+
+std::filesystem::path SettingsFile() {
+  const std::string dir = REXCVAR_GET(acfa_online_dir);
+  const std::filesystem::path root = dir.empty() ? AcfaUserDataRoot() : std::filesystem::path(dir);
+  return root.empty() ? root : root / "online.txt";
+}
+
+// What the form starts with: the last connection, unless the settings say something.
+AcfaConnectResult LoadSettings() {
+  std::lock_guard<std::mutex> lock(g_settings_mutex);
+  if (!g_settings_loaded) {
+    g_settings_loaded = true;
+    std::ifstream in(SettingsFile());
+    std::string line;
+    while (std::getline(in, line)) {
+      const size_t eq = line.find('=');
+      if (eq == std::string::npos) continue;
+      const std::string key = line.substr(0, eq), value = line.substr(eq + 1);
+      const int number = std::atoi(value.c_str());
+      if (key == "mode") g_settings.mode = number >= 0 && number <= 2 ? number : 0;
+      else if (key == "address") g_settings.address = value;
+      else if (key == "port" && number >= 1 && number <= 65000) g_settings.port = number;
+      else if (key == "server") g_settings.server = value;
+      else if (key == "list") g_settings.list = number != 0;
+    }
+    if (!REXCVAR_GET(acfa_online_host).empty()) g_settings.address = REXCVAR_GET(acfa_online_host);
+    if (!REXCVAR_GET(acfa_online_server).empty()) g_settings.server = REXCVAR_GET(acfa_online_server);
+    if (REXCVAR_GET(acfa_online_port) > 0) g_settings.port = REXCVAR_GET(acfa_online_port);
+  }
+  return g_settings;
+}
+
+void SaveSettings(const AcfaConnectResult& s) {
+  std::lock_guard<std::mutex> lock(g_settings_mutex);
+  g_settings = s;
+  g_settings.error.clear();
+  const auto file = SettingsFile();
+  if (file.empty()) return;
+  std::ofstream out(file, std::ios::trunc);
+  out << "mode=" << s.mode << "\naddress=" << s.address << "\nport=" << s.port << "\nserver=" << s.server << "\nlist=" << (s.list ? 1 : 0)
+      << "\n";
+}
+
+// --- from a button to the game's own page ----------------------------------------------------------------------------
+
+using GameFunction = void (*)(PPCContext&, uint8_t*);
+
+// What a button was about to do. It is done on the game's main thread once the form is answered.
+struct Step {
+  GameFunction run = nullptr;
+  uint32_t scene = 0;
+};
+std::mutex g_step_mutex;
+Step g_ready;
+
+void Ready(const Step& step) {
+  std::lock_guard<std::mutex> lock(g_step_mutex);
+  g_ready = step;
+}
+
+// The rooms a search by server went to.
+struct Target {
+  AcfaEndpoint at;
+  std::string id;
+};
+std::mutex g_targets_mutex;
+std::vector<Target> g_targets;
+std::string g_targets_server;
+
+void SetTargets(std::vector<Target> targets, const std::string& server) {
+  std::vector<AcfaEndpoint> hosts;
+  for (const Target& t : targets) hosts.push_back(t.at);
+  {
+    std::lock_guard<std::mutex> lock(g_targets_mutex);
+    g_targets = std::move(targets);
+    g_targets_server = server;
+  }
+  AcfaTunnelSetHosts(std::move(hosts));
+}
+
+// The address of "a.b.c.d" or a name, in host order; 0 if it is neither. (A name can take a while: not on a game thread.)
+uint32_t Resolve(const std::string& text) {
+  in_addr address{};
+  if (inet_pton(AF_INET, text.c_str(), &address) == 1) return ntohl(address.s_addr);
+  addrinfo hints{}, *found = nullptr;
+  hints.ai_family = AF_INET;
+  hints.ai_socktype = SOCK_DGRAM;
+  uint32_t ip = 0;
+  if (getaddrinfo(text.c_str(), nullptr, &hints, &found) == 0 && found) {
+    ip = ntohl(reinterpret_cast<sockaddr_in*>(found->ai_addr)->sin_addr.s_addr);
+    freeaddrinfo(found);
+  }
+  return ip;
+}
+
+// "192.168.001.5", as the form's numpad writes it, without the leading zeros (some readers take 010 for octal).
+std::string PlainAddress(const std::string& text) {
+  std::string out;
+  for (size_t i = 0; i < text.size(); ++i) {
+    const bool starts = out.empty() || out.back() == '.';
+    const bool more = i + 1 < text.size() && text[i + 1] != '.';
+    if (!(text[i] == '0' && starts && more)) out += text[i];
+  }
+  return out;
+}
+
+void Ask(bool host, const Step& step, const std::string& error);
+
+// The form was answered for a search. Finding the host or the rooms waits for the network, so it is done aside.
+void Search(const AcfaConnectResult& form, const Step& step) {
+  SaveSettings(form);
+  AcfaServerLeaveRoom();
+  std::thread([form, step] {
+    std::vector<Target> targets;
+    std::string error;
+    if (form.mode == 2) {
+      std::vector<AcfaListedMatch> rooms;
+      error = AcfaServerMatches(form.server, &rooms);
+      for (const AcfaListedMatch& room : rooms) {
+        const std::string other = REXCVAR_GET(acfa_online_mm_host);
+        if (const uint32_t ip = Resolve(other.empty() ? room.host : other)) targets.push_back({{ip, uint16_t(room.port)}, room.id});
+      }
+      if (error.empty() && targets.empty()) error = "No rooms are listed on the server. Create one, or try again later";
+    } else if (const uint32_t ip = Resolve(form.mode == 0 ? PlainAddress(form.address) : form.address)) {
+      targets.push_back({{ip, uint16_t(form.port)}, ""});
+    } else {
+      error = "Could not find " + form.address;
+    }
+    if (error.empty() && !AcfaTunnelIsOpen()) return;  // (ONLINE was left meanwhile)
+    if (!error.empty()) {
+      REXLOG_INFO("[acfa] online: search: {}", error);
+      Ask(false, step, error);
+      return;
+    }
+    REXLOG_INFO("[acfa] online: searching at {} address(es){}", targets.size(), form.mode == 2 ? " from " + form.server : std::string());
+    SetTargets(std::move(targets), form.server);
+    Ready(step);
+  }).detach();
+}
+
+struct Hosting {
+  int port = 0;         // 0: this copy does not host
+  std::string server;   // "" : not listed
+};
+std::mutex g_hosting_mutex;
+Hosting g_hosting;
+
+// The form was answered for a host.
+void Host(const AcfaConnectResult& form, const Step& step) {
+  AcfaConnectResult keep = LoadSettings();  // (a host sets the port and LIST ON SERVER; the search's own settings stay)
+  keep.port = form.port;
+  keep.list = form.list;
+  SaveSettings(keep);
+  std::string error;
+  if (!AcfaTunnelOpen(uint16_t(form.port), &error)) {
+    AcfaTunnelOpen(0, nullptr);
+    Ask(true, step, error);
+    return;
+  }
+  AcfaServerLeaveRoom();
+  SetTargets({}, "");
+  {
+    std::lock_guard<std::mutex> lock(g_hosting_mutex);
+    g_hosting = {form.port, form.list ? form.server : std::string()};
+  }
+  Ready(step);
+}
+
+void Ask(bool host, const Step& step, const std::string& error) {
+  AcfaConnectResult form = LoadSettings();
+  if (form.server.empty()) form.list = false;  // (no server to list on yet: it is typed in a search)
+  if (!REXCVAR_GET(acfa_online_ask)) {
+    if (!error.empty()) return;
+    if (host) Host(form, step); else Search(form, step);
+    return;
+  }
+  const bool up = AcfaConnectRequest(host, form, error, [host, step](bool accepted, const AcfaConnectResult& answer) {
+    if (!accepted) return;
+    if (host) Host(answer, step); else Search(answer, step);
+  });
+  if (!up) REXLOG_INFO("[acfa] online: the connect form is busy");
+}
+
+// A button that starts a search or a room: the form first while ONLINE is on.
+void Button(PPCContext& ctx, uint8_t* base, GameFunction game, bool host) {
+  if (!g_online.load()) {
+    game(ctx, base);
+    return;
+  }
+  if (!host) {  // (a room of this player's that was left: searching needs no fixed port)
+    bool hosted;
+    {
+      std::lock_guard<std::mutex> lock(g_hosting_mutex);
+      hosted = g_hosting.port != 0;
+      g_hosting = {};
+    }
+    if (hosted) AcfaTunnelOpen(0, nullptr);
+  }
+  Ready({});
+  Ask(host, {game, ctx.r3.u32}, "");
+}
+
+void NeedsXboxLive(PPCContext& ctx, uint8_t* base, GameFunction game) {
+  if (!g_online.load()) {
+    game(ctx, base);
+    return;
+  }
+  ctx.r3.u64 = Load32(base, ctx.r3.u32 + kScenePages);
+  ctx.r4.u64 = kNeedsXboxLiveText;
+  ctx.r5.u64 = kEmptyText;
+  sub_823A48C0(ctx, base);
+}
+
+// --- LEADERBOARDS ------------------------------------------------------------------------------------------------------
+
+void ShowBoard(int select);
+
+void ShowPilot(const AcfaBoardRow& pilot, int row) {
+  std::thread([pilot, row] {
+    AcfaPilotStats stats;
+    stats.total = pilot;
+    const std::string error = AcfaServerPilot(LoadSettings().server, pilot.name, &stats);
+    if (!AcfaPilotRequest(std::move(stats), error, [row](int) { ShowBoard(row); })) REXLOG_INFO("[acfa] online: the pilot page is busy");
+  }).detach();
+}
+
+void ShowBoard(int select) {
+  std::thread([select] {
+    const std::string server = LoadSettings().server;
+    std::vector<AcfaBoardRow> rows;
+    std::string note;
+    if (server.empty()) note = "No server set. Enter one under PLAYER MATCH, CUSTOM MATCH first.";
+    else if (note = AcfaServerBoard(server, &rows); !note.empty()) note += ". REFRESH to try again.";
+    REXLOG_INFO("[acfa] online: leaderboards: {} rows{}{}", rows.size(), note.empty() ? "" : ": ", note);
+    const bool up = AcfaBoardRequest(rows, note, [rows](int pick) {
+      if (pick == -2) ShowBoard(0);
+      else if (pick >= 0 && pick < int(rows.size())) ShowPilot(rows[size_t(pick)], pick);
+    }, select);
+    if (!up) REXLOG_INFO("[acfa] online: the leaderboards are busy");
+  }).detach();
+}
+
+}  // namespace
+
+void AcfaOnlineTick(PPCContext& ctx, uint8_t* base) {
+  if (AcfaKeyboardActive()) return;
+  Step step;
+  {
+    std::lock_guard<std::mutex> lock(g_step_mutex);
+    std::swap(step, g_ready);
+  }
+  if (!step.run || !g_online.load()) return;
+  ctx.r3.u64 = step.scene;
+  ctx.lr = 0;
+  step.run(ctx, base);
+}
+
+void AcfaOnlineJoining(uint32_t address) {
+  AcfaTunnelJoin(address);
+  const AcfaEndpoint at = AcfaTunnelWhere(address);
+  if (at.ip == 0) return;
+  std::lock_guard<std::mutex> lock(g_targets_mutex);
+  for (const Target& t : g_targets) {
+    if (t.at == at && !t.id.empty()) AcfaServerJoinRoom(g_targets_server, t.id);
+  }
+}
+
+REX_HOOK_RAW(sub_823F6408) {
+  const uint32_t caller = uint32_t(ctx.lr), out = ctx.r3.u32;
+  __imp__sub_823F6408(ctx, base);
+  if (!REXCVAR_GET(acfa_online)) return;
+  for (uint32_t reader : kLiveStateReaders)
+    if (caller == reader) Store32(base, out, 2);
+}
+
+REX_HOOK_RAW(sub_823F5878) {
+  const uint32_t caller = uint32_t(ctx.lr);
+  __imp__sub_823F5878(ctx, base);
+  if (REXCVAR_GET(acfa_online) && caller == kPrivilegeReader) ctx.r3.u64 = 1;
+}
+
+REX_HOOK_RAW(sub_8266B4C0) {
+  const uint32_t manager = ctx.r3.u32;
+  const bool online = REXCVAR_GET(acfa_online) && (ctx.r4.u32 & 0xFF) != 0;
+  if (online != g_online.load()) {
+    // (a change of sides while the network runs: the game tells the two apart by a flag that now reads SYSTEM LINK for both)
+    if (base[manager + kManagerStarted]) {
+      const AcfaKeepRegisters keep(ctx);
+      ctx.r3.u64 = manager;
+      sub_8266AD38(ctx, base);
+    }
+    if (online) {
+      if (!AcfaTunnelOpen(0, nullptr)) {
+        ctx.r3.u64 = 0;  // the network did not start
+        return;
+      }
+      g_online = true;
+    }
+    REXLOG_INFO("[acfa] online: {}", online ? "on" : "off");
+  }
+  if (online) ctx.r4.u64 = 0;
+  __imp__sub_8266B4C0(ctx, base);
+}
+
+REX_HOOK_RAW(sub_8266AD38) {
+  __imp__sub_8266AD38(ctx, base);
+  if (!g_online.exchange(false)) return;
+  Ready({});
+  AcfaServerLeaveRoom();
+  {
+    std::lock_guard<std::mutex> lock(g_hosting_mutex);
+    g_hosting = {};
+  }
+  AcfaTunnelClose();
+}
+
+REX_HOOK_RAW(sub_823A3CB0) { Button(ctx, base, __imp__sub_823A3CB0, false); }
+REX_HOOK_RAW(sub_823A7708) { Button(ctx, base, __imp__sub_823A7708, false); }
+REX_HOOK_RAW(sub_823A7748) { Button(ctx, base, __imp__sub_823A7748, true); }
+REX_HOOK_RAW(sub_8236B300) { Button(ctx, base, __imp__sub_8236B300, false); }
+REX_HOOK_RAW(sub_8236B260) { Button(ctx, base, __imp__sub_8236B260, true); }
+REX_HOOK_RAW(sub_823A6628) { NeedsXboxLive(ctx, base, __imp__sub_823A6628); }
+REX_HOOK_RAW(sub_823A8740) { NeedsXboxLive(ctx, base, __imp__sub_823A8740); }
+REX_HOOK_RAW(sub_823A8748) {
+  if (g_online.load()) ShowBoard(0); else __imp__sub_823A8748(ctx, base);
+}
+
+REX_HOOK_RAW(sub_82A002A0) {
+  const uint32_t service = ctx.r3.u32;
+  __imp__sub_82A002A0(ctx, base);
+  if ((ctx.r3.u32 & 0xFF) == 0 || !g_online.load()) return;
+  Hosting hosting;
+  {
+    std::lock_guard<std::mutex> lock(g_hosting_mutex);
+    hosting = g_hosting;
+  }
+  // (no port: the host left and the game made this player the host. The others cannot reach this copy, so it is not listed.)
+  REXLOG_INFO("[acfa] online: hosting on port {}{}", hosting.port, hosting.server.empty() ? "" : ", listed on " + hosting.server);
+  if (hosting.port == 0 || hosting.server.empty()) return;
+  AcfaServerListRoom(hosting.server, hosting.port, [base, service] {
+    AcfaRoomState room;
+    room.max_players = int(Load32(base, service + kServiceMost));
+    room.players = int(Load32(base, service + kServiceCount));
+    room.open = base[service + kServiceOpen] != 0;
+    return room;
+  });
+}
+
+REX_HOOK_RAW(sub_829FF500) {
+  if (g_online.load()) AcfaServerUnlistRoom();
+  __imp__sub_829FF500(ctx, base);
+}
+
+// What the MATCH RESULTS screen (scene +0x409E4) shows: the number of pilots, the match's time, and a record for each.
+REX_HOOK_RAW(sub_823A7268) {
+  constexpr uint32_t kResultsScene = 0x409E4, kPilots = 0x720, kSeconds = 0x724, kRecords = 0x780, kRecordSize = 0x1D8;
+  constexpr uint32_t kOutcome = 0x04, kAp = 0x68, kDeaths = 0x178, kKills = 0x17C;
+  constexpr uint32_t kMembers = 0x58 + 0x424;                          // in the scene: its session object's members
+  constexpr uint32_t kMemberFlags = 0x36, kMemberIsLocal = 0x2000;
+  const uint32_t scene = ctx.r3.u32;
+  __imp__sub_823A7268(ctx, base);
+  if (!g_online.load()) return;
+  const uint32_t results = Load32(base, scene + kResultsScene), pilots = Load32(base, results + kPilots);
+  if (pilots < 2 || pilots > 8) return;
+  const AcfaKeepRegisters keep(ctx);
+  static uint32_t member = 0;
+  if (!member) member = REX_KERNEL_MEMORY()->SystemHeapAlloc(0x40);
+  for (uint32_t i = 0; i < pilots; ++i) {
+    ctx = keep.saved;
+    ctx.r3.u64 = member;
+    ctx.r4.u64 = scene + kMembers;
+    ctx.r5.u64 = i;
+    sub_826A10A8(ctx, base);
+    if (!(Load16(base, member + kMemberFlags) & kMemberIsLocal)) continue;
+    const uint32_t record = results + kRecords + i * kRecordSize, outcome = Load32(base, record + kOutcome);
+    AcfaMatchResult mine;
+    mine.outcome = outcome == 0 ? "win" : outcome == 2 ? "draw" : "loss";
+    mine.kills = Load32(base, record + kKills);
+    mine.deaths = Load32(base, record + kDeaths);
+    mine.ap = Load32(base, record + kAp);
+    mine.seconds = Load32(base, results + kSeconds);
+    mine.players = pilots;
+    REXLOG_INFO("[acfa] online: match over: pilot {} of {}: {}, AP {}, kills {}, deaths {}, {} s", i + 1, pilots, mine.outcome, mine.ap, mine.kills,
+                mine.deaths, mine.seconds);
+    AcfaServerReport(mine);
+    return;
+  }
+  REXLOG_INFO("[acfa] online: match over: this copy's own record was not found, nothing reported");
+}

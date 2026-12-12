@@ -1,0 +1,34 @@
+// Armored Core For Answer - ONLINE's connection: all of the game's network traffic through one UDP port. See acfa_tunnel.cpp.
+
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+// An address on the real network (host order, a.b.c.d = 0xAABBCCDD).
+struct AcfaEndpoint {
+  uint32_t ip = 0;
+  uint16_t port = 0;
+  bool operator==(const AcfaEndpoint&) const = default;
+};
+
+// Opens the connection. port: the one to listen on (a host), or 0 for any free one (a player who joins).
+// While it is open the game's own sockets carry nothing. False, with the reason, if the port cannot be had.
+bool AcfaTunnelOpen(uint16_t port, std::string* error);
+void AcfaTunnelClose();
+bool AcfaTunnelIsOpen();
+
+// The address the game is given for this copy while the connection is open (and that the others know it by).
+uint32_t AcfaTunnelLocalAddress();
+// Where the game's broadcasts (its search for rooms) go.
+void AcfaTunnelSetHosts(std::vector<AcfaEndpoint> hosts);
+// The game is about to connect to the copy with this address: what cannot be sent to a player directly goes through it from now on.
+void AcfaTunnelJoin(uint32_t address);
+// Where a copy known by `address` is (ip 0: not heard from).
+AcfaEndpoint AcfaTunnelWhere(uint32_t address);
+
+// The game's datagrams (addresses in host order). Receive returns the size, or -1 when nothing is waiting for that port.
+void AcfaTunnelSend(uint16_t from_port, uint32_t to, uint16_t to_port, const uint8_t* data, uint32_t size);
+int AcfaTunnelReceive(uint16_t port, uint8_t* data, uint32_t size, uint32_t* from, uint16_t* from_port);

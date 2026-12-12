@@ -13,7 +13,6 @@
 
 #include "acfa_control_menu.h"
 #include "acfa_hooks.h"
-#include "acfa_online.h"
 #include "acfa_keyboard.h"
 #include "acfa_keys_menu.h"
 #include "acfa_menu_patch.h"
@@ -42,12 +41,4 @@ bool AcfaControlMenuOnCommand(PPCContext&, uint8_t*, uint32_t, uint32_t) { retur
 REXCVAR_DEFINE_BOOL(acfa_log_users, false, "ACFA", "Developer aid: log the sign-in and profile calls");
 void AcfaLogUser(const char*, uint32_t, uint64_t) {}
 void AcfaSplitProgress(PPCContext&, uint8_t*) {}
-#endif
-
-#ifndef ACFA_HAVE_ONLINE
-REXCVAR_DEFINE_BOOL(acfa_online, false, "ACFA", "ONLINE: play over the internet by address (not carried over yet)");
-void AcfaOnlineTick(PPCContext&, uint8_t*) {}
-bool AcfaOnlineActive() { return false; }
-uint32_t AcfaOnlineHostIp() { return 0; }
-int AcfaOnlinePortOffset() { return 0; }
 #endif

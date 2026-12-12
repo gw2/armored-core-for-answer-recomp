@@ -27,16 +27,8 @@ function Wait-Log([string]$Pattern, [int]$Seconds = 60, [int]$From = 0) {
 }
 
 if (-not $NoLaunch) {
-    Nav-Launch (@('--acfa_log_state=true') + $GameArgs)
-    if ((Wait-Log 'movie open: .*opening\.wmv' 90) -lt 0) { "the opening movie did not start"; return }
-    # Skip the opening movie (a press too early is not taken, so press until it ends).
-    $title = $false
-    for ($try = 0; $try -lt 60 -and -not $title; $try++) {
-        Start-Sleep -Milliseconds 400
-        Nav-Keys 'enter'
-        $title = (Wait-Log 'movie open: .*title_nosound' 1) -ge 0
-    }
-    if (-not $title -and (Wait-Log 'movie open: .*title_nosound' 90) -lt 0) { "the title screen did not come up"; return }
+    Nav-Launch (@('--acfa_log_state=true', '--acfa_skip_intro=true') + $GameArgs)
+    if ((Wait-Log 'movie open: .*title_nosound' 90) -lt 0) { "the title screen did not come up"; return }
     # PRESS START BUTTON: the title takes a moment to listen, so press until it answers.
     $started = $false
     for ($try = 0; $try -lt 20 -and -not $started; $try++) {
