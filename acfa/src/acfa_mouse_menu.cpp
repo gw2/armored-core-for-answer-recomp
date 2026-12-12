@@ -409,6 +409,19 @@ void DialogOrigin(PPCContext& ctx, uint8_t* base, uint32_t dialog, float& dx, fl
   }
 }
 
+// Whether the dialog is a message that shows no button: its three buttons
+// are always there, and the ones a message does not use have the id 0.
+bool PromptWithoutButtons(const uint8_t* base, uint32_t dialog) {
+  if (Load32(base, dialog) != kPromptClass) return false;
+  const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
+  if (!Pointer(array) || count == 0 || count > 400) return false;
+  for (uint32_t i = 0; i < count; ++i) {
+    const uint32_t c = Load32(base, array + i * 4);
+    if (Pointer(c) && Load32(base, c) == kButtonClass && Load32(base, c + 4) != 0) return false;
+  }
+  return true;
+}
+
 // The control under (x, y) in menu space: something shown, with an id, that is
 // not the dialog's whole background. The last match wins (drawn on top).
 constexpr uint32_t kChildDialogClass = 0x82068E88;  // a control that is a dialog of its own (at control + 0x50)
@@ -1194,7 +1207,16 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
     return;
   }
   Hit hit;
-  if (!HitTest(ctx, base, dialog, mx, my, hit)) return;
+  if (!HitTest(ctx, base, dialog, mx, my, hit)) {
+    // A message without buttons ("Import complete.") waits for a key: a
+    // click anywhere is A. (One that shows work going on does nothing with
+    // it, as on a pad.)
+    if (left > 0 && PromptWithoutButtons(base, dialog)) {
+      if (log) REXLOG_INFO("[acfa] mouse menu: click on a message without buttons (A)");
+      QueueKey(kKeyA);
+    }
+    return;
+  }
   const float dx = hit.ox, dy = hit.oy;
   // Something in a panel: the outer dialog's highlight goes to the panel
   // (which the screen's script is told of, as when the pad moves it there).

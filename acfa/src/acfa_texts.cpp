@@ -14,6 +14,7 @@
 // so the check also keeps the other tables' texts with the same number safe).
 
 #include <cstdint>
+#include <iterator>
 #include <string_view>
 
 #include <rex/hook.h>
@@ -30,6 +31,7 @@ struct Reworded {
   std::u16string_view text;
 };
 
+// In order of id.
 constexpr Reworded kReworded[] = {
     {15700, u"Paint data is corrupted and could not be loaded.\nPlease create new paint data or select",
      u"Paint data is corrupted and could not be loaded.\nPlease create new paint data.\n\nCreating new paint data will overwrite "
@@ -50,6 +52,17 @@ constexpr Reworded kReworded[] = {
     {17702, u"No AC schematic data found.\nPlease select", u"No AC schematic data found."},
     {17703, u"Load failed: AC schematic data is corrupted.\nPlease select", u"Load failed: AC schematic data is corrupted."},
     {17704, u"Unable to load AC schematic data.\nPlease select", u"Unable to load AC schematic data."},
+    // SYSTEM > IMPORT DATA (acfa_ac4_saves.cpp): the data comes straight from Armored Core 4's saves.
+    {43306, u"No ARMORED CORE 4 AC schematic data found in the selected", u"No ARMORED CORE 4 AC schematic data found."},
+    {43336, u"No ARMORED CORE 4 paint data found in the selected", u"No ARMORED CORE 4 paint data found."},
+    {43368, u"No conversion data found.\n\nSelect RETRY to select",
+     u"No ARMORED CORE 4 data found.\n\nSelect RETRY to look again.\nSelect CANCEL to stop importing."},
+    {43370, u"Load failed: Conversion data is corrupted.\nPlease select", u"Load failed: ARMORED CORE 4 data is corrupted."},
+    {43371, u"Import failed.\n\nSelect RETRY to change storage devices",
+     u"Import failed.\n\nSelect RETRY to try again.\nSelect CANCEL to stop importing."},
+    {43372, u"Please select the storage device containing conversion data.", u"ARMORED CORE 4's save data will be read."},
+    {43373, u"Import?\n\nIf conversion data has been created with ARMORED CORE 4",
+     u"Import?\n\nAC schematic data and paint data from ARMORED CORE 4 can be transferred to\nARMORED CORE for Answer."},
 };
 
 bool Readable(uint32_t address) { return address >= 0x40000000u && address < 0xA0000000u; }
@@ -60,7 +73,7 @@ bool Readable(uint32_t address) { return address >= 0x40000000u && address < 0xA
 REX_HOOK_RAW(sub_826158C0) {
   const uint32_t id = ctx.r4.u32;
   __imp__sub_826158C0(ctx, base);
-  if (id < 15700 || id > 17704) return;
+  if (id < kReworded[0].id || id > std::end(kReworded)[-1].id) return;
   const uint32_t at = ctx.r3.u32;
   if (!Readable(at)) return;
   for (const Reworded& r : kReworded) {

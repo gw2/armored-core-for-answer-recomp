@@ -74,7 +74,7 @@ if ($Join) {
     if ($TypeAddress) {
         $script:Vk['period'] = 0xBE
         Fa-Click 218 295; Start-Sleep -Seconds 5      # SYSTEM
-        Fa-Click 250 457; Start-Sleep -Seconds 3      # NETWORK
+        Fa-Click 250 462; Start-Sleep -Seconds 3      # NETWORK
         Fa-Click 1058 129; Start-Sleep -Seconds 1     # FIND MATCHES: BY ADDRESS
         Fa-Click 200 170; Start-Sleep -Seconds 1      # HOST ADDRESS: type it
         Fa-MouseTo 640 690

@@ -547,18 +547,18 @@ $leftArrow = 476; $rightArrow = 1058
         Name = 'System menu'
         Enter = $toSystem; EnterFocus = '2328'
         Leave = 'right 4000'; LeaveFocus = '02C8'
-        Cases = @(Hovers @('LOAD GAME', '2329', 250, 187, 'DELETE', '232A', 250, 241, 'GAME SETTINGS', '232B', 250, 295, 'VIDEO OPTIONS', '2401', 250, 349,
-                           'KEYBOARD / MOUSE', '2402', 250, 403, 'NETWORK', '2403', 250, 457, 'QUIT TO TITLE', '232E', 250, 511, 'QUIT TO DESKTOP', '2400', 250, 565,
+        Cases = @(Hovers @('LOAD GAME', '2329', 250, 180, 'DELETE', '232A', 250, 227, 'IMPORT DATA', '2350', 250, 274, 'GAME SETTINGS', '232B', 250, 321, 'VIDEO OPTIONS', '2401', 250, 368,
+                           'KEYBOARD / MOUSE', '2402', 250, 415, 'NETWORK', '2403', 250, 462, 'QUIT TO TITLE', '232E', 250, 509, 'QUIT TO DESKTOP', '2400', 250, 556,
                            'SAVE GAME', '2328', 250, 133)) + @(
             @{ Name = 'the wheel moves the highlight down'; Steps = 'hover 640,690 300; wheel -1 700'; Focus = '2329' }
             @{ Name = 'the wheel moves it up'; Steps = 'wheel 1 700'; Focus = '2328' }
-            @{ Name = 'QUIT TO DESKTOP asks, and a right click on the question keeps the game'; Steps = 'click 250,565 2500'; LogRx = 'press 2400'; After = 'hover 640,690 300; right 2500'; AfterFocus = '2400'; Shot = 'quit_desktop' }
-            @{ Name = 'QUIT TO TITLE asks, and a right click on the question stays'; Steps = 'click 250,511 2500'; LogRx = 'press 232E'; After = 'hover 640,690 300; right 2500'; AfterFocus = '232E' }
+            @{ Name = 'QUIT TO DESKTOP asks, and a right click on the question keeps the game'; Steps = 'click 250,556 2500'; LogRx = 'press 2400'; After = 'hover 640,690 300; right 2500'; AfterFocus = '2400'; Shot = 'quit_desktop' }
+            @{ Name = 'QUIT TO TITLE asks, and a right click on the question stays'; Steps = 'click 250,509 2500'; LogRx = 'press 232E'; After = 'hover 640,690 300; right 2500'; AfterFocus = '232E' }
         )
     }
     @{
         Name = 'VIDEO OPTIONS'
-        Enter = "$toSystem; click 250,349 2500; hover 640,690 500"
+        Enter = "$toSystem; click 250,368 2500; hover 640,690 500"
         Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(Hovers @('DISPLAY MODE', '2410', 200, 129, 'RESOLUTION', '2411', 200, 170, 'ASPECT RATIO', '2412', 200, 211, 'FIELD OF VIEW', '2413', 200, 252,
                            'RENDER SCALE', '2414', 200, 293, 'ANTI-ALIASING', '2415', 200, 334, 'TEXTURE FILTERING', '2416', 200, 375, 'VSYNC', '2417', 200, 416,
@@ -571,7 +571,7 @@ $leftArrow = 476; $rightArrow = 1058
     }
     @{
         Name = 'KEYBOARD / MOUSE'
-        Enter = "$toSystem; click 250,403 2500; hover 640,690 500"
+        Enter = "$toSystem; click 250,415 2500; hover 640,690 500"
         Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(Hovers @('INPUT DEVICE', '2410', 200, 129, 'MOUSE LOOK', '2411', 200, 170, 'MOUSE SPEED', '2412', 200, 211, 'VERTICAL SPEED', '2413', 200, 252,
                            'DEAD ZONE FIX', '2414', 200, 293, 'KEY CONFIGURATION', '2415', 200, 334, 'OK', '2430', 175, 607, 'DEFAULT', '2431', 385, 607)) + @(
@@ -580,7 +580,7 @@ $leftArrow = 476; $rightArrow = 1058
     }
     @{
         Name = 'NETWORK'
-        Enter = "$toSystem; click 250,457 2500; hover 640,690 500"
+        Enter = "$toSystem; click 250,462 2500; hover 640,690 500"
         Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(Hovers @('FIND MATCHES', '2410', 200, 129, 'HOST ADDRESS', '2411', 200, 170, 'THIS PC', '2412', 200, 211, 'OK', '2430', 175, 607, 'DEFAULT', '2431', 385, 607)) + @(
             @{ Name = 'FIND MATCHES: right arrow, then left arrow (back to where it was)'; Steps = "click $rightArrow,129 900; click $leftArrow,129 900"; LogRx = 'right arrow of 2410', 'left arrow of 2410'; Shot = 'network' }
@@ -588,7 +588,7 @@ $leftArrow = 476; $rightArrow = 1058
     }
     @{
         Name = 'GAME SETTINGS'
-        Enter = "$toSystem; click 250,295 4000; hover 640,690 500"
+        Enter = "$toSystem; click 250,321 4000; hover 640,690 500"
         Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(Hovers @('BRIGHTNESS', '2332', 200, 148, 'MUSIC', '233D', 200, 201, 'SOUND EFFECTS', '233E', 200, 254, 'VOICE', '233F', 200, 307,
                            'VIBRATION', '2338', 200, 360, 'OK', '2339', 175, 431, 'DEFAULT', '233A', 386, 431))
@@ -605,7 +605,7 @@ $leftArrow = 476; $rightArrow = 1058
     }
     @{
         Name = 'DELETE GAME'
-        Enter = "$toSystem; click 250,241 4000"; EnterFocus = '23F0'
+        Enter = "$toSystem; click 250,227 4000"; EnterFocus = '23F0'
         Leave = 'hover 1240,400 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(
             @{ Name = 'pointing at slot 3 selects it'; Steps = 'hover 640,420 700'; LogRx = 'list 23F0 row 2'; Shot = 'delete_list' }
@@ -614,7 +614,7 @@ $leftArrow = 476; $rightArrow = 1058
     }
     @{
         Name = 'LOAD GAME (from the System menu)'
-        Enter = "$toSystem; click 250,187 4000"; EnterFocus = '23F0'
+        Enter = "$toSystem; click 250,180 4000"; EnterFocus = '23F0'
         Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(
             @{ Name = 'pointing at slot 3 selects it'; Steps = 'hover 640,420 700'; LogRx = 'list 23F0 row 2'; Shot = 'load_row3' }

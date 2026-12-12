@@ -21,6 +21,7 @@ include(generated/rexglue.cmake)
 # Sources
 set(ACFA_SOURCES
     src/main.cpp
+    src/acfa_ac4_saves.cpp
     src/acfa_controllers.cpp
     src/acfa_crashlog.cpp
     src/acfa_hooks.cpp

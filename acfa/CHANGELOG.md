@@ -3,6 +3,34 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.21 – 2026-12-12
+
+SYSTEM > IMPORT DATA: Armored Core 4's AC schematics and paint data.
+
+- The disc has the whole import (its screen, the converter, the texts) but the
+  Xbox 360 System menu has no button for it, only the PlayStation 3 one. The
+  row is back, between DELETE GAME and GAME SETTINGS, with the game's own
+  button id (0x2350) and picture; the System menu's script already answers it.
+  Ten rows do not fit at the old spacing, so they stand as close as ACSIS's.
+- The game imports a package that Armored Core 4 is meant to export
+  ("AC4EXP0000", publisher content, which titles of one publisher share).
+  Armored Core 4's disc cannot write it. The port makes it from the Armored
+  Core 4 port's saves (ASSMBLY0000, PAINT0000) of the same profile whenever the
+  game opens or lists such content. New file `acfa_ac4_saves.cpp` (the format is
+  described there); settings `acfa_ac4_import` and `acfa_ac4_data_root`. A
+  package that came from a console is used as it is and never written over.
+- The import's messages no longer ask for a storage device (English only).
+- Mouse: a click closes a message that has no button ("Import complete.").
+- Watched: ten schematics of an Armored Core 4 save imported, all in DESIGN's
+  list with their pictures; paint data with a colour set, a colour and an
+  emblem, checked in the saved file; the import with the pad (schematics) and
+  with the mouse (both); the message when there is no Armored Core 4 data.
+- Test: `tools\fa_import.ps1` (on a copy of the player's data), then `-Check`.
+  The suite's System menu cases follow the new rows; the suite was not run.
+- Not tested: building or sortieing with an imported schematic, an emblem made
+  in Armored Core 4 itself (the paint data used was made up), more schematics
+  than fit, French and Spanish, the System menu of the MULTIPLAYER screens.
+
 ## 0.5.20 – 2026-12-09
 
 MATCH RESULTS takes the mouse: OK can be clicked.

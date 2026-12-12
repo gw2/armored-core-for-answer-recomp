@@ -25,6 +25,19 @@ FRAME RATE in VIDEO OPTIONS sets the frames a second in a mission (60 is the
 game's own). Menus and videos always run at 60. How high a PC gets depends on
 the scene: the PC this was made on reaches about 105 in the first mission.
 
+## Armored Core 4 data
+
+SYSTEM, IMPORT DATA brings in the AC schematics and the paint data (emblems and
+colours) of the [Armored Core 4 port](https://github.com/gw2/armored-core-4-recomp)
+on the same PC. It reads
+`%USERPROFILE%\Saved Games\Armored Core 4`; if your Armored Core 4 data is
+somewhere else, set `acfa_ac4_data_root` in `acfa.toml`.
+
+Choose IMPORT DESIGN DATA or IMPORT PAINT DATA, then QUIT. Armored Core 4's
+saves are only read. The schematics go to DESIGN's USER 01; one with parts you
+do not own yet says "Missing Parts". Tuning that For Answer no longer has is
+left out, as the game says. Importing again adds the schematics a second time.
+
 ## Regulations
 
 The disc has regulations 1.00 to 1.20. The later ones (1.30, 1.40) were kept on

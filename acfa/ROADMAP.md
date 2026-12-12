@@ -81,7 +81,7 @@ yet.
 
 ## Notes for whoever continues
 
-- Storage devices, what is left: the reworded messages are English only; errors that can hardly happen on a PC ("The selected storage device has been removed", the data import screens of the console) keep their wording; X on OPTION > REGULATIONS still reads the regulation files again.
+- Storage devices, what is left: the reworded messages are English only; errors that can hardly happen on a PC ("The selected storage device has been removed") keep their wording; X on OPTION > REGULATIONS still reads the regulation files again.
 - The key hints in a screen's top right corner are in `lang\<language>\system\skeyguide.bin` (`boot.bnd`): per screen a name, then pairs of strings (a letter the button font draws as a button, the hint's text). `work\skg2.py` lists them.
 
 - Function addresses differ from AC4's. `python tools\func_match.py q <AC4 address>` gives the For Answer one where the two games' code could be paired (about half of AC4's functions); `python tools\imports.py <name>` pairs the small wrappers around system calls.

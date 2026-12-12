@@ -31,6 +31,8 @@
 #include <rex/system/kernel_state.h>
 #include <rex/system/xam/user_profile.h>
 
+#include "acfa_ac4_saves.h"
+
 REXCVAR_DEFINE_BOOL(acfa_player_saves, true, "ACFA",
                     "Players 2 to 4 keep saves of their own, in folders beside player 1's (false: everyone uses player 1's)");
 REXCVAR_DECLARE(bool, acfa_log_users);
@@ -103,12 +105,23 @@ class AsPlayer {
   uint64_t saved_ = 0;
 };
 
+uint32_t Load32(const uint8_t* base, uint32_t addr) {
+  return (uint32_t(base[addr]) << 24) | (uint32_t(base[addr + 1]) << 16) | (uint32_t(base[addr + 2]) << 8) | base[addr + 3];
+}
+
 std::string ContentName(const uint8_t* base, uint32_t data) {
   std::string name;
   if (data) {
     for (uint32_t i = 0; i < 42 && base[data + 264 + i]; ++i) name.push_back(char(base[data + 264 + i]));
   }
   return name;
+}
+
+// Content the publisher's games share is Armored Core 4's data (acfa_ac4_saves.cpp): it is brought up to date
+// before the game opens or lists it. (Inside AsPlayer, so it is the asking player's.)
+void PublishSharedContent(uint32_t content_type) {
+  if (content_type != uint32_t(rex::system::XContentType::kPublisher)) return;
+  if (const uint64_t* xuid = ProfileXuidField()) AcfaPublishAc4Saves(*xuid);
 }
 
 }  // namespace
@@ -118,6 +131,7 @@ REX_HOOK_RAW(sub_82735570) {
   g_active_user.store(user);
   {
     AsPlayer as(SavePlayer(user, ContentName(base, data)));
+    if (data) PublishSharedContent(Load32(base, data + 4));
     __imp__sub_82735570(ctx, base);
   }
   if (REXCVAR_GET(acfa_log_users)) {
@@ -131,6 +145,7 @@ REX_HOOK_RAW(sub_82735600) {
   g_active_user.store(user);
   {
     AsPlayer as(SavePlayer(user));
+    PublishSharedContent(ctx.r5.u32);
     __imp__sub_82735600(ctx, base);
   }
   if (REXCVAR_GET(acfa_log_users)) REXLOG_INFO("[acfa] users: ContentEnumerate(user {}) -> {:X} (lr {:08X})", user, ctx.r3.u32, lr);

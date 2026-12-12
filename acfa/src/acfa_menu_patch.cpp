@@ -764,6 +764,8 @@ uint32_t TiledOffset(uint32_t x, uint32_t y, uint32_t width, uint32_t log2_bpp) 
 
 class SystemMenu {
  public:
+  static constexpr const char16_t* kBacking = u"黒_非選択ボタン";
+
   SystemMenu(Layout& layout, Object& dialog) : layout_(layout), dialog_(dialog) {}
 
   // Checks the dialog is the one we know and measures the row spacing.
@@ -814,6 +816,51 @@ class SystemMenu {
     return true;
   }
 
+  // Adds the row that opens the game's own import of Armored Core 4's data.
+  // The disc has everything for it but the button: the script answers it
+  // ("@SysBtnImportCnvData", 0x2350, which it also greys out), and the row's
+  // picture is a dialog of this file ("Importdata_ps3", IMPORT DATA; the
+  // PlayStation 3 menu shows it). The button is a copy of DELETE GAME's,
+  // which draws its row the same way, put right after it.
+  bool AddImportRow() {
+    const int source = Find(u"@SysBtnDel");
+    int picture = -1;
+    for (size_t i = 0; i < layout_.Dialogs().size(); ++i) {
+      if (layout_.String(layout_.Dialogs()[i].name) == u"Importdata_ps3") picture = int(i);
+    }
+    if (source < 0 || picture < 0) return false;
+    Object o = dialog_.objects[source];
+    if (o.shape.size() < 10 || o.ctrl.size() < 4 || Be32(o.ctrl, 0) != 0x232A) return false;
+    o.name = layout_.AddString(u"@SysBtnImportCnvData");
+    Put16(o.shape, 8, uint16_t(picture));
+    Put32(o.ctrl, 0, kImportButtonId);
+    layout_.CloneScenarioObject(u"Start_@MenuSystem_xbox", u"@SysBtnDel", o.name);
+    dialog_.objects.insert(dialog_.objects.begin() + source + 1, std::move(o));
+    return true;
+  }
+
+  // Stacks the rows from SAVE GAME's place down, `pitch` apart. A row is one
+  // or more objects, the button first; the others keep their place in it.
+  bool Stack(const std::vector<std::vector<const char16_t*>>& rows, int pitch) {
+    const int first = Find(u"@SysBtnSave");
+    if (first < 0) return false;
+    int top = Top(first);
+    for (const auto& row : rows) {
+      const int button = Find(row.front());
+      if (button < 0) return false;
+      const int by = top - Top(button);
+      for (const char16_t* name : row) {
+        const int at = Find(name);
+        if (at < 0) return false;
+        Bytes& shape = dialog_.objects[at].shape;
+        Put16(shape, 2, uint16_t(Be16(shape, 2) + by));
+        Put16(shape, 6, uint16_t(Be16(shape, 6) + by));
+      }
+      top += pitch;
+    }
+    return true;
+  }
+
   // Replaces the QUIT GAME label's text.
   bool RelabelExit(std::u16string_view text) {
     const int label = Find(u"SysTxExit");
@@ -823,7 +870,7 @@ class SystemMenu {
   }
 
  private:
-  static constexpr const char16_t* kBacking = u"黒_非選択ボタン";
+  static constexpr uint32_t kImportButtonId = 0x2350;
 
   int Find(std::u16string_view name) const {
     for (size_t i = 0; i < dialog_.objects.size(); ++i) {
@@ -856,8 +903,11 @@ class SystemMenu {
 };
 
 // The System menu becomes:
-//   SAVE GAME, LOAD GAME, DELETE GAME, GAME SETTINGS, VIDEO OPTIONS (new),
-//   KEYBOARD / MOUSE (new), QUIT TO TITLE (was QUIT GAME), QUIT TO DESKTOP (new)
+//   SAVE GAME, LOAD GAME, DELETE GAME, IMPORT DATA (the game's, see
+//   AddImportRow), GAME SETTINGS, VIDEO OPTIONS (new), KEYBOARD / MOUSE (new),
+//   NETWORK (new), QUIT TO TITLE (was QUIT GAME), QUIT TO DESKTOP (new)
+// Ten rows do not fit at the game's spacing (54), so they stand as close as
+// the ACSIS menu's (47).
 // `video` is false if the port's settings screens are not there to open.
 bool PatchSystemMenu(Layout& layout, bool video) {
   Object* dialog = layout.Dialog(u"@MenuSystem_xbox");
@@ -874,9 +924,21 @@ bool PatchSystemMenu(Layout& layout, bool video) {
       return false;
     }
   }
-  return menu.CopyExitRow(1, u"@SysBtnDesktop", u"SysTxDesktop", u"黒_非選択ボタンD", kAcfaQuitToDesktopButtonId,
-                          u"QUIT TO DESKTOP") &&
-         menu.RelabelExit(u"QUIT TO TITLE");
+  if (!menu.CopyExitRow(1, u"@SysBtnDesktop", u"SysTxDesktop", u"黒_非選択ボタンD", kAcfaQuitToDesktopButtonId,
+                        u"QUIT TO DESKTOP") ||
+      !menu.RelabelExit(u"QUIT TO TITLE") || !menu.AddImportRow()) {
+    return false;
+  }
+  std::vector<std::vector<const char16_t*>> rows = {
+      {u"@SysBtnSave"}, {u"@SysBtnLoad"}, {u"@SysBtnDel"}, {u"@SysBtnImportCnvData"}, {u"@SysBtnOpt"}};
+  if (video) {
+    rows.push_back({u"@SysBtnVideo", u"SysTxVideo", u"黒_非選択ボタンV"});
+    rows.push_back({u"@SysBtnInput", u"SysTxInput", u"黒_非選択ボタンI"});
+    rows.push_back({u"@SysBtnNet", u"SysTxNet", u"黒_非選択ボタンN"});
+  }
+  rows.push_back({u"@SysBtnExit", u"SysTxExit", SystemMenu::kBacking});
+  rows.push_back({u"@SysBtnDesktop", u"SysTxDesktop", u"黒_非選択ボタンD"});
+  return menu.Stack(rows, 47);
 }
 
 // SAVE GAME, LOAD GAME and DELETE GAME share one dialog ("SaveLoad" in
@@ -1185,7 +1247,7 @@ std::string Upper(std::string s) {
 }
 
 // Bump when the patch changes, so an older patched copy in the cache is rebuilt.
-constexpr char kStamp[] = "acfa-system-menu-patch 10";
+constexpr char kStamp[] = "acfa-system-menu-patch 11";
 
 std::filesystem::path g_game_root;
 
