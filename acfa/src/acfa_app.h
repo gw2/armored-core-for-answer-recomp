@@ -42,8 +42,11 @@
 #include "acfa_toast.h"
 #include "acfa_userdata.h"
 #include "acfa_keyboard.h"
+#include "acfa_online.h"
 #include "acfa_perf_overlay.h"
 #include "acfa_video_menu.h"
+
+void AcfaEarlyProfileId();  // acfa_netlog.cpp (acfa_xuid_offset)
 
 REXCVAR_DECLARE(std::string, user_data_root);
 REXCVAR_DECLARE(std::string, cache_root);
@@ -121,6 +124,10 @@ class AcfaApp : public rex::ReXApp {
   // SDK's test stays.
   void OnPostSetup() override {
     AcfaKeysApplyDefaultBindings();
+    AcfaOnlineSetNotice([this](const std::string& news) {
+      app_context().CallInUIThread(
+          [this, news] { AcfaToast::Show(imgui_drawer(), AcfaToast::Kind::kInfo, "ONLINE", news); });
+    });
     // Our device assignment (the default, plus the keyboard-only switch).
     if (runtime()) {
       if (auto* input = static_cast<rex::input::InputSystem*>(runtime()->input_system())) {
@@ -146,6 +153,7 @@ class AcfaApp : public rex::ReXApp {
   }
 
   void OnPostLoadXexImage() override {
+    AcfaEarlyProfileId();  // (before the game looks for saves, which are kept by profile ID)
     auto* fs = runtime()->file_system();
     std::error_code ec;
 

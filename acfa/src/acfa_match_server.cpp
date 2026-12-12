@@ -20,6 +20,7 @@
 #include <rex/cvar.h>
 #include <rex/logging.h>
 
+#include "acfa_online.h"
 #include "acfa_userdata.h"
 
 REXCVAR_DEFINE_STRING(acfa_online_name, "", "ACFA", "ONLINE: the name the matchmaking server knows this player by (1 to 24 letters, digits, space . _ -; empty: the pilot's name)");
@@ -82,10 +83,6 @@ Reply Http(const std::string& method, const std::string& server, const std::stri
   return reply;
 }
 
-std::string Trouble(const Reply& r) {
-  return r.status == 0 ? "The server did not answer" : "The server answered " + std::to_string(r.status);
-}
-
 // The value of "key" in the JSON text (a string without escapes or a number); empty if there is none. The server strips everything
 // that would need an escape from the texts it passes on.
 std::string Value(const std::string& json, const std::string& key) {
@@ -103,6 +100,12 @@ std::string Value(const std::string& json, const std::string& key) {
   return v;
 }
 int Number(const std::string& json, const std::string& key) { return std::atoi(Value(json, key).c_str()); }
+
+std::string Trouble(const Reply& r) {
+  if (r.status == 0) return "The server did not answer";
+  const std::string why = Value(r.body, "error");
+  return "The server answered " + std::to_string(r.status) + (why.empty() ? "" : " (" + why + ")");
+}
 
 // The flat objects of a JSON array.
 std::vector<std::string> Objects(const std::string& json, size_t from, size_t most) {
@@ -177,6 +180,13 @@ std::mutex g_room_mutex;
 Room g_room;
 int g_listing = 0;  // which ListRoom is the latest (0: none)
 
+// The server does not know this player's key (its data was reset): the next PlayerKey registers again.
+void ForgetKey() {
+  const std::filesystem::path root = AcfaPlayerFolder();
+  std::error_code ec;
+  if (!root.empty()) std::filesystem::remove(root / "online_key.txt", ec);
+}
+
 }  // namespace
 
 void AcfaServerPilotName(const std::string& name) {
@@ -247,41 +257,60 @@ void AcfaServerListRoom(const std::string& server, int port, std::function<AcfaR
       std::lock_guard<std::mutex> lock(g_room_mutex);
       return g_listing == mine;
     };
-    std::string error;
-    const std::string key = PlayerKey(server, &error);
-    if (key.empty()) {
-      REXLOG_INFO("[acfa] server: room not listed: {}", error);
-      return;
-    }
-    if (!current()) return;
-    AcfaRoomState room = look();
-    const Reply r = Http("POST", server, "/v1/matches", key,
-                         "{\"port\": " + std::to_string(port) + ", \"version\": \"" + kProtocol + "\", \"game\": \"" + kGame +
-                             "\", \"rematch\": true, \"max_players\": " + std::to_string(room.max_players) + "}");
-    const std::string id = Value(r.body, "id");
-    if (r.status != 201 || id.empty()) {
-      REXLOG_INFO("[acfa] server: room not listed: {}", Trouble(r));
-      return;
-    }
-    REXLOG_INFO("[acfa] server: room listed as {} on {}", id, server);
-    {
-      std::lock_guard<std::mutex> lock(g_room_mutex);
-      if (g_listing == mine) g_room = {server, key, id};
-    }
-    AcfaRoomState told;  // (what the server takes a new listing for: one pilot, open)
-    for (int quiet = 0; current(); ++quiet) {
-      room = look();
-      // Every 20 seconds to keep the listing, and at once when something about the room changed.
-      if (quiet >= 40 || room.players != told.players || room.open != told.open) {
-        Http("PUT", server, "/v1/matches/" + id, key,
-             "{\"players\": " + std::to_string(room.players) + ", \"open\": " + (room.open ? "true" : "false") + "}");
-        told = room;
-        quiet = 0;
+    constexpr int kTicks = 40;  // of half a second: how often a listing is renewed, or a failed one tried again
+    bool told_player = false;
+    auto failed = [&](const std::string& why) {
+      REXLOG_INFO("[acfa] server: room not listed: {}", why);
+      if (!told_player) AcfaOnlineNotice("Your room is not on the server's list.\n" + why + ".\nTrying again every 20 seconds. Others can still join by address.");
+      told_player = true;
+      for (int i = 0; i < kTicks && current(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    };
+    while (current()) {
+      std::string error;
+      const std::string key = PlayerKey(server, &error);
+      if (key.empty()) {
+        failed(error);
+        continue;
       }
-      std::this_thread::sleep_for(std::chrono::milliseconds(500));
+      if (!current()) return;
+      AcfaRoomState room = look();
+      const Reply r = Http("POST", server, "/v1/matches", key,
+                           "{\"port\": " + std::to_string(port) + ", \"version\": \"" + kProtocol + "\", \"game\": \"" + kGame +
+                               "\", \"rematch\": true, \"max_players\": " + std::to_string(room.max_players) + "}");
+      const std::string id = Value(r.body, "id");
+      if (r.status != 201 || id.empty()) {
+        if (r.status == 401) ForgetKey();
+        failed(Trouble(r));
+        continue;
+      }
+      REXLOG_INFO("[acfa] server: room listed as {} on {}", id, server);
+      if (told_player) AcfaOnlineNotice("Your room is on the server's list now.");
+      told_player = false;
+      {
+        std::lock_guard<std::mutex> lock(g_room_mutex);
+        if (g_listing == mine) g_room = {server, key, id};
+      }
+      AcfaRoomState told;  // (what the server takes a new listing for: one pilot, open)
+      bool gone = false;   // (the server was started again and knows nothing of the room: it is listed anew)
+      for (int quiet = 0; !gone && current(); ++quiet) {
+        room = look();
+        if (quiet >= kTicks || room.players != told.players || room.open != told.open) {
+          const Reply kept = Http("PUT", server, "/v1/matches/" + id, key,
+                                  "{\"players\": " + std::to_string(room.players) + ", \"open\": " + (room.open ? "true" : "false") + "}");
+          gone = kept.status == 401 || kept.status == 404 || kept.status == 410;
+          if (kept.status == 401) ForgetKey();
+          told = room;
+          quiet = 0;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+      }
+      if (gone) {
+        REXLOG_INFO("[acfa] server: room {} is no longer known there", id);
+        continue;
+      }
+      Http("DELETE", server, "/v1/matches/" + id, key, "");
+      REXLOG_INFO("[acfa] server: room {} taken off the list", id);
     }
-    Http("DELETE", server, "/v1/matches/" + id, key, "");
-    REXLOG_INFO("[acfa] server: room {} taken off the list", id);
   }).detach();
 }
 

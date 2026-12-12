@@ -17,14 +17,17 @@
 # 1280x720 and share the mouse, so do not touch it meanwhile. To drive one copy
 # afterwards: $env:NAV_PID / $env:NAV_LOG (printed at the end), then dot-source
 # tools\fa_nav.ps1.
-param([switch]$NoDrive, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [string[]]$GameArgs = @())
+param([switch]$NoDrive, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [switch]$SameId, [string[]]$GameArgs = @())
 if ($Join) { $Create = $true }
 $root = Split-Path $PSScriptRoot -Parent
 $exe = "$root\acfa\out\build\win-amd64-relwithdebinfo\acfa.exe"
 $dir = Split-Path $exe
 $profB = "$env:USERPROFILE\acfa_prof_b"
 $saved = "$env:USERPROFILE\Saved Games\Armored Core For Answer"
-Get-Process acfa -ErrorAction SilentlyContinue | Stop-Process -Force
+# Only the copies this script started last time are stopped, never a game the player has open.
+Get-Content "$root\work\mp2_pids.txt" -ErrorAction SilentlyContinue | ForEach-Object {
+    Get-Process -Id $_ -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'acfa' | Stop-Process -Force
+}
 Start-Sleep -Seconds 1
 # B's player data: A's save and regulation file under the next profile ID.
 if (-not (Test-Path "$profB\B13EBABEBABEBABF")) {
@@ -43,7 +46,7 @@ if ($Online) {
         New-Item -ItemType Directory -Force $dirA | Out-Null
         Copy-Item "$saved\B13EBABEBABEBABE" "$dirA\B13EBABEBABEBABE" -Recurse
     }
-    Remove-Item "$dirA\online*.txt", "$profB\online*.txt" -ErrorAction SilentlyContinue
+    Remove-Item "$dirA\online.txt", "$profB\online.txt" -ErrorAction SilentlyContinue
     "mode=$(if ($Server) { 2 } else { 0 })`naddress=127.0.0.1`nport=5003`nserver=$Server`nlist=$(if ($Server) { 1 } else { 0 })" |
         Set-Content "$dirA\online.txt", "$profB\online.txt" -Encoding ascii
     $both = @('--acfa_online_ask=false', '--acfa_online_bind=127.0.0.1', '--acfa_online_mm_host=127.0.0.1')
@@ -56,7 +59,10 @@ $alone = @('--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput', 
 if ($Online) { $onlineA += $alone + "--user_data_root=$dirA" + "--log_file=`"$($root -replace '\\','/')/acfa/run.log`"" }
 $a = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList ($common + $peers + $onlineA + '--acfa_net_ip=127.0.0.2')
 Start-Sleep -Seconds 12
-$argsB = $common + $alone + @("--user_data_root=$profB", "--log_file=$($profB -replace '\\','/')/b.log", '--acfa_net_ip=127.0.0.3', '--acfa_xuid_offset=1')
+$argsB = $common + $alone + @("--user_data_root=$profB", "--log_file=$($profB -replace '\\','/')/b.log", '--acfa_net_ip=127.0.0.3')
+if ($SameId) {   # (two players' PCs: both profiles have the SDK's one ID)
+    if (-not (Test-Path "$profB\B13EBABEBABEBABE")) { Copy-Item "$profB\B13EBABEBABEBABF" "$profB\B13EBABEBABEBABE" -Recurse }
+} else { $argsB += '--acfa_xuid_offset=1' }
 if (-not $TypeAddress) { $argsB += $peers }
 $argsB += $onlineB
 $b = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList $argsB
@@ -74,6 +80,7 @@ foreach ($which in 'A', 'B') {
     if (-not (Fa-MouseTitle -NoLaunch)) { "${which}: the title menu did not come up"; return }
     Fa-Click 640 508                       # MULTIPLAYER
     Start-Sleep -Seconds 6
+    if ($Load) { Nav-Shot "fa_mp2_load_$which" | Out-Null; "${which}: at the question"; continue }   # (-Load: answer it yourself)
     Fa-Click 745 473                       # NO on "Load game progress?" (the preset AC is used)
     Start-Sleep -Seconds 3
     "${which}: at MULTI (highlight $(Fa-Focus))"

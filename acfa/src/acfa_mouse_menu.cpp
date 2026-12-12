@@ -84,6 +84,10 @@ REXCVAR_DECLARE(int32_t, video_mode_height);
 REX_EXTERN(sub_826454C0);  // dialog: put the highlight on a control(dialog, control)
 REX_EXTERN(sub_82643278);  // dialog: press the control with this id(dialog, id)
 REX_EXTERN(sub_823BC6B8);  // the ranking scene: the input goes from the list to the buttons, or back (scene)
+REX_EXTERN(sub_82448970);  // COOPERATION's lobby: the members' list's selection moved (list dialog)
+REX_EXTERN(sub_82361E98);  // COOPERATION's lobby: back from the members' list to its menu (scene)
+REX_EXTERN(sub_82448908);  // a match's lobby: the members' list's selection moved (list dialog)
+REX_EXTERN(sub_8239EC20);  // a match's lobby: back from the members' list to its menu (pages)
 REX_EXTERN(sub_82646FE0);  // control: get its rectangle(out, control)
 REX_EXTERN(sub_821D0790);  // operator new(size, file, line)
 REX_EXTERN(sub_8242B488);  // grid: move the selection(out, grid, position {x, y}, by {dx, dy})
@@ -1272,6 +1276,52 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
       if (mode == kList && HitTest(ctx, base, dialog, mx, my, button)) {
         ctx.r3.u64 = scene;
         sub_823BC6B8(ctx, base);
+      }
+    }
+  }
+  // The lobby's MEMBERS: MEMBER STATS and KICK OUT hand the input to the list of members, which is a dialog of its own beside the
+  // menu and says so itself (+ 0x2E0). Pointing at a member selects it and a click picks it; a click on the menu takes the input
+  // back first, as B does.
+  {
+    constexpr uint32_t kPartnerLobbyClass = 0x820452F8, kPartnerList = 0x2AC, kPartnerMenu = 0x2BC;
+    constexpr uint32_t kMatchMenuClass = 0x82052890, kMatchPages = 0x5C, kMatchList = 0x44C, kMatchMenu = 0x460;  // (the latter two in its pages)
+    constexpr uint32_t kMembers = 0x138, kPicking = 0x2E0;
+    uint32_t lobby = Load32(base, dialog + 8);
+    const uint32_t cls = Pointer(lobby) ? Load32(base, lobby) : 0;
+    const bool partner = cls == kPartnerLobbyClass;
+    if (cls == kMatchMenuClass) lobby = Load32(base, lobby + kMatchPages);
+    if (partner || (cls == kMatchMenuClass && Pointer(lobby))) {
+      const uint32_t list = Load32(base, lobby + (partner ? kPartnerList : kMatchList));
+      if (Load32(base, lobby + (partner ? kPartnerMenu : kMatchMenu)) == dialog && Pointer(list) && Load32(base, list + kPicking) != 0) {
+        const uint32_t members = list + kMembers;
+        const int shown = int(Load32(base, members + 0x38)), total = int(Load32(base, members + 0x3C));
+        const int first = std::max(int(Load32(base, members + 0x40)), 0);  // (-1 while all of them fit)
+        Rect r;
+        if (ControlRect(ctx, base, members, r) && r.Holds(mx, my) && shown >= 1 && shown <= 16) {
+          const int row = first + std::min(int((my - r.t) * float(shown) / (r.b - r.t)), shown - 1);
+          if (row < 0 || row >= total) return;
+          if (row != int(Load32(base, members + 0x34))) {
+            if (log) REXLOG_INFO("[acfa] mouse menu: member {} of {}", row + 1, total);
+            Store32(base, members + 0x34, uint32_t(row));
+            ctx.r3.u64 = list;
+            if (partner) sub_82448970(ctx, base);
+            else sub_82448908(ctx, base);
+          }
+          if (left > 0) {
+            // (MEMBER STATS does what it is for with X, "SHOW GAMER CARD", and nothing with A)
+            const uint32_t chosen = Load32(base, dialog + 0x68);
+            const bool stats = Pointer(chosen) && Load32(base, chosen + 4) == 0x1B8E;
+            if (log) REXLOG_INFO("[acfa] mouse menu: click on member {} ({})", row + 1, stats ? "X" : "A");
+            QueueKey(stats ? kKeyX : kKeyA);
+          }
+          return;
+        }
+        Hit button;
+        if (left == 0 || !HitTest(ctx, base, dialog, mx, my, button)) return;
+        if (log) REXLOG_INFO("[acfa] mouse menu: back from the members' list to the menu");
+        ctx.r3.u64 = lobby;
+        if (partner) sub_82361E98(ctx, base);
+        else sub_8239EC20(ctx, base);
       }
     }
   }

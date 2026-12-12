@@ -3,6 +3,8 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
+#include <string>
 
 #include <rex/ppc.h>
 
@@ -10,3 +12,7 @@
 void AcfaOnlineTick(PPCContext& ctx, uint8_t* base);
 // The game is about to connect to the copy with this address (from acfa_netlog.cpp, on a network thread).
 void AcfaOnlineJoining(uint32_t address);
+
+// A word to the player in the corner of the screen (from any thread). The app sets how it is shown, before the game starts.
+void AcfaOnlineSetNotice(std::function<void(const std::string&)> show);
+void AcfaOnlineNotice(const std::string& news);
