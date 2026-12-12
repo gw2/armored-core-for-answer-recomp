@@ -76,11 +76,11 @@ repository).
 ## Planned: co-op
 
 The missions for two players: PARTNERSHIP in the mission menu and COOPERATION
-in MULTIPLAYER's ONLINE. On the console both need Xbox Live.
+in MULTIPLAYER's ONLINE.
 
 - [x] Written, not tried in the game: COOPERATION's two buttons (create, look for a partner) over ONLINE's connection, by address or server
 - [ ] Two copies on one PC: a mission chosen, a partner found, the lobby, the sortie, the mission played to its end, its result screen, back to the lobby
-- [ ] PARTNERSHIP in the mission menu, which is greyed out without Xbox Live: the same over ONLINE
+- [ ] PARTNERSHIP in the mission menu: find out why it is greyed out in the saves seen so far (the game's progress, or Xbox Live), then the same over ONLINE
 - [ ] What the game asks of both players (the mission finished before, the same regulation) and what it says when that is missing
 - [ ] Co-op rooms and versus rooms told apart on the server's list
 - [ ] The mouse on the co-op screens
