@@ -6,6 +6,8 @@
 #include <wininet.h>
 
 #include <algorithm>
+#include <cctype>
+#include <cstdint>
 #include <memory>
 
 namespace server_http {
@@ -38,7 +40,14 @@ std::string Words(DWORD error) {
   }
 }
 
-bool IsIpv4(const std::string& host) { return !host.empty() && host.find_first_not_of("0123456789.") == std::string::npos; }
+// A server that cannot have a certificate: an IP address, or a name that exists on the player's own network only.
+bool IsLocal(std::string host) {
+  if (host.find('.') == std::string::npos || host.find_first_not_of("0123456789.") == std::string::npos) return true;
+  for (char& c : host) c = char(std::tolower(uint8_t(c)));
+  for (const char* end : {".local", ".lan", ".home", ".home.arpa", ".internal"})
+    if (host.ends_with(end)) return true;
+  return false;
+}
 
 }  // namespace
 
@@ -46,8 +55,7 @@ std::string Base(std::string s) {
   s.erase(0, s.find_first_not_of(' '));
   while (!s.empty() && (s.back() == ' ' || s.back() == '/')) s.pop_back();
   if (s.empty() || s.find("://") != std::string::npos) return s;
-  const std::string host = s.substr(0, s.find_first_of(":/"));
-  return (IsIpv4(host) || host.find('.') == std::string::npos ? "http://" : "https://") + s;
+  return (IsLocal(s.substr(0, s.find_first_of(":/"))) ? "http://" : "https://") + s;
 }
 
 Reply Request(const std::string& agent, const std::string& method, const std::string& base, const std::string& path, const std::string& key,
@@ -96,12 +104,21 @@ Reply Request(const std::string& agent, const std::string& method, const std::st
     reply.body.append(buffer, n);
   }
   reply.status = int(code);
+  if (code >= 300 && code < 400) {
+    char to[256] = {};
+    length = sizeof to - 1;
+    if (HttpQueryInfoA(request.get(), HTTP_QUERY_LOCATION, to, &length, nullptr)) {
+      const std::string there = to;  // (its scheme and name; the rest is a page of that server's)
+      const size_t name = there.find("://");
+      if (name != std::string::npos) reply.trouble = there.substr(0, there.find('/', name + 3));
+    }
+  }
   return reply;
 }
 
 std::string Trouble(const Reply& r) {
   if (r.status == 0) return r.trouble;
-  if (r.status >= 300 && r.status < 400) return "The address leads to another server (" + std::to_string(r.status) + ")";
+  if (r.status >= 300 && r.status < 400) return r.trouble.empty() ? "The address leads to another server" : "The server asks to be reached at " + r.trouble;
   // (the server's own words: {"error": "..."})
   const std::string mark = "\"error\": \"";
   const size_t from = r.body.find(mark);

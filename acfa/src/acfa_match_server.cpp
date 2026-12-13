@@ -26,7 +26,7 @@ REXCVAR_DEFINE_STRING(acfa_online_name, "", "ACFA", "ONLINE: the name the matchm
 namespace {
 
 constexpr const char* kGame = "acfa";
-constexpr const char* kProtocol = "1";  // both sides of a match must run the same one: rooms are found by it
+constexpr const char* kProtocol = "3";  // both sides of a match must run the same one (and speak the same tunnel_core.h): rooms are found by it
 
 using server_http::Base;
 using server_http::Reply;

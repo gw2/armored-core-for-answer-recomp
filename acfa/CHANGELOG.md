@@ -3,6 +3,15 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.26 – 2026-12-13
+
+- Rooms are listed and found by a new protocol number ("3"), so that versions which cannot play together (0.5.23 and earlier do not
+  know 0.5.24's connection) do not see each other's rooms.
+- Names of a home network (.local, .lan, .home, .home.arpa, .internal) are asked over HTTP too. A server that sends the game
+  somewhere else is not followed, and the player is told where it wanted to send them.
+- `tests/tunnel/strangers.py` sends a running host what a stranger could; `fuzz_proxy.py` damages the game's data between two
+  players.
+
 ## 0.5.25 – 2026-12-13
 
 - The matchmaking server over HTTPS: a server's name (play.example.com) is asked over HTTPS, an IP address or a name without a dot

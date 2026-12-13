@@ -17,7 +17,7 @@ The port is tested by scripts, on one PC. This is what that cannot show.
 7. **SYSTEM, IMPORT DATA with Armored Core 4 saves of your own**: do the schematics and the paint come out right?
 8. **Other hardware**: AMD and Intel graphics, Windows 10, pads that are not Xbox pads, screens wider than 21:9.
 
-Everybody in an ONLINE match needs the same version (0.5.24 and later do not play with earlier ones).
+Everybody in an ONLINE match needs the same version (0.5.26 and later do not play with earlier ones).
 
 ## Known, and not worth reporting
 
