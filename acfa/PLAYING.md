@@ -28,7 +28,7 @@ the scene: the PC this was made on reaches about 105 in the first mission.
 ## Armored Core 4 data
 
 SYSTEM, IMPORT DATA brings in the AC schematics and the paint data (emblems and
-colours) of the Armored Core 4 port
+colours) of the [Armored Core 4 port](https://github.com/gw2/armored-core-4-recomp)
 on the same PC. It reads
 `%USERPROFILE%\Saved Games\Armored Core 4`; if your Armored Core 4 data is
 somewhere else, set `acfa_ac4_data_root` in `acfa.toml`.
@@ -151,8 +151,8 @@ There is no Xbox Live. MULTIPLAYER's ONLINE plays over the internet without it.
     unless the host chose another).
   - *By matchmaking server:* type the server's address; QUICK MATCH takes a room
     that is listed there, CUSTOM MATCH shows the ones that meet the conditions
-    you set. Someone has to run the server: it is the one in the Armored Core 4
-    port's repository (`server/`), and one server does for both games. A name
+    you set. Someone has to run the server: it is the one in the [Armored Core 4
+    port's repository](https://github.com/gw2/armored-core-4-recomp/tree/main/server), and one server does for both games. A name
     (play.example.com) is asked over HTTPS, an IP address over HTTP. The server knows
     you by your pilot's name; `acfa_online_name` in `acfa.toml` sets another.
   - The host's router has to let one UDP port through to the host's PC: the PORT

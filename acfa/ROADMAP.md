@@ -1,7 +1,7 @@
 # Roadmap: Armored Core: For Answer
 
 Where the For Answer Windows port is and what is left, measured against what
-the Armored Core 4 port has (see the AC4 roadmap). Updated
+the Armored Core 4 port has (see the [AC4 roadmap](https://github.com/gw2/armored-core-4-recomp/blob/main/ROADMAP.md)). Updated
 whenever a piece of work lands; history is in [CHANGELOG.md](CHANGELOG.md).
 
 Version numbers follow the same scheme as AC4's: `RELEASE.MAJOR.MINOR`.

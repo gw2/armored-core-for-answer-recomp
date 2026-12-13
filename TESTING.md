@@ -9,7 +9,7 @@ The port is tested by scripts, on one PC. This is what that cannot show.
 2. **ONLINE between two PCs on different networks.** The host forwards UDP port 5003 and chooses PLAYER MATCH, CREATE MATCH; the
    other QUICK MATCH or CUSTOM MATCH and the host's address. Does the joiner find the room? Does the whole match run, and do both
    result screens say the same?
-3. **The same through a matchmaking server** (the one in the Armored Core 4 port's `server` folder): is the room listed, with its
+3. **The same through a matchmaking server** ([the Armored Core 4 port's](https://github.com/gw2/armored-core-4-recomp/blob/main/server/README.md)): is the room listed, with its
    pilots counted right, and is the result on the LEADERBOARD afterwards?
 4. **Co-op through ONLINE**: PARTNERSHIP, and the story's missions with a partner, to the Mission Report.
 5. **Four or more players, and team matches.** What two players who joined have for each other goes through the host.
