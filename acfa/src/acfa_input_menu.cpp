@@ -37,7 +37,7 @@
 #include <rex/logging.h>
 
 #include "acfa_controllers.h"
-#include "acfa_keys_menu.h"
+#include "acfa_input_menu.h"
 #include "acfa_port_menu.h"
 #include "acfa_video_menu.h"
 
@@ -259,8 +259,7 @@ bool Locked(const KeyInput& k) { return g_input.mouse_look && g_input.device != 
 
 }  // namespace
 
-void AcfaKeysMenuSetHost(AcfaKeysHost host) { g_host = std::move(host); }
-void AcfaKeysMenuSetAvailable(bool) {}
+void AcfaKeysSetHost(AcfaKeysHost host) { g_host = std::move(host); }
 
 void AcfaKeysApplyDefaultBindings() {
   // A key still set to the SDK's own default gets this port's standard. One

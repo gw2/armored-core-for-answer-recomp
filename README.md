@@ -18,9 +18,8 @@ game's publishers.
 The port is young. What its roadmap calls "watched" was seen on screenshots of
 runs driven by the test tools; nothing has been played through by a person yet.
 
-It began beside a port of Armored Core 4, which has
-[its own repository](https://github.com/gw2/armored-core-4-recomp). Nothing of
-that port is here; where the notes compare the two games, they point there.
+It began beside a port of Armored Core 4, which has its own repository.
+Nothing of that port is here; the notes compare the two games in places.
 
 ## What the port adds
 

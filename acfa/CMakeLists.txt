@@ -42,7 +42,6 @@ set(ACFA_SOURCES
     src/acfa_userdata.cpp
     src/acfa_video_menu.cpp
     src/acfa_online.cpp
-    src/acfa_stubs.cpp
     src/acfa_texts.cpp
     src/acfa_tunnel.cpp
     src/acfa_frameprof.cpp

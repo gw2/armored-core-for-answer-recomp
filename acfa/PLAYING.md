@@ -28,7 +28,7 @@ the scene: the PC this was made on reaches about 105 in the first mission.
 ## Armored Core 4 data
 
 SYSTEM, IMPORT DATA brings in the AC schematics and the paint data (emblems and
-colours) of the [Armored Core 4 port](https://github.com/gw2/armored-core-4-recomp)
+colours) of the Armored Core 4 port
 on the same PC. It reads
 `%USERPROFILE%\Saved Games\Armored Core 4`; if your Armored Core 4 data is
 somewhere else, set `acfa_ac4_data_root` in `acfa.toml`.

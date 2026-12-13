@@ -28,9 +28,8 @@
 #include "acfa_keep_registers.h"
 
 #include "acfa_hooks.h"
+#include "acfa_input_menu.h"
 #include "acfa_keyboard.h"
-#include "acfa_control_menu.h"
-#include "acfa_keys_menu.h"
 #include "acfa_mouse_menu.h"
 #include "acfa_online.h"
 #include "acfa_userdata.h"
@@ -500,26 +499,9 @@ REX_HOOK_RAW(sub_826E8880) {
     ctx.r3.u64 = 1;
     return;
   }
-  bool consumed = false;
-  {
+  if (!AcfaKeyboardActive()) {
     const AcfaKeepRegisters keep(ctx);
-    const uint32_t id = ctx.r4.u32, code = ctx.r5.u32;
-    if (!AcfaKeyboardActive()) AcfaMouseMenuTick(ctx, base);
-    ctx = keep.saved;
-    // The KEYBOARD CONFIGURATION screen: applies a captured key, opens, and handles
-    // OK, DEFAULT and back.
-    AcfaKeysMenuTick(ctx, base);
-    ctx = keep.saved;
-    consumed = AcfaKeysMenuOnCommand(ctx, base, id, code);
-    // OK, DEFAULT and back on CONTROL OPTIONS (never consumed).
-    if (!consumed) {
-      ctx = keep.saved;
-      consumed = AcfaControlMenuOnCommand(ctx, base, id, code);
-    }
-  }
-  if (consumed) {
-    ctx.r3.u64 = 1;
-    return;
+    AcfaMouseMenuTick(ctx, base);
   }
   __imp__sub_826E8880(ctx, base);
 }
@@ -889,7 +871,6 @@ void AcfaResetDialogTracking() {
   g_dialog_stacks.clear();
   g_closed_dialogs.clear();
   g_save_load_open.store(0);
-  AcfaControlMenuReset();
 }
 
 REX_HOOK_RAW(sub_82418960) {
@@ -910,8 +891,6 @@ REX_HOOK_RAW(sub_82418960) {
     REXLOG_INFO("[acfa] state: opened dialog {:08X} on list {:08X} (now {} on it)", opened, list,
                 GuestWord(base, list + 0x84));
   }
-  const AcfaKeepRegisters keep(ctx);  // (the original's result)
-  AcfaControlMenuOnDialogOpen(ctx, base, opened);
 }
 
 REX_HOOK_RAW(sub_82418A18) {
@@ -963,9 +942,7 @@ void LogMenuState(const uint8_t* base) {
 
 // sub_82736DB0(user, state): XamInputGetState. wButtons is a big-endian word
 // at offset 4 of the state; X is 0x4000.
-void AcfaLogUser(const char* call, uint32_t user, uint64_t result);
 void AcfaPlayersOnHighlight(uint32_t id);  // acfa_players.cpp
-void AcfaSplitProgress(PPCContext& ctx, uint8_t* base);
 void AcfaCrashLogInstall();
 
 REX_HOOK_RAW(sub_82736DB0) {
@@ -973,7 +950,6 @@ REX_HOOK_RAW(sub_82736DB0) {
   const uint32_t state = ctx.r4.u32;
   const uint32_t user = ctx.r3.u32;
   __imp__sub_82736DB0(ctx, base);
-  AcfaLogUser("InputGetState", user, ctx.r3.u64);
   // (diagnostic: did the game get player 2's buttons? Split-screen's SYSTEM page has not always closed on their B)
   if (user == 1 && state && ctx.r3.u32 == 0) {
     static std::atomic<uint16_t> last_two{0};
@@ -984,7 +960,6 @@ REX_HOOK_RAW(sub_82736DB0) {
     const AcfaKeepRegisters keep(ctx);  // (the read's result is in r3)
     if (user == 0 && REXCVAR_GET(acfa_log_state)) LogMenuState(base);
     if (user == 0) AcfaPlayersOnHighlight(TopDialogHighlight(base));
-    if (user == 0) AcfaSplitProgress(ctx, base);
     ctx = keep.saved;
     AcfaKeyboardFilterPad(base, user, state);  // while the on-screen keyboard is up, the pad is its own
     if (user == 0) AcfaOnlineTick(ctx, base);

@@ -41,12 +41,12 @@ REXCVAR_DECLARE(bool, acfa_mouse_look);
 
 REXCVAR_DEFINE_DOUBLE(acfa_mouse_speed, 12.0, "ACFA",
                       "Mouse look speed (horizontal; see acfa_mouse_vertical). 1 is slow, 12 is a fair start, "
-                      "1000 turns at full speed on any movement. Set on CONTROL OPTIONS > MOUSE SPEED");
+                      "1000 turns at full speed on any movement. Set on KEYBOARD / MOUSE > MOUSE SPEED");
 REXCVAR_DEFINE_DOUBLE(acfa_mouse_vertical, 1.0, "ACFA",
-                      "Vertical mouse speed as a multiple of the horizontal one. Set on KEYBOARD CONFIGURATION, MOUSE group");
+                      "Vertical mouse speed as a multiple of the horizontal one. Set on KEYBOARD / MOUSE > VERTICAL SPEED");
 REXCVAR_DEFINE_DOUBLE(acfa_mouse_deadzone, 0.27, "ACFA",
                       "How much of the stick range the game ignores, added back to any mouse movement so slow "
-                      "movements still turn the camera (0 to 0.6). Set on KEYBOARD CONFIGURATION, MOUSE group");
+                      "movements still turn the camera (0 to 0.6). Set on KEYBOARD / MOUSE > DEAD ZONE FIX");
 
 REXCVAR_DEFINE_BOOL(acfa_log_mouse, false, "ACFA", "Log the mouse look stick values (for testing)");
 

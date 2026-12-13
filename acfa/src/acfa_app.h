@@ -33,7 +33,7 @@
 
 #include "acfa_controllers.h"
 #include "acfa_hooks.h"
-#include "acfa_keys_menu.h"
+#include "acfa_input_menu.h"
 #include "acfa_mouse_look.h"
 #include "acfa_mouse_menu.h"
 #include "acfa_menu_patch.h"
@@ -175,7 +175,6 @@ class AcfaApp : public rex::ReXApp {
       }
       REXLOG_INFO("[acfa] menu: {} archive(s) read from the cache folder", swapped);
       AcfaVideoMenuSetAvailable(swapped > 0 && video);
-      AcfaKeysMenuSetAvailable(false);
 
       constexpr const char* kCacheMount = "\\Device\\AcfaCache";
       auto device =
@@ -541,7 +540,7 @@ class AcfaApp : public rex::ReXApp {
       return window() ? std::make_pair(window()->GetActualPhysicalWidth(), window()->GetActualPhysicalHeight())
                       : std::make_pair(0u, 0u);
     }});
-    AcfaKeysMenuSetHost({
+    AcfaKeysSetHost({
         [this](std::function<void(std::string)> done) { key_capture_.Request(std::move(done)); },
         [this] { key_capture_.Cancel(); },
         [this](std::vector<std::pair<std::string, std::string>> values) {

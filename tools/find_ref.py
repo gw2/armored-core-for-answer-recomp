@@ -11,7 +11,6 @@ import sys
 
 import gameimg
 
-ROOT = gameimg.ROOT
 img = open(gameimg.IMG_PATH, "rb").read()
 BASE = 0x82000000
 known = sorted(int(k, 16) for k in json.load(

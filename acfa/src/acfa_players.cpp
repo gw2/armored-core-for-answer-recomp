@@ -35,7 +35,7 @@
 
 REXCVAR_DEFINE_BOOL(acfa_player_saves, true, "ACFA",
                     "Players 2 to 4 keep saves of their own, in folders beside player 1's (false: everyone uses player 1's)");
-REXCVAR_DECLARE(bool, acfa_log_users);
+REXCVAR_DEFINE_BOOL(acfa_log_users, false, "ACFA", "Developer aid: log the sign-in and save calls of each player");
 REXCVAR_DECLARE(int32_t, acfa_xuid_offset);
 
 REX_EXTERN(__imp__sub_82735570);

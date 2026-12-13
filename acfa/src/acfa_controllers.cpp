@@ -40,7 +40,7 @@ REXCVAR_DEFINE_BOOL(acfa_background_input, true, "ACFA",
 
 REXCVAR_DEFINE_BOOL(acfa_keyboard_only, false, "ACFA",
                     "Ignore controllers: only the keyboard and mouse control the game (needs mnk_mode). "
-                    "Set by CONTROL OPTIONS > INPUT DEVICE > KEYBOARD");
+                    "Set by KEYBOARD / MOUSE > INPUT DEVICE > KEYBOARD");
 
 REXCVAR_DEFINE_BOOL(acfa_auto_controller_db, true, "ACFA",
                     "Download the community controller mapping list (gamecontrollerdb.txt) at "

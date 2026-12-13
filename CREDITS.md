@@ -27,7 +27,7 @@ game's own scripts and layouts are not in this repository.
 - The host application in `acfa/src` uses the SDK's headers and classes (the app, hooks,
   ImGui drawer and logging).
 - The host application began as a copy of the author's own
-  **[Armored Core 4 port](https://github.com/gw2/armored-core-4-recomp)** and was then
+  **Armored Core 4 port** and was then
   carried over to this game, file by file. None of that port's files are here.
 
 ## Tools and test scripts

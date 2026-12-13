@@ -1,7 +1,7 @@
 # Roadmap: Armored Core: For Answer
 
 Where the For Answer Windows port is and what is left, measured against what
-the Armored Core 4 port has (see the [AC4 roadmap](https://github.com/gw2/armored-core-4-recomp/blob/main/ROADMAP.md)). Updated
+the Armored Core 4 port has (see the AC4 roadmap). Updated
 whenever a piece of work lands; history is in [CHANGELOG.md](CHANGELOG.md).
 
 Version numbers follow the same scheme as AC4's: `RELEASE.MAJOR.MINOR`.
@@ -122,4 +122,4 @@ in MULTIPLAYER's ONLINE.
 - A script talks to the port through `Sys_GetString( 4500, request )` (see `acfa_scripts.cpp`).
 - Not every screen with a script in `scene.bnd` runs it: DESIGN is compiled code (scene class 0x8204E210, its commands in a message table at 0x82BA38C8 that is filled in at start), and so are PAINT's EMBLEM, DECAL and EDIT IMAGE. Lines added to such a script are never reached.
 - Test tools: `tools\fa_build.ps1` (build, with the compiler's errors), `fa_goto.ps1` (pad) and `fa_mouse_menu.ps1` (mouse) to a menu, `fa_mission.ps1` into the first mission, `fa_mp2.ps1` for two copies, `fa_split.ps1` and `fa_pad2.ps1` for split-screen, `fa_lobby.ps1` for the lobby with one copy, `fa_menu_suite.ps1` for the suite, `fa_fps.ps1` for the frame rate (pad only; the game's window must stay in front), `fa_split_saves.ps1` for the two players' saves, `fa_paint.ps1` for PAINT, `fa_design.ps1` for DESIGN; `fa_paint_goto.ps1` and `fa_design_goto.ps1` go there with the mouse, and `fa_probe.ps1` tries steps on the running game. `--acfa_log_state=true`, `--acfa_log_mouse_menu=true` and `--acfa_log_net=true` make the game report what the tools read.
-- Three features of the AC4 port are not carried over yet (the CONTROL OPTIONS rows, the old KEYBOARD CONFIGURATION screen, and player profiles). Their headers are in `acfa/src` and `acfa_stubs.cpp` stands in for them; the AC4 sources to start from are in the [AC4 port's repository](https://github.com/gw2/armored-core-4-recomp) (`ac4/src/ac4_control_menu.cpp`, `ac4_keys_menu.cpp`, `ac4_profiles.cpp`).
+- Three source files of the AC4 port have no counterpart here because they are not needed: the KEYBOARD / MOUSE and KEY CONFIGURATION pages (`acfa_input_menu.cpp`) do what AC4's CONTROL OPTIONS rows (`ac4_control_menu.cpp`) and KEYBOARD CONFIGURATION dialog (`ac4_keys_menu.cpp`) do, and `acfa_players.cpp` (each player's saves) does what For Answer needs of `ac4_profiles.cpp`.

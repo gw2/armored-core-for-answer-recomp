@@ -14,7 +14,6 @@ import capstone
 
 import gameimg
 
-ROOT = gameimg.ROOT
 IMG = open(gameimg.IMG_PATH, "rb").read()
 BASE = 0x82000000
 KNOWN = set(int(k, 16) for k in json.load(
