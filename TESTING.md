@@ -1,48 +1,80 @@
-# What needs testing
+# Help wanted: testing
 
-The port is tested by scripts, on one PC. This is what that cannot show.
+The port is young. It has been built and tested on one PC, by test tools that
+drive the game with a virtual pad and the mouse; nothing has been played
+through by a person yet. The things below are open. If you can try any of
+them, please tell us how it went, whether it worked or not.
+
+How to play and set things up: [acfa/PLAYING.md](acfa/PLAYING.md). What is
+done and what is left: [acfa/ROADMAP.md](acfa/ROADMAP.md).
+
+## How to report
+
+Open an issue: <https://github.com/gw2/armored-core-for-answer-recomp/issues/new>.
+Please include:
+
+- what you tried and what happened (a screenshot helps)
+- the version (`acfa/VERSION`) or the commit you built from
+- your Windows version, graphics card and controller
+- the log of that run, from the `logs` folder in
+  `%USERPROFILE%\Saved Games\Armored Core For Answer`
+
+A report that something works is just as useful as a bug report.
+
+For ONLINE, say who hosted, by address or by server, and whether a router, a VPN or only a switch was in between.
+`acfa_log_net = true` in `acfa.toml` makes the log say the most.
+
+The log of an ONLINE match has the other player's IP address in it: look for `[tunnel]` and `online:` and
+blank the addresses before you post it. Never post `online_key.txt`: it is your identity on the matchmaking
+server. Do not attach files of the game.
 
 ## Most wanted
 
-1. **Playing it.** Nobody has played the game through in this port. Any mission, on a pad or with keyboard and mouse: does it start,
-   play and end as it should?
-2. **ONLINE between two PCs on different networks.** The host forwards UDP port 5003 and chooses PLAYER MATCH, CREATE MATCH; the
-   other QUICK MATCH or CUSTOM MATCH and the host's address. Does the joiner find the room? Does the whole match run, and do both
-   result screens say the same?
-3. **The same through a matchmaking server** ([the Armored Core 4 port's](https://github.com/gw2/armored-core-4-recomp/blob/main/server/README.md)): is the room listed, with its
-   pilots counted right, and is the result on the LEADERBOARD afterwards?
-4. **Co-op through ONLINE**: PARTNERSHIP, and the story's missions with a partner, to the Mission Report.
-5. **Four or more players, and team matches.** What two players who joined have for each other goes through the host.
-6. **SYSTEM LINK between two PCs on one network.**
-7. **SYSTEM, IMPORT DATA with Armored Core 4 saves of your own**: do the schematics and the paint come out right?
-8. **Other hardware**: AMD and Intel graphics, Windows 10, pads that are not Xbox pads, screens wider than 21:9.
+- **The campaign.** Every mission past the first, through to the endings, and
+  the mission result screens. Anything that stops you finishing a mission.
+- **SYSTEM LINK between two PCs.** On the same local network, and by address
+  (SYSTEM, NETWORK, FIND MATCHES: BY ADDRESS) across the internet or a virtual
+  LAN such as ZeroTier, Tailscale or Radmin VPN. A real fight between the two,
+  more than two players, and the other match types. So far it has only run
+  between copies on one PC.
+- **ONLINE between two PCs.** Matches by address and through a matchmaking
+  server, co-op (PARTNERSHIP) including story missions, TRADE and the
+  LEADERBOARD. The host's router has to let one UDP port through (the PORT in
+  the form, 5003 by default). So far ONLINE has only run between copies on one
+  PC. The matchmaking server is the Armored Core 4 port's:
+  [how to run it](https://github.com/gw2/armored-core-4-recomp/blob/main/server/README.md).
 
-Everybody in an ONLINE match needs the same version (0.5.26 and later do not play with earlier ones).
+- **Four or more players, and team matches.** What two players who joined have
+  for each other goes through the host.
+- Everybody in an ONLINE match needs the same version, 0.5.26 or later: earlier
+  ones do not find it.
+
+## Also wanted
+
+- **Importing from Armored Core 4.** SYSTEM, IMPORT DATA brings the AC4 port's
+  schematics and paint data in. Building and sortieing with an imported
+  schematic, and an emblem made in AC4, have not been tried.
+- **Keyboard in missions.** The keys have not been checked in a mission (MOUSE
+  LOOK has).
+- **Controllers other than Xbox pads.** PS4 (DualShock 4), PS5 (DualSense),
+  Switch Pro and others. They should work through SDL but have not been tried.
+- **Displays and graphics cards.** FULLSCREEN, WINDOWED and resolution changes
+  from VIDEO OPTIONS, ultrawide and high refresh displays, and AMD or Intel
+  graphics (only an NVIDIA card has been used).
+- **FRAME RATE above 60.** Does the game run at the right speed in a fight and
+  in a SYSTEM LINK match?
+- **Regulations 1.30 / 1.40** (from your own console regulation save) in a
+  single-player mission.
+- **SPLIT-SCREEN saves.** Player 2 saving a schematic or paint data, and taking
+  their own schematic into a match.
+- **French and Spanish.** Only the US English text has been looked at.
 
 ## Known, and not worth reporting
 
 - RANKED MATCH is not available: its classes and seasons were kept on Xbox Live.
 - There is no voice chat.
-- When the host leaves a room, the next player gets it, but nobody new can join it, and with three or more the others lose each
-  other.
-
-More is in [the roadmap](acfa/ROADMAP.md).
-
-## How to report
-
-Open an issue and say:
-
-- the version (the `acfa/VERSION` file, or the title of the latest entry in `acfa/CHANGELOG.md`);
-- what you did, what you expected, and what happened instead. A screenshot helps;
-- for ONLINE: who hosted, by address or by server, and whether a router, a VPN or only a switch was in between. **Leave out IP addresses and
-  server names**;
-- graphics card, Windows version and pad, if it is about the picture or the controls.
-
-Attach the log of that run (where `log_file` in `acfa.toml` points). With `log_level = "debug"` it says more, and for ONLINE
-`acfa_log_net = true` says the most. The log of an ONLINE match has the other player's IP address in it: look for `[tunnel]` and
-`online:` and blank the addresses before you post it. Never post `online_key.txt`: it is your identity on the server.
-
-Do not attach files of the game.
+- When the host leaves a room, the next player gets it, but nobody new can join it, and with three or more the
+  others lose each other.
 
 ## The tests there are
 

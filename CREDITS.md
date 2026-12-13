@@ -32,14 +32,17 @@ game's own scripts and layouts are not in this repository.
 
 ## Tools and test scripts
 
-- **[ViGEmBus](https://github.com/nefarius/ViGEmBus)** and
-  **[ViGEm.NET](https://github.com/ViGEm/ViGEm.NET)**, its .NET client, by Nefarius (BSD 3-clause and
-  MIT): the virtual Xbox pads the test scripts use so the real keyboard and pad stay free.
-  Not included.
-- **[vJoy](https://github.com/shauleiz/vJoy)**: the controller code recognises it as a
-  virtual joystick. Not included.
-- **[Capstone](https://www.capstone-engine.org/)** (BSD): `tools/disasm.py` uses it to
-  disassemble PowerPC. Not included (`pip install capstone`).
+- **[ViGEmBus](https://github.com/nefarius/ViGEmBus)** (BSD 3-clause, copyright (c)
+  Nefarius Software Solutions e.U.) and its .NET client library
+  **[Nefarius.ViGEm.Client](https://github.com/nefarius/ViGEm.NET)** (MIT, copyright (c)
+  Nefarius Software Solutions e.U.): the virtual Xbox pads the test scripts use so the real
+  keyboard and pad stay free. Not included.
+- **[vJoy](https://github.com/shauleiz/vJoy)** (MIT, copyright (c) 2017 Shaul Eizikovich):
+  the controller code recognises this virtual joystick so that it does not take a player's
+  slot. Not included.
+- **[Capstone](https://www.capstone-engine.org/)** (BSD 3-clause, copyright (c) 2013
+  COSEINC): `tools/disasm.py` uses it to disassemble PowerPC. Not included
+  (`pip install capstone`).
 - File formats read by the tools in `tools/` (XDVDFS and STFS packages, the XEX2
   executable, XPR2 textures, BND3 archives, DRB layouts, FMG texts and others) were worked
   out from the community's public documentation and from the files themselves. The tools

@@ -12,7 +12,8 @@ or assets: you need your own copy of the game disc to build and run it.
 - History: [acfa/CHANGELOG.md](acfa/CHANGELOG.md); current version: [acfa/VERSION](acfa/VERSION)
 - Credits, third-party licences and notices: [CREDITS.md](CREDITS.md)
 - Licence of the project's own files: GNU GPL, version 3 or later ([LICENSE](LICENSE))
-- What most needs testing, and how to report it: [TESTING.md](TESTING.md)
+- Help wanted: what needs testing and how to report it: [TESTING.md](TESTING.md)
+- The matchmaking and leaderboard server (shared with the Armored Core 4 port, for ONLINE): [its guide](https://github.com/gw2/armored-core-4-recomp/blob/main/server/README.md)
 
 This project is not made by, approved by or connected to FromSoftware or the
 game's publishers.
@@ -78,7 +79,9 @@ one and are only of use when carrying a feature over from it.
 
 The test scripts press buttons on a virtual Xbox pad
 ([ViGEmBus](https://github.com/nefarius/ViGEmBus)) so that the real keyboard
-and pad stay free; they expect the ViGEm client library in `work/vigem`.
+and pad stay free; they expect the .NET client library
+([Nefarius.ViGEm.Client](https://github.com/nefarius/ViGEm.NET)) unpacked to
+`work/vigem` (its `lib/netstandard2.0` folder).
 
 Not in the repository (see `.gitignore`): `iso/`, `game_fa/`, `work/`, `sdk/`,
 `acfa/generated/default/`, `acfa/out/`.
