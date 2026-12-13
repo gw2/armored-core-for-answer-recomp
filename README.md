@@ -11,6 +11,8 @@ or assets: you need your own copy of the game disc to build and run it.
 - What works, what is left, version numbering: [acfa/ROADMAP.md](acfa/ROADMAP.md)
 - History: [acfa/CHANGELOG.md](acfa/CHANGELOG.md); current version: [acfa/VERSION](acfa/VERSION)
 - Credits, third-party licences and notices: [CREDITS.md](CREDITS.md)
+- Licence of the project's own files: GNU GPL, version 3 or later ([LICENSE](LICENSE))
+- What most needs testing, and how to report it: [TESTING.md](TESTING.md)
 
 This project is not made by, approved by or connected to FromSoftware or the
 game's publishers.

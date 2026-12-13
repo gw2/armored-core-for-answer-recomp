@@ -33,7 +33,7 @@ game's own scripts and layouts are not in this repository.
 ## Tools and test scripts
 
 - **[ViGEmBus](https://github.com/nefarius/ViGEmBus)** and
-  **[ViGEm.Client](https://github.com/nefarius/ViGEmClient)** by Nefarius (BSD 3-clause and
+  **[ViGEm.NET](https://github.com/ViGEm/ViGEm.NET)**, its .NET client, by Nefarius (BSD 3-clause and
   MIT): the virtual Xbox pads the test scripts use so the real keyboard and pad stay free.
   Not included.
 - **[vJoy](https://github.com/shauleiz/vJoy)**: the controller code recognises it as a
@@ -51,6 +51,9 @@ game's own scripts and layouts are not in this repository.
   copyright (c) 2015 Ben Vanik).
 - `tools/xex_unpack.ps1` needs the Xbox 360 retail XEX key, which this repository does not
   contain; you pass it in yourself.
+- The secrets of ONLINE's connection (`tunnel_core.cpp`) rest on
+  **[SipHash](https://www.aumasson.jp/siphash/siphash.pdf)** by Jean-Philippe Aumasson and Daniel J. Bernstein; the code
+  is written for this project from their paper.
 
 ## Licences and what is shared
 
@@ -75,5 +78,12 @@ Both can be switched off in `acfa.toml`, and neither file is in this repository.
 
 ## This project
 
-Written by GW2 with the help of Claude (Anthropic). No licence has been chosen for the
-project's own files yet.
+Written by GW2 with the help of Claude (Anthropic). Copyright (C) 2026 GW2.
+
+The project's own files are free software: you can redistribute them and change them under
+the terms of the GNU General Public License as published by the Free Software Foundation,
+version 3 or (at your option) any later version. They come without any warranty. The text
+of the licence is in [LICENSE](LICENSE).
+
+The licence is for the project's own files only. It gives no rights to the game, nor to the
+code that is recompiled from it on your PC.
