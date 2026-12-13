@@ -3,6 +3,15 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.23 – 2026-12-13
+
+- ONLINE sends the player's key when it asks the server for the list of rooms: the server shows hosts' addresses to registered
+  players only.
+- A server that no longer knows this player's key (its data was reset) is registered with again at once, and the request made
+  once more. Until now the list, a join or a room's listing failed the first time.
+- The last stand-ins for parts of the Armored Core 4 port are gone: the pages of this port's own menu already do what they
+  stood in for.
+
 ## 0.5.22 – 2026-12-12
 
 ONLINE: the game's own Xbox Live menus, over the internet: matches, co-op

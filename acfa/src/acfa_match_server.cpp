@@ -172,6 +172,27 @@ std::string PlayerKey(const std::string& server, std::string* error) {
   return key;
 }
 
+// The server does not know this player's key (its data was reset): the next PlayerKey registers again.
+void ForgetKey() {
+  const std::filesystem::path root = AcfaPlayerFolder();
+  std::error_code ec;
+  if (!root.empty()) std::filesystem::remove(root / "online_key.txt", ec);
+}
+
+// A request with this player's key, which is left in *key. A key the server does not know any more is replaced and the request
+// made once more. Status 0 and *error set: there is no key to be had.
+Reply WithKey(const std::string& method, const std::string& server, const std::string& path, const std::string& body, std::string* key,
+              std::string* error) {
+  *key = PlayerKey(server, error);
+  if (key->empty()) return {};
+  Reply r = Http(method, server, path, *key, body);
+  if (r.status != 401) return r;
+  REXLOG_INFO("[acfa] server: {} does not know this player any more: registering again", server);
+  ForgetKey();
+  *key = PlayerKey(server, error);
+  return key->empty() ? Reply{} : Http(method, server, path, *key, body);
+}
+
 // The room this copy is in, as the server knows it.
 struct Room {
   std::string server, key, id;
@@ -179,13 +200,6 @@ struct Room {
 std::mutex g_room_mutex;
 Room g_room;
 int g_listing = 0;  // which ListRoom is the latest (0: none)
-
-// The server does not know this player's key (its data was reset): the next PlayerKey registers again.
-void ForgetKey() {
-  const std::filesystem::path root = AcfaPlayerFolder();
-  std::error_code ec;
-  if (!root.empty()) std::filesystem::remove(root / "online_key.txt", ec);
-}
 
 }  // namespace
 
@@ -195,9 +209,9 @@ void AcfaServerPilotName(const std::string& name) {
 }
 
 std::string AcfaServerMatches(const std::string& server, std::vector<AcfaListedMatch>* out) {
-  std::string error;
-  if (PlayerKey(server, &error).empty()) return error;  // (joining needs it: better to hear about trouble now)
-  const Reply r = Http("GET", server, std::string("/v1/matches?game=") + kGame + "&version=" + kProtocol, "", "");
+  std::string key, error;  // (the list is for registered players only: it has the hosts' addresses)
+  const Reply r = WithKey("GET", server, std::string("/v1/matches?game=") + kGame + "&version=" + kProtocol, "", &key, &error);
+  if (key.empty()) return error;
   if (r.status != 200) return Trouble(r);
   for (const std::string& o : Objects(r.body, 0, 50)) {
     AcfaListedMatch m;
@@ -267,20 +281,18 @@ void AcfaServerListRoom(const std::string& server, int port, std::function<AcfaR
       for (int i = 0; i < kTicks && current(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(500));
     };
     while (current()) {
-      std::string error;
-      const std::string key = PlayerKey(server, &error);
+      AcfaRoomState room = look();
+      std::string key, error;
+      const Reply r = WithKey("POST", server, "/v1/matches",
+                           "{\"port\": " + std::to_string(port) + ", \"version\": \"" + kProtocol + "\", \"game\": \"" + kGame +
+                               "\", \"rematch\": true, \"max_players\": " + std::to_string(room.max_players) + "}",
+                           &key, &error);
       if (key.empty()) {
         failed(error);
         continue;
       }
-      if (!current()) return;
-      AcfaRoomState room = look();
-      const Reply r = Http("POST", server, "/v1/matches", key,
-                           "{\"port\": " + std::to_string(port) + ", \"version\": \"" + kProtocol + "\", \"game\": \"" + kGame +
-                               "\", \"rematch\": true, \"max_players\": " + std::to_string(room.max_players) + "}");
       const std::string id = Value(r.body, "id");
       if (r.status != 201 || id.empty()) {
-        if (r.status == 401) ForgetKey();
         failed(Trouble(r));
         continue;
       }
@@ -299,7 +311,6 @@ void AcfaServerListRoom(const std::string& server, int port, std::function<AcfaR
           const Reply kept = Http("PUT", server, "/v1/matches/" + id, key,
                                   "{\"players\": " + std::to_string(room.players) + ", \"open\": " + (room.open ? "true" : "false") + "}");
           gone = kept.status == 401 || kept.status == 404 || kept.status == 410;
-          if (kept.status == 401) ForgetKey();
           told = room;
           quiet = 0;
         }
@@ -327,9 +338,12 @@ void AcfaServerJoinRoom(const std::string& server, const std::string& id) {
     g_room = {server, "", id};
   }
   std::thread([server, id] {
-    const std::string key = PlayerKey(server, nullptr);
-    if (key.empty()) return;
-    const Reply r = Http("POST", server, "/v1/matches/" + id + "/join", key, "");
+    std::string key, error;
+    const Reply r = WithKey("POST", server, "/v1/matches/" + id + "/join", "", &key, &error);
+    if (key.empty()) {
+      REXLOG_INFO("[acfa] server: room {} not joined there: {}", id, error);
+      return;
+    }
     REXLOG_INFO("[acfa] server: joined room {} (status {})", id, r.status);
     std::lock_guard<std::mutex> lock(g_room_mutex);
     if (g_room.id == id) g_room.key = key;
