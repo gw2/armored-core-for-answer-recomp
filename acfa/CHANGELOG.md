@@ -11,6 +11,8 @@ Version numbers follow the same scheme as the Armored Core 4 port
   somewhere else is not followed, and the player is told where it wanted to send them.
 - `tests/tunnel/strangers.py` sends a running host what a stranger could; `fuzz_proxy.py` damages the game's data between two
   players.
+- Watched, two copies on one PC through a local server: the room found, a schematic traded in the lobby, a match to its end (a draw on
+  both screens and on the server), and a co-op mission running for over a minute. Not run yet: the two tools of the line above.
 
 ## 0.5.25 – 2026-12-13
 
