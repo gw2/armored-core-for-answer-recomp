@@ -1,0 +1,15 @@
+@echo off
+rem Builds and runs the tests of ONLINE's protocol (tests\tunnel), with the address and undefined behaviour checks of Clang.
+setlocal
+set "ROOT=%~dp0.."
+set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+if not exist "%VSWHERE%" echo Visual Studio 2022 was not found. & exit /b 1
+for /f "usebackq delims=" %%i in (`"%VSWHERE%" -latest -products * -property installationPath`) do set "VS=%%i"
+call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
+set "PATH=%VS%\VC\Tools\Llvm\x64\bin;%PATH%"
+set "OUT=%ROOT%\acfa\out\test"
+if not exist "%OUT%" mkdir "%OUT%"
+clang++ -std=c++23 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I "%ROOT%\acfa\src" "%ROOT%\tests\tunnel\test_core.cpp" "%ROOT%\acfa\src\tunnel_core.cpp" -o "%OUT%\test_core.exe" || exit /b 1
+for /f "delims=" %%i in ('clang++ -print-runtime-dir') do set "PATH=%%i;%PATH%"
+"%OUT%\test_core.exe"
+exit /b %ERRORLEVEL%

@@ -3,6 +3,20 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.24 – 2026-12-13
+
+ONLINE's one port takes nothing that comes to it on trust. Both players need this version: 0.5.23 and earlier do not find it.
+
+- Nobody reaches the game, or gets more out of the host than they put in, without showing first that they receive what is sent
+  to the address they send from. Every player then has a session with a secret of its own: datagrams without it are dropped.
+- A player speaks for their own address and name only. What goes to a port that is not the game's, is larger than the game's
+  datagrams, or comes by the thousands a second is dropped.
+- The game's own sockets listen on this PC only while ONLINE is on.
+- 9 tests of the protocol without the game (`tools\test_tunnel.bat`): lost datagrams, a host started again, strangers, players who
+  pretend to be others, floods, and 300000 damaged datagrams, with Clang's address and undefined behaviour checks.
+- What it does not do: hide the traffic from somebody on the way between the players.
+- Watched: two copies on one PC, found through the server, in a match. Not tried with it yet: co-op, trading, three copies, two PCs.
+
 ## 0.5.23 – 2026-12-13
 
 - ONLINE sends the player's key when it asks the server for the list of rooms: the server shows hosts' addresses to registered
@@ -33,7 +47,7 @@ PCs yet.
 - SYSTEM LINK's search cannot cross a router: it carries the searcher's own
   address, and the host opens a connection of its own to that address to
   answer. So ONLINE puts all of the game's traffic (eight UDP ports) through
-  one (`acfa_tunnel.cpp`): only the host has one UDP port to forward, 5003
+  one (`acfa_tunnel.cpp` then, `tunnel.cpp` now): only the host has one UDP port to forward, 5003
   unless another is chosen; a player who joins forwards nothing. Players who
   joined the same host reach each other through it. Tested by itself, outside
   the game: three copies of it on one PC, a search, its answer, 1200 bytes

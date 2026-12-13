@@ -29,7 +29,7 @@
 #include <rex/system/xsocket.h>
 
 #include "acfa_online.h"
-#include "acfa_tunnel.h"
+#include "tunnel.h"
 
 REXCVAR_DEFINE_BOOL(acfa_log_net, false, "ACFA", "Log every socket and XNet call the game makes (testing)");
 
@@ -108,7 +108,7 @@ uint32_t ParseIp(const std::string& t) {
   return 0;
 }
 uint32_t LocalIp() {
-  if (AcfaTunnelIsOpen()) return AcfaTunnelLocalAddress();  // ONLINE
+  if (tunnel::IsOpen()) return tunnel::LocalAddress();  // ONLINE
   const std::string cfg = REXCVAR_GET(acfa_net_ip);
   if (!cfg.empty()) { if (uint32_t v = ParseIp(cfg)) return v; }
   static uint32_t detected = 0;
@@ -162,7 +162,7 @@ std::vector<uint32_t> Peers() {
   return out;
 }
 // The port each of the game's sockets is bound to. While ONLINE is on, what the game sends and fetches goes through
-// acfa_tunnel.cpp by these numbers, and its own sockets carry nothing.
+// tunnel.cpp by these numbers, and its own sockets carry nothing.
 std::mutex g_ports_mutex;
 std::map<uint32_t, uint16_t> g_ports;
 void NotePort(uint32_t socket, uint16_t port) {
@@ -230,25 +230,39 @@ REX_HOOK_RAW(sub_82963A58) {
   if (REXCVAR_GET(acfa_net_reuse)) HostOption(s, SOL_SOCKET, SO_REUSEADDR, 1);
   // With an explicit address for this copy, sockets bound to "any" are bound to it instead, so two copies on one PC (127.0.0.2 and
   // 127.0.0.3) each get their own datagrams on the same port numbers.
-  const bool rebind = !REXCVAR_GET(acfa_net_ip).empty() && Be32(base, addr + 4) == 0;
-  if (rebind) PutIp(base, addr + 4, ParseIp(REXCVAR_GET(acfa_net_ip)));
+  // While ONLINE is on they carry nothing (see the tunnel), so they do not listen on the network either: any free port of 127.0.0.1.
+  const uint32_t ip = Be32(base, addr + 4);
+  const uint16_t port = AddrPort(base, addr);
+  const bool online = tunnel::IsOpen();
+  if (online) {
+    PutIp(base, addr + 4, 0x7F000001);
+    base[addr + 2] = base[addr + 3] = 0;
+  } else if (!REXCVAR_GET(acfa_net_ip).empty() && ip == 0) {
+    PutIp(base, addr + 4, ParseIp(REXCVAR_GET(acfa_net_ip)));
+  }
   __imp__sub_82963A58(ctx, base);
-  if (ctx.r3.s32 == 0) NotePort(s, AddrPort(base, addr));
-  if (rebind) PutIp(base, addr + 4, 0);
+  PutIp(base, addr + 4, ip);
+  base[addr + 2] = uint8_t(port >> 8);
+  base[addr + 3] = uint8_t(port);
+  if (ctx.r3.s32 == 0) NotePort(s, port);
   if (On()) REXLOG_INFO("[acfa] net: bind({}, {}) = {}", s, Addr(base, addr), ctx.r3.s32);
 }
 
 REX_HOOK_RAW(sub_82963A40) {
   const uint32_t s = ctx.r3.u32, addr = ctx.r4.u32;
   __imp__sub_82963A40(ctx, base);
+  if (const uint16_t port = PortOf(s); port && addr && ctx.r3.s32 >= 0 && tunnel::IsOpen()) {  // (the port it asked for, not the stand-in)
+    base[addr + 2] = uint8_t(port >> 8);
+    base[addr + 3] = uint8_t(port);
+  }
   if (On()) REXLOG_INFO("[acfa] net: getsockname({}) = {} ({})", s, ctx.r3.s32, Addr(base, addr));
 }
 
 REX_HOOK_RAW(sub_82963AA0) {
   const uint32_t s = ctx.r3.u32, buf = ctx.r4.u32, len = ctx.r5.u32, flags = ctx.r6.u32, to = ctx.r7.u32;
   const bool is_broadcast = to && Be32(base, to + 4) == 0xFFFFFFFFu;
-  if (to && AcfaTunnelIsOpen()) {  // ONLINE
-    AcfaTunnelSend(PortOf(s), Be32(base, to + 4), AddrPort(base, to), base + buf, len);
+  if (to && tunnel::IsOpen()) {  // ONLINE
+    tunnel::Send(PortOf(s), Be32(base, to + 4), AddrPort(base, to), base + buf, len);
     if (On()) REXLOG_INFO("[acfa] net: sendto({}, {} bytes to {}) through the tunnel : {}", s, len, Addr(base, to), Hex(base, buf, len));
     ctx.r3.s64 = len;
     return;
@@ -310,10 +324,10 @@ REX_HOOK_RAW(sub_82963AA0) {
 
 REX_HOOK_RAW(sub_82963A80) {
   const uint32_t s = ctx.r3.u32, buf = ctx.r4.u32, size = ctx.r5.u32, from = ctx.r7.u32;
-  if (AcfaTunnelIsOpen()) {  // ONLINE
+  if (tunnel::IsOpen()) {  // ONLINE
     uint32_t ip = 0;
     uint16_t port = 0;
-    const int n = AcfaTunnelReceive(PortOf(s), base + buf, size, &ip, &port);
+    const int n = tunnel::Receive(PortOf(s), base + buf, size, &ip, &port);
     if (n >= 0) {
       if (from) {
         std::memset(base + from, 0, 16);
@@ -390,7 +404,7 @@ REX_HOOK_RAW(sub_8277A040) {
   // The SDK reports failure (1) and leaves the output alone; the address is the XNADDR's own (a LAN or loopback address).
   if (REXCVAR_GET(acfa_net_link) && xn && ina) {
     std::memcpy(base + ina, base + xn, 4);
-    if (AcfaTunnelIsOpen()) AcfaOnlineJoining(Be32(base, ina));
+    if (tunnel::IsOpen()) AcfaOnlineJoining(Be32(base, ina));
     ctx.r3.s64 = 0;
   }
   if (On()) REXLOG_INFO("[acfa] net: XNetXnAddrToInAddr(xnaddr {}, kid {}) = {} (in_addr {})", Hex(base, xn, 36), Hex(base, kid, 8), ctx.r3.s32, ina ? Hex(base, ina, 4) : "");

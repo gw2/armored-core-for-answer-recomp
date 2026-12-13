@@ -4,7 +4,7 @@
 // pages, buttons and texts are shown. The network manager's copy (+0x58, set by the one function that starts the network,
 // sub_8266B4C0) says which half of the matching library does the work. ONLINE is the first one on Xbox Live and the second one on
 // SYSTEM LINK: the player gets the game's own online pages (QUICK MATCH, CUSTOM MATCH with its conditions and its list of rooms,
-// CREATE MATCH), and what they start is SYSTEM LINK's search and sessions, carried over the internet by acfa_tunnel.cpp.
+// CREATE MATCH), and what they start is SYSTEM LINK's search and sessions, carried over the internet by tunnel.cpp.
 //
 //   - The Xbox Live button is lit, and lets the player through, when the signed-in state reads 2 (signed in to Live). It is made 2
 //     for the readers that decide just that (kLiveStateReaders), and nowhere else.
@@ -46,9 +46,11 @@
 #include "acfa_keyboard.h"
 #include "acfa_match_server.h"
 #include "acfa_ranking.h"
-#include "acfa_tunnel.h"
+#include "tunnel.h"
 #include "acfa_userdata.h"
 
+REXCVAR_DEFINE_STRING(acfa_online_bind, "", "ACFA",
+                      "Testing: ONLINE listens on this address only (two copies on one PC use 127.0.0.1, which Windows Firewall does not ask about)");
 REXCVAR_DEFINE_BOOL(acfa_online, true, "ACFA", "MULTIPLAYER: ONLINE plays over the internet, by address or through a matchmaking server (false: it stays dark, as without Xbox Live)");
 REXCVAR_DEFINE_BOOL(acfa_online_ask, true, "ACFA", "ONLINE: ask for the address or server with the connect form (false: use the settings below and online.txt at once, for tests)");
 REXCVAR_DEFINE_STRING(acfa_online_host, "", "ACFA", "ONLINE: the host address the form starts with (empty: the last one used)");
@@ -205,9 +207,15 @@ void Ready(const Step& step) {
   g_ready = step;
 }
 
+// The game's ports: 10001 to 10003 for searches and joining, the 6000s in a match.
+bool OpenTunnel(uint16_t port, std::string* error) {
+  static const tunnel::Game game{{'A', 'F', 'T', '2'}, {10001, 10002, 10003, 6001, 6003, 6004, 6005}};
+  return tunnel::Open(game, port, REXCVAR_GET(acfa_online_bind), error);
+}
+
 // The rooms a search by server went to.
 struct Target {
-  AcfaEndpoint at;
+  tunnel::Endpoint at;
   std::string id;
 };
 std::mutex g_targets_mutex;
@@ -215,14 +223,14 @@ std::vector<Target> g_targets;
 std::string g_targets_server;
 
 void SetTargets(std::vector<Target> targets, const std::string& server) {
-  std::vector<AcfaEndpoint> hosts;
+  std::vector<tunnel::Endpoint> hosts;
   for (const Target& t : targets) hosts.push_back(t.at);
   {
     std::lock_guard<std::mutex> lock(g_targets_mutex);
     g_targets = std::move(targets);
     g_targets_server = server;
   }
-  AcfaTunnelSetHosts(std::move(hosts));
+  tunnel::SetHosts(std::move(hosts));
 }
 
 // The address of "a.b.c.d" or a name, in host order; 0 if it is neither. (A name can take a while: not on a game thread.)
@@ -274,7 +282,7 @@ void Search(const AcfaConnectResult& form, const Step& step) {
     } else {
       error = "Could not find " + form.address;
     }
-    if (error.empty() && !AcfaTunnelIsOpen()) return;  // (ONLINE was left meanwhile)
+    if (error.empty() && !tunnel::IsOpen()) return;  // (ONLINE was left meanwhile)
     if (!error.empty()) {
       REXLOG_INFO("[acfa] online: search: {}", error);
       Ask(false, step, error);
@@ -301,8 +309,8 @@ void Host(const AcfaConnectResult& form, const Step& step) {
   keep.list = form.list;
   SaveSettings(keep);
   std::string error;
-  if (!AcfaTunnelOpen(uint16_t(form.port), &error)) {
-    AcfaTunnelOpen(0, nullptr);
+  if (!OpenTunnel(uint16_t(form.port), &error)) {
+    OpenTunnel(0, nullptr);
     Ask(true, step, error);
     return;
   }
@@ -336,7 +344,7 @@ void Button(PPCContext& ctx, uint8_t* base, GameFunction game, bool host, bool p
     game(ctx, base);
     return;
   }
-  AcfaTunnelSetPartner(partner);
+  tunnel::SetPartner(partner);
   if (!host) {  // (a room of this player's that was left: searching needs no fixed port)
     bool hosted;
     {
@@ -344,7 +352,7 @@ void Button(PPCContext& ctx, uint8_t* base, GameFunction game, bool host, bool p
       hosted = g_hosting.port != 0;
       g_hosting = {};
     }
-    if (hosted) AcfaTunnelOpen(0, nullptr);
+    if (hosted) OpenTunnel(0, nullptr);
   }
   Ready({});
   Ask(host, {game, ctx.r3.u32}, "");
@@ -414,8 +422,8 @@ void AcfaOnlineTick(PPCContext& ctx, uint8_t* base) {
 }
 
 void AcfaOnlineJoining(uint32_t address) {
-  AcfaTunnelJoin(address);
-  const AcfaEndpoint at = AcfaTunnelWhere(address);
+  tunnel::Join(address);
+  const tunnel::Endpoint at = tunnel::Where(address);
   if (at.ip == 0) return;
   std::lock_guard<std::mutex> lock(g_targets_mutex);
   for (const Target& t : g_targets) {
@@ -450,7 +458,7 @@ REX_HOOK_RAW(sub_8266B4C0) {
       sub_8266AD38(ctx, base);
     }
     if (online) {
-      if (!AcfaTunnelOpen(0, nullptr)) {
+      if (!OpenTunnel(0, nullptr)) {
         ctx.r3.u64 = 0;  // the network did not start
         return;
       }
@@ -472,7 +480,7 @@ REX_HOOK_RAW(sub_8266AD38) {
     std::lock_guard<std::mutex> lock(g_hosting_mutex);
     g_hosting = {};
   }
-  AcfaTunnelClose();
+  tunnel::Close();
 }
 
 REX_HOOK_RAW(sub_823A3CB0) { Button(ctx, base, __imp__sub_823A3CB0, false, false); }
@@ -492,7 +500,7 @@ void TakePilotName(const uint8_t* base, uint32_t player) {
     plain += char(std::min<uint32_t>(c, 127));
   }
   AcfaServerPilotName(plain);
-  AcfaTunnelSetName(full);
+  tunnel::SetName(full);
 }
 
 // A mission taken on with a partner from the story's own mission list comes straight to the page where the room is made: the form
@@ -541,7 +549,7 @@ REX_HOOK_RAW(sub_829B9DD0) {
   const uint32_t address = player ? Load32(base, player + kPlayerAddress) : 0;
   __imp__sub_829B9DD0(ctx, base);
   if (!g_online.load() || !address || Load32(base, out + kLength) != 0) return;
-  const std::u16string name = AcfaTunnelNameOf(address);
+  const std::u16string name = tunnel::NameOf(address);
   if (name.empty()) return;
   const AcfaKeepRegisters keep(ctx);
   static std::mutex mutex;  // (the library's threads ask too)
@@ -583,7 +591,7 @@ REX_HOOK_RAW(sub_82A002A0) {
     AcfaOnlineNotice("The host left, and the room is yours now.\nNobody else can join it: make a room of your own for that.");
     return;
   }
-  AcfaTunnelSetRoom([base, service] { return Load32(base, service + kServiceCount); });
+  tunnel::SetRoom([base, service] { return Load32(base, service + kServiceCount); });
   if (hosting.server.empty()) return;
   AcfaServerListRoom(hosting.server, hosting.port, [base, service] {
     AcfaRoomState room;
@@ -597,7 +605,7 @@ REX_HOOK_RAW(sub_82A002A0) {
 REX_HOOK_RAW(sub_829FF500) {
   if (g_online.load()) {
     AcfaServerUnlistRoom();
-    AcfaTunnelSetRoom(nullptr);
+    tunnel::SetRoom(nullptr);
   }
   __imp__sub_829FF500(ctx, base);
 }
@@ -614,10 +622,10 @@ REX_HOOK_RAW(sub_8269DE50) {
   for (uint32_t i = 0; i < ctx.r3.u32; ++i) {
     const uint32_t session = Load32(base, found + i * kFoundSize + kResultSession), room = out + i * kRoomSize;
     if (!session) continue;
-    const uint32_t host = Load32(base, session + kSessionHostAddress), pilots = AcfaTunnelPilotsOf(host);
+    const uint32_t host = Load32(base, session + kSessionHostAddress), pilots = tunnel::PilotsOf(host);
     if (pilots == 0) continue;
     Store32(base, room + kRoomPilots, pilots);
-    StoreName(base, room + kRoomHost, AcfaTunnelNameOf(host));
+    StoreName(base, room + kRoomHost, tunnel::NameOf(host));
   }
 }
 // COOPERATION's list, one room at a time (out, result).
@@ -628,10 +636,10 @@ REX_HOOK_RAW(sub_826917B8) {
   if (!g_online.load()) return;
   const uint32_t session = Load32(base, result + kResultSession);
   if (!session) return;
-  const uint32_t host = Load32(base, session + kSessionHostAddress), pilots = AcfaTunnelPilotsOf(host);
+  const uint32_t host = Load32(base, session + kSessionHostAddress), pilots = tunnel::PilotsOf(host);
   if (pilots == 0) return;
   Store32(base, room + kRoomPilots, pilots);
-  StorePlainName(base, room + kRoomHost, AcfaTunnelNameOf(host));
+  StorePlainName(base, room + kRoomHost, tunnel::NameOf(host));
 }
 
 // INVITE opened the console's friends list. What a friend needs here is said instead.
@@ -664,7 +672,7 @@ REX_HOOK_RAW(sub_829BB9E8) {
   }
   ctx.r3.u64 = 0;
   std::string name;
-  for (char16_t c : AcfaTunnelNameOf(address)) name += c < 128 ? char(c) : '?';
+  for (char16_t c : tunnel::NameOf(address)) name += c < 128 ? char(c) : '?';
   const std::string server = LoadSettings().server;
   if (name.empty() || server.empty()) {
     AcfaOnlineNotice("A pilot's record is kept by a matchmaking server, and none is set.");
