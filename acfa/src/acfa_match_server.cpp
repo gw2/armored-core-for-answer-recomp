@@ -1,4 +1,4 @@
-// Armored Core For Answer - the matchmaking and leaderboard server's client (HTTP and JSON through WinINet).
+// Armored Core For Answer - the matchmaking and leaderboard server's client (JSON over server_http.h).
 //
 // The server is the Armored Core 4 port's (server/ac4_server.py in its repository), which keeps a list and a ranking for each game;
 // this port's are "acfa". A room is listed for as long as its host answers searches, with the number of pilots in it, and is
@@ -6,9 +6,6 @@
 // it is sent into rounds.
 
 #include "acfa_match_server.h"
-
-#include <windows.h>
-#include <wininet.h>
 
 #include <chrono>
 #include <cstdlib>
@@ -22,6 +19,7 @@
 
 #include "acfa_online.h"
 #include "acfa_userdata.h"
+#include "server_http.h"
 
 REXCVAR_DEFINE_STRING(acfa_online_name, "", "ACFA", "ONLINE: the name the matchmaking server knows this player by (1 to 24 letters, digits, space . _ -; empty: the pilot's name)");
 
@@ -30,57 +28,12 @@ namespace {
 constexpr const char* kGame = "acfa";
 constexpr const char* kProtocol = "1";  // both sides of a match must run the same one: rooms are found by it
 
-struct Reply {
-  int status = 0;  // 0: no answer
-  std::string body;
-};
-
-std::string Base(std::string s) {
-  while (!s.empty() && (s.back() == ' ' || s.back() == '/')) s.pop_back();
-  s.erase(0, s.find_first_not_of(' '));
-  if (!s.empty() && s.find("://") == std::string::npos) s = "http://" + s;
-  return s;
-}
+using server_http::Base;
+using server_http::Reply;
+using server_http::Trouble;
 
 Reply Http(const std::string& method, const std::string& server, const std::string& path, const std::string& key, const std::string& body) {
-  Reply reply;
-  const std::string base = Base(server);
-  URL_COMPONENTSA url{};
-  char host[256] = {}, rest[256] = {};
-  url.dwStructSize = sizeof url;
-  url.lpszHostName = host;
-  url.dwHostNameLength = sizeof host;
-  url.lpszUrlPath = rest;
-  url.dwUrlPathLength = sizeof rest;
-  if (base.empty() || !InternetCrackUrlA(base.c_str(), 0, 0, &url)) return reply;
-  HINTERNET net = InternetOpenA("acfa", INTERNET_OPEN_TYPE_PRECONFIG, nullptr, nullptr, 0);
-  if (!net) return reply;
-  DWORD timeout = 5000;
-  InternetSetOptionA(net, INTERNET_OPTION_CONNECT_TIMEOUT, &timeout, sizeof timeout);
-  InternetSetOptionA(net, INTERNET_OPTION_SEND_TIMEOUT, &timeout, sizeof timeout);
-  InternetSetOptionA(net, INTERNET_OPTION_RECEIVE_TIMEOUT, &timeout, sizeof timeout);
-  const DWORD secure = url.nScheme == INTERNET_SCHEME_HTTPS ? INTERNET_FLAG_SECURE : 0;
-  if (HINTERNET connection = InternetConnectA(net, host, url.nPort, nullptr, nullptr, INTERNET_SERVICE_HTTP, 0, 0)) {
-    const std::string full = std::string(rest) + path;
-    if (HINTERNET request = HttpOpenRequestA(connection, method.c_str(), full.c_str(), nullptr, nullptr, nullptr,
-                                             INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE | INTERNET_FLAG_NO_COOKIES | secure, 0)) {
-      std::string headers = "Content-Type: application/json\r\n";
-      if (!key.empty()) headers += "X-Key: " + key + "\r\n";
-      if (HttpSendRequestA(request, headers.c_str(), DWORD(headers.size()), body.empty() ? nullptr : const_cast<char*>(body.data()),
-                           DWORD(body.size()))) {
-        DWORD code = 0, length = sizeof code;
-        HttpQueryInfoA(request, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER, &code, &length, nullptr);
-        reply.status = int(code);
-        char buffer[2048];
-        DWORD n = 0;
-        while (reply.body.size() < 65536 && InternetReadFile(request, buffer, sizeof buffer, &n) && n) reply.body.append(buffer, n);
-      }
-      InternetCloseHandle(request);
-    }
-    InternetCloseHandle(connection);
-  }
-  InternetCloseHandle(net);
-  return reply;
+  return server_http::Request("acfa", method, Base(server), path, key, body);
 }
 
 // The value of "key" in the JSON text (a string without escapes or a number); empty if there is none. The server strips everything
@@ -100,12 +53,6 @@ std::string Value(const std::string& json, const std::string& key) {
   return v;
 }
 int Number(const std::string& json, const std::string& key) { return std::atoi(Value(json, key).c_str()); }
-
-std::string Trouble(const Reply& r) {
-  if (r.status == 0) return "The server did not answer";
-  const std::string why = Value(r.body, "error");
-  return "The server answered " + std::to_string(r.status) + (why.empty() ? "" : " (" + why + ")");
-}
 
 // The flat objects of a JSON array.
 std::vector<std::string> Objects(const std::string& json, size_t from, size_t most) {

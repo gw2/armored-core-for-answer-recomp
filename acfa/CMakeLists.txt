@@ -43,6 +43,7 @@ set(ACFA_SOURCES
     src/acfa_video_menu.cpp
     src/acfa_online.cpp
     src/acfa_texts.cpp
+    src/server_http.cpp
     src/tunnel.cpp
     src/tunnel_core.cpp
     src/acfa_frameprof.cpp

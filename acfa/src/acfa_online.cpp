@@ -55,7 +55,7 @@ REXCVAR_DEFINE_BOOL(acfa_online, true, "ACFA", "MULTIPLAYER: ONLINE plays over t
 REXCVAR_DEFINE_BOOL(acfa_online_ask, true, "ACFA", "ONLINE: ask for the address or server with the connect form (false: use the settings below and online.txt at once, for tests)");
 REXCVAR_DEFINE_STRING(acfa_online_host, "", "ACFA", "ONLINE: the host address the form starts with (empty: the last one used)");
 REXCVAR_DEFINE_INT32(acfa_online_port, 0, "ACFA", "ONLINE: the port the form starts with (0: the last one used, 5003 at first)");
-REXCVAR_DEFINE_STRING(acfa_online_server, "", "ACFA", "ONLINE: the matchmaking server the form starts with, as http://host:port (empty: the last one used)");
+REXCVAR_DEFINE_STRING(acfa_online_server, "", "ACFA", "ONLINE: the matchmaking server the form starts with, a name (asked over HTTPS) or an IP address (over HTTP), or with https:// or http:// in front (empty: the last one used)");
 REXCVAR_DEFINE_BOOL(acfa_online_game_board, true, "ACFA", "LEADERBOARDS shows the game's own ranking screen (false: the port's list, with a page for each pilot)");
 REXCVAR_DEFINE_STRING(acfa_online_mm_host, "", "ACFA", "Testing: search at this address instead of the ones the matchmaking server lists (two copies on one PC)");
 

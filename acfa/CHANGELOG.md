@@ -3,6 +3,15 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.25 – 2026-12-13
+
+- The matchmaking server over HTTPS: a server's name (play.example.com) is asked over HTTPS, an IP address or a name without a dot
+  over HTTP, as before; https:// or http:// in front decides it.
+- What is wrong is said in words: a certificate that has run out, is for another name or is from nobody known, a name that is not
+  found, a server that does not speak HTTPS. The game never goes on with a bad certificate, and never follows a server to another
+  address (the player's key is for this one).
+- Watched with 0.5.24's connection: a whole match between two copies, its draw counted by the server for both.
+
 ## 0.5.24 – 2026-12-13
 
 ONLINE's one port takes nothing that comes to it on trust. Both players need this version: 0.5.23 and earlier do not find it.
