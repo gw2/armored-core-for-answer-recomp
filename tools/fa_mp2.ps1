@@ -10,7 +10,8 @@
 #   tools\fa_mp2.ps1 -Mouse -Join -TypeAddress
 #                               B is started without the list of addresses to search; it sets A's address on the
 #                               System menu's NETWORK page (typed on the keyboard) before ENTER MATCH
-#   tools\fa_mp2.ps1 -Online [-Create | -Join] [-Quick] [-Server http://127.0.0.1:8080]
+#   tools\fa_mp2.ps1 -Online [-Create | -Join] [-Quick] [-Server 127.0.0.1:8443#<fingerprint>]  (tests\https\local_server.py in the AC4 repository)
+#                               (-Trust: without the fingerprint, and each copy answers the question about it)
 #                               the same through ONLINE, PLAYER MATCH (B by CUSTOM MATCH, or QUICK MATCH with -Quick), without the
 #                               connect form: B searches at A's port on 127.0.0.1, or at the rooms -Server lists
 #   ... -Load                   with the first saved game instead of none; -Coop: PARTNERSHIP instead (needs -Load)
@@ -21,7 +22,7 @@
 # 1280x720, side by side, and need not be in front. To drive one copy
 # afterwards: $env:NAV_PID / $env:NAV_LOG (printed at the end), then dot-source
 # tools\fa_nav.ps1.
-param([switch]$NoDrive, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [switch]$SameId, [switch]$Ask, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready)
+param([switch]$NoDrive, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [switch]$SameId, [switch]$Ask, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust)
 if ($Join) { $Create = $true }
 $root = Split-Path $PSScriptRoot -Parent
 $exe = "$root\acfa\out\build\win-amd64-relwithdebinfo\acfa.exe"
@@ -55,7 +56,8 @@ if ($Online) {
         Set-Content "$dirA\online.txt", "$profB\online.txt" -Encoding ascii
     # -JoinPort: B searches by address at another port (tests\tunnel\fuzz_proxy.py in between)
     if ($JoinPort -ne 5003) { "mode=0`naddress=127.0.0.1`nport=$JoinPort`nserver=`nlist=0" | Set-Content "$profB\online.txt" -Encoding ascii }
-    $both = @("--acfa_online_ask=$(if ($Ask) { 'true' } else { 'false' })", '--acfa_online_bind=127.0.0.1', '--acfa_online_mm_host=127.0.0.1')
+    $both = @("--acfa_online_ask=$(if ($Ask) { 'true' } else { 'false' })")
+    if (-not $Server) { $both += '--acfa_online_bind=127.0.0.1' }   # (through a server the two are brought together over the real network)
     $onlineA = $both + '--acfa_online_name=PilotA'
     $onlineB = $both + '--acfa_online_name=PilotB'
 }
@@ -106,6 +108,14 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
         if ($Then -and -not (Fa-WaitFocus $Then $Seconds)) { Nav-Shot "fa_mp2_stuck_$which" | Out-Null; throw "${which}: after $Id the highlight is on $(Fa-Focus), not on $Then (work\fa_mp2_stuck_$which.png)" }
         Start-Sleep -Milliseconds 700
     }
+    # -Trust: the server has a certificate of its own and -Server names no fingerprint. Looks at the question, and answers TRUST.
+    function Answer-Trust {
+        if (-not (Fa-WaitLog 'has a certificate of its own: asking' 20 0)) { throw "${which}: the question about the server did not come up" }
+        Start-Sleep -Seconds 1
+        Nav-Shot "fa_mp2_trust_$which" | Out-Null
+        Nav-Keys 'left'; Start-Sleep -Milliseconds 500; Nav-Keys 'space'    # (it starts on CANCEL)
+        "${which}: TRUST pressed"
+    }
     # Buttons: MULTI 1B58 ONLINE, 1B59 SYSTEM LINK. ONLINE 1B6D PLAYER MATCH, 1B71 PARTNERSHIP. Their pages 1B7A QUICK MATCH, 1B76 CUSTOM MATCH or
     # SEARCH PARTNERSHIP, 1B77 CREATE, 1BB2 (1BB7, 1BB8) the form's OK, 1BA8 the rooms found. SYSTEM LINK 1B78 ENTER MATCH,
     # 1B79 CREATE MATCH. Lobby 1B8A READY, and START once ready.
@@ -139,7 +149,11 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
     $page = if ($Coop) { '1B71' } else { '1B6D' }
     if ($Online) { Go '1B58' @('1B6C', '1B6D', '1B71'); Go $page @('1B7A', '1B76', '1B77') } else { Go '1B59' @('1B78', '1B79') }
     if ($Coop) { Go '1B77' @('1BB7') 15; Go '1BB7' @('1B8A') 30 }   # (its form starts on OK)
-    elseif ($Online) { Go '1B77' @('1B80', '1BB2') 15; Go '1BB2' @('1B8A') 30 'up' }
+    elseif ($Online) {
+        if ($Trust) { Go '1B77'; Answer-Trust; if (-not (Fa-WaitFocus @('1B80', '1BB2') 20)) { throw 'A: no form after TRUST' } }
+        else { Go '1B77' @('1B80', '1BB2') 15 }
+        Go '1BB2' @('1B8A') 30 'up'
+    }
     else { Go '1B79' @('1B88') 15; Nav-Keys 'up'; Start-Sleep -Milliseconds 500; Go '' @('1B8A') 30 }   # (SYSTEM LINK's form: up from its first row is OK)
     "A: in the lobby"
     if ($Join) {
@@ -148,7 +162,9 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
         if (-not $Online) { Start-Sleep -Seconds 2; Go '1B78' @('1B8A') 45 }   # ENTER MATCH
         elseif ($Quick -and -not $Coop) { Go '1B7A' }
         else {
-            Go '1B76'; Start-Sleep -Seconds 5                # the conditions
+            Go '1B76'
+            if ($Trust) { Answer-Trust }
+            Start-Sleep -Seconds 5                           # the conditions
             if (-not $Coop) { Nav-Keys 'up'; Start-Sleep -Milliseconds 500 }   # (PARTNERSHIP's start on OK, CUSTOM MATCH's on the first row)
             Nav-Shot 'fa_mp2_b_conditions' | Out-Null
             Go '' @('1BA8') 20                               # the list of rooms

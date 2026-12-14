@@ -152,11 +152,15 @@ There is no Xbox Live. MULTIPLAYER's ONLINE plays over the internet without it.
   - *By matchmaking server:* type the server's address; QUICK MATCH takes a room
     that is listed there, CUSTOM MATCH shows the ones that meet the conditions
     you set. Someone has to run the server: it is the one in the [Armored Core 4
-    port's repository](https://github.com/gw2/armored-core-4-recomp/tree/main/server), and one server does for both games. A name
-    (play.example.com) is asked over HTTPS, an IP address over HTTP. Only HTTP has
-    been tested; HTTPS has never been tried with this server. The server knows
+    port's repository](https://github.com/gw2/armored-core-4-recomp/tree/main/server), and one server does for both games.
+    The address is a name (mygame.duckdns.org) or an IP address. **Nobody who plays has to
+    forward a port:** the server brings the players together, and passes the
+    match on itself where their routers do not let them reach each other. The game
+    speaks HTTPS with it and nothing else. A server that made its own certificate shows
+    its fingerprint the first time: compare it with the one its host gives you, and
+    choose TRUST. The server knows
     you by your pilot's name; `acfa_online_name` in `acfa.toml` sets another.
-  - The host's router has to let one UDP port through to the host's PC: the PORT
+  - By address only: the host's router has to let one UDP port through to the host's PC, the PORT
     in the form. Players who join need nothing opened.
   - *Co-op:* PARTNERSHIP on the ONLINE page, then one player creates and the
     other searches. In the story, PARTNERSHIP beside the mission list does the

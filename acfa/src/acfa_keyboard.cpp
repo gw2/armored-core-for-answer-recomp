@@ -156,6 +156,8 @@ struct Session {
   std::vector<AcfaBoardRow> board;
   bool is_pilot = false;  // the list screen shows one pilot's page
   AcfaPilotStats pilot;
+  bool is_trust = false;  // the list screen asks about a server's certificate
+  std::string trust_server, trust_print;
   size_t rows() const { return is_board ? board.size() : matches.size(); }
   std::vector<AcfaMatchEntry> matches;
   int list_sel = 0, list_top = 0, list_button = -1;  // list_button: 0 JOIN, 1 REFRESH, 2 BACK when the pad / keys are on the buttons (-1: on the rows)
@@ -416,7 +418,8 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
         ses.selected = best;
       }
     };
-    const uint32_t maxlen = ses.port_edit ? 5 : ses.buffer_len ? ses.buffer_len - 1 : 31;
+    const bool server_edit = ses.is_connect && ses.edit_field == 1 && ses.conn.mode == 2;  // (an address can have a fingerprint behind it)
+    const uint32_t maxlen = ses.port_edit ? 5 : server_edit ? 160 : ses.buffer_len ? ses.buffer_len - 1 : 31;
     // Leaves an edit of the form's address or port: the text goes back into the field when it was accepted.
     auto end_edit = [&](bool accepted) {
       if (accepted) {
@@ -524,7 +527,17 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
       if (ses.list_sel < ses.list_top) ses.list_top = ses.list_sel;
       if (ses.list_sel >= ses.list_top + kVisible) ses.list_top = ses.list_sel - kVisible + 1;
     };
-    if (ses.is_list && ses.is_pilot) {
+    if (ses.is_trust) {
+      for (int e : pad) {
+        switch (e) {
+          case kPadLeft: ses.list_button = 0; break;
+          case kPadRight: ses.list_button = 1; break;
+          case kPadA: list_pick(ses.list_button == 0 ? 0 : -1); break;
+          case kPadB: list_pick(-1); break;
+        }
+      }
+      pad.clear();
+    } else if (ses.is_list && ses.is_pilot) {
       for (int e : pad) if (e == kPadA || e == kPadB || e == kPadStart || e == kPadX) list_pick(-1);
       pad.clear();
     } else if (ses.is_list) {
@@ -561,7 +574,7 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
     constexpr ImGuiWindowFlags kCatch = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav |
                                         ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus;
     if (ImGui::Begin("##acfa_kb_catch", nullptr, kCatch)) {
-      static char buf[64];
+      static char buf[256];
       static size_t seen = 0;  // how much of buf has been taken (the input keeps its own copy, so it is not cleared each frame)
       ImGui::SetCursorPos(ImVec2(0, 0));
       ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
@@ -578,11 +591,16 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
         else if (ses.numeric) AddIpChar(ses.text, buf[i]);
         else if (buf[i] >= 32 && buf[i] < 127 && ses.text.size() < maxlen) ses.text.push_back(char16_t(buf[i]));
       seen = n;
-      if (n > 40) { buf[0] = 0; seen = 0; ImGui::ClearActiveID(); }
+      if (n > 80) { buf[0] = 0; seen = 0; ImGui::ClearActiveID(); }
       ImGui::InvisibleButton("##acfa_kb_area", io.DisplaySize);  // (so the mouse is over an ImGui item)
     }
     ImGui::End();
-    if (ses.is_list) {
+    if (ses.is_trust) {
+      if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false)) ses.list_button = 0;
+      if (ImGui::IsKeyPressed(ImGuiKey_RightArrow, false)) ses.list_button = 1;
+      if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) list_pick(ses.list_button == 0 ? 0 : -1);
+      if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) list_pick(-1);
+    } else if (ses.is_list) {
       if (ImGui::IsKeyPressed(ImGuiKey_UpArrow, true)) list_step(-1);
       if (ImGui::IsKeyPressed(ImGuiKey_DownArrow, true)) list_step(1);
       if ((ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) && !ses.matches.empty()) list_pick(ses.list_sel);
@@ -621,6 +639,44 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     const Fnt font{ImGui::GetFont()};
     const ImU32 white = IM_COL32(235, 235, 235, 255), grey = IM_COL32(150, 150, 155, 255);
+    if (ses.is_trust) {
+      const float btn_y = 470.0f;
+      auto btn_rect = [&](int c) { return std::pair<ImVec2, ImVec2>(P(244.0f + c * 220.0f, btn_y), P(444.0f + c * 220.0f, btn_y + 50)); };
+      for (int c = 0; c < 2; ++c) {
+        const auto r = btn_rect(c);
+        if (io.MousePos.x < r.first.x || io.MousePos.x > r.second.x || io.MousePos.y < r.first.y || io.MousePos.y > r.second.y) continue;
+        if (moved) ses.list_button = c;
+        if (ImGui::IsMouseClicked(0)) list_pick(c == 0 ? 0 : -1);
+      }
+      dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(0, 0, 0, 170));
+      const ImVec2 fa = P(220, 140), fb = P(1060, btn_y + 100);
+      dl->AddRectFilledMultiColor(fa, fb, IM_COL32(44, 46, 52, 245), IM_COL32(44, 46, 52, 245), IM_COL32(18, 19, 22, 245), IM_COL32(18, 19, 22, 245));
+      dl->AddRect(fa, fb, IM_COL32(170, 170, 175, 255), 0.0f, 0, 2.0f * sc);
+      dl->AddRect(ImVec2(fa.x + 5 * sc, fa.y + 5 * sc), ImVec2(fb.x - 5 * sc, fb.y - 5 * sc), IM_COL32(90, 90, 95, 255), 0.0f, 0, 1.0f);
+      font.Draw(dl, 34.0f * sc, P(246, 152), white, "NEW SERVER");
+      dl->AddLine(P(244, 196), P(1036, 196), grey, 1.0f);
+      const float fs = 22.0f * sc;
+      font.Draw(dl, fs, P(250, 212), white, ses.trust_server.c_str());
+      font.Draw(dl, fs, P(250, 248), grey, "This server made its own certificate, so nobody else can vouch for it.");
+      font.Draw(dl, fs, P(250, 278), grey, "Its fingerprint should be the one its host gives you:");
+      const size_t half = ses.trust_print.size() / 2;  // (in groups of four: the middle is a space)
+      font.Draw(dl, 30.0f * sc, P(250, 322), white, ses.trust_print.substr(0, half).c_str());
+      font.Draw(dl, 30.0f * sc, P(250, 362), white, ses.trust_print.substr(std::min(half + 1, ses.trust_print.size())).c_str());
+      font.Draw(dl, fs, P(250, 416), grey, "TRUST remembers it. If it ever changes, the game will not connect.");
+      for (int c = 0; c < 2; ++c) {
+        const auto r = btn_rect(c);
+        const bool sel = ses.list_button == c;
+        const ImU32 top = sel ? IM_COL32(176, 112, 52, 255) : IM_COL32(58, 60, 66, 255), bottom = sel ? IM_COL32(96, 52, 22, 255) : IM_COL32(28, 29, 33, 255);
+        dl->AddRectFilledMultiColor(r.first, r.second, top, top, bottom, bottom);
+        dl->AddRect(r.first, r.second, sel ? IM_COL32(236, 160, 84, 255) : IM_COL32(130, 130, 135, 255), 0.0f, 0, 1.5f);
+        const char* label = c == 0 ? "TRUST" : "CANCEL";
+        const float bs = 24.0f * sc;
+        const ImVec2 ts = font.CalcTextSizeA(bs, 1e9f, 0.0f, label);
+        font.Draw(dl, bs, ImVec2((r.first.x + r.second.x - ts.x) * 0.5f, (r.first.y + r.second.y - bs) * 0.5f), white, label);
+      }
+      font.Draw(dl, 18.0f * sc, P(244, btn_y + 62), grey, "LEFT RIGHT  CHOOSE     A  SELECT     B  CANCEL");
+      return;
+    }
     if (ses.is_list && ses.is_pilot) {
       const AcfaPilotStats& ps = ses.pilot;
       const float btn_y = 214.0f + 7 * 48.0f + 18.0f;
@@ -743,7 +799,7 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
         std::string who = e.host_name.empty() ? "-" : e.host_name;
         if (!e.name.empty()) who += "  " + e.name;
         const std::string players = std::to_string(e.players) + " / " + std::to_string(e.max_players);
-        const std::string where = e.address + ":" + std::to_string(e.port);
+        const std::string where = e.address.empty() ? std::string() : e.address + ":" + std::to_string(e.port);
         font.Draw(dl, fs, ImVec2(rect.first.x + 16 * sc, ty), white, who.c_str());
         font.Draw(dl, fs, ImVec2(P(640, 0).x, ty), white, players.c_str());
         const ImVec2 ws = font.CalcTextSizeA(fs, 1e9f, 0.0f, where.c_str());
@@ -819,6 +875,7 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
         std::string value;
         if (f == 0) value = std::string("<  ") + kModeNames[ses.conn.mode] + "  >";
         else if (f == 1) { const std::string& v = ses.conn.mode == 2 ? ses.conn.server : ses.conn.address; value = v.empty() ? "-" : v; }
+        if (f == 1 && value.find('#') != std::string::npos) value = value.substr(0, value.find('#')) + "  + FINGERPRINT";
         else if (f == 3) value = ses.conn.list ? "<  YES  >" : "<  NO  >";
         else value = port_inert() ? "FROM THE LIST" : std::to_string(ses.conn.port);
         const float fs = 26.0f * sc;
@@ -861,6 +918,7 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
     std::string text;
     for (char16_t c : ses.text) text.push_back(c < 128 ? char(c) : '?');
     const bool blink = (int(ImGui::GetTime() * 2.0) & 1) == 0;
+    if (text.size() > 44) text = "..." + text.substr(text.size() - 41);  // (the end of it: that is where typing goes on)
     const std::string shown = text + (blink ? "_" : "");
     font.Draw(dl, 32.0f * sc, P(258, 222), white, shown.c_str());
     char count[32];
@@ -1023,6 +1081,26 @@ bool AcfaBoardRequest(std::vector<AcfaBoardRow> rows, const std::string& note, s
   g_session.list_sel = std::clamp(select, 0, std::max(0, int(g_session.board.size()) - 1));
   g_session.list_top = std::max(0, g_session.list_sel - 6);
   g_session.note = note;
+  g_session.list_cb = std::move(done);
+  g_pad_events.clear();
+  g_held = 0xFFFF;
+  g_active = true;
+  return true;
+}
+
+bool AcfaTrustRequest(const std::string& server, const std::string& fingerprint, std::function<void(int)> done) {
+  if (!g_created.load()) return false;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  if (g_session.active) return false;
+  g_session = Session{};
+  g_session.active = true;
+  g_session.user = 0;
+  g_session.buffer_len = 64;
+  g_session.is_list = true;
+  g_session.is_trust = true;
+  g_session.trust_server = server;
+  g_session.trust_print = fingerprint;
+  g_session.list_button = 1;  // (CANCEL: the button that opened the last screen, pressed again, must not trust anybody)
   g_session.list_cb = std::move(done);
   g_pad_events.clear();
   g_held = 0xFFFF;

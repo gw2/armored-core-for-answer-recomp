@@ -3,7 +3,8 @@
 //
 // Every copy of the game gets an address that only the game sees (from 100.64.0.0/10, which is never used on the internet). The
 // game's datagrams travel inside this protocol's, through one UDP port: each player who joins has a session with the host, and the
-// host passes on what two such players have for each other. Only the host needs its port forwarded.
+// host passes on what two such players have for each other. Who joins by the
+// host's address needs the host's port forwarded; through the matchmaking server nobody does (relay_core.h).
 //
 // The host's port is open to the whole internet, and the game's own network code was written for a living room. So nothing is taken
 // on trust:

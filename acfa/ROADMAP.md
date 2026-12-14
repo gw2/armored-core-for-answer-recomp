@@ -83,8 +83,8 @@ repository).
 - [ ] Four players and more, a team match
 - [x] The server updated on the NAS (2026-12-12; its database backed up first)
 - [ ] Two PCs on two networks, the host with its port forwarded
-- [ ] The server over HTTPS: the code is written (0.5.25), but it has never been tested against the project's server
-- [ ] Hosting without forwarding a port: the server introduces the two players to each other (UDP hole punching; the one-port connection of 0.5.22 makes it possible), with the host's forwarded port as the fallback
+- [x] The server over HTTPS (0.5.29): a whole match between two copies on one PC through a server on the NAS, the result counted
+- [ ] Hosting without forwarding a port: the server introduces the two players to each other, and passes the match on where that does not work (0.5.29): written, its tests pass on simulated routers; to be tried in the game and between two internet connections
 - [ ] Decide where a server for everybody runs, and make its address the default
 
 ## Planned: co-op
