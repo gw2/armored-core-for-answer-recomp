@@ -99,6 +99,15 @@ void HostOption(uint32_t handle, int level, int name, int value) {
   const int r = setsockopt(static_cast<SOCKET>(h), level, name, reinterpret_cast<const char*>(&value), sizeof value);
   if (On()) REXLOG_INFO("[acfa] net: host setsockopt(socket {}, level {}, name {}, {}) = {}", handle, level, name, value, r);
 }
+// Where a guest socket really listens on this PC (not what the game asked for), for the log.
+std::string ListensOn(uint32_t handle) {
+  sockaddr_in me{};
+  int length = sizeof me;
+  char ip[INET_ADDRSTRLEN] = "";
+  if (getsockname(static_cast<SOCKET>(HostSocket(handle)), reinterpret_cast<sockaddr*>(&me), &length) != 0) return "nothing";
+  inet_ntop(AF_INET, &me.sin_addr, ip, sizeof ip);
+  return std::string(ip) + ":" + std::to_string(ntohs(me.sin_port));
+}
 
 // This copy's IPv4 address (network byte order bytes as a host-order u32, a.b.c.d = 0xAABBCCDD): acfa_net_ip, else the address of
 // the interface the PC would use to reach the LAN, else 127.0.0.2.
@@ -245,7 +254,7 @@ REX_HOOK_RAW(sub_82963A58) {
   base[addr + 2] = uint8_t(port >> 8);
   base[addr + 3] = uint8_t(port);
   if (ctx.r3.s32 == 0) NotePort(s, port);
-  if (On()) REXLOG_INFO("[acfa] net: bind({}, {}) = {}", s, Addr(base, addr), ctx.r3.s32);
+  if (On()) REXLOG_INFO("[acfa] net: bind({}, {}) = {}, it listens on {}", s, Addr(base, addr), ctx.r3.s32, ListensOn(s));
 }
 
 REX_HOOK_RAW(sub_82963A40) {

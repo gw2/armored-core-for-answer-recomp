@@ -3,6 +3,17 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.28 – 2026-12-14
+
+For whoever tests: the game plays as 0.5.27 does.
+
+- The log (`acfa_log_net`) says where each of the game's sockets really listens. It named only the address the game asked for, 0.0.0.0, also
+  while ONLINE is on, when they listen on 127.0.0.1 alone (since 0.5.24) and only the one port of ONLINE is open to the network.
+- `tools/fa_mp2.ps1`: both copies play on copies of the player's folder in every mode, and the test stops if the first one does not. With
+  `-Online` the first copy had started on the player's own folder since 0.5.27: an option given twice, and the game then takes none.
+- Watched, two copies on one PC, with Windows' own list of open ports beside it: a co-op mission through ONLINE, a SYSTEM LINK match, and one
+  copy going from a SYSTEM LINK lobby to an ONLINE one and back. While ONLINE is on, a datagram sent to the game's old ports is refused.
+
 ## 0.5.27 – 2026-12-14
 
 What other players send is checked before the game uses it. The game's own network code was written for friends in one room and believed

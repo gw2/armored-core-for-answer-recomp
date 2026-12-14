@@ -1,6 +1,7 @@
 # Armored Core: For Answer: two copies of the game on one PC for SYSTEM LINK
-# tests. Copy A (127.0.0.2) runs on the real player folder, copy B (127.0.0.3)
-# on a copy of it in %USERPROFILE%\acfa_prof_b with the next profile ID.
+# tests. Both play on copies of the real player folder, so nothing of the
+# player's own is touched: A (127.0.0.2) in %USERPROFILE%\acfa_prof_a, B
+# (127.0.0.3) in %USERPROFILE%\acfa_prof_b with the next profile ID.
 #
 #   tools\fa_mp2.ps1            launch both and bring each to the MULTI menu, with a virtual controller for each copy
 #   tools\fa_mp2.ps1 -NoDrive   launch only
@@ -42,13 +43,13 @@ $common = @('--fullscreen=false', '--window_width=1280', '--window_height=720', 
             '--acfa_log_mouse_menu=true', '--acfa_skip_intro=true') + $GameArgs
 $peers = @('--acfa_net_peers=127.0.0.2,127.0.0.3')
 $onlineA = @(); $onlineB = @()
+$dirA = "$env:USERPROFILE\acfa_prof_a"
+if (-not (Test-Path "$dirA\B13EBABEBABEBABE")) {
+    New-Item -ItemType Directory -Force $dirA | Out-Null
+    Copy-Item "$saved\B13EBABEBABEBABE" "$dirA\B13EBABEBABEBABE" -Recurse
+}
 if ($Online) {
     $peers = @()
-    $dirA = "$env:USERPROFILE\acfa_prof_a"     # (A plays on a copy too: nothing of the player's own is touched)
-    if (-not (Test-Path "$dirA\B13EBABEBABEBABE")) {
-        New-Item -ItemType Directory -Force $dirA | Out-Null
-        Copy-Item "$saved\B13EBABEBABEBABE" "$dirA\B13EBABEBABEBABE" -Recurse
-    }
     Remove-Item "$dirA\online.txt", "$profB\online.txt" -ErrorAction SilentlyContinue
     "mode=$(if ($Server) { 2 } else { 0 })`naddress=127.0.0.1`nport=5003`nserver=$Server`nlist=$(if ($Server) { 1 } else { 0 })" |
         Set-Content "$dirA\online.txt", "$profB\online.txt" -Encoding ascii
@@ -61,13 +62,17 @@ if ($Online) {
 # (--user_data_root skips the settings file, so a copy with a folder of its own gets what it needs here.)
 $alone = @('--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput', '--video_mode_width=1280', '--video_mode_height=720',
            '--render_target_path_d3d12=rov', '--readback_resolve=fast')
-if ($Online) { $onlineA += $alone + "--user_data_root=$dirA" }
-$onlineA += "--log_file=`"$($root -replace '\\','/')/acfa/run.log`"", '--log_level=debug'   # (on the player's own settings the log would be with the saves)
+# (No option twice: the game then takes none of them, and starts on the player's own folder.)
+$onlineA += $alone + "--user_data_root=$dirA" + "--log_file=`"$($root -replace '\\','/')/acfa/run.log`""
 # Each copy has a virtual pad of its own and listens to no other controller (-Mouse: the old way, for tests of the mouse).
 . "$PSScriptRoot\nav.ps1"
 $slots = if ($Mouse) { @(-1, -1) } else { Nav-PadsStart 2 }
 $a = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList ($common + $peers + $onlineA + '--acfa_net_ip=127.0.0.2' + "--acfa_test_pad=$($slots[0])")
 Start-Sleep -Seconds 12
+if (-not (Select-String -LiteralPath "$root\acfa\run.log" -SimpleMatch "player data folder: $dirA" -Quiet -ErrorAction SilentlyContinue)) {
+    Stop-Process -Id $a.Id -Force
+    "A: did not start on $dirA and was stopped (did it refuse an option?)"; return
+}
 $argsB = $common + $alone + @("--user_data_root=$profB", "--log_file=$($profB -replace '\\','/')/b.log", '--acfa_net_ip=127.0.0.3')
 if ($SameId) {   # (two players' PCs: both profiles have the SDK's one ID)
     if (-not (Test-Path "$profB\B13EBABEBABEBABE")) { Copy-Item "$profB\B13EBABEBABEBABF" "$profB\B13EBABEBABEBABE" -Recurse }
@@ -117,8 +122,9 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
             if (-not (Fa-WaitFocus @('23F0') 15)) { "${which}: the list of saves did not come up (highlight on $(Fa-Focus))"; return }
             Start-Sleep -Seconds 1
             # The list starts on the newest save (and all its rows have one id); the first one is wanted.
-            $prof = if ($which -eq 'A') { if ($Online) { $dirA } else { $saved } } else { $profB }
-            $newest = Get-ChildItem "$prof\B13EBABEBABEBABE\465307DA\00000001\GAMEDAT*\APGD.DAT" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+            $prof = if ($which -eq 'A') { $dirA } else { $profB }
+            $id = if ($which -eq 'A' -or $SameId) { 'B13EBABEBABEBABE' } else { 'B13EBABEBABEBABF' }
+            $newest = Get-ChildItem "$prof\$id\465307DA\00000001\GAMEDAT*\APGD.DAT" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
             $row = if ($newest) { [int]($newest.Directory.Name -replace 'GAMEDAT', '') } else { 0 }
             for ($i = 0; $i -lt $row; $i++) { Nav-Keys 'up'; Start-Sleep -Milliseconds 500 }
             Nav-Keys 'space'; Start-Sleep -Seconds 3; Nav-Keys 'space'; Start-Sleep -Seconds 4                      # OK on "Load game progress."
