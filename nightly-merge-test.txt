@@ -1,1 +1,0 @@
-Test file for the nightly merge job. It is removed again right after the test.
