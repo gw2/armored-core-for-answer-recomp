@@ -27,13 +27,40 @@ public class Drv {
   [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
   [DllImport("user32.dll", EntryPoint = "GetWindowThreadProcessId")] static extern uint ThreadOf(IntPtr h, IntPtr none);
   [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
-  // Windows refuses this to a program in the background (a click then goes nowhere), except to one that shares the front window's input.
+  [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint which);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+  [DllImport("user32.dll", EntryPoint = "GetWindowThreadProcessId")] static extern uint ProcessOf(IntPtr h, out uint process);
+  static bool IsGame(IntPtr h) {
+    uint id;
+    ProcessOf(h, out id);
+    try { string n = System.Diagnostics.Process.GetProcessById((int)id).ProcessName; return n == "ac4" || n == "acfa"; } catch { return false; }
+  }
+  // Windows refuses this to a program in the background (a click then goes nowhere), except to one that shares the front window's input, and
+  // not always to that. So the game's window is kept above all others (only the game's, until it closes), and if it is still not the active
+  // one, a click on its title bar makes it so, as a person would.
   public static bool SetForegroundWindow(IntPtr h) {
-    for (int i = 0; i < 5; ++i) {
+    bool game = IsGame(h);
+    if (game) SetWindowPos(h, (IntPtr)(-1), 0, 0, 0, 0, 0x13);
+    for (int i = 0; i < 3; ++i) {
       if (Try(h)) return true;
       System.Threading.Thread.Sleep(100);
     }
-    return false;
+    RECT r;
+    if (!game || !GetWindowRect(h, out r)) return false;
+    POINT p;
+    p.X = r.L + 300;
+    p.Y = r.T + 14;
+    SetCursorPos(p.X, p.Y);
+    System.Threading.Thread.Sleep(50);
+    if (GetAncestor(WindowFromPoint(p), 2) != h) return false;
+    mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(40);
+    mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(250);
+    return GetForegroundWindow() == h;
   }
   static bool Try(IntPtr h) {
     if (ToFront(h) && GetForegroundWindow() == h) return true;
@@ -159,6 +186,43 @@ function Nav-Launch([string[]]$GameArgs = @()) {
     $launch = @{ FilePath = "$script:Build\$script:Game.exe"; WorkingDirectory = $script:Build }
     if ($GameArgs.Count) { $launch.ArgumentList = $GameArgs }
     Start-Process @launch | Out-Null
+}
+
+# Puts the copies of a multiplayer test next to each other, in the order given: on the main screen as many as fit (in the middle of it), the
+# others on the next screen. None covers another, so each can be seen, photographed and clicked. Everything here that clicks asks for the
+# window's place every time, so a window may also be moved by hand.
+function Nav-SideBySide([int[]]$Ids) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $left = New-Object System.Collections.Generic.List[object]
+    foreach ($id in $Ids) {
+        $end = (Get-Date).AddSeconds(30); $p = $null
+        while ((Get-Date) -lt $end) {
+            $p = Get-Process -Id $id -ErrorAction SilentlyContinue
+            if (-not $p -or $p.MainWindowHandle -ne [IntPtr]::Zero) { break }
+            Start-Sleep -Milliseconds 200
+        }
+        if ($p -and $p.MainWindowHandle -ne [IntPtr]::Zero) { $left.Add($p.MainWindowHandle) }
+    }
+    $screens = @([Windows.Forms.Screen]::AllScreens | Sort-Object { -not $_.Primary })
+    for ($n = 0; $n -lt $screens.Count -and $left.Count; $n++) {
+        $area = $screens[$n].WorkingArea
+        $row = @(); $wide = 0; $high = 0
+        foreach ($h in $left) {
+            $r = New-Object Drv+RECT
+            [Drv]::GetWindowRect($h, [ref]$r) | Out-Null
+            if ($row.Count -and $wide + $r.R - $r.L -gt $area.Width) { break }
+            $row += , @($h, ($r.R - $r.L)); $wide += $r.R - $r.L; $high = [math]::Max($high, $r.B - $r.T)
+        }
+        # (a screen too narrow for two, and no other screen: they overlap as little as they can)
+        if ($n -eq $screens.Count - 1 -and $row.Count -lt $left.Count) {
+            $row = @($left | ForEach-Object { $r = New-Object Drv+RECT; [Drv]::GetWindowRect($_, [ref]$r) | Out-Null; , @($_, ($r.R - $r.L)) })
+            $step = [int](($area.Width - $row[-1][1]) / [math]::Max(1, $row.Count - 1))
+            for ($i = 0; $i -lt $row.Count; $i++) { [Drv]::SetWindowPos($row[$i][0], [IntPtr]::Zero, $area.X + $i * $step, $area.Y, 0, 0, 0x15) | Out-Null }
+            return
+        }
+        $x = $area.X + [int][math]::Max(0, ($area.Width - $wide) / 2); $y = $area.Y + [int][math]::Max(0, ($area.Height - $high) / 2)
+        foreach ($w in $row) { [Drv]::SetWindowPos($w[0], [IntPtr]::Zero, $x, $y, 0, 0, 0x15) | Out-Null; $x += $w[1]; $left.Remove($w[0]) | Out-Null }   # (place only)
+    }
 }
 
 function Nav-Focus {

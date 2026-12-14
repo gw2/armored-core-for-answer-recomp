@@ -71,6 +71,8 @@ $b = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList
 "A pid $($a.Id) log $root\acfa\run.log"
 "B pid $($b.Id) log $profB\b.log"
 Set-Content "$root\work\mp2_pids.txt" $a.Id, $b.Id -ErrorAction SilentlyContinue
+. "$PSScriptRoot\nav.ps1"
+Nav-SideBySide $a.Id, $b.Id   # (A on the left, B on the right)
 if ($NoDrive) { return }
 function Use-Copy([string]$which) {
     if ($which -eq 'A') { $env:NAV_PID = "$($a.Id)"; $env:NAV_LOG = "$root\acfa\run.log" }
