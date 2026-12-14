@@ -72,6 +72,7 @@ public class Drv {
     return GetForegroundWindow() == h;
   }
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
   [DllImport("user32.dll")] public static extern IntPtr GetShellWindow();
@@ -130,7 +131,29 @@ function Nav-PadServerAlive {
     if (-not (Test-Path $f)) { return $false }
     return (((Get-Date).Ticks - [int64](Get-Content $f)) -lt 30000000)
 }
+# The pads of tools\pads.ps1, one for each copy of a multiplayer test. $env:NAV_PAD (1, 2, ...) says whose pad the presses go to. A copy started
+# with its slot (--ac4_test_pad, --acfa_test_pad) listens to no other, and needs neither the mouse nor the front window.
+$script:PadsDir = "$script:Root\work\pads"
+function Nav-PadsStart([int]$Count = 2) {
+    Nav-PadsStop
+    Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\pads.ps1`"", '-Count', $Count
+    $end = (Get-Date).AddSeconds(20)
+    while (-not (Test-Path "$script:PadsDir\slots.txt") -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100 }
+    $slots = @(Get-Content "$script:PadsDir\slots.txt" -ErrorAction SilentlyContinue | ForEach-Object { [int]$_ })
+    if ($slots.Count -ne $Count -or $slots -contains -1) { throw "the virtual pads did not connect (slots: $slots)" }
+    return $slots
+}
+function Nav-PadsStop {
+    if (-not (Test-Path "$script:PadsDir\slots.txt")) { return }
+    Set-Content "$script:PadsDir\quit" 'quit'
+    $end = (Get-Date).AddSeconds(5)
+    while ((Test-Path "$script:PadsDir\slots.txt") -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100 }
+    Remove-Item "$script:PadsDir\*" -ErrorAction SilentlyContinue   # (one that was ended by force left these)
+}
+# Sticks and triggers of one pad, until the next call: "LX LY RX RY LT RT [Button,Button]".
+function Nav-PadHold([int]$Pad, [string]$State) { Set-Content "$script:PadsDir\$Pad.hold" $State }
 function Nav-PadConnect {
+    if ($env:NAV_PAD) { $script:Pad = 'pads'; return }
     if ($script:Pad) { return }
     if (Nav-PadServerAlive) { $script:Pad = 'server'; return }
     # The game treats controller 1 (XInput slot 0) as the signed-in player; START from
@@ -146,10 +169,19 @@ function Nav-PadConnect {
     Start-Sleep -Milliseconds 800     # the game notices a new pad on its next poll
 }
 function Nav-PadDisconnect {
-    if ($script:Pad -eq 'server') { $script:Pad = $null; return }
+    if ($script:Pad -eq 'server' -or $script:Pad -eq 'pads') { $script:Pad = $null; return }
     if ($script:Pad) { $script:Pad.Disconnect(); $script:Pad = $null }
 }
 function Nav-PadPress([string]$Name) {
+    if ($script:Pad -eq 'pads') {
+        $f = "$script:PadsDir\$($env:NAV_PAD).press"
+        Set-Content "$f.new" "$Name 80"; Move-Item "$f.new" $f -Force
+        $end = (Get-Date).AddSeconds(5)
+        while ((Test-Path $f -ErrorAction SilentlyContinue) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 15 }
+        if (Test-Path $f -ErrorAction SilentlyContinue) { "the virtual pads do not answer (tools\pads.ps1)"; return }
+        Start-Sleep -Milliseconds 110
+        return
+    }
     if ($script:Pad -eq 'server') {
         $dir = "$script:Root\work"
         Remove-Item "$dir\pad.done" -ErrorAction SilentlyContinue
@@ -295,7 +327,11 @@ function Nav-Shot([string]$Name, [switch]$Full) {
     $w = $r.R - $r.L; $h = $r.B - $r.T
     $bmp = New-Object Drawing.Bitmap $w, $h
     $g = [Drawing.Graphics]::FromImage($bmp)
-    $g.CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size)
+    # (from the window itself, 2 = what the graphics card draws too: whatever covers it on the screen is not the test's business)
+    $dc = $g.GetHdc()
+    $drawn = [Drv]::PrintWindow((Nav-Game).MainWindowHandle, $dc, 2)
+    $g.ReleaseHdc($dc)
+    if (-not $drawn) { $g.CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size) }
     $out = "$script:Root\work\$Name.png"
     if ($Full) {
         $bmp.Save($out)

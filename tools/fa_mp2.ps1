@@ -17,7 +17,7 @@
 # 1280x720 and share the mouse, so do not touch it meanwhile. To drive one copy
 # afterwards: $env:NAV_PID / $env:NAV_LOG (printed at the end), then dot-source
 # tools\fa_nav.ps1.
-param([switch]$NoDrive, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [switch]$SameId, [switch]$Ask, [int]$JoinPort = 5003, [string[]]$GameArgs = @())
+param([switch]$NoDrive, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [switch]$SameId, [switch]$Ask, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready)
 if ($Join) { $Create = $true }
 $root = Split-Path $PSScriptRoot -Parent
 $exe = "$root\acfa\out\build\win-amd64-relwithdebinfo\acfa.exe"
@@ -59,7 +59,10 @@ if ($Online) {
 $alone = @('--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput', '--video_mode_width=1280', '--video_mode_height=720',
            '--render_target_path_d3d12=rov', '--readback_resolve=fast')
 if ($Online) { $onlineA += $alone + "--user_data_root=$dirA" + "--log_file=`"$($root -replace '\\','/')/acfa/run.log`"" }
-$a = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList ($common + $peers + $onlineA + '--acfa_net_ip=127.0.0.2')
+# Each copy has a virtual pad of its own and listens to no other controller (-Mouse: the old way, for tests of the mouse).
+. "$PSScriptRoot\nav.ps1"
+$slots = if ($Mouse) { @(-1, -1) } else { Nav-PadsStart 2 }
+$a = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList ($common + $peers + $onlineA + '--acfa_net_ip=127.0.0.2' + "--acfa_test_pad=$($slots[0])")
 Start-Sleep -Seconds 12
 $argsB = $common + $alone + @("--user_data_root=$profB", "--log_file=$($profB -replace '\\','/')/b.log", '--acfa_net_ip=127.0.0.3')
 if ($SameId) {   # (two players' PCs: both profiles have the SDK's one ID)
@@ -67,16 +70,83 @@ if ($SameId) {   # (two players' PCs: both profiles have the SDK's one ID)
 } else { $argsB += '--acfa_xuid_offset=1' }
 if (-not $TypeAddress) { $argsB += $peers }
 $argsB += $onlineB
+$argsB += "--acfa_test_pad=$($slots[1])"
 $b = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList $argsB
 "A pid $($a.Id) log $root\acfa\run.log"
 "B pid $($b.Id) log $profB\b.log"
 Set-Content "$root\work\mp2_pids.txt" $a.Id, $b.Id -ErrorAction SilentlyContinue
-. "$PSScriptRoot\nav.ps1"
 Nav-SideBySide $a.Id, $b.Id   # (A on the left, B on the right)
 if ($NoDrive) { return }
 function Use-Copy([string]$which) {
     if ($which -eq 'A') { $env:NAV_PID = "$($a.Id)"; $env:NAV_LOG = "$root\acfa\run.log" }
     else { $env:NAV_PID = "$($b.Id)"; $env:NAV_LOG = "$profB\b.log" }
+}
+if (-not $Mouse) {   # --- with the pads -------------------------------------------------------------------------------------------
+    function Use-Pad([string]$which) {
+        Use-Copy $which
+        $env:NAV_PAD = if ($which -eq 'A') { 1 } else { 2 }
+        . "$PSScriptRoot\fa_nav.ps1"
+        Nav-PadConnect
+    }
+    # Moves the highlight to a button, presses A, and waits for the highlight to be on one of $Then. Says what went wrong and ends the script.
+    function Go([string]$Id, [string[]]$Then = @(), [int]$Seconds = 20, [string]$Key = 's') {
+        if ($Id -and -not (Fa-FocusTo $Id $Key)) { throw "${which}: could not reach $Id (highlight on $(Fa-Focus))" }
+        Nav-Keys 'space'
+        if ($Then -and -not (Fa-WaitFocus $Then $Seconds)) { Nav-Shot "fa_mp2_stuck_$which" | Out-Null; throw "${which}: after $Id the highlight is on $(Fa-Focus), not on $Then (work\fa_mp2_stuck_$which.png)" }
+        Start-Sleep -Milliseconds 700
+    }
+    # Buttons: MULTI 1B58 ONLINE, 1B59 SYSTEM LINK. ONLINE 1B6D PLAYER MATCH, 1B71 PARTNERSHIP. Their pages 1B7A QUICK MATCH, 1B76 CUSTOM MATCH or
+    # SEARCH PARTNERSHIP, 1B77 CREATE, 1BB2 (1BB7, 1BB8) the form's OK, 1BA8 the rooms found. Lobby 1B8A READY, and START once ready.
+    foreach ($which in 'A', 'B') {
+        . Use-Pad $which
+        if (-not (Fa-WaitLog 'movie open: .*title_nosound' 90 0)) { "${which}: the title did not come up"; return }
+        $up = $false
+        for ($i = 0; $i -lt 20 -and -not $up; $i++) { Start-Sleep -Milliseconds 700; Nav-Keys 'enter'; $up = Fa-WaitLog 'skipping the Xbox Live regulation check' 1 0 }
+        Start-Sleep -Seconds 2
+        Nav-Keys 'down'; Start-Sleep -Milliseconds 500; Nav-Keys 'space'    # MULTIPLAYER (with a save the highlight starts on LOAD GAME)
+        Start-Sleep -Seconds 6                                             # "Load game progress?"
+        if ($Load) {
+            Nav-Keys 'space'
+            if (-not (Fa-WaitFocus @('23F0') 15)) { "${which}: the list of saves did not come up (highlight on $(Fa-Focus))"; return }
+            Start-Sleep -Seconds 1
+            # The list starts on the newest save (and all its rows have one id); the first one is wanted.
+            $prof = if ($which -eq 'A') { if ($Online) { $dirA } else { $saved } } else { $profB }
+            $newest = Get-ChildItem "$prof\B13EBABEBABEBABE\465307DA\00000001\GAMEDAT*\APGD.DAT" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+            $row = if ($newest) { [int]($newest.Directory.Name -replace 'GAMEDAT', '') } else { 0 }
+            for ($i = 0; $i -lt $row; $i++) { Nav-Keys 'up'; Start-Sleep -Milliseconds 500 }
+            Nav-Keys 'space'; Start-Sleep -Seconds 3; Nav-Keys 'space'; Start-Sleep -Seconds 4                      # OK on "Load game progress."
+            for ($i = 0; $i -lt 6 -and (Fa-Focus) -ne '1B58'; $i++) { Nav-Keys 'space'; Start-Sleep -Seconds 2 }     # and on "loaded"
+        } else { Nav-Keys 'right'; Start-Sleep -Milliseconds 400; Nav-Keys 'space' }
+        if (-not (Fa-WaitFocus @('1B58') 10)) { "${which}: MULTI did not come up (highlight on $(Fa-Focus))"; return }
+        Start-Sleep -Seconds 1
+        "${which}: at MULTI"
+    }
+    if (-not $Create) { return }
+    $which = 'A'; . Use-Pad 'A'
+    $page = if ($Coop) { '1B71' } else { '1B6D' }
+    if ($Online) { Go '1B58' @('1B6C', '1B6D', '1B71'); Go $page @('1B7A', '1B76', '1B77') } else { Go '1B59' @('1B76', '1B77', '1B7A') }
+    if ($Coop) { Go '1B77' @('1BB7') 15; Go '1BB7' @('1B8A') 30 }   # (its form starts on OK)
+    else { Go '1B77' @('1B80', '1BB2') 15; Go '1BB2' @('1B8A') 30 'up' }
+    "A: in the lobby"
+    if ($Join) {
+        $which = 'B'; . Use-Pad 'B'
+        if ($Online) { Go '1B58' @('1B6C', '1B6D', '1B71'); Go $page @('1B7A', '1B76', '1B77') } else { Go '1B59' @('1B76', '1B77', '1B7A') }
+        if ($Quick -and -not $Coop) { Go '1B7A' }
+        else {
+            Go '1B76'; Start-Sleep -Seconds 5                # the conditions
+            if (-not $Coop) { Nav-Keys 'up'; Start-Sleep -Milliseconds 500 }   # (PARTNERSHIP's start on OK, CUSTOM MATCH's on the first row)
+            Nav-Shot 'fa_mp2_b_conditions' | Out-Null
+            Go '' @('1BA8') 20                               # the list of rooms
+            Nav-Shot 'fa_mp2_b_rooms' | Out-Null
+            Go ''                                            # the first one
+        }
+        if (-not (Fa-WaitFocus @('1B8A') 30)) { Nav-Shot 'fa_mp2_stuck_B' | Out-Null; "B: not in the lobby (highlight on $(Fa-Focus), work\fa_mp2_stuck_B.png)"; return }
+        "B: in the lobby"
+        Start-Sleep -Seconds 3
+        if ($Ready) { . Use-Pad 'B'; Go '1B8A'; Start-Sleep -Seconds 2; $which = 'A'; . Use-Pad 'A'; Go '1B8A'; Start-Sleep -Seconds 3; "both ready (A focus $(Fa-Focus))" }
+    }
+    Nav-Shot 'fa_mp2_a' | Out-Null
+    return
 }
 foreach ($which in 'A', 'B') {
     Use-Copy $which
