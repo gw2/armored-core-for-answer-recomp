@@ -112,6 +112,34 @@ in MULTIPLAYER's ONLINE.
 - [ ] FRAME RATE, the rest: the game's speed at a high rate compared against a clock (its time step follows the frame time, which says it should be right); a fight and a multiplayer match at a high rate; a rate changed in the middle of a mission; OK on VIDEO OPTIONS saving it. Why 120 gives about 104 here: the frame's start waits about 6 ms for the graphics thread (the swap callback, sub_823FA1C0, which Direct3D calls from sub_82753688 when the graphics processor reaches the swap); whether that is drawing cost or a wait inside the SDK is not known.
 - [ ] The suite, the rest: every control of every screen with a check of what it did. The end of `tests\fa_menu_cases.ps1` lists what is not covered.
 
+### Testing (added 2026-12-14)
+
+- [ ] Play the whole campaign and check all videos
+- [ ] Check the release build past the mission menu
+- [ ] Test the controller in the background with pads other than Xbox ones
+- [ ] Check whether distant enemies vanish, as in Armored Core 4
+- [ ] Armored Core 4 import: build and sortie with an imported schematic, and test an imported emblem
+- [ ] Both ports: automated test runs on the PC the ports are made on
+- [ ] Both ports: testing with controllers other than Xbox pads, and with AMD or Intel graphics
+- [ ] Both ports: run the strangers connection test (`tests/tunnel/strangers.py`) again; there is no result for the current code
+
+### Menus and settings (added 2026-12-14)
+
+- [ ] Mouse clicks on the tabs of the second DESIGN screen
+- [ ] Hide the F-key overlays
+- [ ] Decide the default of the logo skip (`acfa_skip_logos`) for the release
+
+### Shared code and mods (added 2026-12-14)
+
+- [ ] Both ports: one mods folder that serves both games
+- [ ] Both ports: one shared core (input, performance overlay, relaunch, user data, crash log and notices)
+
+### Release and documents (added 2026-12-14)
+
+- [ ] CREDITS.md wrongly says that the game downloads a regulation file
+- [ ] Both ports: finish the Facebook post
+- [ ] Both ports: decide whether the nightly job fixes clashes that are only in the changelog
+
 ## Open questions and things seen
 
 - `Resolve region is empty` and one failed draw are logged once when a mission starts. No effect seen.
