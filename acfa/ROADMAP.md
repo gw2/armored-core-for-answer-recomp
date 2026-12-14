@@ -30,7 +30,7 @@ yet.
 5. **Anti-cheat:** stop players stealing wins, make same-IP matches unrated, give fewer points for replaying the same opponent, require unique names, and cross-check match length and AP.
 6. **Server admin tools:** ban a pilot, remove a result, reset a lost key.
 7. **Wider testing:** two separate PCs, and more than two players online.
-8. **Release rule:** nothing goes public until it passes all tests, so AC4 0.5.40 and For Answer 0.5.28 are held.
+8. **Release rule:** each day's work is uploaded every night; a version is a release only once it passes all tests. AC4 0.5.40 and For Answer 0.5.28 have not passed all of them yet.
 9. **Known gaps:** traffic between players isn't encrypted, and there's no in-match cheat detection.
 
 ## Done
