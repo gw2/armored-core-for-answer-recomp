@@ -23,7 +23,27 @@ using System; using System.Runtime.InteropServices;
 public class Drv {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll", EntryPoint = "SetForegroundWindow")] static extern bool ToFront(IntPtr h);
+  [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
+  [DllImport("user32.dll", EntryPoint = "GetWindowThreadProcessId")] static extern uint ThreadOf(IntPtr h, IntPtr none);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  // Windows refuses this to a program in the background (a click then goes nowhere), except to one that shares the front window's input.
+  public static bool SetForegroundWindow(IntPtr h) {
+    for (int i = 0; i < 5; ++i) {
+      if (Try(h)) return true;
+      System.Threading.Thread.Sleep(100);
+    }
+    return false;
+  }
+  static bool Try(IntPtr h) {
+    if (ToFront(h) && GetForegroundWindow() == h) return true;
+    uint front = ThreadOf(GetForegroundWindow(), IntPtr.Zero), me = GetCurrentThreadId();
+    if (front == 0 || front == me) return false;
+    bool attached = AttachThreadInput(me, front, true);
+    ToFront(h);
+    if (attached) AttachThreadInput(me, front, false);
+    return GetForegroundWindow() == h;
+  }
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
