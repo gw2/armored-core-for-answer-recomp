@@ -7,6 +7,7 @@
 #include <dbghelp.h>
 
 #include <atomic>
+#include <csignal>
 #include <cstdint>
 
 #pragma comment(lib, "dbghelp.lib")
@@ -68,12 +69,23 @@ LONG WINAPI LogUnhandled(EXCEPTION_POINTERS* info) {
   return g_next ? g_next(info) : EXCEPTION_CONTINUE_SEARCH;
 }
 
+// The SDK ends the program itself when the game calls a function that is not there (a damaged pointer, say).
+void LogAbort(int) {
+  CONTEXT context{};
+  RtlCaptureContext(&context);
+  EXCEPTION_RECORD record{};
+  record.ExceptionCode = DWORD(0xE0000000);  // (not one of Windows')
+  EXCEPTION_POINTERS info{&record, &context};
+  LogStack(&info);
+}
+
 }  // namespace
 
 // Called from the game's input read, so after the SDK has put its own handlers in: this one goes in front of them (it only looks and passes on).
 void AcfaCrashLogInstall() {
   static const bool installed = [] {
     g_next = SetUnhandledExceptionFilter(LogUnhandled);
+    std::signal(SIGABRT, LogAbort);
     return AddVectoredExceptionHandler(1, LogNullAccess) != nullptr;
   }();
   (void)installed;

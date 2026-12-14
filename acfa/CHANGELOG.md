@@ -3,6 +3,27 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## 0.5.27 – 2026-12-14
+
+What other players send is checked before the game uses it. The game's own network code was written for friends in one room and believed
+every length, number and text it was sent, so a player with a changed copy could close another player's game, or write over its memory. It
+plays with 0.5.26: nothing that a game sends has changed.
+
+- Six ways to close another player's game are gone, each of them seen in the game first: an empty datagram, a message that says it is 0
+  bytes long, asking for a match's results before there was a match, a match result for more than 8 players, a text in the co-op lobby
+  without an end, and a movement state that does not exist for the other player's AC.
+- Messages larger than the room there is for them are dropped, names and texts end where their room does, a player number that does not
+  exist is not used, and what a short message leaves out is 0 instead of what the last one said.
+- Any crash now writes where it happened to the log, not only one kind.
+- `tests/tunnel/fuzz_proxy.py` corrects the game's checksum after damaging a message: before, the game threw nearly all of the damage away.
+  A build configured with `ACFA_NET_FUZZ` (never one for playing) damages messages after they were unpacked and makes up new ones.
+- Tests with two copies use virtual controllers, one for each copy (`acfa_test_pad`), instead of the mouse, and put the two windows side by
+  side. `-Mouse` is the old way.
+- Watched, two copies on one PC: a versus match to its results through a local server (the same on both screens, counted), a
+  co-op mission for over a minute, CUSTOM MATCH and a SYSTEM LINK lobby; with the version before the last fix also a schematic sent in
+  TRADE, as far as the last question. With damaged messages: 15 runs in a night, 14 without a crash, the one crash fixed (the movement
+  state), then 6 co-op missions with 54,000 damaged messages and no crash. Not tried: two PCs, and more than two players.
+
 ## 0.5.26 – 2026-12-13
 
 - Rooms are listed and found by a new protocol number ("3"), so that versions which cannot play together (0.5.23 and earlier do not

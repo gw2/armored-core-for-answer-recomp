@@ -7,6 +7,7 @@
 // and the readers work in three steps: FindRecord or FirstRecord says whether there is one and how large its message is, then ReadRecord
 // copies it to the reader's array, or SkipRecord drops it.
 
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <initializer_list>
@@ -19,6 +20,7 @@
 #include "acfa_net_fuzz.h"
 #endif
 
+REX_EXTERN(__imp__sub_826763B0);  // SetMotion(machine, player, state): what another player's AC is doing
 REX_EXTERN(__imp__sub_82670760);  // Streams::Advance(stream): receives, and sees whether the record at the front is complete
 REX_EXTERN(__imp__sub_8266F078);  // Streams::FindRecord(stream, type, size*)
 REX_EXTERN(__imp__sub_8266E920);  // Streams::FirstRecord(stream, type*, size*)
@@ -276,4 +278,16 @@ REX_HOOK_RAW(sub_829D2C10) {
   ctx.r4.u64 = letters + 1;
   __imp__sub_829D2C10(ctx, base);
   if (const uint32_t array = Be32(base, self)) std::memset(base + array, 0, size_t(letters + 1) * 2);
+}
+
+// What another player's AC is doing (walking, boosting, falling, ...) comes as a number, and the game takes it for a place in its table of
+// 28 states (at +0x2C of the machine, as far as +0x9C). With one that is not there, the AC goes on with what it does.
+REX_HOOK_RAW(sub_826763B0) {
+  constexpr uint32_t kStates = 28;
+  if (ctx.r5.u32 >= kStates) {
+    static std::atomic<int> told{0};
+    if (told.fetch_add(1) < 5) REXLOG_WARN("[acfa] net: there is no state {} for an AC", ctx.r5.u32);
+    return;
+  }
+  __imp__sub_826763B0(ctx, base);
 }

@@ -82,4 +82,5 @@ server. Do not attach files of the game.
 |---|---|---|
 | ONLINE's protocol | `tools\test_tunnel.bat` | Visual Studio with Clang |
 | The menus | `tools\fa_menu_suite.ps1` | the game, and nobody at the mouse |
-| Two copies on one PC | `tools\fa_mp2.ps1 -Online` | the game, and nobody at the mouse |
+| Two copies on one PC | `tools\fa_mp2.ps1 -Online -Join -Ready` | the game, and the [ViGEmBus](https://github.com/nefarius/ViGEmBus) driver for its virtual controllers (the mouse stays yours) |
+| Damaged data between them | `tests/tunnel/fuzz_proxy.py`, with `-JoinPort` above | the same, and Python |
