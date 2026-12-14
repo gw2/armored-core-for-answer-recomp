@@ -153,7 +153,8 @@ There is no Xbox Live. MULTIPLAYER's ONLINE plays over the internet without it.
     that is listed there, CUSTOM MATCH shows the ones that meet the conditions
     you set. Someone has to run the server: it is the one in the [Armored Core 4
     port's repository](https://github.com/gw2/armored-core-4-recomp/tree/main/server), and one server does for both games. A name
-    (play.example.com) is asked over HTTPS, an IP address over HTTP. The server knows
+    (play.example.com) is asked over HTTPS, an IP address over HTTP. Only HTTP has
+    been tested; HTTPS has never been tried with this server. The server knows
     you by your pilot's name; `acfa_online_name` in `acfa.toml` sets another.
   - The host's router has to let one UDP port through to the host's PC: the PORT
     in the form. Players who join need nothing opened.

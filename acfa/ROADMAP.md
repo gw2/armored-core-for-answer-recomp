@@ -19,7 +19,7 @@ yet.
 | 0.3 | In-game video settings | Done: VIDEO OPTIONS, QUIT TO DESKTOP |
 | 0.4 | Graphical enhancements | Field of view and the performance overlay carried over and watched. FRAME RATE above 60 works in missions (measured: 90 gives 90.0; 120 gives about 104, this PC's limit in the first mission); menus and videos stay 60 |
 | 0.4.9x | Keyboard, mouse look, mouse menus | Keyboard and mouse settings and key configuration done; mouse look watched in a mission, the keyboard's keys in a mission not. Mouse in the menus: done for most screens (list below), PAINT, DESIGN, AC TEST and MATCH RESULTS included |
-| 0.5 | Multiplayer over IP | SYSTEM LINK between two copies works (lobby, match, results, back to the lobby); a host can be joined by address from the NETWORK page; SPLIT-SCREEN works, each player with saves of their own. ONLINE (the game's Xbox Live menus through one UDP port, a matchmaking server, leaderboards, co-op, trading) works between copies on one PC; two PCs not tried |
+| 0.5 | Multiplayer over IP | SYSTEM LINK between two copies works (lobby, match, results, back to the lobby); a host can be joined by address from the NETWORK page; SPLIT-SCREEN works, each player with saves of their own. ONLINE (the game's Xbox Live menus through one UDP port, a matchmaking server, leaderboards, co-op, trading) works between copies on one PC, the server over plain HTTP only; two PCs, the internet and a server over HTTPS not tried |
 
 ## To do (2026-12-14)
 
@@ -83,6 +83,7 @@ repository).
 - [ ] Four players and more, a team match
 - [x] The server updated on the NAS (2026-12-12; its database backed up first)
 - [ ] Two PCs on two networks, the host with its port forwarded
+- [ ] The server over HTTPS: the code is written (0.5.25), but it has never been tested against the project's server
 - [ ] Hosting without forwarding a port: the server introduces the two players to each other (UDP hole punching; the one-port connection of 0.5.22 makes it possible), with the host's forwarded port as the fallback
 - [ ] Decide where a server for everybody runs, and make its address the default
 

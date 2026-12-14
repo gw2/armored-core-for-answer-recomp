@@ -43,7 +43,8 @@ server. Do not attach files of the game.
   the form, 5003 by default). So far ONLINE has only run between copies on one
   PC. The matchmaking server is the Armored Core 4 port's:
   [how to run it](https://github.com/gw2/armored-core-4-recomp/blob/main/server/README.md).
-
+- **The matchmaking server over HTTPS.** Never tested: neither the server's HTTPS setup nor the game talking
+  to it. All tests so far used plain HTTP.
 - **Four or more players, and team matches.** What two players who joined have
   for each other goes through the host.
 - Everybody in an ONLINE match needs the same version, 0.5.26 or later: earlier
