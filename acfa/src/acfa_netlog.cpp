@@ -351,7 +351,13 @@ REX_HOOK_RAW(sub_82963A80) {
     ctx.r3.s64 = -1;
     return;
   }
-  __imp__sub_82963A80(ctx, base);
+  // An empty datagram is dropped: the game sends none, and takes one for a connection that ended. From an address it does not know, that is a
+  // fatal error ("Got completion from unknown destination").
+  const PPCContext asked = ctx;
+  do {
+    ctx = asked;
+    __imp__sub_82963A80(ctx, base);
+  } while (ctx.r3.s32 == 0 && size != 0);
   const int32_t r = ctx.r3.s32;
   // The SDK stores the sender's port already in network order into a big-endian field, so the game would read it byte-swapped
   // (5003 as 35603). Swap it back.
