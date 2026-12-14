@@ -21,6 +21,18 @@ yet.
 | 0.4.9x | Keyboard, mouse look, mouse menus | Keyboard and mouse settings and key configuration done; mouse look watched in a mission, the keyboard's keys in a mission not. Mouse in the menus: done for most screens (list below), PAINT, DESIGN, AC TEST and MATCH RESULTS included |
 | 0.5 | Multiplayer over IP | SYSTEM LINK between two copies works (lobby, match, results, back to the lobby); a host can be joined by address from the NETWORK page; SPLIT-SCREEN works, each player with saves of their own. ONLINE (the game's Xbox Live menus through one UDP port, a matchmaking server, leaderboards, co-op, trading) works between copies on one PC; two PCs not tried |
 
+## To do (2026-12-14)
+
+1. **HTTPS:** hosts choose either DuckDNS (set up once with a name and token, automatic after that) or their public IP. Both games use HTTPS either way, followed by a real HTTPS test against the NAS.
+2. **Retest online features over HTTPS:** every online and server feature in both games, against the NAS.
+3. **Tests for everything:** list every feature in both games, write the missing tests including every menu option, run them all on the current versions, and re-fuzz For Answer's final build.
+4. **Open bug:** AC4 PAINT layer rows can ignore the mouse.
+5. **Anti-cheat:** stop players stealing wins, make same-IP matches unrated, give fewer points for replaying the same opponent, require unique names, and cross-check match length and AP.
+6. **Server admin tools:** ban a pilot, remove a result, reset a lost key.
+7. **Wider testing:** two separate PCs, and more than two players online.
+8. **Release rule:** nothing goes public until it passes all tests, so AC4 0.5.40 and For Answer 0.5.28 are held.
+9. **Known gaps:** traffic between players isn't encrypted, and there's no in-match cheat detection.
+
 ## Done
 
 - [x] Recompiles and boots (`acfa_functions.toml`: 682 entry points); the release build boots too
