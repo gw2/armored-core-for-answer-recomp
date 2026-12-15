@@ -118,13 +118,12 @@ Armored Core 4 behind For Answer:
 - [ ] To check: pilots' names in SYSTEM LINK lobbies, as For Answer shows them since branch `system-link-broadcast`
 
 Both, so that the two stay alike from then on:
-- [ ] One shared core for both ports (input, performance overlay, relaunch, user data, crash log and notices), like the network
-      code, which is already the same files in both
-- [ ] One mods folder that serves both games
+- [ ] An idea, not a required step: one shared core for both ports (input, performance overlay, relaunch, user data, crash log
+      and notices), like the network code, which is already the same files in both
 - [ ] Hide the F-key overlays; decide the default of the logo/intro skip for the release
 
-How to get there: first the shared core (each later fix then lands in both at once), then the gaps above, For Answer's mouse and
-SPLIT-SCREEN first (the most player-visible), each closed with a test in both games, as a player.
+How to get there: the gaps above, For Answer's mouse and SPLIT-SCREEN first (the most player-visible), each closed with a test
+in both games, as a player.
 
 **Version numbers once parity is reached (proposal):** today main has AC4 0.5.41 and For Answer 0.5.29 (the branches have
 0.5.42 and 0.5.30). At parity, both ports take the same version, 0.6.0, on the same day, and from then on every release bumps both
@@ -228,9 +227,8 @@ in MULTIPLAYER's ONLINE.
 - [ ] Hide the F-key overlays
 - [ ] Decide the default of the logo skip (`acfa_skip_intro`) for the release
 
-### Shared code and mods (added 2026-12-14)
+### Shared code (added 2026-12-14)
 
-- [ ] Both ports: one mods folder that serves both games
 - [ ] Both ports: one shared core (input, performance overlay, relaunch, user data, crash log and notices)
 
 ### Release and documents (added 2026-12-14)
