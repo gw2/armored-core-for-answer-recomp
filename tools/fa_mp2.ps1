@@ -152,6 +152,7 @@ if (-not (Select-String -LiteralPath "$root\acfa\run.log" -SimpleMatch "player d
 "B pid $($b.Id) log $profB\b.log"
 Set-Content "$root\work\mp2_pids.txt" $a.Id, $b.Id -ErrorAction SilentlyContinue
 Nav-SideBySide $a.Id, $b.Id   # (A on the left, B on the right)
+Nav-Mute $a.Id, $b.Id
 if ($NoDrive) { return }
 function Use-Copy([string]$which) {
     if ($which -eq 'A') { $env:NAV_PID = "$($a.Id)"; $env:NAV_LOG = "$root\acfa\run.log" }
