@@ -32,6 +32,11 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
 - Watched, two copies on one PC, each a whole match with its draw counted: through a server on the NAS on the home network (connected
   directly), and through acmp.duckdns.org with `acfa_online_direct = false` (testing: everything through the server; about 2 MB each way
   for the five minutes).
+- The connection keeps listening after a receive error: one ended it as a match started.
+- Security retest, 2026-12-15: 8 damaged-data runs between two copies, none crashed (in two the damage kept the joining copy out of the
+  room); `strangers.py` sent a host 786000 datagrams during a match through acmp.duckdns.org: it answered only HELLOs, and the match
+  ended normally with its result counted.
+- Tests: as in the Armored Core 4 port 0.5.41 (both copies together, the title menu's highlight logged, `-Fight`, `Nav-PadHold`, muted copies).
 - Not tried yet: two separate internet connections.
 
 ## 0.5.28 – 2026-12-14
