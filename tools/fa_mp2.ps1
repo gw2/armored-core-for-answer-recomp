@@ -22,7 +22,7 @@
 # 1280x720, side by side, and need not be in front. To drive one copy
 # afterwards: $env:NAV_PID / $env:NAV_LOG (printed at the end), then dot-source
 # tools\fa_nav.ps1.
-param([switch]$NoDrive, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [switch]$SameId, [switch]$Ask, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
+param([switch]$NoDrive, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [switch]$SameId, [switch]$Ask, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [int]$JoinWait = 30, [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
 if ($Join) { $Create = $true }
 $root = Split-Path $PSScriptRoot -Parent
 $exe = "$root\acfa\out\build\win-amd64-relwithdebinfo\acfa.exe"
@@ -224,7 +224,7 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
             Nav-Shot 'fa_mp2_b_rooms' | Out-Null
             Go ''                                            # the first one
         }
-        if (-not (Fa-WaitFocus @('1B8A') 30)) { Nav-Shot 'fa_mp2_stuck_B' | Out-Null; "B: not in the lobby (highlight on $(Fa-Focus), work\fa_mp2_stuck_B.png)"; return }
+        if (-not (Fa-WaitFocus @('1B8A') $JoinWait)) { Nav-Shot 'fa_mp2_stuck_B' | Out-Null; "B: not in the lobby (highlight on $(Fa-Focus), work\fa_mp2_stuck_B.png)"; return }
         "B: in the lobby"
         Start-Sleep -Seconds 3
         if ($Ready) {
