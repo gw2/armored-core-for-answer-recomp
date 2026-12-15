@@ -33,6 +33,75 @@ yet.
 8. **Release rule:** each day's work is uploaded every night; a version is a release only once it passes all tests. AC4 0.5.40 and For Answer 0.5.28 have not passed all of them yet.
 9. **Known gaps:** traffic between players isn't encrypted, and there's no in-match cheat detection.
 
+Status of the list above on 2026-12-15: 1 is done (the server on the NAS over HTTPS since 2026-12-14). 2 was done, but those tests
+do not count (see below) and are owed again. 9: the match traffic is encrypted on branch `online-server-only`, which is not on main.
+
+## Planned and owed (checked 2026-12-15)
+
+Everything planned so far, in one place, in both ports' roadmaps. **All multiplayer testing before 2026-12-15 is invalid** (two copies
+on one PC, by address or a local server: not as players play). A test counts only through the menus, as a player, against the real
+server (acmp.duckdns.org over HTTPS).
+
+### Testing owed
+
+- [ ] Security re-runs through the NAS, as a player: strangers at a host's port (`tests/tunnel/strangers.py`), a hostile client
+      against the server (`tests/https/hostile.py`), damaged and replayed match datagrams on the way to the server
+      (`tests/tunnel/path_proxy.py`). Held for now (2026-12-15)
+- [ ] ONLINE between two PCs on two internet connections, through the server
+- [ ] SYSTEM LINK between two real PCs on one LAN (the real broadcast)
+- [ ] Three or more players
+- [ ] The whole test list again on the versions to be released (every feature, every menu option)
+
+### Work not on main yet
+
+- [ ] Encrypted matches and ONLINE through the server only (branch `online-server-only`): taken off main on 2026-12-15 until all its
+      tests pass. Tested so far, as a player through acmp.duckdns.org: a match each way (direct and relayed) in both games, results counted
+- [ ] SYSTEM LINK as two PCs on one LAN, pilots' names in SYSTEM LINK lobbies, same-save tests (branch `system-link-broadcast`)
+
+### Ranked and player matches
+
+- [ ] RANKED MATCH: automatic matchmaking only, and only ranked results count on the leaderboard
+- [ ] PLAYER MATCH: matchmaking or the room list, unranked
+
+### Leaderboards and statistics
+
+- [ ] A leaderboard of its own for matches with more than two pilots
+- [ ] Player statistics: shots fired, parts and schematics used (and how often), wins and losses, kills and deaths, average AP
+      left on a win, and more
+- [ ] Far future: the leaderboard name taken from the player's Steam account
+
+### Anti-cheat (server)
+
+- [ ] The host vouches for who played: today any registered pilot can join a listed room without playing and report a win in the
+      real winner's place
+- [ ] Matches between players on the same IP address are not rated
+- [ ] Fewer points for playing the same opponent again and again
+- [ ] Unique pilot names (also fixes the bug in BUGS.md: a pilot's page shows only one of two pilots with the same name)
+- [ ] Reports cross-checked: match length and AP
+- [ ] Admin tools: ban a pilot, remove a result, reset a lost key
+- [ ] Cheat detection in the match itself
+
+### Servers
+
+- [ ] Server directory (2026-12-15): every matchmaking server registers with a master server; the game lists the
+      servers with each one's ping, so players find matches on a server with a good connection, without looking anything up
+- [ ] Decide where a server for everybody runs, and make its address the game's default (today there is none: a player has to
+      type one)
+
+### Open decisions
+
+- [ ] For Answer's PRIVATE rooms: they are not listed, and without direct connect nobody can join them. Listed, or left?
+
+### Documents
+
+- [ ] A flow chart of every menu in both games, once the multiplayer, security and anti-cheat work is done
+- [ ] Known bugs are in [BUGS.md](BUGS.md) (on branch `system-link-broadcast` until it is merged)
+
+### For Answer, still behind Armored Core 4
+
+- [ ] The default of the logo skip (`acfa_skip_logos`) for the release (also under "Menus and settings" below)
+- [ ] The rest is listed under "Not done yet" below
+
 ## Done
 
 - [x] Recompiles and boots (`acfa_functions.toml`: 682 entry points); the release build boots too
