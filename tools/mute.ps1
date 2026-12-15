@@ -1,7 +1,6 @@
 # Mutes the sound of game copies started by a test: only theirs, in Windows' own mixer (each program has its own volume there), never the
-# PC's volume or any other program. A program has a mixer entry only once it plays sound, so this waits for it (up to Seconds), and mutes
-# every entry of these processes it finds meanwhile. Started by Nav-Mute (nav.ps1) for every copy a test starts.
-param([int[]]$Ids, [int]$Seconds = 90)
+# PC's volume or any other program. A program has a mixer entry only once it plays sound, so this keeps looking while the copies run. Started by Nav-Mute (nav.ps1) for every copy a test starts.
+param([int[]]$Ids)
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -40,9 +39,9 @@ public static class TestMute {
     }
 }
 '@
-$muted = @{}
-for ($i = 0; $i -lt $Seconds -and $muted.Count -lt $Ids.Count; $i++) {
-    foreach ($id in $Ids) { if (-not $muted[$id] -and [TestMute]::Mute(@($id)) -gt 0) { $muted[$id] = $true } }
-    if (-not (Get-Process -Id $Ids -ErrorAction SilentlyContinue)) { break }
-    Start-Sleep -Seconds 1
+# A game can open more than one mixer entry, and later ones (For Answer opens its game sound after the movies): so every few seconds, for as
+# long as the copies run, whatever entry of theirs is there is muted again.
+while (Get-Process -Id $Ids -ErrorAction SilentlyContinue) {
+    [TestMute]::Mute($Ids) | Out-Null
+    Start-Sleep -Seconds 2
 }
