@@ -88,9 +88,11 @@ server (acmp.duckdns.org over HTTPS).
 - [ ] Decide where a server for everybody runs, and make its address the game's default (today there is none: a player has to
       type one)
 
-### Open decisions
+### Private matches (For Answer's PRIVATE setting; decided by the owner, 2026-12-15)
 
-- [ ] For Answer's PRIVATE rooms: they are not listed, and without direct connect nobody can join them. Listed, or left?
+- [ ] A PRIVATE match is listed on the server like any other, marked with an icon (or similar) so players can tell it apart
+- [ ] Creating one makes a one-time password, shown to the creator, who gives it to the player or players they want; a joiner has
+      to type it to get in. (Until this is built, a PRIVATE room is not listed, and nobody can join it.)
 
 ### Documents
 
