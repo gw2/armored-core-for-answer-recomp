@@ -64,9 +64,10 @@ if ($Phase) {
         if (-not (Fa-WaitLog 'movie open: .*title_nosound' 90 0)) { throw "${which}: the title did not come up" }
             $up = $false
             for ($i = 0; $i -lt 20 -and -not $up; $i++) { Start-Sleep -Milliseconds 700; Nav-Keys 'enter'; $up = Fa-WaitLog 'skipping the Xbox Live regulation check' 1 0 }
-            # The title menu (its highlight is in the state line: 0006 LOAD GAME, 0007 MULTIPLAYER): MULTIPLAYER, by the highlight
-            for ($i = 0; $i -lt 80 -and (Fa-Focus) -notin @('0006', '0007'); $i++) { Start-Sleep -Milliseconds 250 }
-            if (-not (Fa-FocusTo '0007')) { throw "${which}: MULTIPLAYER could not be highlighted on the title menu (highlight $(Fa-Focus))" }
+            # The title menu: the test build puts its highlight in the state line (01F4 NEW GAME, 01F5 LOAD GAME, 01F6 MULTIPLAYER). Wait for it,
+            # then down to MULTIPLAYER by the highlight: nothing is pressed blind.
+            for ($i = 0; $i -lt 80 -and (Fa-Focus) -notin @('01F4', '01F5', '01F6'); $i++) { Start-Sleep -Milliseconds 250 }
+            if (-not (Fa-FocusTo '01F6')) { throw "${which}: MULTIPLAYER could not be highlighted on the title menu (highlight $(Fa-Focus))" }
             Nav-Keys 'space'
             Start-Sleep -Seconds 6                                             # "Load game progress?"
             if ($Load) {
