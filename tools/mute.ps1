@@ -41,7 +41,9 @@ public static class TestMute {
 '@
 # A game can open more than one mixer entry, and later ones (For Answer opens its game sound after the movies): so every few seconds, for as
 # long as the copies run, whatever entry of theirs is there is muted again.
+# (four times a second for the first two minutes, when the entries appear: a new one is heard for at most a quarter of a second)
+$start = Get-Date
 while (Get-Process -Id $Ids -ErrorAction SilentlyContinue) {
     [TestMute]::Mute($Ids) | Out-Null
-    Start-Sleep -Seconds 2
+    Start-Sleep -Milliseconds $(if (((Get-Date) - $start).TotalSeconds -lt 120) { 250 } else { 2000 })
 }
