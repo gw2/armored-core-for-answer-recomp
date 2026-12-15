@@ -196,12 +196,22 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
         foreach ($c in 'A', 'B') { Get-Content "$root\work\fa_mp2_$c.txt" -ErrorAction SilentlyContinue | Write-Host }
         return -not ($run | Where-Object { $_.ExitCode -ne 0 })
     }
+    # -Ask: the connect form comes up over the page, starting with the server given; START accepts it (a virtual pad, as a player would).
+    function Accept-Form([string]$name) {
+        Start-Sleep -Seconds 2
+        Nav-Shot "fa_mp2_form_$name" | Out-Null
+        Nav-Keys 'enter'
+        "${which}: form accepted with START (work\fa_mp2_form_$name.png)"
+    }
     if (-not (Both 'boot')) { return }
     if (-not $Create) { return }
     $which = 'A'; . Use-Pad 'A'
     if ($Coop) { Go '1B77' @('1BB7') 15; Go '1BB7' @('1B8A') 30 }   # (its form starts on OK)
     elseif ($Online) {
-        if ($Trust) { Go '1B77'; Answer-Trust; if (-not (Fa-WaitFocus @('1B80', '1BB2') 20)) { throw 'A: no form after TRUST' } }
+        if ($Trust -or $Ask) {
+            Go '1B77'; if ($Ask) { Accept-Form 'host' }; if ($Trust) { Answer-Trust }
+            if (-not (Fa-WaitFocus @('1B80', '1BB2') 20)) { throw 'A: no conditions page after the form' }
+        }
         else { Go '1B77' @('1B80', '1BB2') 15 }
         Go '1BB2' @('1B8A') 30 'up'
     }
@@ -213,6 +223,7 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
         elseif ($Quick -and -not $Coop) { Go '1B7A' }
         else {
             Go '1B76'
+            if ($Ask) { Accept-Form 'search' }
             if ($Trust) { Answer-Trust }
             Start-Sleep -Seconds 5                           # the conditions
             if (-not $Coop) { Nav-Keys 'up'; Start-Sleep -Milliseconds 500 }   # (PARTNERSHIP's start on OK, CUSTOM MATCH's on the first row)

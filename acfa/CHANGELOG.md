@@ -22,6 +22,16 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## 0.5.30 – 2026-12-15
+
+- **ONLINE goes through the matchmaking server only**, as in the Armored Core 4 port 0.5.42: the form asks for the SERVER (name or
+  IP), CREATE MATCH for the SERVER and the PORT and always lists the room, and nobody connects by address. A PRIVATE room is not
+  listed (open question).
+- **Every match datagram is sealed** (AES-256-GCM), with keys from a key exchange and a key the server gives both over HTTPS.
+- Tested on 2026-12-15 through acmp.duckdns.org over HTTPS, as a player: two copies on one PC, the form accepted with a virtual
+  controller, a fight, the result counted, directly and through the relay (`acfa_online_direct = false`).
+- Not tested yet: two PCs; co-op through the new path; the security tests on the server path (held).
+
 ## 0.5.29 – 2026-12-14
 
 - **HTTPS only.** Every server address is asked over HTTPS, IP addresses included; an address with `http://` in front is refused, and there is no

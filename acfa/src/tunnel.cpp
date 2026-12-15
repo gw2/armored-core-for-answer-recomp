@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -210,12 +211,25 @@ bool UseServer(const std::string& base, const std::string& token, const std::str
       getsockname(probe, reinterpret_cast<sockaddr*>(&me), &length) != 0)
     me = {};
   if (probe != INVALID_SOCKET) closesocket(probe);
+  // Testing only (tests/tunnel/path_proxy.py, somebody on the way to the server): AC_TEST_SERVER_VIA=a.b.c.d:port takes this copy's UDP
+  // for the server there instead. HTTPS still goes to the server itself.
+  sockaddr_in server = to;
+  if (const char* via = std::getenv("AC_TEST_SERVER_VIA"); via && *via) {
+    const std::string v = via;
+    const size_t colon = v.rfind(':');
+    in_addr a{};
+    if (colon != std::string::npos && inet_pton(AF_INET, v.substr(0, colon).c_str(), &a) == 1) {
+      server.sin_addr = a;
+      server.sin_port = htons(uint16_t(std::atoi(v.c_str() + colon + 1)));
+      REXLOG_WARN("[tunnel] testing: UDP for the server goes through {}", v);
+    }
+  }
   std::lock_guard<std::mutex> lock(g_mutex);
   if (!g_paths) return false;
   sockaddr_in bound{};
   length = sizeof bound;
   getsockname(g_socket, reinterpret_cast<sockaddr*>(&bound), &length);
-  g_paths->UseServer({ntohl(to.sin_addr.s_addr), ntohs(to.sin_port)}, *key, {ntohl(me.sin_addr.s_addr), ntohs(bound.sin_port)}, Now(), room);
+  g_paths->UseServer({ntohl(server.sin_addr.s_addr), ntohs(server.sin_port)}, *key, {ntohl(me.sin_addr.s_addr), ntohs(bound.sin_port)}, Now(), room);
   return true;
 }
 
