@@ -151,6 +151,10 @@ function Nav-PadsStop {
     Remove-Item "$script:PadsDir\*" -ErrorAction SilentlyContinue   # (one that was ended by force left these)
 }
 # Sticks and triggers of one pad, until the next call: "LX LY RX RY LT RT [Button,Button]".
+# Mutes the game copies a test started (Paul, 2026-12-14: no sound in any test). Only their own volume in Windows' mixer: tools\mute.ps1.
+function Nav-Mute([int[]]$Ids) {
+    Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\mute.ps1`"", '-Ids', ($Ids -join ',') | Out-Null
+}
 # Holds sticks and triggers of one pad: "LX LY RX RY LT RT [Button,Button]". Every hold goes through here, and is let go by
 # tools\pads_letgo.ps1, a program of its own: once one of $Logs has a line like $Pattern (the match is over), or after $Seconds, also if the
 # test that held it stops or fails. -InMatch: held only while the logs (the copies') say the game shows no menu, and nothing otherwise:
@@ -235,7 +239,8 @@ function Nav-Launch([string[]]$GameArgs = @()) {
     Remove-Item "$script:Root\$script:Game\run.log" -ErrorAction SilentlyContinue
     $launch = @{ FilePath = "$script:Build\$script:Game.exe"; WorkingDirectory = $script:Build }
     if ($GameArgs.Count) { $launch.ArgumentList = $GameArgs }
-    Start-Process @launch | Out-Null
+    $game = Start-Process @launch -PassThru
+    Nav-Mute $game.Id
 }
 
 # Puts the copies of a multiplayer test next to each other, in the order given: on the main screen as many as fit (in the middle of it), the
