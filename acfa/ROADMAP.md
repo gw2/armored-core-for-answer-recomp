@@ -95,7 +95,7 @@ server (acmp.duckdns.org over HTTPS).
 ### Documents
 
 - [ ] A flow chart of every menu in both games, once the multiplayer, security and anti-cheat work is done
-- [ ] Known bugs are in [BUGS.md](BUGS.md) (on branch `system-link-broadcast` until it is merged)
+- [ ] Known bugs are in [BUGS.md](../BUGS.md) (on branch `system-link-broadcast` until it is merged)
 
 ### For Answer, still behind Armored Core 4
 
