@@ -43,7 +43,8 @@ server. Do not attach files of the game.
   the form, 5003 by default). So far ONLINE has only run between copies on one
   PC. The matchmaking server is the Armored Core 4 port's:
   [how to run it](https://github.com/gw2/armored-core-4-recomp/blob/main/server/README.md).
-
+- **The matchmaking server over HTTPS.** Never tested: neither the server's HTTPS setup nor the game talking
+  to it. All tests so far used plain HTTP.
 - **Four or more players, and team matches.** What two players who joined have
   for each other goes through the host.
 - Everybody in an ONLINE match needs the same version, 0.5.26 or later: earlier
@@ -82,4 +83,5 @@ server. Do not attach files of the game.
 |---|---|---|
 | ONLINE's protocol | `tools\test_tunnel.bat` | Visual Studio with Clang |
 | The menus | `tools\fa_menu_suite.ps1` | the game, and nobody at the mouse |
-| Two copies on one PC | `tools\fa_mp2.ps1 -Online` | the game, and nobody at the mouse |
+| Two copies on one PC | `tools\fa_mp2.ps1 -Online -Join -Ready` | the game, and the [ViGEmBus](https://github.com/nefarius/ViGEmBus) driver for its virtual controllers (the mouse stays yours) |
+| Damaged data between them | `tests/tunnel/fuzz_proxy.py`, with `-JoinPort` above | the same, and Python |

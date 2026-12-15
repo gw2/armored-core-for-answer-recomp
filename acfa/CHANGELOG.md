@@ -3,6 +3,53 @@
 Version numbers follow the same scheme as the Armored Core 4 port
 (`RELEASE.MAJOR.MINOR`, see [ROADMAP.md](ROADMAP.md)).
 
+## About the test claims in this file (checked 2026-12-14)
+
+The claims below were compared with what is kept on the PC the port is made on: test logs, the test servers' databases, screenshots and
+scripts. Wrong or unproven ones were corrected in place; those lines say "Correction".
+
+- Never tested, in any version: two separate PCs, play over the internet, and this project's server over HTTPS.
+- "Local server" means a copy of the server on the same PC (127.0.0.1), over plain HTTP.
+- The most players ever tried is three, as three copies on one PC, with 0.5.22 only.
+- The menu suite: the latest whole run passed 415 of 415, on 0.5.19; the AC TEST and SHOP: SELL and BUY groups, added after it, passed on
+  0.5.20. It has not been run whole on any later version.
+- Not confirmed: the frame rates measured for 0.5.12 (no log is kept), and the "Watched" lines about menus and missions in older versions.
+  Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
+  time, not as proof.
+
+## 0.5.28 – 2026-12-14
+
+For whoever tests: the game plays as 0.5.27 does.
+
+- The log (`acfa_log_net`) says where each of the game's sockets really listens. It named only the address the game asked for, 0.0.0.0, also
+  while ONLINE is on, when they listen on 127.0.0.1 alone (since 0.5.24) and only the one port of ONLINE is open to the network.
+- `tools/fa_mp2.ps1`: both copies play on copies of the player's folder in every mode, and the test stops if the first one does not. With
+  `-Online` the first copy had started on the player's own folder since 0.5.27: an option given twice, and the game then takes none.
+- Watched, two copies on one PC, with Windows' own list of open ports beside it: a co-op mission through ONLINE, a SYSTEM LINK match, and one
+  copy going from a SYSTEM LINK lobby to an ONLINE one and back. While ONLINE is on, a datagram sent to the game's old ports is refused.
+
+## 0.5.27 – 2026-12-14
+
+What other players send is checked before the game uses it. The game's own network code was written for friends in one room and believed
+every length, number and text it was sent, so a player with a changed copy could close another player's game, or write over its memory. It
+plays with 0.5.26: nothing that a game sends has changed.
+
+- Six ways to close another player's game are gone, each of them seen in the game first: an empty datagram, a message that says it is 0
+  bytes long, asking for a match's results before there was a match, a match result for more than 8 players, a text in the co-op lobby
+  without an end, and a movement state that does not exist for the other player's AC.
+- Messages larger than the room there is for them are dropped, names and texts end where their room does, a player number that does not
+  exist is not used, and what a short message leaves out is 0 instead of what the last one said.
+- Any crash now writes where it happened to the log, not only one kind.
+- `tests/tunnel/fuzz_proxy.py` corrects the game's checksum after damaging a message: before, the game threw nearly all of the damage away.
+  A build configured with `ACFA_NET_FUZZ` (never one for playing) damages messages after they were unpacked and makes up new ones.
+- Tests with two copies use virtual controllers, one for each copy (`acfa_test_pad`), instead of the mouse, and put the two windows side by
+  side. `-Mouse` is the old way.
+- Watched, two copies on one PC: a versus match to its results through a local server over plain HTTP (the same on both screens, counted),
+  a co-op mission for over a minute, CUSTOM MATCH and a SYSTEM LINK lobby; with the version before the last fix also a schematic sent in
+  TRADE, as far as the last question. With damaged messages: no crash in the latest run of each
+  kind, 6 co-op missions with 54,000 damaged messages among them. Not tried: two PCs, more than two players with this version, and a server
+  over HTTPS.
+
 ## 0.5.26 – 2026-12-13
 
 - Rooms are listed and found by a new protocol number ("3"), so that versions which cannot play together (0.5.23 and earlier do not
@@ -11,17 +58,22 @@ Version numbers follow the same scheme as the Armored Core 4 port
   somewhere else is not followed, and the player is told where it wanted to send them.
 - `tests/tunnel/strangers.py` sends a running host what a stranger could; `fuzz_proxy.py` damages the game's data between two
   players.
-- Watched, two copies on one PC through a local server: the room found, a schematic traded in the lobby, a match to its end (a draw on
-  both screens and on the server), and a co-op mission running for over a minute. Not run yet: the two tools of the line above.
+- Watched, two copies on one PC through a local server over plain HTTP: the room found, a schematic traded in the lobby, a match to its end (a draw on
+  both screens and on the server), and a co-op mission running for over a minute. Not run for this version: the two
+  tools of the line above. `fuzz_proxy.py` was run for 0.5.27; no result of `strangers.py` is kept.
 
 ## 0.5.25 – 2026-12-13
 
-- The matchmaking server over HTTPS: a server's name (play.example.com) is asked over HTTPS, an IP address or a name without a dot
+- Code for reaching the matchmaking server over HTTPS (not tested: see the correction below): a server's name (play.example.com) is asked over HTTPS, an IP address or a name without a dot
   over HTTP, as before; https:// or http:// in front decides it.
 - What is wrong is said in words: a certificate that has run out, is for another name or is from nobody known, a name that is not
   found, a server that does not speak HTTPS. The game never goes on with a bad certificate, and never follows a server to another
   address (the player's key is for this one).
-- Watched with 0.5.24's connection: a whole match between two copies, its draw counted by the server for both.
+- Correction, 2026-12-14: this entry reads as if HTTPS were done. It is not. No test ever reached the project's server over HTTPS. All there
+  is: on 2026-12-14 a small test program with this code, not the game, asked public websites. It refused five bad certificates and accepted
+  two good ones. That proves nothing about the project's server.
+- Watched with 0.5.24's connection, two copies on one PC, plain HTTP: a match that ended in a draw (a screenshot of one copy is kept). It
+  also said that the server counted the draw for both; no record of that is kept.
 
 ## 0.5.24 – 2026-12-13
 
@@ -35,7 +87,7 @@ ONLINE's one port takes nothing that comes to it on trust. Both players need thi
 - 9 tests of the protocol without the game (`tools\test_tunnel.bat`): lost datagrams, a host started again, strangers, players who
   pretend to be others, floods, and 300000 damaged datagrams, with Clang's address and undefined behaviour checks.
 - What it does not do: hide the traffic from somebody on the way between the players.
-- Watched: two copies on one PC, found through the server, in a match. Not tried with it yet: co-op, trading, three copies, two PCs.
+- Watched: two copies on one PC, found through a local server over plain HTTP, in a match. Not tried with it yet: co-op, trading, three copies, two PCs.
 
 ## 0.5.23 – 2026-12-13
 
@@ -43,13 +95,14 @@ ONLINE's one port takes nothing that comes to it on trust. Both players need thi
   players only.
 - A server that no longer knows this player's key (its data was reset) is registered with again at once, and the request made
   once more. Until now the list, a join or a room's listing failed the first time.
+- No test of the two changes above is on record for this version.
 - The last stand-ins for parts of the Armored Core 4 port are gone: the pages of this port's own menu already do what they
   stood in for.
 
 ## 0.5.22 – 2026-12-12
 
-ONLINE: the game's own Xbox Live menus, over the internet: matches, co-op
-missions, trading and leaderboards. Tried in the game with two and three copies
+ONLINE: the game's own Xbox Live menus without Xbox Live, meant for play over
+the internet (never tried there): matches, co-op missions, trading and leaderboards. Tried in the game with two and three copies
 on one PC, through one UDP port and a local matchmaking server; not between two
 PCs yet.
 
@@ -118,6 +171,8 @@ PCs yet.
   test build, not fought for), the shared report, back to the lobby; the story's
   first mission with a partner, and the next missions after it; LEADERBOARD; the
   logos, a briefing and a chapter movie skipped; TUNE's bar.
+- Watched later the same day: two three-way matches through the test server on
+  the home network (plain HTTP), all three copies on one PC.
 - Not tested: two PCs, with or without a router between them; more than three
   players; a team match; voice; the menu suite (no cases for these pages yet).
 - Test: `tools\fa_mp2.ps1 -Online -Join [-Quick] [-Server ...]`; `-Load` stops at

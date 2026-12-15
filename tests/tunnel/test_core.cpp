@@ -242,6 +242,7 @@ void AnotherPlayersGame() {
   from_b(6, Body(host->address(), a->address(), 6001, 6001, 4));     // as the host
   from_b(6, Body(b->address(), host->address(), 6001, 3074, 4));     // to a port that is not the game's
   from_b(6, Body(b->address(), host->address(), 6001, 6001, kMostData + 1));
+  from_b(6, Body(b->address(), host->address(), 6001, 6001, 0));     // (the game stops at an empty one)
   CHECK(!host->Receive(6001, &p) && !host->Receive(3074, &p) && !a->Receive(6001, &p));
   from_b(6, Body(b->address(), host->address(), 6001, 6001, 4));     // (and as themselves it works)
   CHECK(host->Receive(6001, &p) && p.from == b->address());

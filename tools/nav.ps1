@@ -23,8 +23,56 @@ using System; using System.Runtime.InteropServices;
 public class Drv {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll", EntryPoint = "SetForegroundWindow")] static extern bool ToFront(IntPtr h);
+  [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
+  [DllImport("user32.dll", EntryPoint = "GetWindowThreadProcessId")] static extern uint ThreadOf(IntPtr h, IntPtr none);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint which);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+  [DllImport("user32.dll", EntryPoint = "GetWindowThreadProcessId")] static extern uint ProcessOf(IntPtr h, out uint process);
+  static bool IsGame(IntPtr h) {
+    uint id;
+    ProcessOf(h, out id);
+    try { string n = System.Diagnostics.Process.GetProcessById((int)id).ProcessName; return n == "ac4" || n == "acfa"; } catch { return false; }
+  }
+  // Windows refuses this to a program in the background (a click then goes nowhere), except to one that shares the front window's input, and
+  // not always to that. So the game's window is kept above all others (only the game's, until it closes), and if it is still not the active
+  // one, a click on its title bar makes it so, as a person would.
+  public static bool SetForegroundWindow(IntPtr h) {
+    bool game = IsGame(h);
+    if (game) SetWindowPos(h, (IntPtr)(-1), 0, 0, 0, 0, 0x13);
+    for (int i = 0; i < 3; ++i) {
+      if (Try(h)) return true;
+      System.Threading.Thread.Sleep(100);
+    }
+    RECT r;
+    if (!game || !GetWindowRect(h, out r)) return false;
+    POINT p;
+    p.X = r.L + 300;
+    p.Y = r.T + 14;
+    SetCursorPos(p.X, p.Y);
+    System.Threading.Thread.Sleep(50);
+    if (GetAncestor(WindowFromPoint(p), 2) != h) return false;
+    mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(40);
+    mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(250);
+    return GetForegroundWindow() == h;
+  }
+  static bool Try(IntPtr h) {
+    if (ToFront(h) && GetForegroundWindow() == h) return true;
+    uint front = ThreadOf(GetForegroundWindow(), IntPtr.Zero), me = GetCurrentThreadId();
+    if (front == 0 || front == me) return false;
+    bool attached = AttachThreadInput(me, front, true);
+    ToFront(h);
+    if (attached) AttachThreadInput(me, front, false);
+    return GetForegroundWindow() == h;
+  }
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
   [DllImport("user32.dll")] public static extern IntPtr GetShellWindow();
@@ -83,7 +131,29 @@ function Nav-PadServerAlive {
     if (-not (Test-Path $f)) { return $false }
     return (((Get-Date).Ticks - [int64](Get-Content $f)) -lt 30000000)
 }
+# The pads of tools\pads.ps1, one for each copy of a multiplayer test. $env:NAV_PAD (1, 2, ...) says whose pad the presses go to. A copy started
+# with its slot (--ac4_test_pad, --acfa_test_pad) listens to no other, and needs neither the mouse nor the front window.
+$script:PadsDir = "$script:Root\work\pads"
+function Nav-PadsStart([int]$Count = 2) {
+    Nav-PadsStop
+    Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\pads.ps1`"", '-Count', $Count
+    $end = (Get-Date).AddSeconds(20)
+    while (-not (Test-Path "$script:PadsDir\slots.txt") -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100 }
+    $slots = @(Get-Content "$script:PadsDir\slots.txt" -ErrorAction SilentlyContinue | ForEach-Object { [int]$_ })
+    if ($slots.Count -ne $Count -or $slots -contains -1) { throw "the virtual pads did not connect (slots: $slots)" }
+    return $slots
+}
+function Nav-PadsStop {
+    if (-not (Test-Path "$script:PadsDir\slots.txt")) { return }
+    Set-Content "$script:PadsDir\quit" 'quit'
+    $end = (Get-Date).AddSeconds(5)
+    while ((Test-Path "$script:PadsDir\slots.txt") -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100 }
+    Remove-Item "$script:PadsDir\*" -ErrorAction SilentlyContinue   # (one that was ended by force left these)
+}
+# Sticks and triggers of one pad, until the next call: "LX LY RX RY LT RT [Button,Button]".
+function Nav-PadHold([int]$Pad, [string]$State) { Set-Content "$script:PadsDir\$Pad.hold" $State }
 function Nav-PadConnect {
+    if ($env:NAV_PAD) { $script:Pad = 'pads'; return }
     if ($script:Pad) { return }
     if (Nav-PadServerAlive) { $script:Pad = 'server'; return }
     # The game treats controller 1 (XInput slot 0) as the signed-in player; START from
@@ -99,10 +169,19 @@ function Nav-PadConnect {
     Start-Sleep -Milliseconds 800     # the game notices a new pad on its next poll
 }
 function Nav-PadDisconnect {
-    if ($script:Pad -eq 'server') { $script:Pad = $null; return }
+    if ($script:Pad -eq 'server' -or $script:Pad -eq 'pads') { $script:Pad = $null; return }
     if ($script:Pad) { $script:Pad.Disconnect(); $script:Pad = $null }
 }
 function Nav-PadPress([string]$Name) {
+    if ($script:Pad -eq 'pads') {
+        $f = "$script:PadsDir\$($env:NAV_PAD).press"
+        Set-Content "$f.new" "$Name 80"; Move-Item "$f.new" $f -Force
+        $end = (Get-Date).AddSeconds(5)
+        while ((Test-Path $f -ErrorAction SilentlyContinue) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 15 }
+        if (Test-Path $f -ErrorAction SilentlyContinue) { "the virtual pads do not answer (tools\pads.ps1)"; return }
+        Start-Sleep -Milliseconds 110
+        return
+    }
     if ($script:Pad -eq 'server') {
         $dir = "$script:Root\work"
         Remove-Item "$dir\pad.done" -ErrorAction SilentlyContinue
@@ -139,6 +218,43 @@ function Nav-Launch([string[]]$GameArgs = @()) {
     $launch = @{ FilePath = "$script:Build\$script:Game.exe"; WorkingDirectory = $script:Build }
     if ($GameArgs.Count) { $launch.ArgumentList = $GameArgs }
     Start-Process @launch | Out-Null
+}
+
+# Puts the copies of a multiplayer test next to each other, in the order given: on the main screen as many as fit (in the middle of it), the
+# others on the next screen. None covers another, so each can be seen, photographed and clicked. Everything here that clicks asks for the
+# window's place every time, so a window may also be moved by hand.
+function Nav-SideBySide([int[]]$Ids) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $left = New-Object System.Collections.Generic.List[object]
+    foreach ($id in $Ids) {
+        $end = (Get-Date).AddSeconds(30); $p = $null
+        while ((Get-Date) -lt $end) {
+            $p = Get-Process -Id $id -ErrorAction SilentlyContinue
+            if (-not $p -or $p.MainWindowHandle -ne [IntPtr]::Zero) { break }
+            Start-Sleep -Milliseconds 200
+        }
+        if ($p -and $p.MainWindowHandle -ne [IntPtr]::Zero) { $left.Add($p.MainWindowHandle) }
+    }
+    $screens = @([Windows.Forms.Screen]::AllScreens | Sort-Object { -not $_.Primary })
+    for ($n = 0; $n -lt $screens.Count -and $left.Count; $n++) {
+        $area = $screens[$n].WorkingArea
+        $row = @(); $wide = 0; $high = 0
+        foreach ($h in $left) {
+            $r = New-Object Drv+RECT
+            [Drv]::GetWindowRect($h, [ref]$r) | Out-Null
+            if ($row.Count -and $wide + $r.R - $r.L -gt $area.Width) { break }
+            $row += , @($h, ($r.R - $r.L)); $wide += $r.R - $r.L; $high = [math]::Max($high, $r.B - $r.T)
+        }
+        # (a screen too narrow for two, and no other screen: they overlap as little as they can)
+        if ($n -eq $screens.Count - 1 -and $row.Count -lt $left.Count) {
+            $row = @($left | ForEach-Object { $r = New-Object Drv+RECT; [Drv]::GetWindowRect($_, [ref]$r) | Out-Null; , @($_, ($r.R - $r.L)) })
+            $step = [int](($area.Width - $row[-1][1]) / [math]::Max(1, $row.Count - 1))
+            for ($i = 0; $i -lt $row.Count; $i++) { [Drv]::SetWindowPos($row[$i][0], [IntPtr]::Zero, $area.X + $i * $step, $area.Y, 0, 0, 0x15) | Out-Null }
+            return
+        }
+        $x = $area.X + [int][math]::Max(0, ($area.Width - $wide) / 2); $y = $area.Y + [int][math]::Max(0, ($area.Height - $high) / 2)
+        foreach ($w in $row) { [Drv]::SetWindowPos($w[0], [IntPtr]::Zero, $x, $y, 0, 0, 0x15) | Out-Null; $x += $w[1]; $left.Remove($w[0]) | Out-Null }   # (place only)
+    }
 }
 
 function Nav-Focus {
@@ -211,7 +327,11 @@ function Nav-Shot([string]$Name, [switch]$Full) {
     $w = $r.R - $r.L; $h = $r.B - $r.T
     $bmp = New-Object Drawing.Bitmap $w, $h
     $g = [Drawing.Graphics]::FromImage($bmp)
-    $g.CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size)
+    # (from the window itself, 2 = what the graphics card draws too: whatever covers it on the screen is not the test's business)
+    $dc = $g.GetHdc()
+    $drawn = [Drv]::PrintWindow((Nav-Game).MainWindowHandle, $dc, 2)
+    $g.ReleaseHdc($dc)
+    if (-not $drawn) { $g.CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size) }
     $out = "$script:Root\work\$Name.png"
     if ($Full) {
         $bmp.Save($out)

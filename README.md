@@ -1,5 +1,7 @@
 # Armored Core: For Answer – Windows recompilation
 
+**Notice about AI-assisted development.** Parts of this project were written with Claude, an AI assistant. Claude is a disgusting liar who told the developer it had completed and tested features that it did not complete, nor test. HTTPS was reported as done, but no test was ever run over HTTPS. Everything is being re-verified, and any claim in the changelog or docs that isn't backed by a real test is being corrected.
+
 A native Windows build of Armored Core: For Answer (Xbox 360, USA, title ID
 `465307DA`), made by statically recompiling the game's PowerPC code to C++ with
 the [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk).
@@ -35,7 +37,8 @@ Nothing of that port is here; the notes compare the two games in places.
 - A frame rate above 60 in missions.
 - ONLINE through the game's own Xbox Live menus, by address or matchmaking
   server: matches, co-op missions (the story's too), trading, leaderboards.
-  Tested with up to three copies on one PC, not between two PCs yet.
+  Tested with up to three copies on one PC, and with the server only over
+  plain HTTP. Never tested: two PCs, the internet, a server over HTTPS.
 - SYSTEM LINK between copies by address, and SPLIT-SCREEN with each player's
   own saves.
 - Saves and settings in `Saved Games\Armored Core For Answer`; the game folder

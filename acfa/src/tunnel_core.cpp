@@ -270,7 +270,8 @@ void Core::Queue(uint32_t from, uint16_t from_port, uint16_t to_port, const uint
 }
 
 void Core::OnData(Session& from, const uint8_t* p, size_t size, uint64_t now) {
-  if (size < kDataHeader || size > kDataHeader + kMostData) return;
+  // (the game sends no empty datagrams, and takes one for a connection that ended: from an address it does not know, that is a fatal error)
+  if (size <= kDataHeader || size > kDataHeader + kMostData) return;
   const uint32_t source = Get32(p + kBody + 1), to = Get32(p + kBody + 5);
   const uint16_t from_port = Get16(p + kBody + 9), to_port = Get16(p + kBody + 11);
   if (!IsGamePort(from_port) || !IsGamePort(to_port)) return;
@@ -426,7 +427,7 @@ void Core::Join(uint32_t address) {
 }
 
 void Core::SendData(uint16_t from_port, uint32_t to, uint16_t to_port, const uint8_t* data, size_t size, uint64_t now) {
-  if (size > kMostData || !IsGamePort(from_port) || !IsGamePort(to_port)) return;
+  if (size == 0 || size > kMostData || !IsGamePort(from_port) || !IsGamePort(to_port)) return;
   if (to == address_) return Queue(address_, from_port, to_port, data, size);  // (the game talking to itself)
   std::vector<uint8_t> d = Start(kData);
   d.resize(kDataHeader);

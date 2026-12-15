@@ -1,31 +1,36 @@
-// When the game writes through a null guest pointer (every crash the menu tests have hit did), write the host call chain with symbol names to
-// the log before the process goes. The recompiled functions are named after the guest addresses, so the chain is the guest call chain.
+// When the game crashes, write the host call chain with symbol names to the log before the process goes. The recompiled functions are named
+// after the guest addresses, so the chain is the guest call chain. A write through a null guest pointer (the game's own fatal assert does one)
+// is reported at once; anything else once nobody has handled it, as some access violations are handled on purpose.
 #include <rex/logging.h>
 
 #include <windows.h>
 #include <dbghelp.h>
 
 #include <atomic>
+#include <csignal>
 #include <cstdint>
 
 #pragma comment(lib, "dbghelp.lib")
 
 namespace {
 
-LONG CALLBACK LogNullWrite(EXCEPTION_POINTERS* info) {
-  const EXCEPTION_RECORD& record = *info->ExceptionRecord;
-  if (record.ExceptionCode != EXCEPTION_ACCESS_VIOLATION || record.NumberParameters < 2) return EXCEPTION_CONTINUE_SEARCH;
-  // Guest memory starts at host 4 GB; its first page is never mapped. Other access violations are left alone (some are handled on purpose).
-  const uint64_t address = record.ExceptionInformation[1];
-  if (address < 0x100000000ull || address >= 0x100001000ull) return EXCEPTION_CONTINUE_SEARCH;
-  static std::atomic<int> reports{0};
-  if (reports.fetch_add(1) >= 3) return EXCEPTION_CONTINUE_SEARCH;
+constexpr uint64_t kGuest = 0x100000000ull;  // where guest memory starts in this process
+std::atomic<int> g_reports{0};
 
+void LogStack(EXCEPTION_POINTERS* info) {
+  if (g_reports.fetch_add(1) >= 3) return;
+  const EXCEPTION_RECORD& record = *info->ExceptionRecord;
   const HANDLE process = GetCurrentProcess();
   SymSetOptions(SYMOPT_UNDNAME | SYMOPT_LOAD_LINES | SYMOPT_DEFERRED_LOADS);
   SymInitialize(process, nullptr, TRUE);
-  REXLOG_ERROR("[acfa] crash: {} of guest {:08X} on thread {}", record.ExceptionInformation[0] ? "write" : "read",
-               uint32_t(address - 0x100000000ull), GetCurrentThreadId());
+  if (record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record.NumberParameters >= 2) {
+    const uint64_t address = record.ExceptionInformation[1];
+    const bool guest = address >= kGuest && address < kGuest + 0x100000000ull;
+    REXLOG_ERROR("[acfa] crash: {} of {} {:08X} on thread {}", record.ExceptionInformation[0] ? "write" : "read", guest ? "guest" : "host",
+                 guest ? address - kGuest : address, GetCurrentThreadId());
+  } else {
+    REXLOG_ERROR("[acfa] crash: exception {:08X} on thread {}", uint32_t(record.ExceptionCode), GetCurrentThreadId());
+  }
 
   CONTEXT context = *info->ContextRecord;
   STACKFRAME64 frame{};
@@ -47,13 +52,41 @@ LONG CALLBACK LogNullWrite(EXCEPTION_POINTERS* info) {
     REXLOG_ERROR("[acfa] crash:   #{} {} +0x{:X} ({:X})", depth, named ? symbol->Name : "?", uint64_t(displacement), uint64_t(frame.AddrPC.Offset));
   }
   if (auto logger = rex::GetLogger()) logger->flush();
+}
+
+// Guest memory's first page is never mapped.
+LONG CALLBACK LogNullAccess(EXCEPTION_POINTERS* info) {
+  const EXCEPTION_RECORD& record = *info->ExceptionRecord;
+  if (record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record.NumberParameters >= 2 && record.ExceptionInformation[1] >= kGuest &&
+      record.ExceptionInformation[1] < kGuest + 0x1000)
+    LogStack(info);
   return EXCEPTION_CONTINUE_SEARCH;
+}
+
+LPTOP_LEVEL_EXCEPTION_FILTER g_next = nullptr;
+LONG WINAPI LogUnhandled(EXCEPTION_POINTERS* info) {
+  if (g_reports.load() == 0) LogStack(info);
+  return g_next ? g_next(info) : EXCEPTION_CONTINUE_SEARCH;
+}
+
+// The SDK ends the program itself when the game calls a function that is not there (a damaged pointer, say).
+void LogAbort(int) {
+  CONTEXT context{};
+  RtlCaptureContext(&context);
+  EXCEPTION_RECORD record{};
+  record.ExceptionCode = DWORD(0xE0000000);  // (not one of Windows')
+  EXCEPTION_POINTERS info{&record, &context};
+  LogStack(&info);
 }
 
 }  // namespace
 
 // Called from the game's input read, so after the SDK has put its own handlers in: this one goes in front of them (it only looks and passes on).
 void AcfaCrashLogInstall() {
-  static const bool installed = AddVectoredExceptionHandler(1, LogNullWrite) != nullptr;
+  static const bool installed = [] {
+    g_next = SetUnhandledExceptionFilter(LogUnhandled);
+    std::signal(SIGABRT, LogAbort);
+    return AddVectoredExceptionHandler(1, LogNullAccess) != nullptr;
+  }();
   (void)installed;
 }

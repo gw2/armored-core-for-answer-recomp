@@ -27,6 +27,12 @@ function Fa-FocusTo([string]$Id, [string]$Key = 's', [int]$Max = 14) {
     }
     return ((Fa-Focus) -eq $Id)
 }
+# Waits until the highlight is on one of $Ids.
+function Fa-WaitFocus([string[]]$Ids, [int]$Seconds = 20) {
+    $end = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $end) { if ($Ids -contains (Fa-Focus)) { return $true }; Start-Sleep -Milliseconds 250 }
+    return $false
+}
 # Waits for a log line matching $Pattern: one written after this call, or with
 # -From (a count from Fa-LogCount, taken before the action) after that point.
 function Fa-LogCount { @(Get-Content $script:FaLog -ErrorAction SilentlyContinue).Count }

@@ -32,6 +32,7 @@ set(ACFA_SOURCES
     src/acfa_menu_patch.cpp
     src/acfa_mouse_look.cpp
     src/acfa_mouse_menu.cpp
+    src/acfa_net_checks.cpp
     src/acfa_netlog.cpp
     src/acfa_perf_overlay.cpp
     src/acfa_port_menu.cpp
@@ -59,6 +60,13 @@ endif()
 rexglue_setup_target(acfa GPU_PLUGINS xenos)
 
 target_compile_definitions(acfa PRIVATE ACFA_RECOMP_VERSION="${ACFA_RECOMP_VERSION}")
+
+# Testing: a copy that damages what other players send it (src/acfa_net_fuzz.cpp). Not for playing.
+option(ACFA_NET_FUZZ "Build the test of the game's network code in" OFF)
+if(ACFA_NET_FUZZ)
+    target_sources(acfa PRIVATE src/acfa_net_fuzz.cpp)
+    set_property(SOURCE src/acfa_net_checks.cpp APPEND PROPERTY COMPILE_DEFINITIONS ACFA_NET_FUZZ)
+endif()
 
 if(WIN32)
     # Regulation bootstrap: WinINet download and the CNG MD5 provider.

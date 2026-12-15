@@ -19,7 +19,19 @@ yet.
 | 0.3 | In-game video settings | Done: VIDEO OPTIONS, QUIT TO DESKTOP |
 | 0.4 | Graphical enhancements | Field of view and the performance overlay carried over and watched. FRAME RATE above 60 works in missions (measured: 90 gives 90.0; 120 gives about 104, this PC's limit in the first mission); menus and videos stay 60 |
 | 0.4.9x | Keyboard, mouse look, mouse menus | Keyboard and mouse settings and key configuration done; mouse look watched in a mission, the keyboard's keys in a mission not. Mouse in the menus: done for most screens (list below), PAINT, DESIGN, AC TEST and MATCH RESULTS included |
-| 0.5 | Multiplayer over IP | SYSTEM LINK between two copies works (lobby, match, results, back to the lobby); a host can be joined by address from the NETWORK page; SPLIT-SCREEN works, each player with saves of their own. ONLINE (the game's Xbox Live menus through one UDP port, a matchmaking server, leaderboards, co-op, trading) works between copies on one PC; two PCs not tried |
+| 0.5 | Multiplayer over IP | SYSTEM LINK between two copies works (lobby, match, results, back to the lobby); a host can be joined by address from the NETWORK page; SPLIT-SCREEN works, each player with saves of their own. ONLINE (the game's Xbox Live menus through one UDP port, a matchmaking server, leaderboards, co-op, trading) works between copies on one PC, the server over plain HTTP only; two PCs, the internet and a server over HTTPS not tried |
+
+## To do (2026-12-14)
+
+1. **HTTPS:** hosts choose either DuckDNS (set up once with a name and token, automatic after that) or their public IP. Both games use HTTPS either way, followed by a real HTTPS test against the NAS.
+2. **Retest online features over HTTPS:** every online and server feature in both games, against the NAS.
+3. **Tests for everything:** list every feature in both games, write the missing tests including every menu option, run them all on the current versions, and re-fuzz For Answer's final build.
+4. **Open bug:** AC4 PAINT layer rows can ignore the mouse.
+5. **Anti-cheat:** stop players stealing wins, make same-IP matches unrated, give fewer points for replaying the same opponent, require unique names, and cross-check match length and AP.
+6. **Server admin tools:** ban a pilot, remove a result, reset a lost key.
+7. **Wider testing:** two separate PCs, and more than two players online.
+8. **Release rule:** each day's work is uploaded every night; a version is a release only once it passes all tests. AC4 0.5.40 and For Answer 0.5.28 have not passed all of them yet.
+9. **Known gaps:** traffic between players isn't encrypted, and there's no in-match cheat detection.
 
 ## Done
 
@@ -71,6 +83,7 @@ repository).
 - [ ] Four players and more, a team match
 - [x] The server updated on the NAS (2026-12-12; its database backed up first)
 - [ ] Two PCs on two networks, the host with its port forwarded
+- [ ] The server over HTTPS: the code is written (0.5.25), but it has never been tested against the project's server
 - [ ] Hosting without forwarding a port: the server introduces the two players to each other (UDP hole punching; the one-port connection of 0.5.22 makes it possible), with the host's forwarded port as the fallback
 - [ ] Decide where a server for everybody runs, and make its address the default
 
@@ -98,6 +111,34 @@ in MULTIPLAYER's ONLINE.
 - [ ] SPLIT-SCREEN saves, the rest: a schematic of player 2's loaded and taken into a match; saving as player 2 (a schematic, paint data); PAINT for PLAYER 02; a mouse click on a row of P2's LOAD GAME list (the list belongs to the second pad); players 3 and 4.
 - [ ] FRAME RATE, the rest: the game's speed at a high rate compared against a clock (its time step follows the frame time, which says it should be right); a fight and a multiplayer match at a high rate; a rate changed in the middle of a mission; OK on VIDEO OPTIONS saving it. Why 120 gives about 104 here: the frame's start waits about 6 ms for the graphics thread (the swap callback, sub_823FA1C0, which Direct3D calls from sub_82753688 when the graphics processor reaches the swap); whether that is drawing cost or a wait inside the SDK is not known.
 - [ ] The suite, the rest: every control of every screen with a check of what it did. The end of `tests\fa_menu_cases.ps1` lists what is not covered.
+
+### Testing (added 2026-12-14)
+
+- [ ] Play the whole campaign and check all videos
+- [ ] Check the release build past the mission menu
+- [ ] Test the controller in the background with pads other than Xbox ones
+- [ ] Check whether distant enemies vanish, as in Armored Core 4
+- [ ] Armored Core 4 import: build and sortie with an imported schematic, and test an imported emblem
+- [ ] Both ports: automated test runs on the PC the ports are made on
+- [ ] Both ports: testing with controllers other than Xbox pads, and with AMD or Intel graphics
+- [ ] Both ports: run the strangers connection test (`tests/tunnel/strangers.py`) again; there is no result for the current code
+
+### Menus and settings (added 2026-12-14)
+
+- [ ] Mouse clicks on the tabs of the second DESIGN screen
+- [ ] Hide the F-key overlays
+- [ ] Decide the default of the logo skip (`acfa_skip_logos`) for the release
+
+### Shared code and mods (added 2026-12-14)
+
+- [ ] Both ports: one mods folder that serves both games
+- [ ] Both ports: one shared core (input, performance overlay, relaunch, user data, crash log and notices)
+
+### Release and documents (added 2026-12-14)
+
+- [ ] CREDITS.md wrongly says that the game downloads a regulation file
+- [ ] Both ports: finish the Facebook post
+- [ ] Both ports: decide whether the nightly job fixes clashes that are only in the changelog
 
 ## Open questions and things seen
 
