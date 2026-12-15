@@ -226,7 +226,7 @@ in MULTIPLAYER's ONLINE.
 
 - [ ] Mouse clicks on the tabs of the second DESIGN screen
 - [ ] Hide the F-key overlays
-- [ ] Decide the default of the logo skip (`acfa_skip_logos`) for the release
+- [ ] Decide the default of the logo skip (`acfa_skip_intro`) for the release
 
 ### Shared code and mods (added 2026-12-14)
 
