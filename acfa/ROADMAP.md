@@ -84,7 +84,8 @@ repository).
 - [x] The server updated on the NAS (2026-12-12; its database backed up first)
 - [ ] Two PCs on two networks, the host with its port forwarded
 - [x] The server over HTTPS (0.5.29): a whole match between two copies on one PC through a server on the NAS, the result counted
-- [ ] Hosting without forwarding a port: the server introduces the two players to each other, and passes the match on where that does not work (0.5.29): written, its tests pass on simulated routers; to be tried in the game and between two internet connections
+- [x] Hosting without forwarding a port: the server introduces the two players to each other, and passes the match on where that does not work (0.5.29): whole matches through the NAS both ways, two copies on one PC
+- [ ] The same between two internet connections
 - [ ] Decide where a server for everybody runs, and make its address the default
 
 ## Planned: co-op

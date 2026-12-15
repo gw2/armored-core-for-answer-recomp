@@ -34,6 +34,7 @@ uint32_t g_address = 0;
 bool g_partner = false;
 std::u16string g_name;
 std::atomic<bool> g_open{false};
+bool g_never_direct = false;
 
 uint64_t Now() {
   return uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
@@ -123,6 +124,7 @@ bool Open(const Game& game, uint16_t port, const std::string& bind_to, std::stri
       Random, [](const std::string& text) { REXLOG_INFO("[tunnel] {}", text); });
   g_paths = std::make_unique<Paths>([s](const Endpoint& to, const uint8_t* p, size_t n) { SendTo(s, to, p, n); }, Random,
                                     [](const std::string& text) { REXLOG_INFO("[tunnel] {}", text); });
+  if (g_never_direct) g_paths->NeverDirect();
   g_core->SetPartner(g_partner);
   g_core->SetName(g_name, Now());
   g_socket = s;
@@ -195,6 +197,11 @@ bool UseServer(const std::string& base, const std::string& token) {
   getsockname(g_socket, reinterpret_cast<sockaddr*>(&bound), &length);
   g_paths->UseServer({ntohl(to.sin_addr.s_addr), ntohs(to.sin_port)}, *key, {ntohl(me.sin_addr.s_addr), ntohs(bound.sin_port)}, Now());
   return true;
+}
+
+void NeverDirect(bool never) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  g_never_direct = never;
 }
 
 bool ServerAnswers() {

@@ -49,6 +49,8 @@
 #include "tunnel.h"
 #include "acfa_userdata.h"
 
+REXCVAR_DEFINE_BOOL(acfa_online_direct, true, "ACFA",
+                    "Testing: false sends everything of a match through the matchmaking server, as between routers that let nothing through directly");
 REXCVAR_DEFINE_STRING(acfa_online_bind, "", "ACFA",
                       "Testing: ONLINE listens on this address only (two copies on one PC use 127.0.0.1, which Windows Firewall does not ask about)");
 REXCVAR_DEFINE_BOOL(acfa_online, true, "ACFA", "MULTIPLAYER: ONLINE plays over the internet, by address or through a matchmaking server (false: it stays dark, as without Xbox Live)");
@@ -209,6 +211,7 @@ void Ready(const Step& step) {
 // The game's ports: 10001 to 10003 for searches and joining, the 6000s in a match.
 bool OpenTunnel(uint16_t port, std::string* error) {
   static const tunnel::Game game{{'A', 'F', 'T', '3'}, {10001, 10002, 10003, 6001, 6003, 6004, 6005}};
+  tunnel::NeverDirect(!REXCVAR_GET(acfa_online_direct));
   return tunnel::Open(game, port, REXCVAR_GET(acfa_online_bind), error);
 }
 

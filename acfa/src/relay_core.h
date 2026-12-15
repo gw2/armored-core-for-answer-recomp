@@ -45,6 +45,8 @@ class Paths {
   size_t Waiting() const;
   bool IsDirect(const Endpoint& e, uint64_t now) const;
   bool known() const { return seen_at_ != 0; }  // the server has answered
+  // Testing: everything through the server, as between routers that let nothing through directly.
+  void NeverDirect() { never_direct_ = true; }
 
   static std::optional<Token> TokenFrom(const std::string& hex);
   static std::optional<Match> MatchFrom(const std::string& hex);
@@ -84,6 +86,7 @@ class Paths {
   uint64_t here_tried_ = 0, seen_at_ = 0;
   std::map<uint32_t, Path> paths_;  // by stand-in address
   uint32_t last_ = 0;
+  bool never_direct_ = false;
 };
 
 }  // namespace tunnel

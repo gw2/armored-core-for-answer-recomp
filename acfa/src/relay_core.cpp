@@ -203,7 +203,7 @@ bool Paths::Arrived(const uint8_t* p, size_t size, const Endpoint& at, uint64_t 
   if (size < kStart || std::memcmp(p, kMagic, 4) != 0) return false;
   const uint8_t type = p[4];
   if (type == kPunch) {
-    if (size == kPunchSize) OnPunch(p, at, now);
+    if (size == kPunchSize && !never_direct_) OnPunch(p, at, now);
     return true;
   }
   if (type == kDirect) {

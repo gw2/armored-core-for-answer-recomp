@@ -29,7 +29,10 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
 - It finds only matches of its own version, and needs a server of this version.
 - Tested: with the connection of 0.5.28 and the new HTTPS, two copies on one PC through a server on the NAS with a self-signed
   certificate: the question, a whole match, the result counted.
-- Not tried yet: the new way of bringing players together in the game itself, and two separate internet connections.
+- Watched, two copies on one PC, each a whole match with its draw counted: through a server on the NAS on the home network (connected
+  directly), and through acmp.duckdns.org with `acfa_online_direct = false` (testing: everything through the server; about 2 MB each way
+  for the five minutes).
+- Not tried yet: two separate internet connections.
 
 ## 0.5.28 – 2026-12-14
 

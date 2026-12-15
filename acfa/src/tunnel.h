@@ -26,6 +26,8 @@ void SetHosts(std::vector<Endpoint> hosts);
 // Through the matchmaking server (relay_core.h): nobody has to forward a port. The connection has to be open. host: the server's name or
 // address, with the port the player typed (or 443); token: what it gave for this. False if it cannot be found or used.
 bool UseServer(const std::string& base, const std::string& token);
+// Testing: what goes through the server never takes a direct way (set before Open).
+void NeverDirect(bool never);
 // The server has answered over UDP.
 bool ServerAnswers();
 // The rooms with these ids (from the server's list) are the hosts now. Waits up to `wait_ms` for the server to bring them and this copy

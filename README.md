@@ -37,9 +37,9 @@ Nothing of that port is here; the notes compare the two games in places.
 - A frame rate above 60 in missions.
 - ONLINE through the game's own Xbox Live menus, by address or matchmaking
   server: matches, co-op missions (the story's too), trading, leaderboards.
-  Tested with up to three copies on one PC, and one match through a server
-  over HTTPS. Never tested: two PCs, the internet, playing through a server
-  without a forwarded port (new in 0.5.29).
+  Tested with up to three copies on one PC, and through a server over HTTPS
+  without a forwarded port (0.5.29) between two copies on one PC. Never tested: two PCs on
+  two internet connections.
 - SYSTEM LINK between copies by address, and SPLIT-SCREEN with each player's
   own saves.
 - Saves and settings in `Saved Games\Armored Core For Answer`; the game folder
