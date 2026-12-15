@@ -22,6 +22,18 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch system-link-broadcast)
+
+- **SYSTEM LINK finds a match by the LAN's broadcast** when a copy has its own LAN address (`acfa_net_ip`) and no list of addresses,
+  and a datagram to one address goes straight from the PC's socket: the SDK's own send failed (10051), so a join never reached the host.
+- **SYSTEM LINK shows the pilots' names.** Every member of a lobby was "Unknown" (the SDK has no gamertag); the gamertag the game
+  tells the others is now the pilot's name (15 letters at most; ONLINE keeps the full name). A pilot without a name in their data stays "Unknown".
+- The log says "match over" at the end of a SYSTEM LINK match too (what the tests wait for).
+- Tested on 2026-12-15, as a player (real menus, a virtual controller each, two copies on one PC): SYSTEM LINK over Windows' test
+  network adapter (10.250.0.1 / .2, no list of addresses): found, joined, names right on both, a fight to MATCH RESULTS; ONLINE through
+  acmp.duckdns.org: names right on both, a fight, the result counted. Both also with the same save on both copies (two "Heero").
+  Found and listed in BUGS.md, not fixed: a pilot's page by name reaches one of two same-named pilots; one ONLINE match ended at once as a draw.
+
 ## 0.5.30 – 2026-12-15
 
 - **ONLINE goes through the matchmaking server only**, as in the Armored Core 4 port 0.5.42: the form asks for the SERVER (name or

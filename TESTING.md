@@ -82,3 +82,5 @@ server. Do not attach files of the game.
 | The menus | `tools\fa_menu_suite.ps1` | the game, and nobody at the mouse |
 | Two copies on one PC | `tools\fa_mp2.ps1 -Online -Join -Ready` | the game, and the [ViGEmBus](https://github.com/nefarius/ViGEmBus) driver for its virtual controllers (the mouse stays yours) |
 | Damaged data between them | `tests/tunnel/fuzz_proxy.py`, with `-JoinPort` above | the same, and Python |
+| SYSTEM LINK as two PCs on one LAN (the game's own broadcast, no list of addresses) | `tools\test_lan.ps1` of the Armored Core 4 repository once (adds Windows' test network adapter; asks for administrator rights), then `tools\fa_mp2.ps1 -Lan -Join -Ready -Fight` | the same |
+| Two identical pilots (both copies on the same save): lobby, match, results, and ONLINE's leaderboard | `tools\fa_same_save_test.ps1 -Lan` and `tools\fa_same_save_test.ps1 -Server acmp.duckdns.org` | the same |

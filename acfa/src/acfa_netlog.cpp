@@ -278,7 +278,11 @@ REX_HOOK_RAW(sub_82963AA0) {
   }
   // (For Answer: a list of peers alone is enough. Its search carries the searcher's own address and the host answers that address
   // directly, so a player who lists the host's address in acfa_net_peers finds a match that is not on their LAN.)
-  if (to && (!REXCVAR_GET(acfa_net_ip).empty() || !Peers().empty())) {
+  // A copy with its own LAN address (acfa_net_ip, e.g. a second address on a test LAN adapter) and no peer list sends the way a PC
+  // with that address does: real broadcasts, below. Only a loopback address (127.x, which cannot broadcast) or a peer list takes
+  // this way.
+  const std::string own = REXCVAR_GET(acfa_net_ip);
+  if (to && ((!own.empty() && (ParseIp(own) >> 24) == 127) || !Peers().empty())) {
     // This copy has its own address (two copies on one PC): the SDK turns the destination of every datagram on a socket flagged for
     // broadcast into the broadcast address (the send then fails as unreachable from a loopback address), so the datagram is sent
     // straight from the host socket: to the peers instead of a broadcast, to the given address otherwise.
@@ -301,6 +305,20 @@ REX_HOOK_RAW(sub_82963AA0) {
     }
     if (dests.empty() && is_broadcast) sent = int(len);  // nobody to tell: the broadcast is "sent"
     ctx.r3.s64 = sent >= 0 ? sent : -1;
+    return;
+  }
+  if (to && !is_broadcast) {
+    // A datagram to one address goes straight from the host socket to it. The SDK's own send fails on a socket flagged for
+    // broadcast (WSAENETUNREACH, 10051: the join after a LAN search never reached the host).
+    sockaddr_in to_in{};
+    to_in.sin_family = AF_INET;
+    to_in.sin_port = htons(AddrPort(base, to));
+    std::memcpy(&to_in.sin_addr, base + to + 4, 4);
+    const int r = sendto(static_cast<SOCKET>(HostSocket(s)), reinterpret_cast<const char*>(base + buf), int(len), int(flags),
+                         reinterpret_cast<sockaddr*>(&to_in), sizeof to_in);
+    const int e = r < 0 ? WSAGetLastError() : 0;
+    ctx.r3.s64 = r;
+    if (On()) REXLOG_INFO("[acfa] net: sendto({}, {} bytes to {}) = {} (host error {}) : {}", s, len, Addr(base, to), r, e, Hex(base, buf, len));
     return;
   }
   __imp__sub_82963AA0(ctx, base);

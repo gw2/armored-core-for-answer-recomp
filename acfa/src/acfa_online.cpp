@@ -82,6 +82,7 @@ REX_EXTERN(__imp__sub_8269DE50);  // the rooms a search found, for the list (sea
 REX_EXTERN(__imp__sub_823A7268);  // the match is over: fill the MATCH RESULTS screen (scene, results, match)
 REX_EXTERN(__imp__sub_82698050);  // the match menu's session object: go online or to SYSTEM LINK (session, online)
 REX_EXTERN(__imp__sub_829B9DD0);  // the matching library: a player's gamertag (out: a std::wstring, player)
+REX_EXTERN(__imp__sub_82737308);  // XamUserGetName(user, buffer, length): the gamertag the matching library tells the others
 REX_EXTERN(__imp__sub_8239F150);  // a match's lobby: INVITE (pages)
 REX_EXTERN(__imp__sub_82361E08);  // COOPERATION's lobby: INVITE (scene)
 REX_EXTERN(__imp__sub_829BB9E8);  // a player's gamer card (player)
@@ -460,6 +461,8 @@ REX_HOOK_RAW(sub_823A7748) { Button(ctx, base, __imp__sub_823A7748, true, false)
 REX_HOOK_RAW(sub_8236B300) { Button(ctx, base, __imp__sub_8236B300, false, true); }
 REX_HOOK_RAW(sub_8236B260) { Button(ctx, base, __imp__sub_8236B260, true, true); }
 // The pilot's name, from the player's data: the other players and the matchmaking server are told it.
+std::mutex g_pilot_mutex;
+std::string g_pilot;  // the pilot's name (letters past 127 as '?')
 void TakePilotName(const uint8_t* base, uint32_t player) {
   constexpr uint32_t kPilotName = 0x7CD4;
   std::string plain;
@@ -472,6 +475,25 @@ void TakePilotName(const uint8_t* base, uint32_t player) {
   }
   AcfaServerPilotName(plain);
   tunnel::SetName(full);
+  std::lock_guard<std::mutex> lock(g_pilot_mutex);
+  g_pilot = plain;
+}
+
+// The player's gamertag, as the matching library asks for it to tell the other players: the SDK has no Xbox Live profile name, so
+// SYSTEM LINK's lobbies called every player "Unknown". It is the pilot's name instead (letters past 127 as '?').
+REX_HOOK_RAW(sub_82737308) {
+  const uint32_t buffer = ctx.r4.u32, length = ctx.r5.u32;
+  __imp__sub_82737308(ctx, base);
+  std::string name;
+  {
+    std::lock_guard<std::mutex> lock(g_pilot_mutex);
+    name = g_pilot;
+  }
+  if (name.empty() || !buffer || !length) return;
+  const uint32_t n = std::min<uint32_t>(uint32_t(name.size()), length - 1);
+  for (uint32_t i = 0; i < n; ++i) base[buffer + i] = uint8_t(name[i]);
+  base[buffer + n] = 0;
+  ctx.r3.u64 = 0;
 }
 
 // A mission taken on with a partner from the story's own mission list comes straight to the page where the room is made: the form
@@ -515,11 +537,11 @@ REX_HOOK_RAW(sub_82698050) {
 // player's address, and the connection knows the name of the pilot there.
 constexpr uint32_t kPlayerAddress = 0x30;
 REX_HOOK_RAW(sub_829B9DD0) {
-  constexpr uint32_t kLength = 0x14;
   const uint32_t out = ctx.r3.u32, player = Load32(base, ctx.r4.u32);
   const uint32_t address = player ? Load32(base, player + kPlayerAddress) : 0;
   __imp__sub_829B9DD0(ctx, base);
-  if (!g_online.load() || !address || Load32(base, out + kLength) != 0) return;
+  // (ONLINE: the name the connection knows wins over the gamertag, which is the pilot's name cut to 15 letters, below)
+  if (!g_online.load() || !address) return;
   const std::u16string name = tunnel::NameOf(address);
   if (name.empty()) return;
   const AcfaKeepRegisters keep(ctx);
@@ -665,7 +687,10 @@ REX_HOOK_RAW(sub_823A7268) {
   constexpr uint32_t kMemberFlags = 0x36, kMemberIsLocal = 0x2000;
   const uint32_t scene = ctx.r3.u32;
   __imp__sub_823A7268(ctx, base);
-  if (!g_online.load()) return;
+  if (!g_online.load()) {
+    REXLOG_INFO("[acfa] match over (SYSTEM LINK or split screen: nothing reported)");  // (what the tests wait for)
+    return;
+  }
   const uint32_t results = Load32(base, scene + kResultsScene), pilots = Load32(base, results + kPilots);
   if (pilots < 2 || pilots > 8) return;
   const AcfaKeepRegisters keep(ctx);
