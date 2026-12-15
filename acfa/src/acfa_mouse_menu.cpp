@@ -691,6 +691,16 @@ void DumpDialog(PPCContext& ctx, uint8_t* base, uint32_t dialog, int depth = 0) 
 
 }  // namespace
 
+// The title menu's dialog (NEW GAME 1F4, LOAD GAME 1F5, MULTIPLAYER 1F6): the title scene's own, at scene + 0x40, while the scene is in
+// state 8; 0 when it is not up. It is in no list of dialogs, so the state line for the test tools asks here (acfa_hooks.cpp).
+uint32_t AcfaTitleDialog(const uint8_t* base) {
+  const int64_t ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  const uint32_t scene = g_title_scene.load();
+  if (ms - g_title_seen_ms.load() >= 500 || g_title_state.load() != 8 || !Pointer(scene)) return 0;
+  const uint32_t dialog = Load32(base, scene + 0x40);
+  return Live(base, dialog) ? dialog : 0;
+}
+
 // PRESS START BUTTON is not a key message: the title scene's per-frame update
 // (sub_823E0880) looks at which pad pressed START, kept at scene + 0xCC (-1
 // while none has), and when one has, makes it the player's and goes on

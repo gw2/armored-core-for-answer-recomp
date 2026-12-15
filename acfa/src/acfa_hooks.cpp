@@ -912,6 +912,8 @@ REX_HOOK_RAW(sub_82418A18) {
   }
 }
 
+uint32_t AcfaTitleDialog(const uint8_t* base);  // acfa_mouse_menu.cpp
+
 // For the test tools (acfa_log_state): which dialog is on top and which of
 // its controls has the highlight, logged when either changes. As in Armored
 // Core 4, a dialog keeps its highlighted control at +0x68 and a control its id
@@ -919,7 +921,8 @@ REX_HOOK_RAW(sub_82418A18) {
 namespace {
 // The id of the control the top dialog has its highlight on (0: none).
 uint32_t TopDialogHighlight(const uint8_t* base, uint32_t* dialog_out = nullptr) {
-  const uint32_t dialog = AcfaTopDialog(base);
+  uint32_t dialog = AcfaTopDialog(base);
+  if (dialog < 0x10000) dialog = AcfaTitleDialog(base);  // (the title menu is in no list of dialogs)
   uint32_t id = 0;
   if (dialog >= 0x10000) {
     const uint32_t control = GuestWord(base, dialog + 0x68);
