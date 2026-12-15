@@ -87,6 +87,7 @@ repository).
 - [x] Hosting without forwarding a port: the server introduces the two players to each other, and passes the match on where that does not work (0.5.29): whole matches through the NAS both ways, two copies on one PC
 - [ ] The same between two internet connections
 - [ ] Decide where a server for everybody runs, and make its address the default
+- [ ] Server directory (2026-12-15): every matchmaking server registers with a master server, so players get an in-game list of servers without looking any address up, with each server's ping shown, to find matches on a server with a good connection for them
 
 ## Planned: co-op
 
