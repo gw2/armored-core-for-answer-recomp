@@ -3,8 +3,9 @@
 //
 // Every copy of the game gets an address that only the game sees (from 100.64.0.0/10, which is never used on the internet). The
 // game's datagrams travel inside this protocol's, through one UDP port: each player who joins has a session with the host, and the
-// host passes on what two such players have for each other. Who joins by the
-// host's address needs the host's port forwarded; through the matchmaking server nobody does (relay_core.h).
+// host passes on what two such players have for each other. The players are brought together by the matchmaking server
+// (relay_core.h), so nobody forwards a port. The games let nobody connect by address alone (tunnel.cpp gives such a copy no Trust); this
+// file still can, for its tests.
 //
 // The host's port is open to the whole internet, and the game's own network code was written for a living room. So nothing is taken
 // on trust:
@@ -15,8 +16,8 @@
 //     again is refused. JOIN and WELCOME carry the two copies' halves of a key exchange (ECDH, P-256); the keys are made of its secret
 //     and, through the matchmaking server, of a key the server gave both copies over HTTPS (Trust). Then nobody but the two copies has
 //     the keys: not who watches, not the server that passes the datagrams on, and not who sits in the middle either (that one cannot
-//     know the server's key, so WELCOME's proof fails). Between copies that found each other by address alone there is no such key:
-//     nobody who watches can read or change the match, but who was in the middle from the first datagram on could.
+//     know the server's key, so WELCOME's proof fails). (Copies that found each other by address alone would have no such key: nobody
+//     who watches could read or change the match, but who was in the middle from the first datagram on could. The games refuse that.)
 //   - A player speaks for their own address only: not for another player's, nor the host's.
 //   - Datagrams reach the game's own ports only, no larger than the game's are, so many a second and so many waiting.
 //

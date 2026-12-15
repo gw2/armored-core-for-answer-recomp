@@ -35,9 +35,6 @@ bool ServerAnswers();
 // to bring them and this copy together: not on a game thread. Their addresses, in the same order, as Where gives them (ip 0: not an id,
 // or no key).
 std::vector<Endpoint> SetRooms(const std::vector<std::string>& ids, const std::vector<std::string>& keys, uint32_t wait_ms);
-// Whether copies that find each other by address alone (no server, so no key from it) may connect. Their match is sealed all the same,
-// with keys the two work out together: see tunnel_core.h for what that does not stop.
-void AllowByAddress(bool allow);
 
 // The game is about to connect to the copy with this address: what cannot be sent to a player directly goes through it from now on.
 void Join(uint32_t address);

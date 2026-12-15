@@ -10,10 +10,10 @@
 #   tools\fa_mp2.ps1 -Mouse -Join -TypeAddress
 #                               B is started without the list of addresses to search; it sets A's address on the
 #                               System menu's NETWORK page (typed on the keyboard) before ENTER MATCH
-#   tools\fa_mp2.ps1 -Online [-Create | -Join] [-Quick] [-Server 127.0.0.1:8443#<fingerprint>]  (tests\https\local_server.py in the AC4 repository)
-#                               (-Trust: without the fingerprint, and each copy answers the question about it)
-#                               the same through ONLINE, PLAYER MATCH (B by CUSTOM MATCH, or QUICK MATCH with -Quick), without the
-#                               connect form: B searches at A's port on 127.0.0.1, or at the rooms -Server lists
+#   tools\fa_mp2.ps1 -Online -Server acmp.duckdns.org [-Create | -Join] [-Quick]
+#                               (-Trust: a server with a certificate of its own, without its fingerprint: each copy answers the question)
+#                               the same through ONLINE and the matchmaking server, the only way ONLINE connects (B by CUSTOM MATCH,
+#                               or QUICK MATCH with -Quick), without the connect form: A's room is listed, B searches the rooms listed
 #   ... -Load                   with the first saved game instead of none; -Coop: PARTNERSHIP instead (needs -Load)
 #   ... -Ready                  then READY on both: the match, or the mission, starts (-Fight: both pads forward and firing)
 #   ... -Mouse                  the old way, with the mouse, for tests of the mouse: do not touch it meanwhile
@@ -120,12 +120,9 @@ if (-not (Test-Path "$dirA\B13EBABEBABEBABE")) {
 if ($Online) {
     $peers = @()
     Remove-Item "$dirA\online.txt", "$profB\online.txt" -ErrorAction SilentlyContinue
-    "mode=$(if ($Server) { 2 } else { 0 })`naddress=127.0.0.1`nport=5003`nserver=$Server`nlist=$(if ($Server) { 1 } else { 0 })" |
-        Set-Content "$dirA\online.txt", "$profB\online.txt" -Encoding ascii
-    # -JoinPort: B searches by address at another port (tests\tunnel\fuzz_proxy.py in between)
-    if ($JoinPort -ne 5003) { "mode=0`naddress=127.0.0.1`nport=$JoinPort`nserver=`nlist=0" | Set-Content "$profB\online.txt" -Encoding ascii }
+    if (-not $Server) { throw 'ONLINE goes through a matchmaking server: give -Server' }
+    "port=5003`nserver=$Server" | Set-Content "$dirA\online.txt", "$profB\online.txt" -Encoding ascii
     $both = @("--acfa_online_ask=$(if ($Ask) { 'true' } else { 'false' })")
-    if (-not $Server) { $both += '--acfa_online_bind=127.0.0.1' }   # (through a server the two are brought together over the real network)
     $onlineA = $both + '--acfa_online_name=PilotA'
     $onlineB = $both + '--acfa_online_name=PilotB'
 }

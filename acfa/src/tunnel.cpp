@@ -35,7 +35,6 @@ bool g_partner = false;
 std::u16string g_name;
 std::atomic<bool> g_open{false};
 bool g_never_direct = false;
-bool g_by_address = true;
 
 uint64_t Now() {
   return uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
@@ -135,9 +134,9 @@ bool Open(const Game& game, uint16_t port, const std::string& bind_to, std::stri
   g_paths = std::make_unique<Paths>([s](const Endpoint& to, const uint8_t* p, size_t n) { SendTo(s, to, p, n); }, Random,
                                     [](const std::string& text) { REXLOG_INFO("[tunnel] {}", text); });
   if (g_never_direct) g_paths->NeverDirect();
-  // Through the server only with its key; by address as allowed.
+  // Only who the server brought, with the key it gave: nobody connects to a copy by its address.
   g_core->SetKeys([](const Endpoint& at) -> Core::Trust {
-    if (!Paths::IsStandIn(at)) return {g_by_address, std::nullopt};
+    if (!Paths::IsStandIn(at)) return {false, std::nullopt};
     const auto key = g_paths ? g_paths->KeyOf(at) : std::nullopt;
     return {key.has_value(), key};
   });
@@ -262,11 +261,6 @@ std::vector<Endpoint> SetRooms(const std::vector<std::string>& ids, const std::v
     if (e.ip) hosts.push_back(e);
   SetHosts(std::move(hosts));
   return out;
-}
-
-void AllowByAddress(bool allow) {
-  std::lock_guard<std::mutex> lock(g_mutex);
-  g_by_address = allow;
 }
 
 void Join(uint32_t address) {
