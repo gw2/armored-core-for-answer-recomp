@@ -9,10 +9,10 @@ call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
 set "PATH=%VS%\VC\Tools\Llvm\x64\bin;%PATH%"
 set "OUT=%ROOT%\acfa\out\test"
 if not exist "%OUT%" mkdir "%OUT%"
-clang++ -std=c++23 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I "%ROOT%\acfa\src" "%ROOT%\tests\tunnel\test_core.cpp" "%ROOT%\acfa\src\tunnel_core.cpp" -o "%OUT%\test_core.exe" || exit /b 1
+clang++ -std=c++23 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I "%ROOT%\acfa\src" "%ROOT%\tests\tunnel\test_core.cpp" "%ROOT%\acfa\src\tunnel_core.cpp" "%ROOT%\acfa\src\match_crypto.cpp" -lbcrypt -o "%OUT%\test_core.exe" || exit /b 1
 for /f "delims=" %%i in ('clang++ -print-runtime-dir') do set "PATH=%%i;%PATH%"
 "%OUT%\test_core.exe"
 if errorlevel 1 exit /b 1
-clang++ -std=c++23 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I "%ROOT%\acfa\src" "%ROOT%\tests\tunnel\test_relay.cpp" "%ROOT%\acfa\src\tunnel_core.cpp" "%ROOT%\acfa\src\relay_core.cpp" -o "%OUT%\test_relay.exe" || exit /b 1
+clang++ -std=c++23 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I "%ROOT%\acfa\src" "%ROOT%\tests\tunnel\test_relay.cpp" "%ROOT%\acfa\src\tunnel_core.cpp" "%ROOT%\acfa\src\match_crypto.cpp" "%ROOT%\acfa\src\relay_core.cpp" -lbcrypt -o "%OUT%\test_relay.exe" || exit /b 1
 "%OUT%\test_relay.exe"
 exit /b %ERRORLEVEL%

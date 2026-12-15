@@ -35,6 +35,7 @@ bool g_partner = false;
 std::u16string g_name;
 std::atomic<bool> g_open{false};
 bool g_never_direct = false;
+bool g_by_address = true;
 
 uint64_t Now() {
   return uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
@@ -134,6 +135,12 @@ bool Open(const Game& game, uint16_t port, const std::string& bind_to, std::stri
   g_paths = std::make_unique<Paths>([s](const Endpoint& to, const uint8_t* p, size_t n) { SendTo(s, to, p, n); }, Random,
                                     [](const std::string& text) { REXLOG_INFO("[tunnel] {}", text); });
   if (g_never_direct) g_paths->NeverDirect();
+  // Through the server only with its key; by address as allowed.
+  g_core->SetKeys([](const Endpoint& at) -> Core::Trust {
+    if (!Paths::IsStandIn(at)) return {g_by_address, std::nullopt};
+    const auto key = g_paths ? g_paths->KeyOf(at) : std::nullopt;
+    return {key.has_value(), key};
+  });
   g_core->SetPartner(g_partner);
   g_core->SetName(g_name, Now());
   g_socket = s;
@@ -173,8 +180,13 @@ void SetHosts(std::vector<Endpoint> hosts) {
   if (g_core) g_core->SetHosts(std::move(hosts), Now());
 }
 
-bool UseServer(const std::string& base, const std::string& token) {
+bool UseServer(const std::string& base, const std::string& token, const std::string& room_key) {
   const auto key = Paths::TokenFrom(token);
+  const auto room = Paths::KeyFrom(room_key);
+  if (!room_key.empty() && !room) {
+    REXLOG_WARN("[tunnel] the server's key of this room cannot be read");
+    return false;
+  }
   std::string host = base.substr(base.find("://") == std::string::npos ? 0 : base.find("://") + 3);
   host = host.substr(0, host.find('/'));
   std::string port = "443";
@@ -204,7 +216,7 @@ bool UseServer(const std::string& base, const std::string& token) {
   sockaddr_in bound{};
   length = sizeof bound;
   getsockname(g_socket, reinterpret_cast<sockaddr*>(&bound), &length);
-  g_paths->UseServer({ntohl(to.sin_addr.s_addr), ntohs(to.sin_port)}, *key, {ntohl(me.sin_addr.s_addr), ntohs(bound.sin_port)}, Now());
+  g_paths->UseServer({ntohl(to.sin_addr.s_addr), ntohs(to.sin_port)}, *key, {ntohl(me.sin_addr.s_addr), ntohs(bound.sin_port)}, Now(), room);
   return true;
 }
 
@@ -218,15 +230,20 @@ bool ServerAnswers() {
   return g_paths && g_paths->known();
 }
 
-std::vector<Endpoint> SetRooms(const std::vector<std::string>& ids, uint32_t wait_ms) {
-  std::vector<Paths::Match> rooms;
+std::vector<Endpoint> SetRooms(const std::vector<std::string>& ids, const std::vector<std::string>& keys, uint32_t wait_ms) {
+  std::vector<std::pair<Paths::Match, crypto::Key>> rooms;
   std::vector<Endpoint> out(ids.size());
   std::vector<size_t> which;
-  for (size_t i = 0; i < ids.size(); ++i)
-    if (const auto room = Paths::MatchFrom(ids[i])) {
-      rooms.push_back(*room);
+  for (size_t i = 0; i < ids.size(); ++i) {
+    const auto room = Paths::MatchFrom(ids[i]);
+    const auto key = i < keys.size() ? Paths::KeyFrom(keys[i]) : std::nullopt;
+    if (room && key) {
+      rooms.push_back({*room, *key});
       which.push_back(i);
+    } else if (room) {
+      REXLOG_WARN("[tunnel] room {}: the server gave no key for it (a server older than this game?)", ids[i]);
     }
+  }
   {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_paths) return out;
@@ -245,6 +262,11 @@ std::vector<Endpoint> SetRooms(const std::vector<std::string>& ids, uint32_t wai
     if (e.ip) hosts.push_back(e);
   SetHosts(std::move(hosts));
   return out;
+}
+
+void AllowByAddress(bool allow) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  g_by_address = allow;
 }
 
 void Join(uint32_t address) {

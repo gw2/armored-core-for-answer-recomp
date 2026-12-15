@@ -8,16 +8,26 @@
 namespace tunnel {
 namespace {
 
-enum Type : uint8_t { kHello = 1, kChallenge, kJoin, kWelcome, kRefused, kData, kName, kRoom, kAlive, kBye };
+enum Type : uint8_t { kHello = 1, kChallenge, kJoin, kWelcome, kRefused, kSealed };
+enum Inner : uint8_t { kData = 6, kName, kRoom, kAlive, kBye };
 enum Reason : uint8_t { kFull = 1, kAddressTaken };
 constexpr uint8_t kPartnerFlag = 1;
 
 constexpr size_t kStart = 5;                       // letters, type
 constexpr size_t kNonceAt = kStart, kCookieAt = kNonceAt + 8;
-constexpr size_t kChallengeSize = kCookieAt + 16, kJoinSize = kChallengeSize + 4, kWelcomeSize = kJoinSize, kRefusedSize = kCookieAt + 1;
+constexpr size_t kChallengeSize = kCookieAt + 16, kRefusedSize = kCookieAt + 1;
+constexpr size_t kAddressAt = kChallengeSize, kShareAt = kAddressAt + 4, kProofAt = kShareAt + 64, kWelcomeSize = kProofAt + 16;
 constexpr size_t kSecretAt = kStart, kBody = kSecretAt + 16;
+constexpr size_t kNumberAt = kBody, kSealedHeader = kNumberAt + 8, kSmallestSealed = kSealedHeader + 1 + crypto::kTagSize;
+// (what is opened is laid out as if it had come so: the letters, the inner type, the session, and what it carries from kBody on)
 constexpr size_t kDataHeader = kBody + 13, kNameHeader = kBody + 5, kRoomSize = kBody + 1;
-static_assert(kChallengeSize < kHelloSize && kWelcomeSize <= kJoinSize);
+static_assert(kChallengeSize < kHelloSize && kWelcomeSize <= kJoinSize && kShareAt + 64 <= kJoinSize);
+
+uint64_t Get64(const uint8_t* p) {
+  uint64_t v = 0;
+  for (int i = 0; i < 8; ++i) v = v << 8 | p[i];
+  return v;
+}
 
 uint32_t Get32(const uint8_t* p) { return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | p[3]; }
 uint16_t Get16(const uint8_t* p) { return uint16_t((p[0] << 8) | p[1]); }
@@ -133,11 +143,33 @@ void Core::Try(const Endpoint& at, Call& call, uint64_t now) {
   if (call.challenged) {
     d.insert(d.end(), call.cookie.begin(), call.cookie.end());
     d.resize(kJoinSize);
-    Put32(&d[kChallengeSize], address_);
+    Put32(&d[kAddressAt], address_);
+    std::copy(call.exchange->share().begin(), call.exchange->share().end(), d.begin() + kShareAt);
   } else {
     d.resize(kHelloSize);
   }
   send_(at, d.data(), d.size());
+}
+
+std::optional<std::pair<crypto::Key, crypto::Key>> Core::Keys(const crypto::Exchange& mine, const uint8_t* theirs, const Trust& trust,
+                                                              const Nonce& nonce, const uint8_t* joiner_share, const uint8_t* host_share,
+                                                              uint32_t joiner, uint32_t host, const Secret& secret) const {
+  const std::optional<crypto::Key> shared = mine.Agree(theirs);
+  if (!shared) return std::nullopt;
+  static constexpr char kWhat[] = "ONLINE keys";
+  std::vector<uint8_t> info(kWhat, kWhat + sizeof kWhat - 1);
+  info.insert(info.end(), game_.letters.begin(), game_.letters.end());
+  info.insert(info.end(), nonce.begin(), nonce.end());
+  info.insert(info.end(), joiner_share, joiner_share + 64);
+  info.insert(info.end(), host_share, host_share + 64);
+  for (uint32_t a : {joiner, host})
+    for (int i = 0; i < 4; ++i) info.push_back(uint8_t(a >> (24 - 8 * i)));
+  info.insert(info.end(), secret.begin(), secret.end());
+  const std::vector<uint8_t> k = crypto::Hkdf(trust.key.value_or(crypto::Key{}), shared->data(), shared->size(), info, 64);
+  std::pair<crypto::Key, crypto::Key> out;
+  std::copy(k.begin(), k.begin() + 32, out.first.begin());
+  std::copy(k.begin() + 32, k.end(), out.second.begin());
+  return out;
 }
 
 void Core::OnHello(const uint8_t* p, size_t size, const Endpoint& at, uint64_t now) {
@@ -164,35 +196,47 @@ void Core::OnJoin(const uint8_t* p, size_t size, const Endpoint& at, uint64_t no
   Nonce nonce;
   std::memcpy(nonce.data(), p + kNonceAt, nonce.size());
   if (!CookieIsGood(at, nonce, p + kCookieAt, now)) return;
-  const uint32_t address = Get32(p + kChallengeSize);
+  const Trust trust = keys_ ? keys_(at) : Trust{};
+  if (!trust.allowed) return;
+  const uint32_t address = Get32(p + kAddressAt);
   if (!IsAddress(address)) return;
   if (address == address_) return Refuse(at, nonce, kAddressTaken);
   if (const auto it = ByAddress(address); it != sessions_.end()) {
-    if (it->second.at == at && it->second.nonce == nonce) return Welcome(it->first, it->second);  // (the first WELCOME was lost)
+    if (it->second.at == at && it->second.nonce == nonce && crypto::Same(it->second.share.data(), p + kShareAt, 64))
+      return Welcome(it->first, it->second);  // (the first WELCOME was lost)
     if (it->second.at.ip != at.ip) return Refuse(at, nonce, kAddressTaken);
     sessions_.erase(it);  // the same player again, whose goodbye was lost
   }
   const auto same = std::count_if(sessions_.begin(), sessions_.end(), [&](const auto& s) { return s.second.at.ip == at.ip; });
   if (sessions_.size() >= kMostSessions || size_t(same) >= kMostSessionsPerIp) return Refuse(at, nonce, kFull);
+  const crypto::Exchange mine;
   Secret secret;
   random_(secret.data(), secret.size());
+  if (!mine.ok() || sessions_.contains(secret)) return;
+  const auto keys = Keys(mine, p + kShareAt, trust, nonce, p + kShareAt, mine.share().data(), address, address_, secret);
+  if (!keys) return;  // (not a point of the curve)
+  auto out = std::make_unique<crypto::Aead>(keys->second), in = std::make_unique<crypto::Aead>(keys->first);
+  std::vector<uint8_t> welcome = Start(kWelcome);
+  welcome.insert(welcome.end(), nonce.begin(), nonce.end());
+  welcome.insert(welcome.end(), secret.begin(), secret.end());
+  welcome.resize(kWelcomeSize);
+  Put32(&welcome[kAddressAt], address_);
+  std::copy(mine.share().begin(), mine.share().end(), welcome.begin() + kShareAt);
+  if (!out->ok() || !in->ok() || !out->Seal(0, welcome.data(), kProofAt, nullptr, 0, &welcome[kProofAt])) return;
   Session& s = sessions_[secret];
   s.at = at;
   s.nonce = nonce;
   s.address = address;
   s.heard = s.told = now;
-  log_(AddressText(address) + " is at " + Text(at));
+  s.out = std::move(out);
+  s.in = std::move(in);
+  std::memcpy(s.share.data(), p + kShareAt, 64);
+  s.welcome = std::move(welcome);
+  log_(AddressText(address) + " is at " + Text(at) + (trust.key ? " (keys through the server)" : " (keys of its own)"));
   Welcome(secret, s);
 }
 
-void Core::Welcome(const Secret& secret, const Session& s) {
-  std::vector<uint8_t> d = Start(kWelcome);
-  d.insert(d.end(), s.nonce.begin(), s.nonce.end());
-  d.insert(d.end(), secret.begin(), secret.end());
-  d.resize(kWelcomeSize);
-  Put32(&d[kChallengeSize], address_);
-  send_(s.at, d.data(), d.size());
-}
+void Core::Welcome(const Secret&, const Session& s) { send_(s.at, s.welcome.data(), s.welcome.size()); }
 
 void Core::Refuse(const Endpoint& at, const Nonce& nonce, uint8_t reason) {
   std::vector<uint8_t> d = Start(kRefused);
@@ -204,19 +248,33 @@ void Core::Refuse(const Endpoint& at, const Nonce& nonce, uint8_t reason) {
 void Core::OnWelcome(const uint8_t* p, size_t size, const Endpoint& at, uint64_t now) {
   const auto it = calls_.find(at);
   if (size != kWelcomeSize || it == calls_.end() || !it->second.challenged || std::memcmp(it->second.nonce.data(), p + kNonceAt, 8) != 0) return;
-  const uint32_t address = Get32(p + kChallengeSize);
+  const uint32_t address = Get32(p + kAddressAt);
   if (!IsAddress(address) || address == address_ || ByAddress(address) != sessions_.end()) return;
+  const Trust trust = keys_ ? keys_(at) : Trust{};
+  if (!trust.allowed) return;
   Secret secret;
   std::memcpy(secret.data(), p + kCookieAt, secret.size());
+  if (sessions_.contains(secret)) return;
+  const crypto::Exchange& mine = *it->second.exchange;
+  const auto keys = Keys(mine, p + kShareAt, trust, it->second.nonce, mine.share().data(), p + kShareAt, address_, address, secret);
+  if (!keys) return;
+  auto out = std::make_unique<crypto::Aead>(keys->first), in = std::make_unique<crypto::Aead>(keys->second);
+  // (who does not have the keys cannot make the proof: a WELCOME made up on the way, or by the middle of a server's match, is no answer)
+  if (!in->Open(0, p, kProofAt, p + kProofAt, crypto::kTagSize, nullptr) || !out->ok()) {
+    log_(Text(at) + " answered without the right keys");
+    return;
+  }
   Session& s = sessions_[secret];
   s = {};
   s.at = at;
   s.nonce = it->second.nonce;
   s.address = address;
   s.heard = now;
+  s.out = std::move(out);
+  s.in = std::move(in);
   const std::vector<uint8_t> search = std::move(it->second.search);
   calls_.erase(it);
-  log_("connected to " + AddressText(address) + " at " + Text(at));
+  log_("connected to " + AddressText(address) + " at " + Text(at) + (trust.key ? " (keys through the server)" : " (keys of its own)"));
   TellNames(secret, s, now);
   if (!search.empty()) Tell(secret, s, search, now);
 }
@@ -230,10 +288,35 @@ void Core::OnRefused(const uint8_t* p, size_t size, const Endpoint& at) {
 
 // --- between copies that know each other --------------------------------------------------------------------------------------------
 
+std::vector<uint8_t> Core::Seal(const Secret& secret, Session& s, const std::vector<uint8_t>& d) {
+  // d is laid out as an opened one: sealed, it is the letters, SEALED, the session, the number, and its type and body under the key
+  std::vector<uint8_t> out(d.begin(), d.begin() + kStart);
+  out[4] = kSealed;
+  out.insert(out.end(), secret.begin(), secret.end());
+  out.resize(kSealedHeader);
+  const uint64_t number = ++s.sent;
+  for (int i = 0; i < 8; ++i) out[kNumberAt + i] = uint8_t(number >> (56 - 8 * i));
+  std::vector<uint8_t> plain(1, d[4]);
+  plain.insert(plain.end(), d.begin() + kBody, d.end());
+  out.resize(kSealedHeader + plain.size() + crypto::kTagSize);
+  if (!s.out || !s.out->Seal(number, out.data(), kSealedHeader, plain.data(), plain.size(), &out[kSealedHeader])) return {};
+  return out;
+}
+
 void Core::Tell(const Secret& secret, Session& s, std::vector<uint8_t> d, uint64_t now) {
-  std::copy(secret.begin(), secret.end(), d.begin() + kSecretAt);
+  const std::vector<uint8_t> out = Seal(secret, s, d);
+  if (out.empty()) return;
   s.told = now;
-  send_(s.at, d.data(), d.size());
+  send_(s.at, out.data(), out.size());
+}
+
+std::vector<uint8_t> Core::SealedFor(uint32_t address, uint8_t type, const std::vector<uint8_t>& body, uint64_t) {
+  const auto it = ByAddress(address);
+  if (it == sessions_.end()) return {};
+  std::vector<uint8_t> d = Start(type);
+  d.resize(kBody);
+  d.insert(d.end(), body.begin(), body.end());
+  return Seal(it->first, it->second, d);
 }
 
 void Core::TellName(const Secret& secret, Session& s, uint32_t address, const std::u16string& name, uint64_t now) {
@@ -322,12 +405,27 @@ void Core::Arrived(const uint8_t* p, size_t size, const Endpoint& at, uint64_t n
     case kRefused: return OnRefused(p, size, at);
     default: break;
   }
-  if (size < kBody) return;
+  if (p[4] != kSealed || size < kSmallestSealed || size > kSealedHeader + 1 + kDataHeader - kBody + kMostData + crypto::kTagSize) return;
   Secret secret;
   std::memcpy(secret.data(), p + kSecretAt, secret.size());
   const auto it = sessions_.find(secret);
   if (it == sessions_.end()) return;
   Session& s = it->second;
+  const uint64_t number = Get64(p + kNumberAt);
+  std::array<uint8_t, 1 + kDataHeader - kBody + kMostData> plain;
+  if (!s.in || !s.replay.Fresh(number) ||  // (sent again, or too old to tell)
+      !s.in->Open(number, p, kSealedHeader, p + kSealedHeader, size - kSealedHeader, plain.data())) {  // changed, or not theirs
+    ++refused_;
+    return;
+  }
+  s.replay.Take(number);
+  std::vector<uint8_t> opened(kBody + size - kSmallestSealed);
+  std::memcpy(opened.data(), p, kStart);
+  opened[4] = plain[0];
+  std::memcpy(&opened[kSecretAt], secret.data(), secret.size());
+  std::memcpy(opened.data() + kBody, plain.data() + 1, opened.size() - kBody);
+  p = opened.data();
+  size = opened.size();
   if (s.second != now / 1000) {
     s.second = now / 1000;
     s.count = 0;
@@ -349,11 +447,17 @@ void Core::Arrived(const uint8_t* p, size_t size, const Endpoint& at, uint64_t n
       log_(AddressText(s.address) + " is gone");
       sessions_.erase(it);
       return;
-    default: return;  // ALIVE
+    default: return;  // ALIVE (and what means nothing yet)
   }
 }
 
 void Core::Tick(uint64_t now) {
+  if (refused_ != refused_told_ && now - refused_at_ >= 10000) {
+    log_(std::to_string(refused_ - refused_told_) + " sealed datagrams refused (changed on the way, sent again, or without the keys), " +
+         std::to_string(refused_) + " in all");
+    refused_told_ = refused_;
+    refused_at_ = now;
+  }
   for (auto it = sessions_.begin(); it != sessions_.end();) {
     if (now - it->second.heard > kQuietMs) {
       log_(AddressText(it->second.address) + " is no longer heard from");
@@ -402,7 +506,10 @@ void Core::SetHosts(std::vector<Endpoint> hosts, uint64_t now) {
     if (at.ip == 0 || at.port == 0 || calls_.contains(at)) continue;
     if (std::any_of(sessions_.begin(), sessions_.end(), [&](const auto& s) { return s.second.at == at; })) continue;
     if (calls_.size() >= kMostSessions) break;
+    auto exchange = std::make_shared<crypto::Exchange>();
+    if (!exchange->ok()) break;
     Call& call = calls_[at];
+    call.exchange = std::move(exchange);
     random_(call.nonce.data(), call.nonce.size());
     call.wanted = now;
     Try(at, call, now);

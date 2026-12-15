@@ -210,7 +210,7 @@ void Ready(const Step& step) {
 
 // The game's ports: 10001 to 10003 for searches and joining, the 6000s in a match.
 bool OpenTunnel(uint16_t port, std::string* error) {
-  static const tunnel::Game game{{'A', 'F', 'T', '3'}, {10001, 10002, 10003, 6001, 6003, 6004, 6005}};
+  static const tunnel::Game game{{'A', 'F', 'T', '4'}, {10001, 10002, 10003, 6001, 6003, 6004, 6005}};
   tunnel::NeverDirect(!REXCVAR_GET(acfa_online_direct));
   return tunnel::Open(game, port, REXCVAR_GET(acfa_online_bind), error);
 }

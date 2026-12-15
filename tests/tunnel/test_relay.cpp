@@ -2,6 +2,7 @@
 // stand-in for server/ac4_relay.py (test_relay.py has the real one). No sockets, no game. tools\test_tunnel.bat builds and runs it.
 
 #include <cstdio>
+#include <functional>
 #include <cstring>
 #include <deque>
 #include <memory>
@@ -37,6 +38,10 @@ enum class Router {
 
 const Endpoint kServer{0xC6336401, 443};
 const std::array<uint8_t, 6> kRoom{1, 2, 3, 4, 5, 6};
+// What the server gives over HTTPS: the host the room's key, the player the match's key (HMAC of the room's key and the player's id).
+const crypto::Key kRoomKey = [] { crypto::Key k; k.fill(0x5A); return k; }();
+const std::array<uint8_t, 16> kPlayerId = [] { std::array<uint8_t, 16> k; k.fill(0x1D); return k; }();
+crypto::Key MatchKey() { return crypto::Hmac(kRoomKey.data(), kRoomKey.size(), kPlayerId.data(), kPlayerId.size()); }
 
 struct Net {
   uint64_t now = 100000;
@@ -107,7 +112,7 @@ struct Server {
   std::vector<uint8_t> key[2] = {std::vector<uint8_t>(16, 0xA0), std::vector<uint8_t>(16, 0xA1)};
 
   void Send(uint8_t type, const std::vector<uint8_t>& body, const Endpoint& to) {
-    std::vector<uint8_t> d{'A', 'C', 'N', '1', type};
+    std::vector<uint8_t> d{'A', 'C', 'N', '2', type};
     d.insert(d.end(), body.begin(), body.end());
     net.wire.push_back({kServer, to, d});
   }
@@ -117,7 +122,8 @@ struct Server {
     d.insert(d.end(), kRoom.begin(), kRoom.end());
     Put32(d, 7);
     d.insert(d.end(), key[side].begin(), key[side].end());
-    d.insert(d.end(), 16, 0xBB);
+    if (side == 1) d.insert(d.end(), kPlayerId.begin(), kPlayerId.end());
+    else d.insert(d.end(), 16, 0);
     d.push_back(uint8_t(side));
     PutAt(d, at[1 - side]);
     PutAt(d, {});
@@ -177,6 +183,10 @@ struct Player {
                                     else out(to, p, size);
                                   },
                                   Random, [](const std::string&) {});
+    core->SetKeys([this](const Endpoint& at) -> Core::Trust {
+      const auto key = paths->KeyOf(at);
+      return {key.has_value(), key};
+    });
     box->in = [this](const Datagram& d) {
       Endpoint from;
       const uint8_t* inner;
@@ -186,7 +196,7 @@ struct Player {
     };
     Paths::Token token;
     token.fill(hosting ? 1 : 2);
-    paths->UseServer(kServer, token, box->inside, net.now);
+    paths->UseServer(kServer, token, box->inside, net.now, hosting ? std::optional<crypto::Key>(kRoomKey) : std::nullopt);
   }
 };
 
@@ -200,7 +210,7 @@ struct Match {
     net.lose = lose;
     net.server = [this](const Datagram& d) { server.In(d); };
     Run(300);
-    room = player.paths->Call({kRoom}, net.now)[0];
+    room = player.paths->Call({{kRoom, MatchKey()}}, net.now)[0];
     player.core->SetHosts({room}, net.now);
   }
   void Run(uint64_t ms) {
@@ -306,7 +316,7 @@ void TestStrangers() {
   const Endpoint evil{0xC0000207, 666};
   size_t answers = 0;
   for (int i = 0; i < 20000; ++i) {
-    std::vector<uint8_t> d{'A', 'C', 'N', '1', uint8_t(g_rng() % 11)};
+    std::vector<uint8_t> d{'A', 'C', 'N', '2', uint8_t(g_rng() % 11)};
     const size_t size = g_rng() % 120;
     for (size_t k = 0; k < size; ++k) d.push_back(uint8_t(g_rng()));
     const size_t before = m.net.wire.size();
@@ -320,14 +330,79 @@ void TestStrangers() {
   m.Run(500);
   CHECK(m.Direct() && m.Talks());
   // an answer to a PUNCH that was never asked, with the right key (a traffic log of an old match): the number is wrong
-  std::vector<uint8_t> d{'A', 'C', 'N', '1', 8};
-  d.insert(d.end(), 16, 0xBB);
+  std::vector<uint8_t> d{'A', 'C', 'N', '2', 8};
+  {
+    const char what[] = "ONLINE punch";
+    const crypto::Key mk = MatchKey(), punch = crypto::Hmac(mk.data(), mk.size(), reinterpret_cast<const uint8_t*>(what), sizeof what - 1);
+    d.insert(d.end(), punch.begin(), punch.begin() + 16);
+  }
   d.insert(d.end(), {0, 1, 0xFF, 0, 0, 0});
   m.host.box->in({evil, m.host.box->inside, d});
   CHECK(m.Talks());
 }
 
+// The server passes the match on but cannot read it, nor change it, nor play a third side in it.
+void TestServerCannotRead() {
+  std::printf("the server passes the match on and cannot read or change it\n");
+  Match m(Router::kBlocked, Router::kBlocked);
+  m.Run(1500);
+  std::vector<std::vector<uint8_t>> passed;
+  m.net.server = [&](const Datagram& d) {
+    if (d.data.size() > 21 && d.data[4] == 6) passed.push_back(d.data);
+    m.server.In(d);
+  };
+  const char* secret_text = "orders for the second wave";
+  m.player.core->SendData(6001, m.host.core->address(), 6001, reinterpret_cast<const uint8_t*>(secret_text), std::strlen(secret_text), m.net.now);
+  m.net.Deliver();
+  Packet got;
+  CHECK(m.host.core->Receive(6001, &got) && got.data.size() == std::strlen(secret_text));
+  CHECK(!passed.empty());
+  for (const auto& d : passed)
+    for (size_t i = 0; i + 6 <= d.size(); ++i) CHECK(std::memcmp(d.data() + i, "orders", 6) != 0);
+  // a server that changes what it passes on: nothing arrives
+  m.net.server = [&](const Datagram& d) {
+    Datagram changed = d;
+    if (changed.data.size() > 60 && changed.data[4] == 6) changed.data[50] ^= 4;
+    m.server.In(changed);
+  };
+  m.player.core->SendData(6001, m.host.core->address(), 6001, reinterpret_cast<const uint8_t*>("x"), 1, m.net.now);
+  m.net.Deliver();
+  CHECK(!m.host.core->Receive(6001, &got));
+}
+
+// A player without the right key for the room (an old list, a made-up one) does not get into the match.
+void TestWrongKey() {
+  std::printf("a player with a wrong key gets no session\n");
+  Net net;
+  Server server{net, {}};
+  net.server = [&](const Datagram& d) { server.In(d); };
+  Player host(net, Router::kNone, 0xCB007101, true), player(net, Router::kNone, 0xCB007202, false);
+  crypto::Key wrong = MatchKey();
+  wrong[0] ^= 1;
+  const Endpoint room = player.paths->Call({{kRoom, wrong}}, net.now)[0];
+  player.core->SetHosts({room}, net.now);
+  for (int i = 0; i < 60; ++i) {
+    net.now += 100;
+    for (Player* p : {&host, &player}) {
+      p->paths->Tick(net.now);
+      p->core->Tick(net.now);
+    }
+    const uint8_t q[1] = {'?'};
+    if (i % 10 == 0) player.core->SendData(5003, kBroadcast, 5003, q, 1, net.now);
+    net.Deliver();
+  }
+  // (the host cannot tell at JOIN: its WELCOME's proof is what fails, at the player's. Nothing the player sends opens at the host.)
+  Packet got;
+  CHECK(player.core->sessions() == 0 && !host.core->Receive(5003, &got));
+  for (int i = 0; i < 400; ++i) {
+    net.now += 100;
+    host.core->Tick(net.now);
+  }
+  CHECK(host.core->sessions() == 0);
+}
+
 void TestIds() {
+  CHECK(!Paths::KeyFrom(std::string(63, 'a')) && Paths::KeyFrom(std::string(64, 'a')));
   CHECK(!Paths::TokenFrom("") && !Paths::TokenFrom(std::string(32, 'g')) && Paths::TokenFrom(std::string(32, 'a')));
   CHECK(!Paths::MatchFrom("0102030405") && Paths::MatchFrom("0102030405ff"));
   CHECK(Paths::IsStandIn({1, 1}) && !Paths::IsStandIn({0, 1}) && !Paths::IsStandIn({0x7F000001, 1}));
@@ -343,6 +418,8 @@ int main() {
   TestServerGone();
   TestHostLate();
   TestStrangers();
+  TestServerCannotRead();
+  TestWrongKey();
   std::printf(g_failed ? "%d FAILED\n" : "all passed\n", g_failed);
   return g_failed ? 1 : 0;
 }

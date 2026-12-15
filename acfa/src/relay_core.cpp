@@ -8,7 +8,7 @@
 namespace tunnel {
 namespace {
 
-constexpr char kMagic[4] = {'A', 'C', 'N', '1'};
+constexpr char kMagic[4] = {'A', 'C', 'N', '2'};  // (2: the match's keys come from the server over HTTPS)
 enum Type : uint8_t { kHere = 1, kCookie, kSeen, kCall, kPeer, kPass, kNo, kPunch, kDirect };
 constexpr size_t kStart = 5, kHereSize = 64, kCallSize = 96;
 constexpr size_t kCookieSize = kStart + 16, kSeenSize = kStart + 14, kPeerSize = kStart + 71, kPassHeader = kStart + 16, kNoSize = kStart + 23;
@@ -56,6 +56,23 @@ std::optional<std::array<uint8_t, N>> FromHex(const std::string& hex) {
 
 std::optional<Paths::Token> Paths::TokenFrom(const std::string& hex) { return FromHex<16>(hex); }
 std::optional<Paths::Match> Paths::MatchFrom(const std::string& hex) { return FromHex<6>(hex); }
+std::optional<crypto::Key> Paths::KeyFrom(const std::string& hex) { return FromHex<32>(hex); }
+
+namespace {
+Paths::Token PunchKey(const crypto::Key& match_key) {
+  static constexpr char kWhat[] = "ONLINE punch";
+  const crypto::Key k = crypto::Hmac(match_key.data(), match_key.size(), reinterpret_cast<const uint8_t*>(kWhat), sizeof kWhat - 1);
+  Paths::Token out;
+  std::copy(k.begin(), k.begin() + out.size(), out.begin());
+  return out;
+}
+}  // namespace
+
+std::optional<crypto::Key> Paths::KeyOf(const Endpoint& e) const {
+  const auto it = paths_.find(e.ip);
+  if (!IsStandIn(e) || it == paths_.end() || !it->second.keyed) return std::nullopt;
+  return it->second.match_key;
+}
 
 std::vector<uint8_t> Paths::Start(uint8_t type) const {
   std::vector<uint8_t> d(kMagic, kMagic + 4);
@@ -69,7 +86,8 @@ uint32_t Paths::NewStandIn() {
   return last_;
 }
 
-void Paths::UseServer(const Endpoint& server, const Token& token, const Endpoint& local, uint64_t now) {
+void Paths::UseServer(const Endpoint& server, const Token& token, const Endpoint& local, uint64_t now, const std::optional<crypto::Key>& room_key) {
+  room_key_ = room_key;
   if (server == server_ && token == token_) return;
   if (!(server == server_)) paths_.clear();  // (channels of another server)
   server_ = server;
@@ -92,9 +110,9 @@ void Paths::Here(uint64_t now) {
   send_(server_, d.data(), d.size());
 }
 
-std::vector<Endpoint> Paths::Call(const std::vector<Match>& rooms, uint64_t now) {
+std::vector<Endpoint> Paths::Call(const std::vector<std::pair<Match, crypto::Key>>& rooms, uint64_t now) {
   std::vector<Endpoint> out;
-  for (const Match& m : rooms) {
+  for (const auto& [m, match_key] : rooms) {
     auto it = std::find_if(paths_.begin(), paths_.end(), [&](const auto& p) { return p.second.called && p.second.match == m; });
     if (it == paths_.end()) {
       if (paths_.size() >= kMostPaths) break;
@@ -102,8 +120,17 @@ std::vector<Endpoint> Paths::Call(const std::vector<Match>& rooms, uint64_t now)
       it->second.match = m;
       it->second.called = true;
     }
-    it->second.refused = false;
-    it->second.used = now;
+    Path& path = it->second;
+    if (!path.keyed || path.match_key != match_key) {  // (a list from a server started again: what was found with the old key is no more)
+      path.peer = false;
+      path.direct_heard = 0;
+      path.passed = false;
+    }
+    path.match_key = match_key;
+    path.keyed = true;
+    path.punch = PunchKey(match_key);
+    path.refused = false;
+    path.used = now;
     out.push_back({it->first, 1});
   }
   Tick(now);
@@ -123,12 +150,12 @@ void Paths::OnPeer(const uint8_t* p, uint64_t now) {
   if (std::memcmp(p + kStart, token_.data(), 16) != 0) return;
   Match match;
   std::memcpy(match.data(), p + kStart + 16, match.size());
-  Key key, punch;
+  Key key, player;
   std::memcpy(key.data(), p + kStart + 26, 16);
-  std::memcpy(punch.data(), p + kStart + 42, 16);
+  std::memcpy(player.data(), p + kStart + 42, 16);  // (the player's id: a host's only)
   const uint32_t channel = Get32(p + kStart + 22);
   const uint8_t side = p[kStart + 58];
-  if (side > 1) return;
+  if (side > 1 || (side == 1 && !room_key_)) return;
   // (side 0 called; the host, 1, hears of a player here for the first time)
   auto it = std::find_if(paths_.begin(), paths_.end(), [&](const auto& x) {
     return side == 0 ? x.second.called && x.second.match == match : !x.second.called && x.second.match == match && x.second.key == key;
@@ -140,6 +167,12 @@ void Paths::OnPeer(const uint8_t* p, uint64_t now) {
     it->second.used = now;
   }
   Path& path = it->second;
+  if (side == 1) {
+    path.match_key = crypto::Hmac(room_key_->data(), room_key_->size(), player.data(), player.size());
+    path.keyed = true;
+  }
+  if (!path.keyed) return;
+  const Token punch = PunchKey(path.match_key);
   std::vector<Endpoint> tries;
   for (size_t at : {size_t(59), size_t(65)})
     if (const Endpoint e = GetEndpoint(p + kStart + at); IsPlace(e)) tries.push_back(e);

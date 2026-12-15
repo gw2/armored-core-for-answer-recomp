@@ -3,7 +3,13 @@ changed copy of the game could. The connection's own headers are left whole, so 
 puts a checksum on everything it sends, and throws away what does not match it: a changed copy would send a right one, so it is
 corrected after the damage (now and then it is not).
 
-Usage: python -I fuzz_proxy.py <port the player searches at> <the host's port> [chance, e.g. 0.02] [seed] [player | host | answers]
+Since the match is sealed (tunnel_core.h, match_crypto.h), what this damages on the way is refused by the games, whole: so this now
+shows in the real game that a changed datagram does nothing (the games log how many they refused). What a changed copy of the game could
+send, sealed with its keys, is tried by the copies themselves (fuzz loops' -Inside, ac4_net_fuzz.cpp / acfa_net_fuzz.cpp).
+
+Usage: python -I fuzz_proxy.py <port the player searches at> <the host's port> [chance, e.g. 0.02] [seed] [player | host | answers | both]
+                                [damage | replay]
+  replay: instead of damaging, sends an earlier datagram of the same side again (as somebody on the way who recorded the match could).
 
 Two copies on one PC (127.0.0.1): the host on 5003, this on 5100, the player searching at 127.0.0.1 port 5100. The last word damages
 only what that side sends; "answers" is the host's answers to Armored Core 4's searches, which then claim two billion properties. It prints what it did every five seconds, and writes to the current folder:
@@ -76,7 +82,9 @@ def main():
     listen, host = int(sys.argv[1]), int(sys.argv[2])
     chance = wanted(float(sys.argv[3]) if len(sys.argv) > 3 else 0.02)
     r = random.Random(int(sys.argv[4]) if len(sys.argv) > 4 else None)
-    only = sys.argv[5] if len(sys.argv) > 5 else None
+    only = sys.argv[5] if len(sys.argv) > 5 and sys.argv[5] not in ("", "both") else None
+    replay = len(sys.argv) > 6 and sys.argv[6] == "replay"
+    recorded = collections.defaultdict(lambda: collections.deque(maxlen=500))
     outside = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     outside.bind(("127.0.0.1", listen))
     inside = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -105,7 +113,13 @@ def main():
                     kinds.add(kind)
                     seen.write("%s port %d, %d bytes: %s\n" % (side, port, len(game), game[:96].hex(" ", 4)))
                 answer = only == "answers" and side == "host" and start(game) == 0 and len(game) > 0x58
-                if (answer or only in (None, side)) and r.random() < chance:
+                if replay:
+                    if only in (None, side) and recorded[side] and r.random() < chance:
+                        again = r.choice(recorded[side])
+                        (inside.sendto(again, ("127.0.0.1", host)) if s is outside else outside.sendto(again, player) if player else None)
+                        count["damaged"] += 1
+                    recorded[side].append(d)
+                elif (answer or only in (None, side)) and r.random() < chance:
                     changed = game[:0x54] + b"\x7f\xff\xff\xff" + game[0x58:] if answer else damage(r, game, earlier[side, port])
                     log.write("%s %s port %d: %s -> %s\n" % (time.strftime("%H:%M:%S") + ".%03d" % (time.time() % 1 * 1000), side, port, game.hex(), changed.hex()))
                     d = d[:HEADER] + changed
