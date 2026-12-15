@@ -62,8 +62,17 @@ void Listen(SOCKET s) {
     int length = sizeof from;
     const int n = recvfrom(s, reinterpret_cast<char*>(buffer.data()), int(buffer.size()), 0, reinterpret_cast<sockaddr*>(&from), &length);
     const int e = n < 0 ? WSAGetLastError() : 0;
-    // (WSAETIMEDOUT: time for a Tick. The others are one datagram's trouble, not the socket's. Anything else: it was closed.)
-    if (n < 0 && e != WSAETIMEDOUT && e != WSAEMSGSIZE && e != WSAECONNRESET && e != WSAENETRESET) return;
+    // WSAETIMEDOUT: time for a Tick. Any other error is one datagram's trouble (an ICMP message about something sent, mostly), never a
+    // reason to stop listening: that cut a match off in the middle (2026-12-14, an error that ended this thread). Only Close ends it.
+    if (n < 0 && e != WSAETIMEDOUT) {
+      if (g_socket != s || e == WSAENOTSOCK || e == WSAEINTR) {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        if (g_socket != s) return;
+      }
+      static std::atomic<int> told{0};
+      if (e != WSAEMSGSIZE && e != WSAECONNRESET && e != WSAENETRESET && told++ < 10) REXLOG_INFO("[tunnel] receiving: error {} (going on)", e);
+      if (e != WSAEMSGSIZE && e != WSAECONNRESET && e != WSAENETRESET) Sleep(1);  // (never a busy loop)
+    }
     std::lock_guard<std::mutex> lock(g_mutex);
     if (g_socket != s) return;
     const uint64_t now = Now();
