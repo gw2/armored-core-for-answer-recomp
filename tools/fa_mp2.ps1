@@ -228,11 +228,8 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
             $which = 'A'; . Use-Pad 'A'; Start-Sleep -Seconds 3; "both ready (A focus $(Fa-Focus))"
             if ($Fight) {
                 Start-Sleep -Seconds 12
-                foreach ($n in 1, 2) { Nav-PadHold $n '0 32767 6000 0 255 255' }
+                foreach ($n in 1, 2) { Nav-PadHold $n '0 32767 6000 0 255 255' @("$root\acfa\run.log", "$profB\b.log") 'online: match over' -InMatch }
                 "both pads forward and firing"
-                # (let go once the match is over, or after three minutes: held in a menu, the stick and triggers would go through it on their own)
-                $logs = @("$root\acfa\run.log", "$profB\b.log")
-                Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\pads_letgo.ps1`"", '-Logs', (($logs | ForEach-Object { "`"$_`"" }) -join ','), '-Pattern', "`"online: match over`"", '-PadsDir', "`"$script:PadsDir`"" | Out-Null
             }
         }
     }
