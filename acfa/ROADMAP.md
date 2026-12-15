@@ -119,7 +119,8 @@ Armored Core 4 behind For Answer:
 
 Both, so that the two stay alike from then on:
 - [ ] An idea, not a required step: one shared core for both ports (input, performance overlay, relaunch, user data, crash log
-      and notices), like the network code, which is already the same files in both
+      and notices), like the network code, which is already the same files in both; it can work, with a module of its own in each
+      game for that game's differences
 - [ ] Hide the F-key overlays; decide the default of the logo/intro skip for the release
 
 How to get there: the gaps above, For Answer's mouse and SPLIT-SCREEN first (the most player-visible), each closed with a test
@@ -229,7 +230,8 @@ in MULTIPLAYER's ONLINE.
 
 ### Shared code (added 2026-12-14)
 
-- [ ] Both ports: one shared core (input, performance overlay, relaunch, user data, crash log and notices)
+- [ ] Both ports: one shared core (input, performance overlay, relaunch, user data, crash log and notices), with a module of its own
+      in each game for that game's differences
 
 ### Release and documents (added 2026-12-14)
 
