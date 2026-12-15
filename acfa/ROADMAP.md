@@ -99,10 +99,36 @@ server (acmp.duckdns.org over HTTPS).
 - [ ] A flow chart of every menu in both games, once the multiplayer, security and anti-cheat work is done
 - [ ] Known bugs are in [BUGS.md](../BUGS.md) (on branch `system-link-broadcast` until it is merged)
 
-### For Answer, still behind Armored Core 4
+### Parity between Armored Core 4 and For Answer (2026-12-15)
 
-- [ ] The default of the logo skip (`acfa_skip_logos`) for the release (also under "Menus and settings" below)
-- [ ] The rest is listed under "Not done yet" below
+Both ports should offer the same things, wherever both games have them. Compared from the code on 2026-12-15 (branch
+`system-link-broadcast`, which holds all the latest work), not from older notes; nothing here was tested anew.
+
+For Answer behind Armored Core 4:
+- [ ] Mouse in the menus, the rest: the part's roll on APPLY DECAL, DESIGN's scroll bar and the tabs of the second DESIGN screen,
+      a mission's and AC TEST's pause menu, dragging sliders and scroll bars
+- [ ] SPLIT-SCREEN, the rest: player 2's schematic taken into a match, saving as player 2, PAINT for PLAYER 02, players 3 and 4
+- [ ] The menu test suite as wide as AC4's (AC4: 669 cases; For Answer's list ends with what it does not cover)
+- [ ] Checks still owed: the keyboard's keys in a mission, the release build past the mission menu
+
+Armored Core 4 behind For Answer:
+- [ ] FRAME RATE above 60 in missions (For Answer: `acfa_frame_rate`, VIDEO OPTIONS)
+- [ ] An option to skip the logos and the opening movie (For Answer: `acfa_skip_intro`)
+- [ ] TRADE over ONLINE (For Answer trades through the matchmaking server; AC4 still says it needs Xbox Live)
+- [ ] To check: pilots' names in SYSTEM LINK lobbies, as For Answer shows them since branch `system-link-broadcast`
+
+Both, so that the two stay alike from then on:
+- [ ] One shared core for both ports (input, performance overlay, relaunch, user data, crash log and notices), like the network
+      code, which is already the same files in both
+- [ ] One mods folder that serves both games
+- [ ] Hide the F-key overlays; decide the default of the logo/intro skip for the release
+
+How to get there: first the shared core (each later fix then lands in both at once), then the gaps above, For Answer's mouse and
+SPLIT-SCREEN first (the most player-visible), each closed with a test in both games, as a player.
+
+**Version numbers once parity is reached (proposal):** today main has AC4 0.5.41 and For Answer 0.5.29 (the branches have
+0.5.42 and 0.5.30). At parity, both ports take the same version, 0.6.0, on the same day, and from then on every release bumps both
+to the same number and ships them together. AC4's milestone 0.6 (modding framework) would move to 0.7.
 
 ## Done
 
