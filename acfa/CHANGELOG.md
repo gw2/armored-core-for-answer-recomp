@@ -5,6 +5,11 @@ Version numbers follow the same scheme as the Armored Core 4 port
 
 ## About the test claims in this file (checked 2026-12-14)
 
+**Invalid (2026-12-15): every multiplayer test claim in this file before 2026-12-15 counts for nothing.** ONLINE, SYSTEM LINK and
+the damaged-data ("fuzz") and security runs were tested with two copies on one PC, by address, through a relay script or a copy of the
+server on the same PC: not as a player uses the game. From 2026-12-15 a multiplayer test counts only when it runs as a player would
+(the menus, a virtual controller) through the real server (acmp.duckdns.org over HTTPS), and each line says what it ran against.
+
 The claims below were compared with what is kept on the PC the port is made on: test logs, the test servers' databases, screenshots and
 scripts. Wrong or unproven ones were corrected in place; those lines say "Correction".
 

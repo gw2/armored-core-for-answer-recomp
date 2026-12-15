@@ -21,7 +21,7 @@ Please include:
 
 A report that something works is just as useful as a bug report.
 
-For ONLINE, say who hosted, by address or by server, and whether a router, a VPN or only a switch was in between.
+For ONLINE, say who hosted, which server, and whether a router, a VPN or only a switch was in between.
 `acfa_log_net = true` in `acfa.toml` makes the log say the most.
 
 The log of an ONLINE match has the other player's IP address in it: look for `[tunnel]` and `online:` and
@@ -37,17 +37,14 @@ server. Do not attach files of the game.
   LAN such as ZeroTier, Tailscale or Radmin VPN. A real fight between the two,
   more than two players, and the other match types. So far it has only run
   between copies on one PC.
-- **ONLINE between two PCs.** Matches by address and through a matchmaking
-  server, co-op (PARTNERSHIP) including story missions, TRADE and the
-  LEADERBOARD. Through a server nobody forwards a port: please say what kind of
-  internet connection each player has, and what the log's `[tunnel]` lines say ("reached directly" or only "through the server"). By
-  address the host's router has to let one UDP port through (the PORT in
-  the form, 5003 by default). So far ONLINE has only run between copies on one
-  PC. The matchmaking server is the Armored Core 4 port's:
+- **ONLINE between two PCs**, through a matchmaking server (the only way ONLINE connects): matches, co-op (PARTNERSHIP)
+  including story missions, TRADE and the LEADERBOARD. Nobody forwards a port: please say what kind of internet connection
+  each player has, and what the log's `[tunnel]` lines say ("reached directly" or only "through the server"). No earlier
+  ONLINE test counts: they ran on one PC, not as players play (marked invalid on 2026-12-15). The matchmaking server is the Armored Core 4 port's:
   [how to run it](https://github.com/gw2/armored-core-4-recomp/blob/main/server/README.md).
 - **Four or more players, and team matches.** What two players who joined have
   for each other goes through the host.
-- Everybody in an ONLINE match needs the same version, 0.5.29 or later: earlier
+- Everybody in an ONLINE match needs the same version, 0.5.30 or later: earlier
   ones do not find it.
 
 ## Also wanted
