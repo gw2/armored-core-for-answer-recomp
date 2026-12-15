@@ -10,10 +10,10 @@
 #   tools\fa_mp2.ps1 -Mouse -Join -TypeAddress
 #                               B is started without the list of addresses to search; it sets A's address on the
 #                               System menu's NETWORK page (typed on the keyboard) before ENTER MATCH
-#   tools\fa_mp2.ps1 -Online -Server acmp.duckdns.org [-Create | -Join] [-Quick]
-#                               (-Trust: a server with a certificate of its own, without its fingerprint: each copy answers the question)
-#                               the same through ONLINE and the matchmaking server, the only way ONLINE connects (B by CUSTOM MATCH,
-#                               or QUICK MATCH with -Quick), without the connect form: A's room is listed, B searches the rooms listed
+#   tools\fa_mp2.ps1 -Online [-Create | -Join] [-Quick] [-Server 127.0.0.1:8443#<fingerprint>]  (tests\https\local_server.py in the AC4 repository)
+#                               (-Trust: without the fingerprint, and each copy answers the question about it)
+#                               the same through ONLINE, PLAYER MATCH (B by CUSTOM MATCH, or QUICK MATCH with -Quick), without the
+#                               connect form: B searches at A's port on 127.0.0.1, or at the rooms -Server lists
 #   ... -Load                   with the first saved game instead of none; -Coop: PARTNERSHIP instead (needs -Load)
 #   ... -Ready                  then READY on both: the match, or the mission, starts (-Fight: both pads forward and firing)
 #   ... -Mouse                  the old way, with the mouse, for tests of the mouse: do not touch it meanwhile
@@ -120,9 +120,12 @@ if (-not (Test-Path "$dirA\B13EBABEBABEBABE")) {
 if ($Online) {
     $peers = @()
     Remove-Item "$dirA\online.txt", "$profB\online.txt" -ErrorAction SilentlyContinue
-    if (-not $Server) { throw 'ONLINE goes through a matchmaking server: give -Server' }
-    "port=5003`nserver=$Server" | Set-Content "$dirA\online.txt", "$profB\online.txt" -Encoding ascii
+    "mode=$(if ($Server) { 2 } else { 0 })`naddress=127.0.0.1`nport=5003`nserver=$Server`nlist=$(if ($Server) { 1 } else { 0 })" |
+        Set-Content "$dirA\online.txt", "$profB\online.txt" -Encoding ascii
+    # -JoinPort: B searches by address at another port (tests\tunnel\fuzz_proxy.py in between)
+    if ($JoinPort -ne 5003) { "mode=0`naddress=127.0.0.1`nport=$JoinPort`nserver=`nlist=0" | Set-Content "$profB\online.txt" -Encoding ascii }
     $both = @("--acfa_online_ask=$(if ($Ask) { 'true' } else { 'false' })")
+    if (-not $Server) { $both += '--acfa_online_bind=127.0.0.1' }   # (through a server the two are brought together over the real network)
     $onlineA = $both + '--acfa_online_name=PilotA'
     $onlineB = $both + '--acfa_online_name=PilotB'
 }
@@ -196,22 +199,12 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
         foreach ($c in 'A', 'B') { Get-Content "$root\work\fa_mp2_$c.txt" -ErrorAction SilentlyContinue | Write-Host }
         return -not ($run | Where-Object { $_.ExitCode -ne 0 })
     }
-    # -Ask: the connect form comes up over the page, starting with the server given; START accepts it (a virtual pad, as a player would).
-    function Accept-Form([string]$name) {
-        Start-Sleep -Seconds 2
-        Nav-Shot "fa_mp2_form_$name" | Out-Null
-        Nav-Keys 'enter'
-        "${which}: form accepted with START (work\fa_mp2_form_$name.png)"
-    }
     if (-not (Both 'boot')) { return }
     if (-not $Create) { return }
     $which = 'A'; . Use-Pad 'A'
     if ($Coop) { Go '1B77' @('1BB7') 15; Go '1BB7' @('1B8A') 30 }   # (its form starts on OK)
     elseif ($Online) {
-        if ($Trust -or $Ask) {
-            Go '1B77'; if ($Ask) { Accept-Form 'host' }; if ($Trust) { Answer-Trust }
-            if (-not (Fa-WaitFocus @('1B80', '1BB2') 20)) { throw 'A: no conditions page after the form' }
-        }
+        if ($Trust) { Go '1B77'; Answer-Trust; if (-not (Fa-WaitFocus @('1B80', '1BB2') 20)) { throw 'A: no form after TRUST' } }
         else { Go '1B77' @('1B80', '1BB2') 15 }
         Go '1BB2' @('1B8A') 30 'up'
     }
@@ -223,7 +216,6 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
         elseif ($Quick -and -not $Coop) { Go '1B7A' }
         else {
             Go '1B76'
-            if ($Ask) { Accept-Form 'search' }
             if ($Trust) { Answer-Trust }
             Start-Sleep -Seconds 5                           # the conditions
             if (-not $Coop) { Nav-Keys 'up'; Start-Sleep -Milliseconds 500 }   # (PARTNERSHIP's start on OK, CUSTOM MATCH's on the first row)

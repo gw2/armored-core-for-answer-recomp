@@ -11,7 +11,6 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -135,12 +134,6 @@ bool Open(const Game& game, uint16_t port, const std::string& bind_to, std::stri
   g_paths = std::make_unique<Paths>([s](const Endpoint& to, const uint8_t* p, size_t n) { SendTo(s, to, p, n); }, Random,
                                     [](const std::string& text) { REXLOG_INFO("[tunnel] {}", text); });
   if (g_never_direct) g_paths->NeverDirect();
-  // Only who the server brought, with the key it gave: nobody connects to a copy by its address.
-  g_core->SetKeys([](const Endpoint& at) -> Core::Trust {
-    if (!Paths::IsStandIn(at)) return {false, std::nullopt};
-    const auto key = g_paths ? g_paths->KeyOf(at) : std::nullopt;
-    return {key.has_value(), key};
-  });
   g_core->SetPartner(g_partner);
   g_core->SetName(g_name, Now());
   g_socket = s;
@@ -180,13 +173,8 @@ void SetHosts(std::vector<Endpoint> hosts) {
   if (g_core) g_core->SetHosts(std::move(hosts), Now());
 }
 
-bool UseServer(const std::string& base, const std::string& token, const std::string& room_key) {
+bool UseServer(const std::string& base, const std::string& token) {
   const auto key = Paths::TokenFrom(token);
-  const auto room = Paths::KeyFrom(room_key);
-  if (!room_key.empty() && !room) {
-    REXLOG_WARN("[tunnel] the server's key of this room cannot be read");
-    return false;
-  }
   std::string host = base.substr(base.find("://") == std::string::npos ? 0 : base.find("://") + 3);
   host = host.substr(0, host.find('/'));
   std::string port = "443";
@@ -211,25 +199,12 @@ bool UseServer(const std::string& base, const std::string& token, const std::str
       getsockname(probe, reinterpret_cast<sockaddr*>(&me), &length) != 0)
     me = {};
   if (probe != INVALID_SOCKET) closesocket(probe);
-  // Testing only (tests/tunnel/path_proxy.py, somebody on the way to the server): AC_TEST_SERVER_VIA=a.b.c.d:port takes this copy's UDP
-  // for the server there instead. HTTPS still goes to the server itself.
-  sockaddr_in server = to;
-  if (const char* via = std::getenv("AC_TEST_SERVER_VIA"); via && *via) {
-    const std::string v = via;
-    const size_t colon = v.rfind(':');
-    in_addr a{};
-    if (colon != std::string::npos && inet_pton(AF_INET, v.substr(0, colon).c_str(), &a) == 1) {
-      server.sin_addr = a;
-      server.sin_port = htons(uint16_t(std::atoi(v.c_str() + colon + 1)));
-      REXLOG_WARN("[tunnel] testing: UDP for the server goes through {}", v);
-    }
-  }
   std::lock_guard<std::mutex> lock(g_mutex);
   if (!g_paths) return false;
   sockaddr_in bound{};
   length = sizeof bound;
   getsockname(g_socket, reinterpret_cast<sockaddr*>(&bound), &length);
-  g_paths->UseServer({ntohl(server.sin_addr.s_addr), ntohs(server.sin_port)}, *key, {ntohl(me.sin_addr.s_addr), ntohs(bound.sin_port)}, Now(), room);
+  g_paths->UseServer({ntohl(to.sin_addr.s_addr), ntohs(to.sin_port)}, *key, {ntohl(me.sin_addr.s_addr), ntohs(bound.sin_port)}, Now());
   return true;
 }
 
@@ -243,20 +218,15 @@ bool ServerAnswers() {
   return g_paths && g_paths->known();
 }
 
-std::vector<Endpoint> SetRooms(const std::vector<std::string>& ids, const std::vector<std::string>& keys, uint32_t wait_ms) {
-  std::vector<std::pair<Paths::Match, crypto::Key>> rooms;
+std::vector<Endpoint> SetRooms(const std::vector<std::string>& ids, uint32_t wait_ms) {
+  std::vector<Paths::Match> rooms;
   std::vector<Endpoint> out(ids.size());
   std::vector<size_t> which;
-  for (size_t i = 0; i < ids.size(); ++i) {
-    const auto room = Paths::MatchFrom(ids[i]);
-    const auto key = i < keys.size() ? Paths::KeyFrom(keys[i]) : std::nullopt;
-    if (room && key) {
-      rooms.push_back({*room, *key});
+  for (size_t i = 0; i < ids.size(); ++i)
+    if (const auto room = Paths::MatchFrom(ids[i])) {
+      rooms.push_back(*room);
       which.push_back(i);
-    } else if (room) {
-      REXLOG_WARN("[tunnel] room {}: the server gave no key for it (a server older than this game?)", ids[i]);
     }
-  }
   {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_paths) return out;

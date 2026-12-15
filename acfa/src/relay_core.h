@@ -10,17 +10,13 @@
 // Between the players:
 //   8 PUNCH   punch key 16, side 1, answer 1, number 4        "can you hear me" (answer 0) and "yes" (answer 1)
 //   9 DIRECT  punch key 16, side 1, data
-// Every room has a key that the server gave both players over HTTPS (never over UDP): the player has it with the server's list, the
-// host works it out from the room's key and the player's id (which PEER brings it): HMAC-SHA256(room key, player id). tunnel_core.h
-// makes the match's keys with it, so nobody but the two can read or change the match, the server included unless it sits in the middle
-// on purpose. The punch key is made of it too (HMAC-SHA256(key, "ONLINE punch")), so nobody who does not have it can take part.
+// The punch key comes from the server, so nobody who does not see the traffic can take part, from whatever address.
 
 #pragma once
 
 #include <map>
 #include <optional>
 
-#include "match_crypto.h"
 #include "tunnel_core.h"
 
 namespace tunnel {
@@ -33,14 +29,9 @@ class Paths {
   Paths(Core::Send send, Core::Random random, Core::Log log) : send_(std::move(send)), random_(std::move(random)), log_(std::move(log)) {}
 
   // The server to be known to from now on (its UDP side), with the token it gave over HTTPS; local: this PC's own address and port.
-  // room_key: a host's, the key of its room that came with the token (without it, nobody reaches the host through the server).
-  void UseServer(const Endpoint& server, const Token& token, const Endpoint& local, uint64_t now,
-                 const std::optional<crypto::Key>& room_key = std::nullopt);
-  // Rooms to reach, each with the key the server's list gave for it. Their stand-in addresses, in the same order (the same room keeps
-  // its address).
-  std::vector<Endpoint> Call(const std::vector<std::pair<Match, crypto::Key>>& rooms, uint64_t now);
-  // The key of the match with the player at this stand-in address (none: not known, and nobody may have a session there).
-  std::optional<crypto::Key> KeyOf(const Endpoint& e) const;
+  void UseServer(const Endpoint& server, const Token& token, const Endpoint& local, uint64_t now);
+  // Rooms to reach. Their stand-in addresses, in the same order (the same room keeps its address).
+  std::vector<Endpoint> Call(const std::vector<Match>& rooms, uint64_t now);
 
   // A datagram from the real network. Not for here: false. Else true, and if it carries something for tunnel_core.h, *from and *data
   // (inside the datagram) say what.
@@ -59,7 +50,6 @@ class Paths {
 
   static std::optional<Token> TokenFrom(const std::string& hex);
   static std::optional<Match> MatchFrom(const std::string& hex);
-  static std::optional<crypto::Key> KeyFrom(const std::string& hex);
 
  private:
   using Key = std::array<uint8_t, 16>;
@@ -71,9 +61,7 @@ class Paths {
     bool passed = false;       // something has come through the server
     uint64_t call_tried = 0, used = 0;
     uint32_t channel = 0;
-    Key key{}, punch{};        // the server's, to pass datagrams on; the punch key
-    crypto::Key match_key{};   // what the match's keys are made of
-    bool keyed = false;
+    Key key{}, punch{};
     uint8_t side = 0;
     std::vector<Endpoint> told, tries;  // where the other may be reached directly: as the server said, and with what was seen since
     uint64_t punching_since = 0, punched = 0;
@@ -94,7 +82,6 @@ class Paths {
   const Core::Log log_;
   Endpoint server_{}, local_{};
   Token token_{};
-  std::optional<crypto::Key> room_key_;
   std::array<uint8_t, 8> nonce_{}, cookie_{};
   uint64_t here_tried_ = 0, seen_at_ = 0;
   std::map<uint32_t, Path> paths_;  // by stand-in address

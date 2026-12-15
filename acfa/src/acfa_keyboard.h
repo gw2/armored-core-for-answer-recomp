@@ -30,13 +30,15 @@ void AcfaKeyboardFilterPad(uint8_t* base, uint32_t user, uint32_t state);
 bool AcfaKeyboardRequest(const std::u16string& title, const std::u16string& description, const std::u16string& initial,
                         uint32_t max_chars, std::function<void(bool, const std::u16string&)> done, bool numeric = false);
 
-// The ONLINE connect form (game-style, like the keyboard): SERVER, the matchmaking server (a name or an IP address; every match goes
-// through it), then CONNECT and CANCEL. Hosting: SERVER and PORT (the port this copy listens on), then HOST and CANCEL; the room is always
-// listed on the server. The keyboard only comes up when a row is chosen (the numpad for the port). `done(accepted, result)` runs on a game
-// thread.
+// The ONLINE connect form (game-style, like the keyboard): CONNECT BY (IP ADDRESS / DNS NAME; MATCHMAKING asks the server for a match), ADDRESS,
+// PORT, then CONNECT and CANCEL. The keyboard only comes up when the ADDRESS or PORT row is chosen (the numpad for an IP address and for the
+// port, the full keyboard for a name). host: only the PORT row and HOST / CANCEL. `done(accepted, result)` runs on a game thread.
 struct AcfaConnectResult {
+  int mode = 0;            // 0 IP address, 1 DNS name, 2 matchmaking
+  std::string address;
   int port = 5003;
-  std::string server;      // the matchmaking server (a name or an address, :port, and #fingerprint if its host gave one)
+  std::string server;      // the matchmaking server (a name or an address, :port, and #fingerprint if its host gave one), mode 2
+  bool list = true;        // hosting: list the match on the server
   std::string error;       // shown at the top of the form
 };
 // The list of matches the matchmaking server knows (CUSTOM MATCH). `done(index)` runs on a game thread: the chosen match (0 or more),

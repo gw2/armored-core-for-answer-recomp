@@ -24,17 +24,15 @@ uint32_t LocalAddress();
 // Where the game's broadcasts (its search for rooms) go.
 void SetHosts(std::vector<Endpoint> hosts);
 // Through the matchmaking server (relay_core.h): nobody has to forward a port. The connection has to be open. host: the server's name or
-// address, with the port the player typed (or 443); token: what it gave for this; room_key: a host's, the key of its room that came with
-// it (64 hex digits). False if it cannot be found or used.
-bool UseServer(const std::string& base, const std::string& token, const std::string& room_key = "");
+// address, with the port the player typed (or 443); token: what it gave for this. False if it cannot be found or used.
+bool UseServer(const std::string& base, const std::string& token);
 // Testing: what goes through the server never takes a direct way (set before Open).
 void NeverDirect(bool never);
 // The server has answered over UDP.
 bool ServerAnswers();
-// The rooms with these ids (from the server's list, with the key it gave for each) are the hosts now. Waits up to `wait_ms` for the server
-// to bring them and this copy together: not on a game thread. Their addresses, in the same order, as Where gives them (ip 0: not an id,
-// or no key).
-std::vector<Endpoint> SetRooms(const std::vector<std::string>& ids, const std::vector<std::string>& keys, uint32_t wait_ms);
+// The rooms with these ids (from the server's list) are the hosts now. Waits up to `wait_ms` for the server to bring them and this copy
+// together: not on a game thread. Their addresses, in the same order, as Where gives them (ip 0: not an id).
+std::vector<Endpoint> SetRooms(const std::vector<std::string>& ids, uint32_t wait_ms);
 
 // The game is about to connect to the copy with this address: what cannot be sent to a player directly goes through it from now on.
 void Join(uint32_t address);

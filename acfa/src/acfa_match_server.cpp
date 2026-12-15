@@ -27,7 +27,7 @@ REXCVAR_DEFINE_STRING(acfa_online_name, "", "ACFA", "ONLINE: the name the matchm
 namespace {
 
 constexpr const char* kGame = "acfa";
-constexpr const char* kProtocol = "5";  // both sides of a match must run the same one (and speak the same tunnel_core.h): rooms are found by it
+constexpr const char* kProtocol = "4";  // both sides of a match must run the same one (and speak the same tunnel_core.h): rooms are found by it
 
 using server_http::Reply;
 using server_http::Trouble;
@@ -190,7 +190,6 @@ void AcfaWithServer(const std::string& typed, std::function<void()> go, std::fun
 }
 
 std::string AcfaServerMatches(const std::string& server, std::vector<AcfaListedMatch>* out) {
-  std::vector<std::string> keys;
   std::string key, error;  // (the list is for registered players only: it has the hosts' addresses)
   const Reply r = WithKey("GET", server, std::string("/v1/matches?game=") + kGame + "&version=" + kProtocol, "", &key, &error);
   if (key.empty()) return error;
@@ -198,20 +197,17 @@ std::string AcfaServerMatches(const std::string& server, std::vector<AcfaListedM
   for (const std::string& o : Objects(r.body, 0, 50)) {
     AcfaListedMatch m;
     m.id = Value(o, "id");
-    if (!m.id.empty()) {
-      out->push_back(std::move(m));
-      keys.push_back(Value(o, "key"));  // (what the match is sealed with: tunnel_core.h)
-    }
+    if (!m.id.empty()) out->push_back(std::move(m));
   }
   if (out->empty()) return "";
-  const Reply t = Http("POST", server, "/v1/relay", key, "{\"sealed\": 2}");
+  const Reply t = Http("POST", server, "/v1/relay", key, "{}");
   const std::string token = Value(t.body, "token");
   if (t.status == 404) return "The server is too old for this version of the game";
   if (t.status != 200 || token.empty()) return Trouble(t);
   std::vector<std::string> ids;
   for (const AcfaListedMatch& m : *out) ids.push_back(m.id);
   if (!tunnel::UseServer(Address(server), token)) return "The server could not be used to reach the rooms";
-  const std::vector<tunnel::Endpoint> at = tunnel::SetRooms(ids, keys, 4000);
+  const std::vector<tunnel::Endpoint> at = tunnel::SetRooms(ids, 4000);
   if (!tunnel::ServerAnswers()) return "The server does not answer over UDP: its port has to be open for UDP as well";
   for (size_t i = 0; i < out->size(); ++i) (*out)[i].at = at[i];
   return "";
@@ -279,7 +275,7 @@ void AcfaServerListRoom(const std::string& server, int port, std::function<AcfaR
       std::string key, error;
       const Reply r = WithKey("POST", server, "/v1/matches",
                            "{\"port\": " + std::to_string(port) + ", \"version\": \"" + kProtocol + "\", \"game\": \"" + kGame +
-                               "\", \"rematch\": true, \"relay\": true, \"sealed\": 2, \"max_players\": " + std::to_string(room.max_players) + "}",
+                               "\", \"rematch\": true, \"relay\": true, \"max_players\": " + std::to_string(room.max_players) + "}",
                            &key, &error);
       if (key.empty()) {
         failed(error);
@@ -291,7 +287,7 @@ void AcfaServerListRoom(const std::string& server, int port, std::function<AcfaR
         continue;
       }
       REXLOG_INFO("[acfa] server: room listed as {} on {}", id, server);
-      if (!current() || !tunnel::UseServer(Address(server), Value(r.body, "relay"), Value(r.body, "room_key"))) REXLOG_WARN("[acfa] server: nobody can join through the server");
+      if (!current() || !tunnel::UseServer(Address(server), Value(r.body, "relay"))) REXLOG_WARN("[acfa] server: nobody can join through the server");
       if (told_player) AcfaOnlineNotice("Your room is on the server's list now.");
       told_player = false;
       {
