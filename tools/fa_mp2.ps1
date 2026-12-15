@@ -230,8 +230,7 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
         if ($Ready) {
             if (-not (Both 'ready')) { return }
             $which = 'A'; . Use-Pad 'A'; Start-Sleep -Seconds 3; "both ready (A focus $(Fa-Focus))"
-            if ($Fight) {
-                Start-Sleep -Seconds 12
+            if ($Fight) {   # (held from now: Nav-PadHold -InMatch starts the hold itself the moment both copies are in the match)
                 foreach ($n in 1, 2) { Nav-PadHold $n '0 32767 6000 0 255 255' @("$root\acfa\run.log", "$profB\b.log") 'online: match over' -InMatch }
                 "both pads forward and firing"
             }
