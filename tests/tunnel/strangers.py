@@ -31,13 +31,15 @@ def main():
                       b"\x0a" + secret,                                                                # a goodbye
                       os.urandom(random.randrange(1400))):
                 s.sendto(letters + d, target)
+                # and what would come from the matchmaking server or a player through it (relay_core.h), without its keys
+                s.sendto(b"ACN1" + bytes([random.randrange(1, 10)]) + os.urandom(random.choice((16, 21, 22, 71, 200))), target)
                 sent += 1
             try:
                 while True:
                     back += len(s.recvfrom(2048)[0]) > 0
             except (BlockingIOError, ConnectionResetError):
                 pass
-    print("sent %d datagrams, got %d back (at most one for each HELLO: %d)" % (sent, back, sent // 7))
+    print("sent %d datagrams, got %d back (at most one for each HELLO: %d)" % (sent * 2, back, sent // 7))
 
 
 main()

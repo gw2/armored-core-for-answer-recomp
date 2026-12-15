@@ -8,17 +8,23 @@
 #include <vector>
 
 #include "acfa_keyboard.h"
+#include "tunnel_core.h"
 
-// All of these wait for the server: never call them on a game thread. `server` is "http://host:port" or just "host:port".
+// All of these wait for the server: never call them on a game thread. `server` is as the player typed it (server_http.h).
 // Each returns "" or what went wrong, in words for the player.
 
 // The pilot's name in the game: what the server is told when acfa_online_name is empty.
 void AcfaServerPilotName(const std::string& name);
 
+// Goes on to the server at `typed`, after asking the player if it has a certificate of its own that is new to them. `stop` gets the reason
+// when they say no, or when it is another certificate than the one they accepted. (Any other trouble is found by `go`.)
+void AcfaWithServer(const std::string& typed, std::function<void()> go, std::function<void(const std::string&)> stop);
+
 struct AcfaListedMatch {
-  std::string id, host;  // host: its address as the server saw it
-  int port = 0;
+  std::string id;
+  tunnel::Endpoint at;  // what its host is known by in tunnel.h, which goes through the server until there is a direct way
 };
+// The rooms on the server's list, and this copy's way to their hosts (the connection has to be open).
 std::string AcfaServerMatches(const std::string& server, std::vector<AcfaListedMatch>* out);
 std::string AcfaServerBoard(const std::string& server, std::vector<AcfaBoardRow>* out);
 std::string AcfaServerPilot(const std::string& server, const std::string& name, AcfaPilotStats* out);

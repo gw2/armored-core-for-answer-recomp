@@ -151,7 +151,29 @@ function Nav-PadsStop {
     Remove-Item "$script:PadsDir\*" -ErrorAction SilentlyContinue   # (one that was ended by force left these)
 }
 # Sticks and triggers of one pad, until the next call: "LX LY RX RY LT RT [Button,Button]".
-function Nav-PadHold([int]$Pad, [string]$State) { Set-Content "$script:PadsDir\$Pad.hold" $State }
+# Mutes the game copies a test started (2026-12-14: no sound in any test). Only their own volume in Windows' mixer: tools\mute.ps1.
+function Nav-Mute([int[]]$Ids) {
+    Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\mute.ps1`"", '-Ids', ($Ids -join ',') | Out-Null
+}
+# Holds sticks and triggers of one pad: "LX LY RX RY LT RT [Button,Button]". Every hold goes through here, and is let go by
+# tools\pads_letgo.ps1, a program of its own: once one of $Logs has a line like $Pattern (the match is over), or after $Seconds, also if the
+# test that held it stops or fails. -InMatch: held only while the logs (the copies') say the game shows no menu, and nothing otherwise:
+# held in a menu, a stick and triggers go through it on their own.
+$script:InMatch = 'state: dialog 00000000'   # (what this game's "state:" line says during a match)
+function Nav-PadHold([int]$Pad, [string]$State, [string[]]$Logs = @(), [string]$Pattern = '', [int]$Seconds = 180, [switch]$InMatch) {
+    $nothing = $State -match '^[0\s]*$'
+    if (-not $InMatch -or $nothing) {
+        for ($try = 0; $try -lt 30; $try++) {   # (the pads' own program reads the file now and then)
+            try { Set-Content "$script:PadsDir\$Pad.hold" $State -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 100 }
+        }
+    }
+    if ($nothing) { return }
+    $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\pads_letgo.ps1`"", '-Pad', "$Pad", '-Seconds', "$Seconds", '-PadsDir', "`"$script:PadsDir`"")
+    if ($Logs) { $argv += '-Logs', "`"$($Logs -join '|')`"" }
+    if ($Pattern) { $argv += '-Pattern', "`"$Pattern`"" }
+    if ($InMatch) { $argv += '-State', "`"$State`"", '-InMatch', "`"$script:InMatch`"" }
+    Start-Process powershell -WindowStyle Hidden -ArgumentList $argv | Out-Null
+}
 function Nav-PadConnect {
     if ($env:NAV_PAD) { $script:Pad = 'pads'; return }
     if ($script:Pad) { return }
@@ -217,7 +239,8 @@ function Nav-Launch([string[]]$GameArgs = @()) {
     Remove-Item "$script:Root\$script:Game\run.log" -ErrorAction SilentlyContinue
     $launch = @{ FilePath = "$script:Build\$script:Game.exe"; WorkingDirectory = $script:Build }
     if ($GameArgs.Count) { $launch.ArgumentList = $GameArgs }
-    Start-Process @launch | Out-Null
+    $game = Start-Process @launch -PassThru
+    Nav-Mute $game.Id
 }
 
 # Puts the copies of a multiplayer test next to each other, in the order given: on the main screen as many as fit (in the middle of it), the

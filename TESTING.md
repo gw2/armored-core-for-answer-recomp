@@ -39,15 +39,15 @@ server. Do not attach files of the game.
   between copies on one PC.
 - **ONLINE between two PCs.** Matches by address and through a matchmaking
   server, co-op (PARTNERSHIP) including story missions, TRADE and the
-  LEADERBOARD. The host's router has to let one UDP port through (the PORT in
+  LEADERBOARD. Through a server nobody forwards a port: please say what kind of
+  internet connection each player has, and what the log's `[tunnel]` lines say ("reached directly" or only "through the server"). By
+  address the host's router has to let one UDP port through (the PORT in
   the form, 5003 by default). So far ONLINE has only run between copies on one
   PC. The matchmaking server is the Armored Core 4 port's:
   [how to run it](https://github.com/gw2/armored-core-4-recomp/blob/main/server/README.md).
-- **The matchmaking server over HTTPS.** Never tested: neither the server's HTTPS setup nor the game talking
-  to it. All tests so far used plain HTTP.
 - **Four or more players, and team matches.** What two players who joined have
   for each other goes through the host.
-- Everybody in an ONLINE match needs the same version, 0.5.26 or later: earlier
+- Everybody in an ONLINE match needs the same version, 0.5.29 or later: earlier
   ones do not find it.
 
 ## Also wanted

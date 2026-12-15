@@ -17,6 +17,28 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## 0.5.29 – 2026-12-14
+
+- **HTTPS only.** Every server address is asked over HTTPS, IP addresses included; an address with `http://` in front is refused, and there is no
+  way back to plain HTTP. The certificate is checked before anything is sent. One that Windows trusts is fine; of a server that made its own, the game
+  shows the fingerprint and asks (NEW SERVER: TRUST / CANCEL), remembers it in `online_servers.txt`, and does not connect if it ever changes. The
+  fingerprint can also be typed behind the address (`address:port#fingerprint`), which is not asked about.
+- **No port forwarding through a server.** The server brings the two players together (`relay_core.h`, `server/ac4_relay.py of the Armored Core 4 port`): their games
+  send to each other at the same moment, which home routers let through, and where they do not, the server passes the match on. The log's
+  `[tunnel]` lines say which. By address, the host's port still has to be forwarded.
+- It finds only matches of its own version, and needs a server of this version.
+- Tested: with the connection of 0.5.28 and the new HTTPS, two copies on one PC through a server on the NAS with a self-signed
+  certificate: the question, a whole match, the result counted.
+- Watched, two copies on one PC, each a whole match with its draw counted: through a server on the NAS on the home network (connected
+  directly), and through acmp.duckdns.org with `acfa_online_direct = false` (testing: everything through the server; about 2 MB each way
+  for the five minutes).
+- The connection keeps listening after a receive error: one ended it as a match started.
+- Security retest, 2026-12-15: 8 damaged-data runs between two copies, none crashed (in two the damage kept the joining copy out of the
+  room); `strangers.py` sent a host 786000 datagrams during a match through acmp.duckdns.org: it answered only HELLOs, and the match
+  ended normally with its result counted.
+- Tests: as in the Armored Core 4 port 0.5.41 (both copies together, the title menu's highlight logged, `-Fight`, `Nav-PadHold`, muted copies).
+- Not tried yet: two separate internet connections.
+
 ## 0.5.28 – 2026-12-14
 
 For whoever tests: the game plays as 0.5.27 does.

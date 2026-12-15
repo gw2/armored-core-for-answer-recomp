@@ -20,20 +20,27 @@
 #include "acfa_online.h"
 #include "acfa_userdata.h"
 #include "server_http.h"
+#include "tunnel.h"
 
 REXCVAR_DEFINE_STRING(acfa_online_name, "", "ACFA", "ONLINE: the name the matchmaking server knows this player by (1 to 24 letters, digits, space . _ -; empty: the pilot's name)");
 
 namespace {
 
 constexpr const char* kGame = "acfa";
-constexpr const char* kProtocol = "3";  // both sides of a match must run the same one (and speak the same tunnel_core.h): rooms are found by it
+constexpr const char* kProtocol = "4";  // both sides of a match must run the same one (and speak the same tunnel_core.h): rooms are found by it
 
-using server_http::Base;
 using server_http::Reply;
 using server_http::Trouble;
 
+// The server's address from what the player typed, which can have its fingerprint behind it.
+std::string Address(const std::string& typed) {
+  const std::filesystem::path root = AcfaPlayerFolder();
+  server_http::TrustFile(root.empty() ? root : root / "online_servers.txt");
+  return server_http::Address(typed);
+}
+
 Reply Http(const std::string& method, const std::string& server, const std::string& path, const std::string& key, const std::string& body) {
-  return server_http::Request("acfa", method, Base(server), path, key, body);
+  return server_http::Request("acfa", method, Address(server), path, key, body);
 }
 
 // The value of "key" in the JSON text (a string without escapes or a number); empty if there is none. The server strips everything
@@ -85,7 +92,7 @@ std::string g_pilot;  // the pilot's name in the game
 std::string PlayerKey(const std::string& server, std::string* error) {
   static std::mutex mutex;
   std::lock_guard<std::mutex> lock(mutex);
-  const std::string base = Base(server);
+  const std::string base = Address(server);
   const std::filesystem::path root = AcfaPlayerFolder();
   const std::filesystem::path file = root.empty() ? std::filesystem::path() : root / "online_key.txt";
   std::string kept_for, key, line;
@@ -155,6 +162,33 @@ void AcfaServerPilotName(const std::string& name) {
   g_pilot = name;
 }
 
+void AcfaWithServer(const std::string& typed, std::function<void()> go, std::function<void(const std::string&)> stop) {
+  std::thread([typed, go = std::move(go), stop = std::move(stop)] {
+    const std::string server = Address(typed);
+    const Reply r = Http("GET", server, "/v1/health", "", "");
+    if (r.unknown.empty()) {
+      go();
+      return;
+    }
+    if (r.changed) {
+      REXLOG_WARN("[acfa] server: {} has another certificate than the accepted one: {}", server, r.unknown);
+      stop(Trouble(r));
+      return;
+    }
+    REXLOG_INFO("[acfa] server: {} has a certificate of its own: asking about {}", server, r.unknown);
+    const bool up = AcfaTrustRequest(server, server_http::Grouped(r.unknown), [server, print = r.unknown, go, stop](int pick) {
+      if (pick != 0) {
+        stop("The server was not trusted");
+        return;
+      }
+      server_http::Trust(server, print);
+      REXLOG_INFO("[acfa] server: {} is trusted from now on", server);
+      go();
+    });
+    if (!up) REXLOG_INFO("[acfa] server: the server question is busy");
+  }).detach();
+}
+
 std::string AcfaServerMatches(const std::string& server, std::vector<AcfaListedMatch>* out) {
   std::string key, error;  // (the list is for registered players only: it has the hosts' addresses)
   const Reply r = WithKey("GET", server, std::string("/v1/matches?game=") + kGame + "&version=" + kProtocol, "", &key, &error);
@@ -163,10 +197,19 @@ std::string AcfaServerMatches(const std::string& server, std::vector<AcfaListedM
   for (const std::string& o : Objects(r.body, 0, 50)) {
     AcfaListedMatch m;
     m.id = Value(o, "id");
-    m.host = Value(o, "host");
-    m.port = Number(o, "port");
-    if (!m.id.empty() && !m.host.empty() && m.port >= 1 && m.port <= 65535) out->push_back(std::move(m));
+    if (!m.id.empty()) out->push_back(std::move(m));
   }
+  if (out->empty()) return "";
+  const Reply t = Http("POST", server, "/v1/relay", key, "{}");
+  const std::string token = Value(t.body, "token");
+  if (t.status == 404) return "The server is too old for this version of the game";
+  if (t.status != 200 || token.empty()) return Trouble(t);
+  std::vector<std::string> ids;
+  for (const AcfaListedMatch& m : *out) ids.push_back(m.id);
+  if (!tunnel::UseServer(Address(server), token)) return "The server could not be used to reach the rooms";
+  const std::vector<tunnel::Endpoint> at = tunnel::SetRooms(ids, 4000);
+  if (!tunnel::ServerAnswers()) return "The server does not answer over UDP: its port has to be open for UDP as well";
+  for (size_t i = 0; i < out->size(); ++i) (*out)[i].at = at[i];
   return "";
 }
 
@@ -232,7 +275,7 @@ void AcfaServerListRoom(const std::string& server, int port, std::function<AcfaR
       std::string key, error;
       const Reply r = WithKey("POST", server, "/v1/matches",
                            "{\"port\": " + std::to_string(port) + ", \"version\": \"" + kProtocol + "\", \"game\": \"" + kGame +
-                               "\", \"rematch\": true, \"max_players\": " + std::to_string(room.max_players) + "}",
+                               "\", \"rematch\": true, \"relay\": true, \"max_players\": " + std::to_string(room.max_players) + "}",
                            &key, &error);
       if (key.empty()) {
         failed(error);
@@ -244,6 +287,7 @@ void AcfaServerListRoom(const std::string& server, int port, std::function<AcfaR
         continue;
       }
       REXLOG_INFO("[acfa] server: room listed as {} on {}", id, server);
+      if (!current() || !tunnel::UseServer(Address(server), Value(r.body, "relay"))) REXLOG_WARN("[acfa] server: nobody can join through the server");
       if (told_player) AcfaOnlineNotice("Your room is on the server's list now.");
       told_player = false;
       {

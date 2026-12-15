@@ -47,6 +47,7 @@ set(ACFA_SOURCES
     src/server_http.cpp
     src/tunnel.cpp
     src/tunnel_core.cpp
+    src/relay_core.cpp
     src/acfa_frameprof.cpp
     src/acfa_players.cpp
 )
@@ -71,5 +72,5 @@ endif()
 if(WIN32)
     # Regulation bootstrap: WinINet download and the CNG MD5 provider.
     # Player data folder: the Saved Games known folder.
-    target_link_libraries(acfa PRIVATE wininet bcrypt shell32 ole32)
+    target_link_libraries(acfa PRIVATE wininet winhttp crypt32 bcrypt shell32 ole32)
 endif()

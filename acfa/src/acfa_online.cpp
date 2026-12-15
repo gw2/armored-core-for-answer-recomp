@@ -49,15 +49,16 @@
 #include "tunnel.h"
 #include "acfa_userdata.h"
 
+REXCVAR_DEFINE_BOOL(acfa_online_direct, true, "ACFA",
+                    "Testing: false sends everything of a match through the matchmaking server, as between routers that let nothing through directly");
 REXCVAR_DEFINE_STRING(acfa_online_bind, "", "ACFA",
                       "Testing: ONLINE listens on this address only (two copies on one PC use 127.0.0.1, which Windows Firewall does not ask about)");
 REXCVAR_DEFINE_BOOL(acfa_online, true, "ACFA", "MULTIPLAYER: ONLINE plays over the internet, by address or through a matchmaking server (false: it stays dark, as without Xbox Live)");
 REXCVAR_DEFINE_BOOL(acfa_online_ask, true, "ACFA", "ONLINE: ask for the address or server with the connect form (false: use the settings below and online.txt at once, for tests)");
 REXCVAR_DEFINE_STRING(acfa_online_host, "", "ACFA", "ONLINE: the host address the form starts with (empty: the last one used)");
 REXCVAR_DEFINE_INT32(acfa_online_port, 0, "ACFA", "ONLINE: the port the form starts with (0: the last one used, 5003 at first)");
-REXCVAR_DEFINE_STRING(acfa_online_server, "", "ACFA", "ONLINE: the matchmaking server the form starts with, a name (asked over HTTPS) or an IP address (over HTTP), or with https:// or http:// in front (empty: the last one used)");
+REXCVAR_DEFINE_STRING(acfa_online_server, "", "ACFA", "ONLINE: the matchmaking server the form starts with, a name or an IP address, asked over HTTPS; :port if it is not 443; #fingerprint for a server with a certificate of its own (empty: the last one used)");
 REXCVAR_DEFINE_BOOL(acfa_online_game_board, true, "ACFA", "LEADERBOARDS shows the game's own ranking screen (false: the port's list, with a page for each pilot)");
-REXCVAR_DEFINE_STRING(acfa_online_mm_host, "", "ACFA", "Testing: search at this address instead of the ones the matchmaking server lists (two copies on one PC)");
 
 REX_EXTERN(__imp__sub_823F6408);  // the signed-in state of the game's user (out, users)
 REX_EXTERN(__imp__sub_823F5878);  // whether a user may play online (users, user)
@@ -210,6 +211,7 @@ void Ready(const Step& step) {
 // The game's ports: 10001 to 10003 for searches and joining, the 6000s in a match.
 bool OpenTunnel(uint16_t port, std::string* error) {
   static const tunnel::Game game{{'A', 'F', 'T', '3'}, {10001, 10002, 10003, 6001, 6003, 6004, 6005}};
+  tunnel::NeverDirect(!REXCVAR_GET(acfa_online_direct));
   return tunnel::Open(game, port, REXCVAR_GET(acfa_online_bind), error);
 }
 
@@ -263,8 +265,12 @@ std::string PlainAddress(const std::string& text) {
 void Ask(bool host, const Step& step, const std::string& error);
 
 // The form was answered for a search. Finding the host or the rooms waits for the network, so it is done aside.
-void Search(const AcfaConnectResult& form, const Step& step) {
+void Search(const AcfaConnectResult& form, const Step& step, bool asked = false) {
   SaveSettings(form);
+  if (form.mode == 2 && !asked) {
+    AcfaWithServer(form.server, [form, step] { Search(form, step, true); }, [step](const std::string& why) { Ask(false, step, why); });
+    return;
+  }
   AcfaServerLeaveRoom();
   std::thread([form, step] {
     std::vector<Target> targets;
@@ -273,8 +279,7 @@ void Search(const AcfaConnectResult& form, const Step& step) {
       std::vector<AcfaListedMatch> rooms;
       error = AcfaServerMatches(form.server, &rooms);
       for (const AcfaListedMatch& room : rooms) {
-        const std::string other = REXCVAR_GET(acfa_online_mm_host);
-        if (const uint32_t ip = Resolve(other.empty() ? room.host : other)) targets.push_back({{ip, uint16_t(room.port)}, room.id});
+        if (room.at.ip) targets.push_back({room.at, room.id});
       }
       if (error.empty() && targets.empty()) error = "No rooms are listed on the server. Create one, or try again later";
     } else if (const uint32_t ip = Resolve(form.mode == 0 ? PlainAddress(form.address) : form.address)) {
@@ -282,7 +287,7 @@ void Search(const AcfaConnectResult& form, const Step& step) {
     } else {
       error = "Could not find " + form.address;
     }
-    if (error.empty() && !tunnel::IsOpen()) return;  // (ONLINE was left meanwhile)
+    if (!tunnel::IsOpen()) return;  // (ONLINE was left meanwhile)
     if (!error.empty()) {
       REXLOG_INFO("[acfa] online: search: {}", error);
       Ask(false, step, error);
@@ -303,11 +308,15 @@ Hosting g_hosting;
 std::atomic<bool> g_private{false};  // the room being made is PRIVATE
 
 // The form was answered for a host.
-void Host(const AcfaConnectResult& form, const Step& step) {
+void Host(const AcfaConnectResult& form, const Step& step, bool asked = false) {
   AcfaConnectResult keep = LoadSettings();  // (a host sets the port and LIST ON SERVER; the search's own settings stay)
   keep.port = form.port;
   keep.list = form.list;
   SaveSettings(keep);
+  if (form.list && !asked) {
+    AcfaWithServer(form.server, [form, step] { Host(form, step, true); }, [step](const std::string& why) { Ask(true, step, why); });
+    return;
+  }
   std::string error;
   if (!OpenTunnel(uint16_t(form.port), &error)) {
     OpenTunnel(0, nullptr);
