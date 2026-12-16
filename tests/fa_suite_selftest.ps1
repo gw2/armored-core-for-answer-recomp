@@ -143,20 +143,31 @@ Check "no screen of the map has a key a hashtable already has (Values, Keys, Cou
 # --- the master script, tools\run_tests.ps1 ---
 $rt = "$root\tools\run_tests.ps1"
 $all = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -List)
-Check 'run_tests with no switch runs every test (10)' ($all.Count -eq 10) ($all -join ' | ')
+Check 'run_tests with no switch runs every test (12)' ($all.Count -eq 12) ($all -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -List)
 Check 'run_tests -Menus runs the menu suite only' ($one.Count -eq 1 -and $one[0] -match '^menus\s+powershell -File tools\\fa_menu_suite.ps1\s*$') ($one -join ' | ')
 $m = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Mouse -Keyboard -Copies 2 -List)
 Check 'run_tests -Mouse -Keyboard -Copies 2 hand those to the menu suite' ($m[0] -match '-Mouse -Keyboard -Copies 2') ($m -join ' | ')
 $o = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Online -SameSave -List)
 Check 'the online tests go to acmp.duckdns.org' (@($o | Where-Object { $_ -match 'online' -and $_ -match '-Server acmp\.duckdns\.org' }).Count -eq 2) ($o -join ' | ')
-$x = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -All -Only 'tunnel|https' -List)
+$x = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -All -Only '^(tunnel|https)$' -List)
 Check 'run_tests -Only picks by name' ($x.Count -eq 2) ($x -join ' | ')
 & powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Server -NoWindow | Out-Null
 $code = $LASTEXITCODE
 $res = Get-Content "$root\work\run_tests\results.txt" -ErrorAction SilentlyContinue
 Check 'a run writes its table: a skipped test is SKIP, and the exit code counts failures only' ($code -eq 0 -and ($res -match '^server\s+SKIP')) "exit $code; $($res -join ' | ')"
 Check 'a run leaves its status for the window ("done")' ((Get-Content "$root\work\run_tests\status.txt" -ErrorAction SilentlyContinue)[1] -eq 'done')
+
+$fg = [Drv]::GetForegroundWindow()
+$sw = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\tools\run_tests_status.ps1`"", '-StatusFile', "`"$root\work\run_tests\status.txt`""
+$h = [IntPtr]::Zero; for ($i = 0; $i -lt 40 -and $h -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 250; $h = (Get-Process -Id $sw.Id).MainWindowHandle }
+Start-Sleep -Milliseconds 500
+Check 'the status window opens' ($h -ne [IntPtr]::Zero)
+Check 'the status window does not take the focus' ([Drv]::GetForegroundWindow() -ne $h -and [Drv]::GetForegroundWindow() -eq $fg)
+Add-Type -AssemblyName System.Windows.Forms
+$scr = [Windows.Forms.Screen]::FromHandle($h)
+Check 'the status window is not on the main screen (where the game windows are), when there is another' ((@([Windows.Forms.Screen]::AllScreens).Count -lt 2) -or -not $scr.Primary)
+Stop-Process -Id $sw.Id -Force -ErrorAction SilentlyContinue
 
 ""
 "$checks checks, $fails failed"

@@ -11,6 +11,8 @@
 #     -Online     two copies through ONLINE and the matchmaking server (tools\fa_mp2.ps1 -Online -Join -Ready)
 #     -Lan        two copies through SYSTEM LINK on the test LAN adapter (tools\fa_mp2.ps1 -Lan -Join -Ready -Fight)
 #     -SameSave   two identical pilots, over SYSTEM LINK and over ONLINE (tools\fa_same_save_test.ps1)
+#     -SkipIntro  the game starts at the title, by pad (tools\fa_goto.ps1 -To title, acfa_skip_intro)
+#     -Fuzz       damaged online data (no script in the repository yet: listed as skipped)
 #     -Tunnel     ONLINE's protocol (tools\test_tunnel.bat)
 #     -Https      the HTTPS client (tools\test_https.bat)
 #     -Server     the matchmaking server's own tests (they are in the Armored Core 4 repository: listed as skipped here)
@@ -23,7 +25,7 @@
 #
 # Every game copy these tests start listens to a virtual pad of its own (tools\pads.ps1), plays from copies of the
 # saves, writes its own log and is muted. The online tests go through the matchmaking server only.
-param([switch]$SelfTest, [switch]$OwnPad, [switch]$Menus, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Tunnel,
+param([switch]$SelfTest, [switch]$OwnPad, [switch]$Menus, [switch]$SkipIntro, [switch]$Fuzz, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Tunnel,
       [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [switch]$Mouse, [switch]$Keyboard,
       [ValidateRange(1, 2)][int]$Copies = 1, [string]$ServerName = 'acmp.duckdns.org', [switch]$List, [switch]$NoWindow)
 $root = Split-Path $PSScriptRoot -Parent
@@ -45,17 +47,19 @@ $tests = @(
     @{ Name = 'selftest'; On = $SelfTest; File = 'tests\fa_suite_selftest.ps1'; Args = @(); Pass = $byExit }
     @{ Name = 'ownpad'; On = $OwnPad; File = 'tools\fa_own_pad_test.ps1'; Args = @(); Pass = $byExit; Game = $true }
     @{ Name = 'menus'; On = $Menus; File = 'tools\fa_menu_suite.ps1'; Args = $menuArgs; Pass = $byExit; Game = $true }
+    @{ Name = 'skipintro'; On = $SkipIntro; File = 'tools\fa_goto.ps1'; Args = @('-To', 'title'); Pass = $byExit; Game = $true }
     @{ Name = 'online'; On = $Online; File = 'tools\fa_mp2.ps1'; Args = @('-Online', '-Server', $ServerName, '-Join', '-Ready'); Pass = $bothInLobby; Game = $true }
     @{ Name = 'lan'; On = $Lan; File = 'tools\fa_mp2.ps1'; Args = @('-Lan', '-Join', '-Ready', '-Fight'); Pass = $bothInLobby; Game = $true
        Skip = { if (-not (Get-NetIPAddress -IPAddress 10.250.0.2 -ErrorAction SilentlyContinue)) { 'the test LAN adapter is not there (tools\test_lan.ps1 of the Armored Core 4 repository adds it)' } } }
     @{ Name = 'samesave-lan'; On = $SameSave; File = 'tools\fa_same_save_test.ps1'; Args = @('-Lan'); Pass = $passLines; Game = $true
        Skip = { if (-not (Get-NetIPAddress -IPAddress 10.250.0.2 -ErrorAction SilentlyContinue)) { 'the test LAN adapter is not there' } } }
     @{ Name = 'samesave-online'; On = $SameSave; File = 'tools\fa_same_save_test.ps1'; Args = @('-Server', $ServerName); Pass = $passLines; Game = $true }
+    @{ Name = 'fuzz'; On = $Fuzz; File = ''; Args = @(); Pass = $byExit; Skip = { 'no fuzz script in the repository yet (the old runs, work\fa_fuzz_loop.ps1, went by address, which no longer counts)' } }
     @{ Name = 'tunnel'; On = $Tunnel; File = 'tools\test_tunnel.bat'; Args = @(); Pass = $byExit }
     @{ Name = 'https'; On = $Https; File = 'tools\test_https.bat'; Args = @(); Pass = $byExit }
     @{ Name = 'server'; On = $Server; File = ''; Args = @(); Pass = $byExit; Skip = { "the matchmaking server's tests are in the Armored Core 4 repository" } }
 )
-$picked = $SelfTest -or $OwnPad -or $Menus -or $Online -or $Lan -or $SameSave -or $Tunnel -or $Https -or $Server
+$picked = $SelfTest -or $OwnPad -or $Menus -or $SkipIntro -or $Fuzz -or $Online -or $Lan -or $SameSave -or $Tunnel -or $Https -or $Server
 $run = @($tests | Where-Object { ($All -or -not $picked -or $_.On) -and (-not $Only -or $_.Name -match $Only) })
 function Command-Of($t) { if ($t.File -like '*.bat') { "cmd /c $($t.File) $($t.Args -join ' ')" } elseif ($t.File) { "powershell -File $($t.File) $($t.Args -join ' ')" } else { '(none)' } }
 if ($List) { foreach ($t in $run) { '{0,-16} {1}' -f $t.Name, (Command-Of $t) }; return }
@@ -92,6 +96,8 @@ foreach ($t in $run) {
         Write-Status "running $name ($([math]::Round($tt.Elapsed.TotalMinutes, 1)) min): $last"
     }
     $p.WaitForExit()
+    # (a game test leaves no copy behind: the test copies, each started with its own pad, are closed; no other game is touched)
+    if ($t.Game) { Get-CimInstance Win32_Process -Filter "Name='acfa.exe'" | Where-Object { $_.CommandLine -match '--acfa_test_pad=\d' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
     $text = (@(Get-Content $log -ErrorAction SilentlyContinue) + @(Get-Content "$log.err" -ErrorAction SilentlyContinue)) -join "`n"
     $why = & $t.Pass $p.ExitCode $text
     $rows[$name].State = if ($why) { 'FAIL' } else { 'PASS' }

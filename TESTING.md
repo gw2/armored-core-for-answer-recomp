@@ -76,10 +76,15 @@ server. Do not attach files of the game.
 
 ## The tests there are
 
+**All of them, or a few: `tools\run_tests.ps1`.** Switches pick the tests (`-SelfTest -OwnPad -Menus -SkipIntro -Online -Lan -SameSave -Fuzz -Tunnel -Https -Server`, `-All`, `-Only <name>`); with none, all run. The menu suite's mouse and keyboard groups run only with `-Mouse` / `-Keyboard`. A small status window (on the second screen, never made the active window) shows the test running, the results so far and the time; at the end there is one table with each test's result and time (also in `work\run_tests\results.txt`). `-List` shows what would run. Every game copy the tests start listens to a virtual pad of its own and to no other controller; the online tests go through the matchmaking server (`-ServerName`, default acmp.duckdns.org) only.
+
 | What | How | Needs |
 |---|---|---|
 | ONLINE's protocol | `tools\test_tunnel.bat` | Visual Studio with Clang |
-| The menus | `tools\fa_menu_suite.ps1` | the game, and nobody at the mouse |
+| The menus, with the pad (the mouse and keyboard groups only with `-Mouse` / `-Keyboard`) | `tools\fa_menu_suite.ps1` | the game, and the ViGEmBus driver (a virtual pad for each copy) |
+| The menu map and the suite's own rules (no game) | `tests\fa_suite_selftest.ps1` | nothing |
+| A copy hears only its own pad | `tools\fa_own_pad_test.ps1` | the game, and the ViGEmBus driver |
+| The menus walked by pad against the menu map | `tools\fa_goto.ps1 -Crawl` | the same |
 | Two copies on one PC | `tools\fa_mp2.ps1 -Online -Join -Ready` | the game, and the [ViGEmBus](https://github.com/nefarius/ViGEmBus) driver for its virtual controllers (the mouse stays yours) |
 | Damaged data between them | `tests/tunnel/fuzz_proxy.py`, with `-JoinPort` above | the same, and Python |
 | SYSTEM LINK as two PCs on one LAN (the game's own broadcast, no list of addresses) | `tools\test_lan.ps1` of the Armored Core 4 repository once (adds Windows' test network adapter; asks for administrator rights), then `tools\fa_mp2.ps1 -Lan -Join -Ready -Fight` | the same |
