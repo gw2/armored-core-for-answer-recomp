@@ -146,7 +146,7 @@ $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"   # (never the files of a r
 $all = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -List)
 Check 'run_tests with no switch runs every test (12)' ($all.Count -eq 12) ($all -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -List)
-Check 'run_tests -Menus runs the menu suite only' ($one.Count -eq 1 -and $one[0] -match '^menus\s+powershell -File tools\\fa_menu_suite.ps1\s*$') ($one -join ' | ')
+Check 'run_tests -Menus runs the menu suite only, on the run''s game copy (-NoBoot -KeepRunning)' ($one.Count -eq 1 -and $one[0] -match '^menus\s+powershell -File tools\\fa_menu_suite.ps1 -NoBoot -KeepRunning\s*$') ($one -join ' | ')
 $m = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Mouse -Keyboard -Copies 2 -List)
 Check 'run_tests -Mouse -Keyboard -Copies 2 hand those to the menu suite' ($m[0] -match '-Mouse -Keyboard -Copies 2') ($m -join ' | ')
 $o = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Online -SameSave -List)
@@ -189,6 +189,33 @@ Check 'status: a test with no measure of its own and no earlier time: its bar mo
 $v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Once)
 Check 'status: a finished run fills the bar' (($v -contains 'whole 1000') -and $v[0] -eq 'T: finished, 1 tests') ($v -join ' | ')
 Remove-Item $sd -Recurse -Force -ErrorAction SilentlyContinue
+
+# --- one game copy for the whole run (a stand-in process for the game: RUN_TESTS_FAKE_GAME) ---
+$fd = "$root\work\run_tests_selftest_fake"
+Remove-Item $fd -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $fd | Out-Null
+$env:RUN_TESTS_DIR = $fd; $env:RUN_TESTS_FAKE_GAME = '1'
+& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -OwnPad -Menus -NoWindow | Out-Null
+$seen = @(Get-Content "$fd\stub_seen.txt" -ErrorAction SilentlyContinue); $launched = @(Get-Content "$fd\fake_launches.txt" -ErrorAction SilentlyContinue)
+Check 'one run, one game copy: launched once for skipintro, ownpad and menus' ($launched.Count -eq 1) "launches: $($launched -join ', ')"
+Check 'every shared test was given that same copy (no relaunch between tests)' ($seen.Count -eq 2 -and @($seen | Sort-Object -Unique).Count -eq 1 -and $seen[0] -eq $launched[0]) "seen: $($seen -join ', ')"
+Check 'the results say how many launches there were' ((Get-Content "$fd\results.txt") -contains "launches of the run's game copy: 1") ((Get-Content "$fd\results.txt") -join ' | ')
+Check 'the copy is closed at the end of the run' (-not (Get-Process -Id ([int]$launched[0]) -ErrorAction SilentlyContinue))
+Remove-Item "$fd\*" -Force -ErrorAction SilentlyContinue
+$env:RUN_TESTS_FAKE_CRASH_BEFORE = 'menus'
+& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -OwnPad -Menus -NoWindow | Out-Null
+$seen = @(Get-Content "$fd\stub_seen.txt" -ErrorAction SilentlyContinue); $launched = @(Get-Content "$fd\fake_launches.txt" -ErrorAction SilentlyContinue)
+$res = @(Get-Content "$fd\results.txt" -ErrorAction SilentlyContinue)
+Check 'after a crash the copy is started again, once, and only then' ($launched.Count -eq 2 -and $seen.Count -eq 2 -and $seen[1] -eq $launched[1]) "launches: $($launched -join ', '); seen: $($seen -join ', ')"
+Check 'the relaunch is shown in the NOTE of the test after it, and counted' (($res -match '^menus\s+PASS.*the game had closed: started again \(launch 2\)').Count -eq 1 -and ($res -contains "launches of the run's game copy: 2")) ($res -join ' | ')
+Remove-Item Env:RUN_TESTS_FAKE_CRASH_BEFORE, Env:RUN_TESTS_FAKE_GAME -ErrorAction SilentlyContinue
+$env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"
+Remove-Item $fd -Recurse -Force -ErrorAction SilentlyContinue
+
+# --- windows are placed once ---
+$calls = @(Select-String "$root\tools\*.ps1" -Pattern '\bFa-PlaceTest\b' | Where-Object { $_.Line -notmatch '^\s*#|function Fa-PlaceTest' })
+Check 'a test copy''s window is placed in one place only: when Fa-LaunchTest starts it' ($calls.Count -eq 1 -and $calls[0].Filename -eq 'fa_nav.ps1') (($calls | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')
+$sb = @(Select-String "$root\tools\run_tests_status.ps1" -Pattern 'SetBounds|SetWindowPos|\.Location\s*=' | Where-Object { $_.Line -notmatch '^\s*#' })
+Check 'the status window is placed once, before it is shown, and never moved (no placing in its timer)' ($sb.Count -eq 2 -and -not ((Get-Content "$root\tools\run_tests_status.ps1" -Raw) -match '(?s)Add_Tick\(\{[^}]*SetBounds')) (($sb | ForEach-Object { "$($_.LineNumber): $($_.Line.Trim())" }) -join ' | ')
 
 $fg = [Drv]::GetForegroundWindow()
 $sw = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\tools\run_tests_status.ps1`"", '-StatusFile', "`"$root\work\run_tests_selftest\status.txt`""

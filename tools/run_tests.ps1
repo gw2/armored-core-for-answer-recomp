@@ -73,9 +73,10 @@ $passLines = { param($code, $text) $f = @($text -split "`n" | Where-Object { $_ 
 $menuArgs = @(); if ($Mouse) { $menuArgs += '-Mouse' }; if ($Keyboard) { $menuArgs += '-Keyboard' }; if ($Copies -eq 2) { $menuArgs += '-Copies', '2' }
 $tests = @(
     @{ Name = 'selftest'; On = $SelfTest; File = 'tests\fa_suite_selftest.ps1'; Args = @(); Pass = $byExit }
-    @{ Name = 'ownpad'; On = $OwnPad; File = 'tools\fa_own_pad_test.ps1'; Args = @(); Pass = $byExit; Game = $true }
-    @{ Name = 'menus'; On = $Menus; File = 'tools\fa_menu_suite.ps1'; Args = $menuArgs; Pass = $byExit; Game = $true }
-    @{ Name = 'skipintro'; On = $SkipIntro; File = 'tools\fa_goto.ps1'; Args = @('-To', 'title'); Pass = $byExit; Game = $true }
+    # (Shared: the test plays on the run's one game copy, started once (Start-Shared), never on a copy of its own)
+    @{ Name = 'skipintro'; On = $SkipIntro; File = ''; Args = @(); Pass = $byExit; Game = $true; Shared = $true; Check = { Test-SkipIntro } }
+    @{ Name = 'ownpad'; On = $OwnPad; File = 'tools\fa_own_pad_test.ps1'; Args = @('-Shared'); Pass = $byExit; Game = $true; Shared = $true }
+    @{ Name = 'menus'; On = $Menus; File = 'tools\fa_menu_suite.ps1'; Args = ($menuArgs + '-NoBoot', '-KeepRunning'); Pass = $byExit; Game = $true; Shared = $true }
     @{ Name = 'online'; On = $Online; File = 'tools\fa_mp2.ps1'; Args = @('-Online', '-Server', $ServerName, '-Join', '-Ready'); Pass = $bothInLobby; Game = $true }
     @{ Name = 'lan'; On = $Lan; File = 'tools\fa_mp2.ps1'; Args = @('-Lan', '-Join', '-Ready', '-Fight'); Pass = $bothInLobby; Game = $true
        Skip = { if (-not (Get-NetIPAddress -IPAddress 10.250.0.2 -ErrorAction SilentlyContinue)) { 'the test LAN adapter is not there (tools\test_lan.ps1 of the Armored Core 4 repository adds it)' } } }
@@ -89,9 +90,51 @@ $tests = @(
 )
 $picked = $SelfTest -or $OwnPad -or $Menus -or $SkipIntro -or $Fuzz -or $Online -or $Lan -or $SameSave -or $Tunnel -or $Https -or $Server
 $run = @($tests | Where-Object { ($All -or -not $picked -or $_.On) -and (-not $Only -or $_.Name -match $Only) })
-function Command-Of($t) { if ($t.File -like '*.bat') { "cmd /c $($t.File) $($t.Args -join ' ')" } elseif ($t.File) { "powershell -File $($t.File) $($t.Args -join ' ')" } else { '(none)' } }
+function Command-Of($t) { if ($t.Check) { "(a check of the run's game copy)" } elseif ($t.File -like '*.bat') { "cmd /c $($t.File) $($t.Args -join ' ')" } elseif ($t.File) { "powershell -File $($t.File) $($t.Args -join ' ')" } else { '(none)' } }
 if ($List) { foreach ($t in $run) { '{0,-16} {1}' -f $t.Name, (Command-Of $t) }; return }
 if (-not $run.Count) { 'no test picked'; exit 0 }
+
+# --- the run's one game copy ---------------------------------------------------------------------------------------------
+# The tests marked Shared play on ONE copy of the game, started once for the whole run with its own pad (pad 1 of two: pad 2
+# is the other pad the own-pad test presses), placed once, booted to the mission menu once. Each of those tests attaches to it
+# (NAV_PID / NAV_LOG / NAV_PAD) and starts from wherever the last one left it (goto finds the way). It is started again only if
+# it has closed (a crash): that is shown in the NOTE of the test it happened before, and counted. The two-copy tests (ONLINE,
+# SYSTEM LINK) start their own two copies with the settings they need; the shared copy is closed before them.
+# RUN_TESTS_FAKE_GAME (the self-tests): a stand-in process instead of the game, and a stub instead of each shared test.
+$script:launches = 0; $script:sharedPid = 0; $script:bootLog = ''
+if ($run | Where-Object { $_.Shared }) { . "$PSScriptRoot\fa_nav.ps1" }
+function Start-Shared {
+    $script:launches++
+    if ($env:RUN_TESTS_FAKE_GAME) {
+        $fake = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 600'
+        $script:sharedPid = $fake.Id; $env:NAV_PID = "$($fake.Id)"; $env:NAV_PAD = '1'; $script:bootLog = 'at the mission menu'
+        Add-Content "$dir\fake_launches.txt" $fake.Id
+        return $true
+    }
+    Nav-PadsStart 2 | Out-Null
+    Fa-LaunchTest -Copy 'a' -Pad 1 | Out-Null
+    $script:sharedPid = [int]$env:NAV_PID
+    $script:bootLog = Fa-PadBoot
+    return ($script:bootLog -eq 'at the mission menu')
+}
+function Test-SharedAlive { [bool]($script:sharedPid -and (Get-Process -Id $script:sharedPid -ErrorAction SilentlyContinue)) }
+function Stop-Shared {
+    if ($script:sharedPid) { Stop-Process -Id $script:sharedPid -Force -ErrorAction SilentlyContinue; $script:sharedPid = 0 }
+    if (-not $env:RUN_TESTS_FAKE_GAME) { Nav-PadsStop }
+    Remove-Item Env:NAV_PID, Env:NAV_LOG, Env:NAV_PAD -ErrorAction SilentlyContinue
+}
+# skipintro: the shared copy is started with acfa_skip_intro: its boot must have reached the mission menu through the title,
+# and no movie but the title's own may have been opened before the title.
+function Test-SkipIntro {
+    if ($env:RUN_TESTS_FAKE_GAME) { return '' }
+    if ($script:bootLog -ne 'at the mission menu') { return "the boot did not reach the mission menu: $script:bootLog" }
+    $l = @(Get-Content $env:NAV_LOG -ErrorAction SilentlyContinue)
+    $title = $l | Select-String 'movie open: .*title_nosound' | Select-Object -First 1
+    if (-not $title) { return 'no title movie in the log' }
+    $before = @(if ($title.LineNumber -gt 1) { $l[0..($title.LineNumber - 2)] | Where-Object { $_ -match 'movie open:' } })
+    if ($before.Count) { return "a movie was opened before the title: $($before[0] -replace '^.*movie open: ', '')" }
+    return ''
+}
 
 # --- the status: a file the status window reads (tools\run_tests_status.ps1) ---
 $status = "$dir\status.txt"
@@ -109,10 +152,29 @@ if (-not $NoWindow) { Start-Process powershell -WindowStyle Hidden -ArgumentList
 foreach ($t in $run) {
     $name = $t.Name
     if ($t.Skip) { $why = & $t.Skip; if ($why) { $rows[$name].State = 'SKIP'; $rows[$name].Why = $why; Write-Status "skipped $name"; "SKIP  $name : $why"; continue } }
+    $note = ''
+    if ($env:RUN_TESTS_FAKE_CRASH_BEFORE -eq $name -and $env:RUN_TESTS_FAKE_GAME -and $script:sharedPid) { Stop-Process -Id $script:sharedPid -Force; Start-Sleep -Milliseconds 300 }   # (the self-tests: a crash)
+    if ($t.Shared) {
+        if (-not $script:sharedPid) {
+            Write-Status "starting the run's game copy"
+            if (-not (Start-Shared)) { "the run's game copy did not boot: $script:bootLog" }
+        } elseif (-not (Test-SharedAlive)) {
+            $note = "the game had closed: started again (launch $($script:launches + 1)). "
+            Write-Status 'the game closed: starting it again'
+            if (-not (Start-Shared)) { "the run's game copy did not boot again: $script:bootLog" }
+        }
+        if ($env:RUN_TESTS_FAKE_GAME -and $t.File) { $t = $t.Clone(); $t.File = 'tests\run_tests_stub.ps1'; $t.Args = @() }
+    } elseif ($t.Game -and $script:sharedPid) { Stop-Shared }
     $rows[$name].State = 'running'; Write-Status "running $name"
     "...   $name  ($(Command-Of $t))"
     $log = "$dir\$name.txt"
     $tt = [Diagnostics.Stopwatch]::StartNew()
+    if ($t.Check) {   # (a check made here, on the run's game copy)
+        $why = (& $t.Check)
+        $rows[$name].State = if ($why) { 'FAIL' } else { 'PASS' }
+        $rows[$name].Why = ($note + $why).Trim(); $rows[$name].Time = "$([math]::Round($tt.Elapsed.TotalMinutes, 1)) min"
+        Write-Status "finished $name"; '{0,-5} {1}{2}' -f $rows[$name].State, $name, $(if ($rows[$name].Why) { " : $($rows[$name].Why)" }); continue
+    }
     $p = $null
     try {
     if ($t.File -like '*.bat') {
@@ -133,11 +195,12 @@ foreach ($t in $run) {
     }
     $p.WaitForExit()
     # (a game test leaves no copy behind: the test copies, each started with its own pad, are closed; no other game is touched)
-    if ($t.Game) { Get-CimInstance Win32_Process -Filter "Name='acfa.exe'" | Where-Object { $_.CommandLine -match '--acfa_test_pad=\d' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
+    # (the shared copy stays up for the next test)
+    if ($t.Game -and -not $t.Shared) { Get-CimInstance Win32_Process -Filter "Name='acfa.exe'" | Where-Object { $_.CommandLine -match '--acfa_test_pad=\d' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
     $text = (@(Get-Content $log -ErrorAction SilentlyContinue) + @(Get-Content "$log.err" -ErrorAction SilentlyContinue)) -join "`n"
     $why = & $t.Pass $p.ExitCode $text
     $rows[$name].State = if ($why) { 'FAIL' } else { 'PASS' }
-    $rows[$name].Why = $why
+    $rows[$name].Why = ($note + $why).Trim()
     $rows[$name].Time = "$([math]::Round($tt.Elapsed.TotalMinutes, 1)) min"
     Write-Status "finished $name"
     # (each test's time, for the status window's estimate of the time left in the next runs)
@@ -145,10 +208,11 @@ foreach ($t in $run) {
     $tm[$name] = '{0:0.00}' -f $tt.Elapsed.TotalMinutes; $tm.Keys | Sort-Object | ForEach-Object { "$_ $($tm[$_])" } | Set-Content "$dir\times.txt"
     '{0,-5} {1} ({2}){3}' -f $rows[$name].State, $name, $rows[$name].Time, $(if ($why) { " : $why" })
 }
+if ($script:sharedPid) { Stop-Shared }
 $table = @('', 'test             result     time  why', '---------------- -------- -------  ---')
 foreach ($k in $rows.Keys) { $table += '{0,-16} {1,-8} {2,7}  {3}' -f $k, $rows[$k].State, $rows[$k].Time, $rows[$k].Why }
 $failed = @($rows.Values | Where-Object State -eq 'FAIL').Count
-$table += '', "$(@($rows.Values | Where-Object State -eq 'PASS').Count) passed, $failed failed, $(@($rows.Values | Where-Object State -eq 'SKIP').Count) skipped, $([math]::Round($clock.Elapsed.TotalMinutes, 1)) min$(if ($run | Where-Object { $_.Name -match 'online' }) { "; online tests against $ServerName" })"
+$table += '', "launches of the run's game copy: $script:launches", "$(@($rows.Values | Where-Object State -eq 'PASS').Count) passed, $failed failed, $(@($rows.Values | Where-Object State -eq 'SKIP').Count) skipped, $([math]::Round($clock.Elapsed.TotalMinutes, 1)) min$(if ($run | Where-Object { $_.Name -match 'online' }) { "; online tests against $ServerName" })"
 $table
 $table | Set-Content "$dir\results.txt"
 Write-Status 'done'

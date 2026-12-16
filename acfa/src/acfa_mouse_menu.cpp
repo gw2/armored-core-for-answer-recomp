@@ -51,6 +51,7 @@
 #include <deque>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -603,7 +604,10 @@ bool HitTestAt(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y
 // dialog on top, and of its panels, are set to, logged when it changes.
 // "state: grid <id> selected <across>,<down>", "state: slider <id> value <n>" and, for a panel, which of its
 // controls has its highlight: "state: panel <id> focus <id>".
-void LogValues(const uint8_t* base, uint32_t dialog, int depth, std::vector<std::pair<uint32_t, uint64_t>>& seen) {
+// The id a selector is logged under: its own, or, for one inside a panel that has no id of its own (OPTION's COCKPIT and
+// CONTROL OPTIONS rows, GAME SETTINGS' VIBRATION), the id of that panel: the row the highlight is on.
+std::unordered_map<uint32_t, uint32_t> g_owner_id;
+void LogValues(const uint8_t* base, uint32_t dialog, int depth, std::vector<std::pair<uint32_t, uint64_t>>& seen, uint32_t owner = 0) {
   const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
   if (depth > 2 || !Pointer(array) || count == 0 || count > 400) return;
   for (uint32_t i = 0; i < count; ++i) {
@@ -614,7 +618,7 @@ void LogValues(const uint8_t* base, uint32_t dialog, int depth, std::vector<std:
       // (a panel: which of its controls has its highlight)
       const uint32_t at = Load32(base, c + kChildDialogAt + 0x68);
       seen.push_back({c, Pointer(at) ? Load32(base, at + 4) : 0});
-      LogValues(base, c + kChildDialogAt, depth + 1, seen);
+      LogValues(base, c + kChildDialogAt, depth + 1, seen, Load32(base, c + 4));
     } else if (cls == kDecalLayersClass || cls == kImageLayersClass) {
       // (a list of layers: which layer is selected)
       seen.push_back({c, Load32(base, c + 0x34)});
@@ -626,6 +630,7 @@ void LogValues(const uint8_t* base, uint32_t dialog, int depth, std::vector<std:
       // (a selector: the value it is set to; FILE SETTINGS' CATEGORY: which folder, 0 for USER 01. Every selector is
       // logged, so the pad tests can see a value row change)
       seen.push_back({c, Load32(base, c + 0x34)});
+      if (owner) g_owner_id[c] = owner;
     }
   }
 }
@@ -644,7 +649,17 @@ void LogValueChanges(const uint8_t* base, uint32_t dialog) {
     } else if (Load32(base, c) == kDecalLayersClass || Load32(base, c) == kImageLayersClass) {
       REXLOG_INFO("[acfa] state: layers {:04X} row {}", Load32(base, c + 4), uint32_t(v));
     } else if (Load32(base, c) == kSelectorClass) {
-      REXLOG_INFO("[acfa] state: selector {:04X} value {}", Load32(base, c + 4), uint32_t(v));
+      uint32_t id = Load32(base, c + 4);
+      if (id == 0) {
+        const auto it = g_owner_id.find(c);
+        if (it != g_owner_id.end()) id = it->second;
+      }
+      if (id == 0) {
+        // (a selector beside its row, not in it: the row the highlight is on, which the D-pad's left / right just changed)
+        const uint32_t focused = Load32(base, dialog + 0x68);
+        if (Pointer(focused)) id = Load32(base, focused + 4);
+      }
+      REXLOG_INFO("[acfa] state: selector {:04X} value {}", id, uint32_t(v));
     } else {
       REXLOG_INFO("[acfa] state: slider {:04X} value {}", Load32(base, c + 4), uint32_t(v));
     }
