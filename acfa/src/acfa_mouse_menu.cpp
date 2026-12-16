@@ -665,6 +665,24 @@ void LogValueChanges(const uint8_t* base, uint32_t dialog) {
     }
   }
   last = std::move(now);
+  // (TEMPORARY, finding where an arrow row keeps its value: which words of which control of the top dialog change)
+  static std::unordered_map<uint32_t, std::vector<uint32_t>> dbg;
+  const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
+  if (Pointer(array) && count > 0 && count < 200) {
+    for (uint32_t i = 0; i < count; ++i) {
+      const uint32_t c = Load32(base, array + i * 4);
+      if (!Pointer(c)) continue;
+      std::vector<uint32_t> w(48);
+      for (int k = 0; k < 48; ++k) w[k] = Load32(base, c + 4 * k);
+      auto& old = dbg[c];
+      if (!old.empty()) {
+        std::string diff;
+        for (int k = 0; k < 48; ++k) if (w[k] != old[k]) diff += fmt::format(" +{:X}:{:08X}->{:08X}", 4 * k, old[k], w[k]);
+        if (!diff.empty() && diff.size() < 300) REXLOG_INFO("[acfa] dbg: #{} id {:04X} class {:08X}{}", i, w[1], w[0], diff);
+      }
+      old = std::move(w);
+    }
+  }
 }
 
 bool HitTest(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y, Hit& out) {

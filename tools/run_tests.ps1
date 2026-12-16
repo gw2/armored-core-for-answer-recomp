@@ -136,6 +136,20 @@ function Test-SkipIntro {
     return ''
 }
 
+# --- the network tests of both games, one at a time ---
+# The two-copy tests (ONLINE, SYSTEM LINK, same save) of Armored Core 4 and For Answer use the same local addresses and ports,
+# so while one game's run has them, the other game's waits: a lock file in the user's folder holds the run's process id.
+$script:netLock = "$env:USERPROFILE\ac_test_network.lock"
+function Enter-NetLock([string]$name) {
+    while ($true) {
+        $holder = Get-Content $script:netLock -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $holder -or $holder -eq "$PID" -or -not (Get-Process -Id ([int]$holder) -ErrorAction SilentlyContinue)) { Set-Content $script:netLock $PID; return }
+        Write-Status "waiting: the other game's network tests are running ($name next)"
+        Start-Sleep -Seconds 2
+    }
+}
+function Exit-NetLock { if ((Get-Content $script:netLock -ErrorAction SilentlyContinue | Select-Object -First 1) -eq "$PID") { Remove-Item $script:netLock -ErrorAction SilentlyContinue } }
+
 # --- the status: a file the status window reads (tools\run_tests_status.ps1) ---
 $status = "$dir\status.txt"
 $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -163,8 +177,10 @@ foreach ($t in $run) {
             Write-Status 'the game closed: starting it again'
             if (-not (Start-Shared)) { "the run's game copy did not boot again: $script:bootLog" }
         }
-        if ($env:RUN_TESTS_FAKE_GAME -and $t.File) { $t = $t.Clone(); $t.File = 'tests\run_tests_stub.ps1'; $t.Args = @() }
+
     } elseif ($t.Game -and $script:sharedPid) { Stop-Shared }
+    if ($env:RUN_TESTS_FAKE_GAME -and $t.Game -and $t.File) { $t = $t.Clone(); $t.File = 'tests\run_tests_stub.ps1'; $t.Args = @(); $t.Skip = $null }   # (the self-tests: a stub, no game)
+    if ($name -match '^(online|lan|samesave)') { Enter-NetLock $name } else { Exit-NetLock }
     $rows[$name].State = 'running'; Write-Status "running $name"
     "...   $name  ($(Command-Of $t))"
     $log = "$dir\$name.txt"
@@ -209,6 +225,7 @@ foreach ($t in $run) {
     '{0,-5} {1} ({2}){3}' -f $rows[$name].State, $name, $rows[$name].Time, $(if ($why) { " : $why" })
 }
 if ($script:sharedPid) { Stop-Shared }
+Exit-NetLock
 $table = @('', 'test             result     time  why', '---------------- -------- -------  ---')
 foreach ($k in $rows.Keys) { $table += '{0,-16} {1,-8} {2,7}  {3}' -f $k, $rows[$k].State, $rows[$k].Time, $rows[$k].Why }
 $failed = @($rows.Values | Where-Object State -eq 'FAIL').Count

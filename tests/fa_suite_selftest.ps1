@@ -212,6 +212,24 @@ Remove-Item Env:RUN_TESTS_FAKE_CRASH_BEFORE, Env:RUN_TESTS_FAKE_GAME -ErrorActio
 $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"
 Remove-Item $fd -Recurse -Force -ErrorAction SilentlyContinue
 
+# --- the network tests of the two games never run at the same time (a lock in the user's folder) ---
+$lock = "$env:USERPROFILE\ac_test_network.lock"
+$holder = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 20'
+Set-Content $lock $holder.Id
+$fd = "$root\work\run_tests_selftest_lock"; Remove-Item $fd -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $fd | Out-Null
+$env:RUN_TESTS_DIR = $fd; $env:RUN_TESTS_FAKE_GAME = '1'
+$sw = [Diagnostics.Stopwatch]::StartNew()
+$job = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$rt`"", '-Online', '-NoWindow'
+Start-Sleep -Seconds 6
+$waiting = (Get-Content "$fd\status.txt" -ErrorAction SilentlyContinue | Select-Object -Index 1) -match 'waiting: the other game'
+Stop-Process -Id $holder.Id -Force
+$job.WaitForExit(60000) | Out-Null
+Check 'an online test waits while the other game''s run holds the network lock' $waiting
+Check 'and runs once that run has ended (the lock of a process that is gone counts for nothing)' (@(Get-Content "$fd\stub_seen.txt" -ErrorAction SilentlyContinue).Count -eq 1 -and $sw.Elapsed.TotalSeconds -gt 5)
+Check 'the lock is let go at the end of the run' (-not (Test-Path $lock))
+Remove-Item Env:RUN_TESTS_FAKE_GAME -ErrorAction SilentlyContinue; $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"
+Remove-Item $fd -Recurse -Force -ErrorAction SilentlyContinue
+
 # --- windows are placed once ---
 $calls = @(Select-String "$root\tools\*.ps1" -Pattern '\bFa-PlaceTest\b' | Where-Object { $_.Line -notmatch '^\s*#|function Fa-PlaceTest' })
 Check 'a test copy''s window is placed in one place only: when Fa-LaunchTest starts it' ($calls.Count -eq 1 -and $calls[0].Filename -eq 'fa_nav.ps1') (($calls | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')
