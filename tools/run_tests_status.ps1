@@ -11,8 +11,7 @@
 # main one), and is never made the active window (also not when it is clicked). It stays up after the run, until it is closed.
 #
 #   run_tests_status.ps1 -StatusFile <work\run_tests\status.txt> [-Title <text>] [-Suite <the menu suite .ps1>] [-Game ac4|acfa] [-Row 0|1]
-# With -Game it sits right under that game's test windows (those started with their own pad), at its own size, and follows
-# them as they come and go; where there is no room under them, or no such window, on the other screen (-Row: which place there).
+# With -Game it is placed once under the place that game's test window goes (see Get-Place), and never moved after.
 #   ... -Once      no window: print what it would show, once (for the self-tests)
 param([Parameter(Mandatory)][string]$StatusFile, [string]$Title = 'Tests', [string]$Suite = '', [string]$Game = '', [int]$Row = 0, [switch]$Once)
 $dir = Split-Path $StatusFile -Parent
@@ -38,7 +37,7 @@ function Read-Suite([string]$file) {
     return $r
 }
 function Read-Times { $t = @{}; foreach ($l in @(Get-Content "$dir\times.txt" -ErrorAction SilentlyContinue)) { $p = $l -split '\s+'; if ($p.Count -ge 2) { $t[$p[0]] = [double]$p[1] } }; $t }
-$script:TableRow = '{0,-16} {1,-8} {2,-13} {3,8}  {4}'
+$script:TableRow = '{0,-16} {1,-8} {2,-13} {3,-8}  {4}'
 $script:TableHead = $script:TableRow -f 'TEST', 'STATUS', 'DONE / TOTAL', 'TIME', 'NOTE'
 function Fmt([double]$min) { if ($min -lt 0) { return '?' }; $s = [int]($min * 60); '{0}:{1:00}' -f [math]::Floor($s / 60), ($s % 60) }
 
@@ -100,7 +99,7 @@ function Get-View {
               Pass = $p; Fail = $f; Skip = $k; Count = $m; Time = "time: $(Fmt $elapsed) so far"; Cases = $(if ($s) { $s } else { $null }); Running = $running }
 }
 
-if ($Once) { $v = Get-View; $v.Lines; "whole $($v.Whole)"; "part $($v.Part)"; return }
+
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 if (-not ('QuietForm' -as [type])) {
@@ -142,38 +141,18 @@ $area = if ($other.Count) { $other[0].WorkingArea } else { [Windows.Forms.Screen
 # (Row: Armored Core 4's window in the corner, For Answer's under it)
 $f.Location = if ($other.Count) { New-Object Drawing.Point($area.X, ($area.Y + $Row * 430)) } else { New-Object Drawing.Point(($area.Right - 780), ($area.Bottom - 420 * (1 + $Row))) }
 if (-not ('StatusWin' -as [type])) { Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class StatusWin { [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; } [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r); }' }
-# Where the window goes: right under the lowest of the game's test windows, at its own size (780 x 420). With no game window open (between tests) it stays where the game window was last seen, or,
-# before any was seen, where that game's test window goes: Armored Core 4's in the left half of the main screen, For Answer's
-# in the right half. Only if that screen has no room left (under 200 pixels) does it go to the other screen. @(x, y, w, h).
-$script:testPids = @{}
-$script:lastUnder = $null
-$placeFile = "$dir\status_place_$Game.txt"
-if (Test-Path $placeFile) { $q = (Get-Content $placeFile -ErrorAction SilentlyContinue) -split ','; if ($q.Count -eq 2) { $script:lastUnder = @([int]$q[0], [int]$q[1]) } }
+# Where the window goes, once, when it opens, and never again (it does not follow anything): 420 pixels tall, right under
+# the place its game's test window is put: Armored Core 4's at the top of the left half of the main screen (its window is
+# 759 tall), For Answer's at the top of the right half (687 tall). Without -Game, or with no room there: the other screen.
 function Get-Place {
     $fallback = if ($other.Count) { @($area.X, ($area.Y + $Row * 430), 780, 420) } else { @(($area.Right - 780), ($area.Bottom - 420 * (1 + $Row)), 780, 420) }
     if (-not $Game) { return $fallback }
-    $wins = @()
-    foreach ($p in @(Get-Process $Game -ErrorAction SilentlyContinue)) {
-        if (-not $script:testPids.ContainsKey($p.Id)) { $script:testPids[$p.Id] = ((Get-CimInstance Win32_Process -Filter "ProcessId=$($p.Id)").CommandLine -match '_test_pad=\d') }
-        if ($script:testPids[$p.Id] -and $p.MainWindowHandle -ne [IntPtr]::Zero) {
-            $r = New-Object StatusWin+RECT; [void][StatusWin]::GetWindowRect($p.MainWindowHandle, [ref]$r); if ($r.R -gt $r.L) { $wins += , $r }
-        }
-    }
-    if ($wins.Count) {
-        $low = $wins | Sort-Object { $_.B } | Select-Object -Last 1
-        $under = @([int]$low.L, [int]$low.B)
-        if (-not $script:lastUnder -or $script:lastUnder[0] -ne $under[0] -or $script:lastUnder[1] -ne $under[1]) { $script:lastUnder = $under; try { Set-Content $placeFile ($under -join ',') } catch {} }
-    } elseif ($script:lastUnder) { $under = $script:lastUnder }
-    else {
-        $main = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-        $under = if ($Game -eq 'acfa') { @(($main.X + [int]($main.Width / 2)), ($main.Y + 687)) } else { @($main.X, ($main.Y + 759)) }
-    }
-    $scr = [Windows.Forms.Screen]::FromPoint((New-Object Drawing.Point ($under[0] + 20), ($under[1] - 20))).WorkingArea
-    $room = $scr.Bottom - $under[1]
-    if ($room -lt 200) { return $fallback }
-    $x = [math]::Max($scr.X, $under[0])
-    return @($x, $under[1], [math]::Min(780, $scr.Right - $x), [math]::Min(420, $room))
+    $main = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $under = if ($Game -eq 'acfa') { @(($main.X + [int]($main.Width / 2)), ($main.Y + 687)) } else { @($main.X, ($main.Y + 759)) }
+    if ($main.Bottom - $under[1] -lt 420) { return $fallback }
+    return @($under[0], $under[1], 780, 420)
 }
+if ($Once) { $v = Get-View; $v.Lines; "whole $($v.Whole)"; "part $($v.Part)"; "place $((Get-Place) -join ',')"; return }
 
 # --- the look: light text on black; labels bold; the whole run's bar blue, the current test's teal; passes green, failures red
 # (bold), skipped grey, the test running amber ---
@@ -199,7 +178,6 @@ $timer.Interval = 1000
 $timer.Add_Tick({
     try {
         $v = Get-View
-        $pl = Get-Place; if ($f.Left -ne $pl[0] -or $f.Top -ne $pl[1] -or $f.Width -ne $pl[2] -or $f.Height -ne $pl[3]) { $f.SetBounds($pl[0], $pl[1], $pl[2], $pl[3]) }   # (moved, never activated)
         $head.Text = $v.Head; $head.ForeColor = if ($v.Fail) { $cFail } elseif ($v.Head -match 'finished') { $cPass } else { $cText }
         $allLbl.Text = $v.AllLabel; $allBar.Value = $v.Whole; $allBar.Invalidate()
         $curLbl.Text = $v.CurLabel; $curLbl.ForeColor = if ($v.Running) { $cRun } else { $cText }
@@ -227,6 +205,7 @@ $timer.Add_Tick({
         }
     } catch {}
 })
+$pl = Get-Place; $f.SetBounds($pl[0], $pl[1], $pl[2], $pl[3])   # (placed once, before it is shown)
 $timer.Start()
 $anim = New-Object Windows.Forms.Timer; $anim.Interval = 80; $anim.Add_Tick({ if ($curBar.Value -lt 0) { $curBar.Tick() } }); $anim.Start()
 [Windows.Forms.Application]::Run($f)

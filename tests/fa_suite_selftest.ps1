@@ -178,7 +178,7 @@ Check 'status: passes and failures of the tests so far' ($v -contains 'tests: pa
 Check 'status: time so far and time left (the suite at its pace, the rest from earlier runs)' ($v -contains 'time: 5:00 so far, about 5:00 left') ($v -join ' | ')
 Check 'status: the bar of the whole run (2.5 of 4 tests)' ($v -contains 'whole 625') ($v -join ' | ')
 Check 'status: the bar of the test running (4 of 8 cases)' ($v -contains 'part 500') ($v -join ' | ')
-Check 'status: the test list has its heading row' ($v -contains ('{0,-16} {1,-8} {2,-13} {3,8}  {4}' -f 'TEST', 'STATUS', 'DONE / TOTAL', 'TIME', 'NOTE')) ($v -join ' | ')
+Check 'status: the test list has its heading row' ($v -contains ('{0,-16} {1,-8} {2,-13} {3,-8}  {4}' -f 'TEST', 'STATUS', 'DONE / TOTAL', 'TIME', 'NOTE')) ($v -join ' | ')
 Check 'status: DONE / TOTAL of the menu suite (live), of a finished test and of a waiting one' ((@($v | Where-Object { $_ -match '^menus\s+running\s+4 / 8\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^selftest\s+PASS\s+1 / 1\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^https\s+waiting\s+0 / 1\s' }).Count -eq 1)) ($v -join ' | ')
 Check 'status: the bar of the whole run is labelled (test N of M, percent, time left)' ($v -contains 'bar: ALL TESTS: test 3 of 4 - 62% - about 5:00 left') ($v -join ' | ')
 Check 'status: the bar of the test running is labelled (group, case n of m, percent, time left)' ($v -contains "bar: CURRENT: Menu suite - group 'g2' - case 4 of 8 - 50% - about 2:00 left") ($v -join ' | ')

@@ -22,16 +22,44 @@
 #                 press real keys)
 #     -ServerName <name>  the matchmaking server for the online tests (default acmp.duckdns.org, over HTTPS)
 #     -List       what would run, and how, and stop          -NoWindow   no status window (the console only)
+#     -Demo       no test, no game: the status window with made-up progress for -DemoSeconds (20), to look at
 #
 # Every game copy these tests start listens to a virtual pad of its own (tools\pads.ps1), plays from copies of the
 # saves, writes its own log and is muted. The online tests go through the matchmaking server only.
 param([switch]$SelfTest, [switch]$OwnPad, [switch]$Menus, [switch]$SkipIntro, [switch]$Fuzz, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Tunnel,
       [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [switch]$Mouse, [switch]$Keyboard,
-      [ValidateRange(1, 2)][int]$Copies = 1, [string]$ServerName = 'acmp.duckdns.org', [switch]$List, [switch]$NoWindow)
+      [ValidateRange(1, 2)][int]$Copies = 1, [string]$ServerName = 'acmp.duckdns.org', [switch]$List, [switch]$NoWindow, [switch]$Demo, [int]$DemoSeconds = 20)
 $root = Split-Path $PSScriptRoot -Parent
 $dir = if ($env:RUN_TESTS_DIR) { $env:RUN_TESTS_DIR } else { "$root\work\run_tests" }   # (RUN_TESTS_DIR: the self-tests' runs, beside a real one)
 New-Item -ItemType Directory -Force $dir | Out-Null
 
+# -Demo: no test and no game: the status window, with made-up progress, for a person to look at (and the self-tests).
+if ($Demo) {
+    $dir = if ($env:RUN_TESTS_DIR) { $env:RUN_TESTS_DIR } else { "$root\work\run_tests_demo" }
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    $st = "$dir\status.txt"; $mt = "$dir\menus.txt"
+    @('param([switch]$List)', '"[pretend group 1]"', '1..30 | % { "    case $_" }', '"[pretend group 2]"', '1..30 | % { "    case $_" }') | Set-Content "$dir\suite.ps1"
+    'tunnel 0.20' | Set-Content "$dir\times.txt"
+    Set-Content $mt ''
+    $show = { param($n, $state)
+        $fmt = '{0,-16} {1,-8} {2,7}  {3}'
+        $rows = @(($fmt -f 'selftest', 'PASS', '0.3 min', ''), ($fmt -f 'ownpad', 'FAIL', '0.6 min', '6 cases failed: CONTROL OPTIONS rows'),
+                  ($fmt -f 'lan', 'SKIP', '', 'skipped: no LAN adapter'), ($fmt -f 'https', 'FAIL', '0.2 min', 'exit code 1 (0 of 24 checks failed) and a long note that goes on past the edge of the window'),
+                  ($fmt -f 'menus', $state, '', ''), ($fmt -f 'tunnel', 'waiting', '', ''))
+        @('Demo', "running menus ($([math]::Round($n / 60.0, 1)) min): demo", "passed 1   failed 2   of 6   elapsed 0:$('{0:00}' -f [math]::Min(59, $n + 18))", '') + $rows | Set-Content $st }
+    & $show 0 'running'
+    $title = if ($root -match 'fa_online') { 'For Answer tests' } else { 'Armored Core 4 tests' }
+    $game = if ($root -match 'fa_online') { 'acfa' } else { 'ac4' }
+    Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\run_tests_status.ps1`"", '-StatusFile', "`"$st`"", '-Title', "`"$title`"", '-Suite', "`"$dir\suite.ps1`"", '-Game', $game | Out-Null
+    for ($n = 1; $n -le $DemoSeconds; $n++) {
+        Start-Sleep -Seconds 1
+        Add-Content $mt $(if ($n % 15 -eq 7) { "    FAIL  case $n : pretend failure" } else { "    ok  case $n" })
+        if ($n -eq 1) { Add-Content $mt '[pretend group 1]' }
+        & $show $n 'running'
+    }
+    "demo over: the window stays up until it is closed"
+    return
+}
 # --- the tests: name, switch, how it is run, and how its output says it passed ---
 # Pass: a script block given the exit code and the output; it returns '' when the test passed, else why not.
 $byExit = { param($code, $text) if ($code -eq 0) { '' } else { "exit code $code$(if ($text -match '(\d+) checks, (\d+) failed') { " ($($Matches[2]) of $($Matches[1]) checks failed)" })" } }
