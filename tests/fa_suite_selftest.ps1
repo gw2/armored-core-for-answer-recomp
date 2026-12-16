@@ -158,6 +158,33 @@ $res = Get-Content "$root\work\run_tests\results.txt" -ErrorAction SilentlyConti
 Check 'a run writes its table: a skipped test is SKIP, and the exit code counts failures only' ($code -eq 0 -and ($res -match '^server\s+SKIP')) "exit $code; $($res -join ' | ')"
 Check 'a run leaves its status for the window ("done")' ((Get-Content "$root\work\run_tests\status.txt" -ErrorAction SilentlyContinue)[1] -eq 'done')
 
+
+# --- the status window's progress (run_tests_status.ps1 -Once: what it shows, from made-up files) ---
+$sd = "$root\work\run_tests_selftest_status"
+Remove-Item $sd -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $sd | Out-Null
+@('Tests', 'running menus (2.0 min): x', 'passed 1   failed 1   of 4   elapsed 5:00', '',
+  'selftest         PASS     0.5 min', 'tunnel           FAIL     1.0 min  exit code 1', 'menus            running', 'https            waiting') | Set-Content "$sd\status.txt"
+# (a pretend suite with 8 cases, and its output so far: both games' ways of writing results)
+@('param([switch]$List)', '"[g1]"', '1..5 | % { "    case $_" }', '"[g2]"', '1..3 | % { "    other $_" }') | Set-Content "$sd\suite.ps1"
+@('[g1]', '    ok  case 1', '    FAIL  case 2', 'ok    [g2] other 1', 'skip  [g2] other 2') | Set-Content "$sd\menus.txt"
+'https 3.00' | Set-Content "$sd\times.txt"
+$v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Suite "$sd\suite.ps1" -Once)
+Check 'status: the test running and "test N of M"' ($v[0] -eq 'T: test 3 of 4: menus') $v[0]
+Check 'status: the suite''s group' ($v -contains '  group: g2') ($v -join ' | ')
+Check 'status: "case n of m" and the case''s name' ($v -contains '  case 4 of 8 : other 2') ($v -join ' | ')
+Check 'status: the suite''s ok / FAIL / skip so far' ($v -contains '  cases ok 2   FAIL 1   skip 1') ($v -join ' | ')
+Check 'status: passes and failures of the tests so far' ($v -contains 'tests: passed 1   failed 1   skipped 0   of 4') ($v -join ' | ')
+Check 'status: time so far and time left (the suite at its pace, the rest from earlier runs)' ($v -contains 'time: 5:00 so far, about 5:00 left') ($v -join ' | ')
+Check 'status: the bar of the whole run (2.5 of 4 tests)' ($v -contains 'whole 625') ($v -join ' | ')
+Check 'status: the bar of the test running (4 of 8 cases)' ($v -contains 'part 500') ($v -join ' | ')
+@('Tests', 'running tunnel (1.0 min): y', 'passed 0   failed 0   of 1   elapsed 1:00', '', 'tunnel           running') | Set-Content "$sd\status.txt"
+$v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Once)
+Check 'status: a test with no measure of its own and no earlier time: its bar moves without a value, the time left is "?"-ish' (($v -contains 'part -2') -and ($v -match 'left$' | Where-Object { $_ -match '\+ left' })) ($v -join ' | ')
+@('Tests', 'done', 'passed 1   failed 0   of 1   elapsed 2:00', '', 'tunnel           PASS     2.0 min') | Set-Content "$sd\status.txt"
+$v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Once)
+Check 'status: a finished run fills the bar' (($v -contains 'whole 1000') -and $v[0] -eq 'T: finished, 1 tests') ($v -join ' | ')
+Remove-Item $sd -Recurse -Force -ErrorAction SilentlyContinue
+
 $fg = [Drv]::GetForegroundWindow()
 $sw = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\tools\run_tests_status.ps1`"", '-StatusFile', "`"$root\work\run_tests\status.txt`""
 $h = [IntPtr]::Zero; for ($i = 0; $i -lt 40 -and $h -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 250; $h = (Get-Process -Id $sw.Id).MainWindowHandle }
