@@ -33,7 +33,8 @@ foreach ($s in $map) {
 # The ways through that the player's-path cases are written from (it checks nothing; the log says what came up): ASSEMBLE's
 # first slot opened with A, the next part taken, and B (the apply question); the first mission started from the mission menu
 # and paused. The mission group is last: it leaves the game in the mission.
-@{ Input = 'Pad'; Name = 'read path: a part changed and applied'; Enter = 'goto ASSEMBLE'
+@{ Input = 'Pad'; Name = 'read path: a part changed and applied'; Enter = 'goto ASSEMBLE'; Leave = 'at ACSIS'   # (B there goes straight back to ACSIS)
+  
    Cases = @(@{ Name = 'A on the first slot'; Steps = 'wait 1500; step a; wait 2000' }
              @{ Name = 'down to the next part'; Steps = 'step down; wait 1500' }
              @{ Name = 'A takes it'; Steps = 'step a; wait 2000' }

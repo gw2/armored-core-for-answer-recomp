@@ -757,3 +757,31 @@ foreach ($s in $map) {
         @{ Short = $true; Name = 'after the restart PERFORMANCE OVERLAY is still FPS (left turns it OFF)'; Steps = "goto VIDEO OPTIONS; focus 241A; step left"; LogRx = "(?m)state: page '[^']+' row 10 value OFF\s*$" }
     )
 }
+
+# --- a part changed, by pad ---
+# ASSEMBLE opens with its part list on the part the AC has (the list's second row, "grid 0000 selected 0,1"); down and A take the
+# next part, B leaves (no question: the change is kept), and ASSEMBLE opened again is on the new part, a row further down.
+@{
+    Input = 'Pad'; Name = 'pad: player paths: a part changed'; New = $true
+    Enter = 'goto ASSEMBLE'
+    Cases = @(
+        @{ Short = $true; Name = 'ASSEMBLE opens on the part the AC has'; Steps = 'wait 1500; step b=0384; at ACSIS; step a; wait 2500'; LogRx = '(?m)grid 0000 selected 0,1\s*$' }
+        @{ Short = $true; Name = 'down and A take the next part'; Steps = 'step down=rx:grid.0000.selected.0,2; step a; wait 2000' }
+        @{ Short = $true; Name = 'B leaves ASSEMBLE (no question)'; Steps = 'step b=0384; at ACSIS'; Focus = '0384' }
+        @{ Short = $true; Name = 'ASSEMBLE opened again is on the new part'; Steps = 'step a; wait 2500'; LogRx = '(?m)grid 0000 selected 0,2\s*$'; NoLogRx = '(?m)grid 0000 selected 0,1\s*$' }
+    )
+}
+
+# --- a mission started, by pad (last: the game is left in the mission) ---
+# The first mission: A on it plays its briefing (a movie), A on the briefing's last screen starts the mission ("picture:
+# gameplay"), and START asks whether to leave it, with CANCEL first; CANCEL goes on with the mission.
+@{
+    Input = 'Pad'; Name = 'pad: player paths: a mission started'; New = $true
+    Enter = 'goto MISSION'; EnterFocus = '02BC'
+    Cases = @(
+        @{ Short = $true; Name = 'A on the first mission plays its briefing'; Steps = 'focus 02BC; step a'; LogRx = 'movie open: .*brf_' }
+        @{ Short = $true; Name = 'A skips the briefing, and A on its last screen starts the mission'; Steps = 'step a; waitlog focus 0001; wait 2500; step a; waitlog picture: gameplay'; LogRx = 'picture: gameplay' }
+        @{ Short = $true; Name = 'START asks to leave the mission (CANCEL first)'; Steps = 'wait 3000; step start=0002'; Focus = '0002' }
+        @{ Short = $true; Name = 'CANCEL goes on with the mission'; Steps = 'step a; wait 1500'; NotFocus = '0002' }
+    )
+}
