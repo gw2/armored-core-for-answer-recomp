@@ -265,7 +265,7 @@ function Fa-PadSlot([int]$Pad) {
     if ($Pad -lt 1 -or $Pad -gt $slots.Count -or $slots[$Pad - 1] -lt 0) { return -1 }
     return $slots[$Pad - 1]
 }
-function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [int]$Index = 0, [string[]]$GameArgs = @()) {
+function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [int]$Index = 0, [string[]]$GameArgs = @(), [switch]$KeepData) {   # (-KeepData: the copy's folder as the last launch left it, for a planned restart)
     $slot = Fa-PadSlot $Pad
     if ($slot -lt 0) { throw "no copy is started without a pad of its own: pad $Pad has no slot in $script:PadsDir\slots.txt (Nav-PadsStart first)" }
     if (@($GameArgs | Where-Object { $_ -match '^--acfa_test_pad' }).Count) { throw 'the pad is given by Fa-LaunchTest, not in -GameArgs' }
@@ -281,9 +281,12 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [int]$Index = 0, [str
         Copy-Item $saved "$script:FaSeed\B13EBABEBABEBABE" -Recurse
     }
     $dir = Fa-TestFolder $Copy
-    Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
-    New-Item -ItemType Directory -Force $dir | Out-Null
-    Copy-Item "$script:FaSeed\B13EBABEBABEBABE" "$dir\B13EBABEBABEBABE" -Recurse
+    if (-not ($KeepData -and (Test-Path "$dir\B13EBABEBABEBABE"))) {
+        Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force $dir | Out-Null
+        Copy-Item "$script:FaSeed\B13EBABEBABEBABE" "$dir\B13EBABEBABEBABE" -Recurse
+    }
+    Remove-Item "$dir\run.log" -ErrorAction SilentlyContinue   # (a kept folder: the boot reads a log of this launch only)
     $log = "$dir\run.log"
     # (--user_data_root skips the settings file, so what it would give is given here; no option twice, or the game takes none)
     $argv = @('--fullscreen=false', '--window_width=1152', '--window_height=648', '--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput',

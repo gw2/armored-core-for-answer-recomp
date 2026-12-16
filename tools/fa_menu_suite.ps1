@@ -155,6 +155,20 @@ function Run-Steps([string]$steps, [string]$kind) {
                 if (-not $hit) { throw "until $key ${max}: no log line matching '$rx'" }
                 $settle = 0
             }
+            # "restart" (a case that checks something is kept, an option after a restart): the copy is closed and started again
+            # with the same pad, on its save folder as it was left, and booted to the mission menu. A planned restart, counted
+            # apart from a crash; the run's master script is told the new copy (shared_pid.txt).
+            'restart' {
+                $script:plannedRestarts++
+                $copy = ([IO.Path]::GetFileName((Split-Path $script:FaLog -Parent)) -replace '^acfa_test_', '')
+                Fa-StopTests $copy
+                Fa-LaunchTest -Copy $copy -Pad ([int]$env:NAV_PAD) -KeepData | Out-Null
+                $r = Fa-PadBoot
+                $rtDir = if ($env:RUN_TESTS_DIR) { $env:RUN_TESTS_DIR } else { "$root\work\run_tests" }
+                Set-Content "$rtDir\shared_pid.txt" $env:NAV_PID
+                if ($r -ne 'at the mission menu') { throw "the planned restart did not reach the mission menu: $r" }
+                $script:FaAt = 'MISSION'; $settle = 0
+            }
             'waitlog' { if (-not (Fa-WaitLog ($s.Substring(8).Trim()) 15 $script:CaseFrom)) { throw "no log line matching '$($s.Substring(8).Trim())'" }; $settle = 0 }
             # --- the mouse ---
             'hover' { $xy = $p[1] -split ','; if ($p.Count -gt 2) { $settle = [int]$p[2] }; Fa-MouseTo ([double]$xy[0]) ([double]$xy[1]) }
@@ -178,6 +192,7 @@ function Wait-FocusIs([string]$id, [int]$ms = 6000) {
 }
 
 $results = @(); $fails = 0
+$script:plannedRestarts = 0
 "menu suite: $(if ($Short) { 'Short' } else { 'Full' }) ($($groups.Count) groups, $(@($groups | ForEach-Object { $_.Cases }).Count) cases)"
 function Report([string]$group, [string]$case, [string]$why) {
     if ($why) { $script:fails++; $line = "FAIL  [$group] $case : $why" } else { $line = "ok    [$group] $case" }
@@ -267,6 +282,7 @@ foreach ($g in $groups) {
     $results += $line; $line
 }
 $checks = @($results | Where-Object { $_ -match '^(ok|FAIL)' }).Count
+if ($script:plannedRestarts) { "planned restarts in the cases: $script:plannedRestarts (not crashes)" }
 "" ; "$checks checks, $fails failed, $([math]::Round($clock.Elapsed.TotalMinutes, 1)) min"
 $results + "$checks checks, $fails failed, $([math]::Round($clock.Elapsed.TotalMinutes, 1)) min" | Set-Content $out
 if (-not $KeepRunning) {

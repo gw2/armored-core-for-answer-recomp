@@ -29,3 +29,18 @@ foreach ($s in $map) {
     if (-not $cases.Count) { continue }
     @{ Input = 'Pad'; Name = "read: $($s.Name)"; Enter = "goto $($s.Name)"; Cases = $cases }
 }
+
+# The ways through that the player's-path cases are written from (it checks nothing; the log says what came up): ASSEMBLE's
+# first slot opened with A, the next part taken, and B (the apply question); the first mission started from the mission menu
+# and paused. The mission group is last: it leaves the game in the mission.
+@{ Input = 'Pad'; Name = 'read path: a part changed and applied'; Enter = 'goto ASSEMBLE'
+   Cases = @(@{ Name = 'A on the first slot'; Steps = 'wait 1500; step a; wait 2000' }
+             @{ Name = 'down to the next part'; Steps = 'step down; wait 1500' }
+             @{ Name = 'A takes it'; Steps = 'step a; wait 2000' }
+             @{ Name = 'B (the apply question?)'; Steps = 'step b; wait 2500' }) }
+@{ Input = 'Pad'; Name = 'read path: a mission started'; Enter = 'goto MISSION'
+   Cases = @(@{ Name = 'A on the first mission'; Steps = 'focus 02BC; step a; wait 2500' }
+             @{ Name = 'A again'; Steps = 'step a; wait 4000' }
+             @{ Name = 'A again (a briefing or a sortie screen)'; Steps = 'step a; wait 4000' }
+             @{ Name = 'A once more'; Steps = 'step a; wait 6000' }
+             @{ Name = 'START pauses'; Steps = 'step start; wait 3000' }) }

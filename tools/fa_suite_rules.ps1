@@ -2,7 +2,7 @@
 # tests\fa_suite_selftest.ps1, which needs no game).
 #
 # Every group of tests\fa_menu_cases.ps1 has Input = 'Pad', 'Mouse' or 'Keyboard'. A step belongs to one input:
-#   Pad       pad:<keys> (the pad's buttons, never "kb:"), pause, goto, focus, press, step, at, stick, trigger, sweep, until
+#   Pad       pad:<keys> (the pad's buttons, never "kb:"), pause, goto, focus, press, step, at, stick, trigger, sweep, until, restart
 #   Mouse     hover, click, right, wheel, middle, side, drag
 #   Keyboard  kb:<keys> (real key presses), and pad:...kb:... (a real key press inside a pad step)
 #   any       wait, waitlog
@@ -10,7 +10,7 @@
 # opened with the pad's START), never keyboard ones. A Keyboard group may hold keyboard and pad steps, never mouse ones.
 
 $script:MouseSteps = @('hover', 'click', 'right', 'wheel', 'middle', 'side', 'drag')
-$script:PadSteps = @('pause', 'goto', 'focus', 'press', 'step', 'at', 'stick', 'trigger', 'sweep', 'until')
+$script:PadSteps = @('pause', 'goto', 'focus', 'press', 'step', 'at', 'stick', 'trigger', 'sweep', 'until', 'restart')
 $script:AnySteps = @('wait', 'waitlog')
 $script:KnownInputs = @('Pad', 'Mouse', 'Keyboard')
 

@@ -743,3 +743,17 @@ foreach ($s in $map) {
         @{ Short = $true; Name = 'LOAD GAME: the notice closes with A, and the game goes on'; Steps = 'step a=rx:focus.(2329|23F0|02BC); wait 1500'; NotFocus = '0001' }
     )
 }
+
+# --- an option kept after a restart, by pad ---
+# PERFORMANCE OVERLAY set to FPS and kept with OK (the port's page saves it), the game closed and started again (a planned
+# restart, on the same copy of the save), and PERFORMANCE OVERLAY still FPS there: left turns it OFF.
+@{
+    Input = 'Pad'; Name = 'pad: player paths: an option kept after a restart'; New = $true
+    Enter = 'goto VIDEO OPTIONS'; EnterFocus = '2410'
+    Cases = @(
+        @{ Short = $true; Name = 'PERFORMANCE OVERLAY set to FPS'; Steps = "focus 241A; until right 8 state: page '[^']+' row 10 value FPS\s*$"; Focus = '241A' }
+        @{ Short = $true; Name = 'OK keeps it'; Steps = 'focus 2430; step a; wait 1500'; LogRx = 'settings kept and saved' }
+        @{ Short = $true; Name = 'the game is closed and started again (a planned restart)'; Steps = 'restart'; Focus = '02BC' }
+        @{ Short = $true; Name = 'after the restart PERFORMANCE OVERLAY is still FPS (left turns it OFF)'; Steps = "goto VIDEO OPTIONS; focus 241A; step left"; LogRx = "(?m)state: page '[^']+' row 10 value OFF\s*$" }
+    )
+}

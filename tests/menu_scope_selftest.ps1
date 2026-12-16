@@ -207,7 +207,7 @@ Check 'the status window is given the picked cases too (tab-separated switches)'
 $rf = @(& "$root\tests\$readFile")
 Check "the reading pass ($readFile) has groups, and none uses the mouse or a real key" ($rf.Count -gt 5 -and -not @($rf | ForEach-Object { $_.Enter; $_.Cases | ForEach-Object { $_.Steps } } | Where-Object { $_ -split ';' | Where-Object { $_.Trim() -match '^(go|hover|right|middle|x1|x2|wheel|lit|click|drag|side|kb:)\b' } }).Count)
 Check 'the reading pass presses only until the game stops changing (every press is in a sweep; no fixed run of presses)' (-not @($rf | ForEach-Object { $_.Cases | ForEach-Object { $_.Steps } } | Where-Object { ($_ -split ';' | Where-Object { $_.Trim() -match '^(step |pad:)' }).Count -gt 1 }).Count)
-Check 'the reading pass presses nothing with A' (-not @($rf | ForEach-Object { $_.Cases | ForEach-Object { $_.Steps } } | Where-Object { $_ -match 'step a\b|pad:space|sweep a\b|sweep:space' }).Count)
+Check 'the reading pass presses nothing with A, but in the walks of the player''s paths ("read path:")' (-not @($rf | Where-Object { $_.Name -notmatch '^read path' } | ForEach-Object { $_.Cases | ForEach-Object { $_.Steps } } | Where-Object { $_ -match 'step a\b|pad:space|sweep a\b|sweep:space' }).Count)
 $env:RUN_TESTS_CHANGED = 'README.md'
 $l = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Tunnel -List)
 Check 'no menu suite in the run: nothing about Short or Full' (-not ($l -match '^menu suite')) ($l -join ' | ')

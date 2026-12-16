@@ -237,6 +237,8 @@ foreach ($t in $run) {
         Write-Status "running $name ($([math]::Round($tt.Elapsed.TotalMinutes, 1)) min): $last"
     }
     $p.WaitForExit()
+    # (a case that restarted the game on purpose, an option kept after a restart: the run's copy is now that one)
+    if ($t.Shared -and (Test-Path "$dir\shared_pid.txt")) { $script:sharedPid = [int](Get-Content "$dir\shared_pid.txt" | Select-Object -First 1); $env:NAV_PID = "$script:sharedPid"; Remove-Item "$dir\shared_pid.txt" }
     # (a game test leaves no copy behind: the test copies, each started with its own pad, are closed; no other game is touched)
     # (the shared copy stays up for the next test)
     if ($t.Game -and -not $t.Shared) { Get-CimInstance Win32_Process -Filter "Name='acfa.exe'" | Where-Object { $_.CommandLine -match '--acfa_test_pad=\d' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
