@@ -144,15 +144,16 @@ Check "no screen of the map has a key a hashtable already has (Values, Keys, Cou
 # --- the master script, tools\run_tests.ps1 ---
 $rt = "$root\tools\run_tests.ps1"
 $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"   # (never the files of a run going on)
-$all = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -List)
+$env:RUN_TESTS_CHANGED = '-'   # (these checks do not depend on what this branch changes: tests\menu_scope_selftest.ps1 checks Short / Full)
+$all = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests with no switch runs every test (12)' ($all.Count -eq 12) ($all -join ' | ')
-$one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -List)
+$one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Menus runs the menu suite only, on the run''s game copy (-NoBoot -KeepRunning)' ($one.Count -eq 1 -and $one[0] -match '^menus\s+powershell -File tools\\fa_menu_suite.ps1 -NoBoot -KeepRunning\s*$') ($one -join ' | ')
-$m = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Mouse -Keyboard -Copies 2 -List)
+$m = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Mouse -Keyboard -Copies 2 -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Mouse -Keyboard -Copies 2 hand those to the menu suite' ($m[0] -match '-Mouse -Keyboard -Copies 2') ($m -join ' | ')
-$o = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Online -SameSave -List)
+$o = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Online -SameSave -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'the online tests go to acmp.duckdns.org' (@($o | Where-Object { $_ -match 'online' -and $_ -match '-Server acmp\.duckdns\.org' }).Count -eq 2) ($o -join ' | ')
-$x = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -All -Only '^(tunnel|https)$' -List)
+$x = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -All -Only '^(tunnel|https)$' -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Only picks by name' ($x.Count -eq 2) ($x -join ' | ')
 & powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Server -NoWindow | Out-Null
 $code = $LASTEXITCODE
@@ -246,6 +247,14 @@ Add-Type -AssemblyName System.Windows.Forms
 $scr = [Windows.Forms.Screen]::FromHandle($h)
 Check 'the status window is not on the main screen (where the game windows are), when there is another' ((@([Windows.Forms.Screen]::AllScreens).Count -lt 2) -or -not $scr.Primary)
 Stop-Process -Id $sw.Id -Force -ErrorAction SilentlyContinue
+
+Remove-Item Env:RUN_TESTS_CHANGED -ErrorAction SilentlyContinue
+
+# --- Short or Full, and the short suite (tests\menu_scope_selftest.ps1, the same in both games) ---
+$ms = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tests\menu_scope_selftest.ps1")
+$ms | Where-Object { $_ -match '^(ok|FAIL|  )' }
+$script:checks += @($ms | Where-Object { $_ -match '^(ok|FAIL)' }).Count
+$script:fails += @($ms | Where-Object { $_ -match '^FAIL' }).Count
 
 ""
 "$checks checks, $fails failed"

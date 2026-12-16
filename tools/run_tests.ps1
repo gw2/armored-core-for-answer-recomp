@@ -17,6 +17,9 @@
 #     -Https      the HTTPS client (tools\test_https.bat)
 #     -Server     the matchmaking server's own tests (they are in the Armored Core 4 repository: listed as skipped here)
 #     -All        every one of these
+#     -Full       the whole menu suite. Without it -Menus plays the short suite, unless this branch changes menu files vs main,
+#                 no Full run has passed in 7 days, or the mouse / keyboard groups are asked for (tools\menu_scope.ps1 says
+#                 exactly when); the output, the status window and results.txt say Short or Full and why
 #     -Only <regex>   of the tests picked, only those whose name matches
 #     -Mouse, -Keyboard   the menu suite's mouse / keyboard groups too (off unless asked for: they move the real mouse,
 #                 press real keys)
@@ -27,7 +30,7 @@
 # Every game copy these tests start listens to a virtual pad of its own (tools\pads.ps1), plays from copies of the
 # saves, writes its own log and is muted. The online tests go through the matchmaking server only.
 param([switch]$SelfTest, [switch]$OwnPad, [switch]$Menus, [switch]$SkipIntro, [switch]$Fuzz, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Tunnel,
-      [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [switch]$Mouse, [switch]$Keyboard,
+      [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [switch]$Full, [switch]$Mouse, [switch]$Keyboard,
       [ValidateRange(1, 2)][int]$Copies = 1, [string]$ServerName = 'acmp.duckdns.org', [switch]$List, [switch]$NoWindow, [switch]$Demo, [int]$DemoSeconds = 20)
 $root = Split-Path $PSScriptRoot -Parent
 $dir = if ($env:RUN_TESTS_DIR) { $env:RUN_TESTS_DIR } else { "$root\work\run_tests" }   # (RUN_TESTS_DIR: the self-tests' runs, beside a real one)
@@ -90,8 +93,21 @@ $tests = @(
 )
 $picked = $SelfTest -or $OwnPad -or $Menus -or $SkipIntro -or $Fuzz -or $Online -or $Lan -or $SameSave -or $Tunnel -or $Https -or $Server
 $run = @($tests | Where-Object { ($All -or -not $picked -or $_.On) -and (-not $Only -or $_.Name -match $Only) })
+# --- the menu suite: Short or Full (tools\menu_scope.ps1) ---
+# The menu code and the menu test files: a branch that changes any of them (vs main) plays the Full suite.
+$menuPaths = @('acfa/src/*menu*', 'tests/fa_menu_*.ps1', 'tools/fa_menu_suite.ps1', 'tools/fa_suite_rules.ps1', 'tools/fa_nav.ps1', 'tools/fa_goto.ps1', 'tools/fa_mouse_menu.ps1', 'tools/menu_scope.ps1')
+$script:menuScope = $null; $script:fullRuns = "$dir\full_runs.txt"
+$menusRun = @($run | Where-Object { $_.Name -eq 'menus' }) | Select-Object -First 1
+if ($menusRun) {
+    . "$PSScriptRoot\menu_scope.ps1"
+    # (RUN_TESTS_CHANGED, RUN_TESTS_NOW: the self-tests' changed files, "a|b" or "-" for none, and time, "yyyy-MM-dd HH:mm:ss")
+    $ch = if ($env:RUN_TESTS_CHANGED) { @{ Files = @(($env:RUN_TESTS_CHANGED -split '\|') | Where-Object { $_ -and $_ -ne '-' }); Error = '' } } else { Get-BranchChanges $root }
+    $now = if ($env:RUN_TESTS_NOW) { [datetime]::ParseExact($env:RUN_TESTS_NOW, 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture) } else { Get-Date }
+    $script:menuScope = Get-MenuScope -FullAsked:$Full -OtherInputs (@(if ($Mouse) { 'mouse' }; if ($Keyboard) { 'keyboard' }) -join ' and ') -Changed $ch.Files -ChangeError $ch.Error -Patterns $menuPaths -Runs @(Read-FullRuns $script:fullRuns) -Now $now
+    if ($script:menuScope.Scope -eq 'Short') { $menusRun.Args = @($menusRun.Args) + '-Short' }
+}
 function Command-Of($t) { if ($t.Check) { "(a check of the run's game copy)" } elseif ($t.File -like '*.bat') { "cmd /c $($t.File) $($t.Args -join ' ')" } elseif ($t.File) { "powershell -File $($t.File) $($t.Args -join ' ')" } else { '(none)' } }
-if ($List) { foreach ($t in $run) { '{0,-16} {1}' -f $t.Name, (Command-Of $t) }; return }
+if ($List) { foreach ($t in $run) { '{0,-16} {1}' -f $t.Name, (Command-Of $t) }; if ($script:menuScope) { "menu suite: $($script:menuScope.Scope) ($($script:menuScope.Why))" }; return }
 if (-not $run.Count) { 'no test picked'; exit 0 }
 
 # --- the run's one game copy ---------------------------------------------------------------------------------------------
@@ -154,6 +170,7 @@ function Exit-NetLock { if ((Get-Content $script:netLock -ErrorAction SilentlyCo
 $status = "$dir\status.txt"
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $rows = [ordered]@{}; foreach ($t in $run) { $rows[$t.Name] = @{ State = 'waiting'; Time = ''; Why = '' } }
+if ($script:menuScope) { $rows['menus'].Why = "$($script:menuScope.Scope): $($script:menuScope.Why)"; "menu suite: $($script:menuScope.Scope) ($($script:menuScope.Why))" }
 function Write-Status([string]$now) {
     $p = @($rows.Values | Where-Object State -eq 'PASS').Count; $f = @($rows.Values | Where-Object State -eq 'FAIL').Count
     $lines = @("Armored Core: For Answer tests", "$now", "passed $p   failed $f   of $($rows.Count)   elapsed $([math]::Floor($clock.Elapsed.TotalMinutes)):$('{0:00}' -f $clock.Elapsed.Seconds)", '')
@@ -161,7 +178,7 @@ function Write-Status([string]$now) {
     for ($i = 0; $i -lt 10; $i++) { try { Set-Content "$status.new" $lines -Encoding UTF8 -ErrorAction Stop; Move-Item "$status.new" $status -Force -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 50 } }
 }
 Write-Status 'starting'
-if (-not $NoWindow) { Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\run_tests_status.ps1`"", '-StatusFile', "`"$status`"", '-Title', "`"For Answer tests`"", '-Suite', "`"$PSScriptRoot\fa_menu_suite.ps1`"", '-Row', '1', '-Game', 'acfa' | Out-Null }
+if (-not $NoWindow) { Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\run_tests_status.ps1`"", '-StatusFile', "`"$status`"", '-Title', "`"For Answer tests`"", '-Suite', "`"$PSScriptRoot\fa_menu_suite.ps1`"", '-SuiteArgs', $(if ($script:menuScope -and $script:menuScope.Scope -eq 'Short') { '-Short' } else { '""' }), '-Row', '1', '-Game', 'acfa' | Out-Null }
 
 foreach ($t in $run) {
     $name = $t.Name
@@ -218,6 +235,10 @@ foreach ($t in $run) {
     $rows[$name].State = if ($why) { 'FAIL' } else { 'PASS' }
     $rows[$name].Why = ($note + $why).Trim()
     $rows[$name].Time = "$([math]::Round($tt.Elapsed.TotalMinutes, 1)) min"
+    if ($name -eq 'menus' -and $script:menuScope) {   # (which suite, and why; a Full run is recorded with its result for the 7-day rule)
+        $rows[$name].Why = ("$($script:menuScope.Scope) suite ($($script:menuScope.Why)). " + $rows[$name].Why).Trim()
+        if ($script:menuScope.Scope -eq 'Full') { Add-FullRun $script:fullRuns $rows[$name].State "$(& git -C $root rev-parse --short HEAD 2>$null)" $script:menuScope.Why }
+    }
     Write-Status "finished $name"
     # (each test's time, for the status window's estimate of the time left in the next runs)
     $tm = @{}; foreach ($l in @(Get-Content "$dir\times.txt" -ErrorAction SilentlyContinue)) { $q = $l -split '\s+'; if ($q.Count -ge 2) { $tm[$q[0]] = $q[1] } }
@@ -229,6 +250,7 @@ Exit-NetLock
 $table = @('', 'test             result     time  why', '---------------- -------- -------  ---')
 foreach ($k in $rows.Keys) { $table += '{0,-16} {1,-8} {2,7}  {3}' -f $k, $rows[$k].State, $rows[$k].Time, $rows[$k].Why }
 $failed = @($rows.Values | Where-Object State -eq 'FAIL').Count
+if ($script:menuScope) { $table += '', "menu suite: $($script:menuScope.Scope) ($($script:menuScope.Why))" }
 $table += '', "launches of the run's game copy: $script:launches", "$(@($rows.Values | Where-Object State -eq 'PASS').Count) passed, $failed failed, $(@($rows.Values | Where-Object State -eq 'SKIP').Count) skipped, $([math]::Round($clock.Elapsed.TotalMinutes, 1)) min$(if ($run | Where-Object { $_.Name -match 'online' }) { "; online tests against $ServerName" })"
 $table
 $table | Set-Content "$dir\results.txt"

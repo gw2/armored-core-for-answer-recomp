@@ -12,6 +12,8 @@
 #   ... -Mouse | -Keyboard | -All   the Mouse groups, the Keyboard groups, or every group (these move the real mouse / press real keys)
 #   ... -Only video        only the groups / cases whose name matches (a regular expression)
 #   ... -New               only the groups marked New = $true in the cases file
+#   ... -Short             only the short suite: the cases marked Short (tools\menu_scope.ps1 says which, and when
+#                          tools\run_tests.ps1 plays it); without -Short, every case
 #   ... -Copies 2          the groups shared between two copies of the game, each with a pad of its own, side by side
 #   ... -NoBoot            use a game that is already at the mission menu (started by these tools, with its pad)
 #   ... -List              print the groups (with their input) and the cases, and stop
@@ -28,17 +30,19 @@
 # for a log line, with a limit. Results, with each group's time, go to work\fa_menu_suite.txt; the exit code is the
 # number of failures.
 param([string]$Only = '', [switch]$New, [switch]$NoBoot, [switch]$List, [switch]$KeepRunning,
-      [switch]$Mouse, [switch]$Keyboard, [switch]$All, [ValidateRange(1, 2)][int]$Copies = 1,
+      [switch]$Mouse, [switch]$Keyboard, [switch]$All, [switch]$Short, [ValidateRange(1, 2)][int]$Copies = 1,
       [int]$Worker = 0, [int]$Workers = 1)
 $root = Split-Path $PSScriptRoot -Parent
 . "$PSScriptRoot\fa_nav.ps1"
 . "$PSScriptRoot\fa_suite_rules.ps1"
+. "$PSScriptRoot\menu_scope.ps1"
 $out = if ($Worker) { "$root\work\fa_menu_suite_w$Worker.txt" } else { "$root\work\fa_menu_suite.txt" }
 
 $inputs = if ($All) { @('Pad', 'Mouse', 'Keyboard') } else { @(if ($Mouse) { 'Mouse' }; if ($Keyboard) { 'Keyboard' }) }
 if (-not $inputs) { $inputs = @('Pad') }
 $groups = @(& "$root\tests\fa_menu_cases.ps1")
 $groups = @(Select-Groups $groups $inputs $Only $New)
+if ($Short) { $groups = @(Select-ShortGroups $groups) }
 if (-not $groups.Count) { 'no group to run'; return }
 if ($List) { foreach ($g in $groups) { "[$($g.Name)] ($($g.Input))$(if (Test-InputRule $g) { '  REFUSED: ' + (Test-InputRule $g) })"; foreach ($c in $g.Cases) { "    $($c.Name)" } }; return }
 
@@ -47,7 +51,7 @@ if ($Copies -eq 2 -and -not $Worker) {
     if ($inputs -ne 'Pad') { throw '-Copies 2 is for the Pad groups (the mouse is one)' }
     $slots = Nav-PadsStart 2
     $pass = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Workers', '2')
-    if ($Only) { $pass += '-Only', "`"$Only`"" }; if ($New) { $pass += '-New' }; if ($KeepRunning) { $pass += '-KeepRunning' }
+    if ($Only) { $pass += '-Only', "`"$Only`"" }; if ($New) { $pass += '-New' }; if ($Short) { $pass += '-Short' }; if ($KeepRunning) { $pass += '-KeepRunning' }
     $w = foreach ($n in 1, 2) { Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList ($pass + '-Worker', "$n") }
     $w | ForEach-Object { $_.WaitForExit() }
     $merged = @(); foreach ($n in 1, 2) { $merged += @(Get-Content "$root\work\fa_menu_suite_w$n.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch '^\d+ checks' }) }
@@ -133,6 +137,7 @@ function Wait-FocusIs([string]$id, [int]$ms = 6000) {
 }
 
 $results = @(); $fails = 0
+"menu suite: $(if ($Short) { 'Short' } else { 'Full' }) ($($groups.Count) groups, $(@($groups | ForEach-Object { $_.Cases }).Count) cases)"
 function Report([string]$group, [string]$case, [string]$why) {
     if ($why) { $script:fails++; $line = "FAIL  [$group] $case : $why" } else { $line = "ok    [$group] $case" }
     $script:results += $line; $line

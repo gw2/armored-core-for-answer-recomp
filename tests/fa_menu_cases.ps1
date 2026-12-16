@@ -22,6 +22,8 @@
 #     LogRx      regular expressions that must match the game's log after the steps     NoLogRx: must not
 #     After      steps to run after the check (to put things back)     AfterFocus: the highlight expected then
 #     Shot       a screenshot name (work\fa_suite_<name>.png) to look at afterwards
+#     Short      $true: the case is in the short suite (-Short, the default of tools\run_tests.ps1 -Menus); every case is in the full one
+#   ShortOpen   (a group) $true: in the short suite the group at least opens its screen and closes it again
 # Crash or assert text in the log fails a case by itself.
 #
 # Ids: mission menu 02BC first mission, 02C6 ACSIS, 02C8 SYSTEM, 02C9 PARTNERSHIP; ACSIS 0384 ASSEMBLE, 0385 TUNE,
@@ -649,9 +651,16 @@ $leftArrow = 476; $rightArrow = 1058
 
 # --- the pad -----------------------------------------------------------------------------------------------------
 # One group for every screen of the menu map (tests\fa_menu_map.ps1), made from the map: the screen is reached by pad
-# ("goto"), every row is reached with the D-pad down and back up, each value row is changed with right and back with
-# left, LB / RB turn its pages, and it closes with B (the parent's control highlighted again) and opens again with A.
-# The groups follow the map's order, so the way from one to the next is short; nothing leaves to the mission menu.
+# ("goto"), every row is reached with the D-pad down and back up, up on the first row goes round to the last and down on
+# the last back to the first, each value row is changed with right and back with left, LB / RB turn its pages, and it
+# closes with B (the parent's control highlighted again) and opens again with A. The groups follow the map's order, so
+# the way from one to the next is short; nothing leaves to the mission menu.
+# The short suite (Short = $true; tools\menu_scope.ps1): the ends of each screen and one of each kind of control: the
+# first row, up round to the last row and down round to the first, the first value row's right and left, RB and LB, and
+# B (which closes the screen; PAINT's question on the way is answered). The rows between, the other value rows, the
+# D-pad's other moves and A again are the full suite's.
+# NOT in either yet (the map does not hold what they need; a run of the game finds it): LB on a screen's first page and RB
+# on its last, and each value at its lowest and highest and one step past each.
 $map = @(& "$PSScriptRoot\fa_menu_map.ps1")
 $byName = @{}; foreach ($s in $map) { $byName[$s.Name] = $s }
 foreach ($s in $map) {
@@ -659,9 +668,12 @@ foreach ($s in $map) {
     $labels = @{}; foreach ($r in $s.Rows) { $p = $r -split '\s+', 2; $labels[$p[0]] = $p[1] }
     $cases = @()
     if ($ids.Count -gt 1) {
-        $cases += @{ Name = "the D-pad reaches $($labels[$ids[0]]), the first row"; Steps = "focus $($ids[0])"; Focus = $ids[0] }
+        $first = $ids[0]; $last = $ids[-1]
+        $cases += @{ Name = "the D-pad reaches $($labels[$first]), the first row"; Steps = "focus $first"; Focus = $first; Short = $true }
         for ($i = 1; $i -lt $ids.Count; $i++) { $cases += @{ Name = "down reaches $($labels[$ids[$i]])"; Steps = "step down=$($ids[$i])"; Focus = $ids[$i] } }
         for ($i = $ids.Count - 2; $i -ge 0; $i--) { $cases += @{ Name = "up reaches $($labels[$ids[$i]])"; Steps = "step up=$($ids[$i])"; Focus = $ids[$i] } }
+        $cases += @{ Name = "up on the first row goes round to $($labels[$last]), the last"; Steps = "step up=$last"; Focus = $last; Short = $true }
+        $cases += @{ Name = "down on the last row goes round to $($labels[$first]), the first"; Steps = "step down=$first"; Focus = $first; Short = $true }
     }
     if ($s.Edges) {
         foreach ($k in $s.Edges.Keys) {
@@ -672,22 +684,24 @@ foreach ($s in $map) {
             }
         }
     }
+    $firstValue = $true
     foreach ($v in @($s.ValueRows)) {
         if (-not $v) { continue }
         $p = $v -split '\s+', 2
-        $cases += @{ Name = "$($labels[$p[0]]): right changes its value"; Steps = "focus $($p[0]); step right"; LogRx = $p[1]; Focus = $p[0] }
-        $cases += @{ Name = "$($labels[$p[0]]): left changes it back"; Steps = 'step left'; LogRx = $p[1]; Focus = $p[0] }
+        $cases += @{ Name = "$($labels[$p[0]]): right changes its value"; Steps = "focus $($p[0]); step right"; LogRx = $p[1]; Focus = $p[0]; Short = $firstValue }
+        $cases += @{ Name = "$($labels[$p[0]]): left changes it back"; Steps = 'step left'; LogRx = $p[1]; Focus = $p[0]; Short = $firstValue }
+        $firstValue = $false
     }
     if ($s.Pages) {
-        $cases += @{ Name = 'RB turns to the next page'; Steps = 'step rb'; LogRx = $s.Pages }
-        $cases += @{ Name = 'LB turns back'; Steps = 'step lb'; LogRx = $s.Pages }
+        $cases += @{ Name = 'RB turns to the next page'; Steps = 'step rb'; LogRx = $s.Pages; Short = $true }
+        $cases += @{ Name = 'LB turns back'; Steps = 'step lb'; LogRx = $s.Pages; Short = $true }
     }
     if ($s.Parent) {
-        $cases += @{ Name = "B closes it ($($s.From) on $($s.Parent) highlighted again)"; Steps = "goto $($s.Parent)"; Focus = $s.From }
+        $cases += @{ Name = "B closes it ($($s.From) on $($s.Parent) highlighted again)"; Steps = "goto $($s.Parent)"; Focus = $s.From; Short = $true }
         $cases += @{ Name = 'A opens it again'; Steps = "goto $($s.Name)"; Focus = $(if ($s.Arrive -notlike 'rx:*') { $s.Arrive }) }
     }
     @{
-        Input = 'Pad'; Name = "pad: $($s.Name)"; New = $true
+        Input = 'Pad'; Name = "pad: $($s.Name)"; New = $true; ShortOpen = $true
         Enter = "goto $($s.Name)"; EnterFocus = $(if ($s.Arrive -notlike 'rx:*') { $s.Arrive })
         Cases = $cases
     }

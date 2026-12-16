@@ -10,17 +10,17 @@
 # It reads the files every second, opens on a screen other than the main one when there is one (the game windows are on the
 # main one), and is never made the active window (also not when it is clicked). It stays up after the run, until it is closed.
 #
-#   run_tests_status.ps1 -StatusFile <work\run_tests\status.txt> [-Title <text>] [-Suite <the menu suite .ps1>] [-Game ac4|acfa] [-Row 0|1]
+#   run_tests_status.ps1 -StatusFile <work\run_tests\status.txt> [-Title <text>] [-Suite <the menu suite .ps1>] [-SuiteArgs '-Short'] [-Game ac4|acfa] [-Row 0|1]
 # With -Game it is placed once under the place that game's test window goes (see Get-Place), and never moved after.
 #   ... -Once      no window: print what it would show, once (for the self-tests)
-param([Parameter(Mandatory)][string]$StatusFile, [string]$Title = 'Tests', [string]$Suite = '', [string]$Game = '', [int]$Row = 0, [switch]$Once)
+param([Parameter(Mandatory)][string]$StatusFile, [string]$Title = 'Tests', [string]$Suite = '', [string]$SuiteArgs = '', [string]$Game = '', [int]$Row = 0, [switch]$Once)
 $dir = Split-Path $StatusFile -Parent
 
 # The number of cases of the menu suite: the indented lines of its -List (both games' suites list "[group]" and "    case").
 $script:caseTotal = 0
 function Count-Cases {
     if (-not $Suite -or -not (Test-Path $Suite)) { return 0 }
-    $l = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $Suite -List 2>$null)
+    $l = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $Suite -List @(-split $SuiteArgs) 2>$null)   # (SuiteArgs: -Short for the short suite)
     return @($l | Where-Object { $_ -match '^\s{4}\S' }).Count
 }
 # What the suite's output says so far: the group, the cases done, ok / FAIL / skip, the last case.
