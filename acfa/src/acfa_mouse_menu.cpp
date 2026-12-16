@@ -344,7 +344,6 @@ bool IsGridClass(uint32_t cls) {
   return cls == kGridClass || cls == kImageGridClass || cls == kPieceGridClass || cls == kSchematicsClass || cls == kSchematicTabsClass;
 }
 constexpr uint32_t kSelectorClass = 0x82068F30;
-constexpr uint32_t kSchematicFolderSelector = 0x1399;
 constexpr uint32_t kButtonClass = 0x82068E30;
 struct Axis {
   int selected = 0, shown = 1, total = 1, first = 0;
@@ -623,8 +622,9 @@ void LogValues(const uint8_t* base, uint32_t dialog, int depth, std::vector<std:
       seen.push_back({c, (uint64_t(Load32(base, c + 0x44)) << 32) | Load32(base, c + 0x68)});
     } else if (cls == kSliderClass) {
       seen.push_back({c, Load32(base, c + 0x3C)});
-    } else if (cls == kSelectorClass && Load32(base, c + 4) == kSchematicFolderSelector) {
-      // (FILE SETTINGS' CATEGORY: which folder it is set to, 0 for USER 01)
+    } else if (cls == kSelectorClass) {
+      // (a selector: the value it is set to; FILE SETTINGS' CATEGORY: which folder, 0 for USER 01. Every selector is
+      // logged, so the pad tests can see a value row change)
       seen.push_back({c, Load32(base, c + 0x34)});
     }
   }

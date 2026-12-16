@@ -133,10 +133,10 @@ function Nav-PadServerAlive {
 }
 # The pads of tools\pads.ps1, one for each copy of a multiplayer test. $env:NAV_PAD (1, 2, ...) says whose pad the presses go to. A copy started
 # with its slot (--ac4_test_pad, --acfa_test_pad) listens to no other, and needs neither the mouse nor the front window.
-$script:PadsDir = "$script:Root\work\pads"
+$script:PadsDir = if ($env:NAV_PADS_DIR) { $env:NAV_PADS_DIR } else { "$script:Root\work\pads" }   # (NAV_PADS_DIR: a test run of its own, beside another)
 function Nav-PadsStart([int]$Count = 2) {
     Nav-PadsStop
-    Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\pads.ps1`"", '-Count', $Count
+    Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\pads.ps1`"", '-Count', $Count, '-Dir', "`"$script:PadsDir`""
     $end = (Get-Date).AddSeconds(20)
     while (-not (Test-Path "$script:PadsDir\slots.txt") -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100 }
     $slots = @(Get-Content "$script:PadsDir\slots.txt" -ErrorAction SilentlyContinue | ForEach-Object { [int]$_ })
@@ -176,6 +176,10 @@ function Nav-PadHold([int]$Pad, [string]$State, [string[]]$Logs = @(), [string]$
 }
 function Nav-PadConnect {
     if ($env:NAV_PAD) { $script:Pad = 'pads'; return }
+    # (a copy started by these tools listens to its own pad only: a pad of this script's own would not be heard)
+    if (Get-Process $script:Game -ErrorAction SilentlyContinue | Where-Object { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -match '_test_pad=\d' }) {
+        throw 'the game was started with a pad of its own (tools\pads.ps1): set NAV_PAD to its number (1) to press its buttons'
+    }
     if ($script:Pad) { return }
     if (Nav-PadServerAlive) { $script:Pad = 'server'; return }
     # The game treats controller 1 (XInput slot 0) as the signed-in player; START from
@@ -234,9 +238,16 @@ function Nav-Game { if ($env:NAV_PID) { Get-Process -Id ([int]$env:NAV_PID) -Err
 function Nav-Stop { Get-Process $script:Game -ErrorAction SilentlyContinue | Stop-Process -Force }
 
 function Nav-Launch([string[]]$GameArgs = @()) {
+    # Every copy a test starts listens to one virtual pad of its own (tools\pads.ps1), never to every controller: other
+    # games' tests can then run at the same time, and the player's own pad is left out. No copy is started without one.
+    if (@($GameArgs | Where-Object { $_ -match "^--$($script:Game)_test_pad" }).Count) { throw 'the pad is given by Nav-Launch, not in its arguments' }
     Nav-Stop
     Start-Sleep -Milliseconds 500
     Remove-Item "$script:Root\$script:Game\run.log" -ErrorAction SilentlyContinue
+    $slot = (Nav-PadsStart 1)[0]
+    if ($slot -lt 0) { throw 'no virtual pad: the game is not started without a pad of its own' }
+    $env:NAV_PAD = '1'
+    $GameArgs = @($GameArgs) + "--$($script:Game)_test_pad=$slot"
     $launch = @{ FilePath = "$script:Build\$script:Game.exe"; WorkingDirectory = $script:Build }
     if ($GameArgs.Count) { $launch.ArgumentList = $GameArgs }
     $game = Start-Process @launch -PassThru

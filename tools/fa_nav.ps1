@@ -217,7 +217,16 @@ function Fa-DesignRestore {
 # The virtual pad's sticks and triggers, held for a time (for the screens that are worked with them):
 #   Fa-PadStick L|R x y ms    a stick pushed (x, y from -1 to 1; up is +y)
 #   Fa-PadTrigger L|R ms      a trigger held
+function Fa-PadHoldFor([string]$State, [int]$Ms) {
+    Set-Content "$script:PadsDir\$($env:NAV_PAD).hold" $State; Start-Sleep -Milliseconds $Ms
+    Set-Content "$script:PadsDir\$($env:NAV_PAD).hold" '0 0 0 0 0 0'; Start-Sleep -Milliseconds 150
+}
 function Fa-PadStick([string]$Which, [double]$x, [double]$y, [int]$Ms = 300) {
+    if ($env:NAV_PAD) {   # (a copy tied to its own pad of tools\pads.ps1: held there, the window is left alone)
+        $vx = [int][math]::Round($x * 32767); $vy = [int][math]::Round($y * 32767)
+        Fa-PadHoldFor $(if ($Which -eq 'R') { "0 0 $vx $vy 0 0" } else { "$vx $vy 0 0 0 0" }) $Ms
+        return
+    }
     if (-not (Nav-Focus)) { return }
     Nav-PadConnect
     if ($script:Pad -eq 'server') { "the pad server has no sticks"; return }
@@ -230,6 +239,10 @@ function Fa-PadStick([string]$Which, [double]$x, [double]$y, [int]$Ms = 300) {
     Start-Sleep -Milliseconds 150
 }
 function Fa-PadTrigger([string]$Which, [int]$Ms = 300) {
+    if ($env:NAV_PAD) {   # (a copy tied to its own pad of tools\pads.ps1: held there, the window is left alone)
+        Fa-PadHoldFor $(if ($Which -eq 'R') { '0 0 0 0 0 255' } else { '0 0 0 0 255 0' }) $Ms
+        return
+    }
     if (-not (Nav-Focus)) { return }
     Nav-PadConnect
     if ($script:Pad -eq 'server') { "the pad server has no triggers"; return }
@@ -237,4 +250,222 @@ function Fa-PadTrigger([string]$Which, [int]$Ms = 300) {
     $t = if ($Which -eq 'R') { $sl::RightTrigger } else { $sl::LeftTrigger }
     $script:Pad.SetSliderValue($t, [byte]255); Start-Sleep -Milliseconds $Ms
     $script:Pad.SetSliderValue($t, [byte]0); Start-Sleep -Milliseconds 150
+}
+
+# --- test copies, each tied to its own virtual pad (2026-12-15: every test run does it this way) -----------------------
+# Fa-LaunchTest starts one copy of the game for a test: its own player folder (a fresh copy of the test save,
+# work\fa_pad_seed), its own log, muted, windowed and placed in the right half of the main screen (two: one above the other), and
+# listening to ONE controller only: the pad of tools\pads.ps1 it is given (--acfa_test_pad). It refuses to start a
+# copy without such a pad. It sets NAV_PID, NAV_LOG and NAV_PAD, so every helper here drives that copy with that pad.
+#   Fa-LaunchTest -Copy a -Pad 1 [-Index 0] [-GameArgs ...]      (Pad: the number of the pad in work\pads\slots.txt)
+$script:FaSeed = "$script:Root\work\fa_pad_seed"
+function Fa-TestFolder([string]$Copy) { "$env:USERPROFILE\acfa_test_$Copy" }
+function Fa-PadSlot([int]$Pad) {
+    $slots = @(Get-Content "$script:PadsDir\slots.txt" -ErrorAction SilentlyContinue | ForEach-Object { [int]$_ })
+    if ($Pad -lt 1 -or $Pad -gt $slots.Count -or $slots[$Pad - 1] -lt 0) { return -1 }
+    return $slots[$Pad - 1]
+}
+function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [int]$Index = 0, [string[]]$GameArgs = @()) {
+    $slot = Fa-PadSlot $Pad
+    if ($slot -lt 0) { throw "no copy is started without a pad of its own: pad $Pad has no slot in $script:PadsDir\slots.txt (Nav-PadsStart first)" }
+    if (@($GameArgs | Where-Object { $_ -match '^--acfa_test_pad' }).Count) { throw 'the pad is given by Fa-LaunchTest, not in -GameArgs' }
+    # The copy this function started last time under this name, and no other game.
+    $pidFile = "$script:Root\work\fa_test_$Copy.pid"
+    Get-Content $pidFile -ErrorAction SilentlyContinue | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'acfa' | Stop-Process -Force }
+    Start-Sleep -Milliseconds 500
+    # The test save: taken once from the player's folder (read only), then every copy starts from that seed.
+    $saved = "$env:USERPROFILE\Saved Games\Armored Core For Answer\B13EBABEBABEBABE"
+    if (-not (Test-Path "$script:FaSeed\B13EBABEBABEBABE")) {
+        if (-not (Test-Path $saved)) { throw "there is no save to make the test save from ($saved)" }
+        New-Item -ItemType Directory -Force $script:FaSeed | Out-Null
+        Copy-Item $saved "$script:FaSeed\B13EBABEBABEBABE" -Recurse
+    }
+    $dir = Fa-TestFolder $Copy
+    Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    Copy-Item "$script:FaSeed\B13EBABEBABEBABE" "$dir\B13EBABEBABEBABE" -Recurse
+    $log = "$dir\run.log"
+    # (--user_data_root skips the settings file, so what it would give is given here; no option twice, or the game takes none)
+    $argv = @('--fullscreen=false', '--window_width=1152', '--window_height=648', '--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput',
+              '--video_mode_width=1280', '--video_mode_height=720', '--render_target_path_d3d12=rov', '--readback_resolve=fast',
+              '--acfa_log_state=true', '--acfa_log_mouse_menu=true', '--acfa_skip_intro=true',
+              "--user_data_root=$dir", "--log_file=$($log -replace '\\', '/')", "--acfa_test_pad=$slot") + $GameArgs
+    $p = Start-Process -FilePath "$script:Build\acfa.exe" -WorkingDirectory $script:Build -PassThru -ArgumentList $argv
+    Set-Content $pidFile $p.Id
+    Nav-Mute $p.Id
+    $env:NAV_PID = "$($p.Id)"; $env:NAV_LOG = $log; $env:NAV_PAD = "$Pad"; $script:FaLog = $log; $script:FaAt = ''
+    Fa-PlaceTest $p.Id $Index
+    return $p
+}
+# Puts a test copy's window in the right half of the main (left) screen, the copies one above the other by Index
+# (Armored Core 4's test window has the left half), without making it the active window and without the mouse.
+function Fa-PlaceTest([int]$Id, [int]$Index = 0) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $end = (Get-Date).AddSeconds(30); $h = [IntPtr]::Zero
+    while ((Get-Date) -lt $end) {
+        $p = Get-Process -Id $Id -ErrorAction SilentlyContinue
+        if (-not $p) { return }
+        if ($p.MainWindowHandle -ne [IntPtr]::Zero) { $h = $p.MainWindowHandle; break }
+        Start-Sleep -Milliseconds 200
+    }
+    if ($h -eq [IntPtr]::Zero) { return }
+    $area = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $r = New-Object Drv+RECT; [Drv]::GetWindowRect($h, [ref]$r) | Out-Null
+    $x = $area.X + [int]($area.Width / 2)
+    $y = $area.Y + [math]::Min($Index * ($r.B - $r.T), [math]::Max(0, $area.Height - ($r.B - $r.T)))
+    [Drv]::SetWindowPos($h, [IntPtr]::Zero, $x, $y, 0, 0, 0x15) | Out-Null   # (place only: no size, no z-order, not activated)
+}
+# Closes the test copies Fa-LaunchTest started (only those).
+function Fa-StopTests([string[]]$Copies = @()) {   # (-Copies a, b: only those; none: every one)
+    Get-ChildItem "$script:Root\work\fa_test_*.pid" -ErrorAction SilentlyContinue | Where-Object { -not $Copies -or $Copies -contains ($_.BaseName -replace '^fa_test_', '') } | ForEach-Object {
+        Get-Content $_.FullName | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'acfa' | Stop-Process -Force }
+        Remove-Item $_.FullName
+    }
+}
+# From PRESS START to the mission menu with the copy's pad: START, LOAD GAME, the first save, OK, OK. Each press
+# waits for what the game logs, nothing is pressed blind. "at the mission menu" or what went wrong.
+function Fa-PadBoot {
+    if (-not (Fa-WaitLog 'movie open: .*title_nosound' 120 0)) { return 'the title did not come up' }
+    $up = $false
+    for ($i = 0; $i -lt 30 -and -not $up; $i++) { Nav-Keys 'enter'; $up = Fa-WaitLog 'skipping the Xbox Live regulation check' 1 0 }
+    if (-not $up) { return 'START did nothing on the title screen' }
+    # The title menu: 01F4 NEW GAME, 01F5 LOAD GAME, 01F6 MULTIPLAYER.
+    if (-not (Fa-WaitFocus @('01F4', '01F5', '01F6') 20)) { return "the title menu did not come up (highlight on $(Fa-Focus))" }
+    if (-not (Fa-MoveTo '01F5' (Fa-Edges @{ Rows = @('01F4', '01F5', '01F6') }))) { return "LOAD GAME could not be highlighted (on $(Fa-Focus))" }
+    if (-not (Fa-Step 'a' '23F0' 15)) { return "LOAD GAME did not open the saves (highlight on $(Fa-Focus))" }
+    # The list starts on the newest save; the test save has one, in the first row.
+    $n = Fa-LogCount
+    Nav-Keys 'pad:A'
+    # OK on "Load game progress.", OK on "loaded": A on each question, until the mission menu's first mission is highlighted.
+    for ($i = 0; $i -lt 8; $i++) {
+        if (Fa-WaitFocus @('02BC') 4) { break }
+        if ((Fa-Focus) -eq '0001') { Nav-Keys 'pad:A' }
+    }
+    if ((Fa-Focus) -ne '02BC') { return "the mission menu did not come up (highlight on $(Fa-Focus))" }
+    $script:FaAt = 'MISSION'
+    return 'at the mission menu'
+}
+
+# --- the menu map and "goto" (tests\fa_menu_map.ps1) ---------------------------------------------------------------
+#   Fa-Map                the screens, by name
+#   Fa-Step key expect [sec]   one pad press, then wait for what it must do: expect is a control id that must then be
+#                         highlighted, "rx:<regex>" for a log line, or '' for nothing in particular. $true if it happened.
+#   Fa-MoveTo id [edges]  D-pad presses along the current screen's rows until <id> is highlighted, each one checked
+#   Fa-Goto SCREEN        the shortest way there by pad from where the game is: B back up, then A down, each press checked
+#   $script:FaAt          the screen the game is on, as far as these know ('' = not known)
+$script:FaAt = ''
+$script:FaMapCache = $null
+$script:FaKeyName = @{ a = 'pad:A'; b = 'pad:B'; x = 'pad:X'; y = 'pad:Y'; start = 'pad:Start'; back = 'pad:Back'; lb = 'pad:LeftShoulder'; rb = 'pad:RightShoulder'
+                       up = 'pad:Up'; down = 'pad:Down'; left = 'pad:Left'; right = 'pad:Right' }
+function Fa-Map {
+    if (-not $script:FaMapCache) {
+        $script:FaMapCache = [ordered]@{}
+        foreach ($s in & "$script:Root\tests\fa_menu_map.ps1") { $script:FaMapCache[$s.Name] = $s }
+    }
+    return $script:FaMapCache
+}
+function Fa-RowIds($s) { @($s.Rows | Where-Object { $_ } | ForEach-Object { ($_ -split '\s+', 2)[0] }) }
+# A screen's D-pad moves: @{ '<id>' = @{ down = '<id>'; ... } } from its rows and edges.
+function Fa-Edges($s) {
+    $g = @{}
+    $ids = Fa-RowIds $s
+    for ($i = 0; $i -lt $ids.Count; $i++) {
+        if (-not $g[$ids[$i]]) { $g[$ids[$i]] = @{} }
+        if ($i + 1 -lt $ids.Count) { $g[$ids[$i]]['down'] = $ids[$i + 1] }
+        if ($i -gt 0) { $g[$ids[$i]]['up'] = $ids[$i - 1] }
+    }
+    if ($s.Edges) {
+        foreach ($k in $s.Edges.Keys) {
+            if (-not $g[$k]) { $g[$k] = @{} }
+            foreach ($m in ($s.Edges[$k] -split '\s+')) { if ($m) { $kv = $m -split '='; $g[$k][$kv[0]] = $kv[1] } }
+        }
+    }
+    return $g
+}
+function Fa-KeyOf([string]$Key) { if ($script:FaKeyName.ContainsKey($Key.ToLower())) { $script:FaKeyName[$Key.ToLower()] } else { throw "unknown pad key '$Key'" } }
+function Fa-LastFocusLine { $l = @(Get-Content $script:FaLog -ErrorAction SilentlyContinue); for ($i = $l.Count - 1; $i -ge 0; $i--) { if ($l[$i] -match 'state: dialog [0-9A-F]+ focus') { return $i } }; return -1 }
+function Fa-Step([string]$Key, [string]$Expect = '', [int]$Seconds = 6) {
+    $n = Fa-LogCount
+    $before = Fa-Focus
+    Nav-Keys (Fa-KeyOf $Key)
+    $ok = Fa-StepWait $Expect $Seconds $n
+    # A screen that has just come up does not listen yet: if nothing at all happened (no new highlight line), once more.
+    if (-not $ok -and $Expect -and (Fa-LastFocusLine) -lt $n -and (Fa-Focus) -eq $before) {
+        $n = Fa-LogCount
+        Nav-Keys (Fa-KeyOf $Key)
+        $ok = Fa-StepWait $Expect $Seconds $n
+    }
+    return $ok
+}
+function Fa-StepWait([string]$Expect, [int]$Seconds, [int]$From) {
+    if (-not $Expect) { Start-Sleep -Milliseconds 250; return $true }
+    if ($Expect -like 'rx:*') { return (Fa-WaitLog $Expect.Substring(3) $Seconds $From) }
+    return (Fa-WaitFocus @($Expect.ToUpper()) $Seconds)
+}
+# Runs "key=expect; key=expect" moves; $true if every one did what it should.
+function Fa-Moves([string]$Moves) {
+    foreach ($m in ($Moves -split ';')) {
+        $m = $m.Trim(); if (-not $m) { continue }
+        $kv = $m -split '=', 2
+        if (-not (Fa-Step $kv[0] $(if ($kv.Count -gt 1) { $kv[1] } else { '' }))) { $script:FaWhy = "after '$($kv[0])' expected $($kv[1]), highlight on $(Fa-Focus)"; return $false }
+    }
+    return $true
+}
+function Fa-MoveTo([string]$Id, $Edges = $null) {
+    $Id = $Id.ToUpper()
+    if (-not $Edges) { $Edges = Fa-Edges ((Fa-Map)[$script:FaAt]) }
+    $from = Fa-Focus
+    if ($from -eq $Id) { return $true }
+    # The shortest way along the screen's moves (breadth first).
+    $prev = @{ $from = $null }; $queue = New-Object System.Collections.Queue; $queue.Enqueue($from)
+    while ($queue.Count -and -not $prev.ContainsKey($Id)) {
+        $c = $queue.Dequeue()
+        if (-not $Edges[$c]) { continue }
+        foreach ($k in $Edges[$c].Keys) { $t = $Edges[$c][$k]; if (-not $prev.ContainsKey($t)) { $prev[$t] = @($c, $k); $queue.Enqueue($t) } }
+    }
+    if (-not $prev.ContainsKey($Id)) { $script:FaWhy = "no way from $from to $Id on $($script:FaAt)"; return $false }
+    $path = @(); $c = $Id
+    while ($prev[$c]) { $path = , @($prev[$c][1], $c) + $path; $c = $prev[$c][0] }
+    foreach ($p in $path) { if (-not (Fa-Step $p[0] $p[1])) { $script:FaWhy = "'$($p[0])' did not highlight $($p[1]) (on $(Fa-Focus))"; return $false } }
+    return $true
+}
+function Fa-PathOf([string]$Name) { $m = Fa-Map; $p = @(); while ($Name) { $p = , $Name + $p; $Name = $m[$Name].Parent }; return $p }
+# Where the game is: the screen these helpers left it on, or else the one the highlighted control belongs to.
+function Fa-Where {
+    $m = Fa-Map; $f = Fa-Focus
+    if ($script:FaAt -and $m[$script:FaAt]) {
+        $s = $m[$script:FaAt]
+        if (-not $s.Rows -or (Fa-RowIds $s) -contains $f -or $s.Arrive -eq $f -or ($s.Edges -and $s.Edges.ContainsKey($f))) { return $script:FaAt }
+    }
+    $hits = @($m.Values | Where-Object { (Fa-RowIds $_) -contains $f -or $_.Arrive -eq $f -or ($_.Edges -and $_.Edges.ContainsKey($f)) })
+    if ($hits.Count -gt 1 -and $script:FaAt) {   # (the port's pages share their ids: the one next to where the game was)
+        $near = @($hits | Where-Object { $_.Name -eq $script:FaAt -or $_.Parent -eq $script:FaAt -or $_.Name -eq $m[$script:FaAt].Parent })
+        if ($near.Count -eq 1) { return $near[0].Name }
+    }
+    if ($hits.Count -eq 1) { return $hits[0].Name }
+    return ''
+}
+function Fa-Goto([string]$Name) {
+    $m = Fa-Map
+    if (-not $m[$Name]) { $script:FaWhy = "the map has no screen '$Name'"; return $false }
+    $at = Fa-Where
+    if (-not $at) { $script:FaWhy = "where the game is is not known (highlight on $(Fa-Focus))"; return $false }
+    $script:FaAt = $at
+    $here = @(Fa-PathOf $at); $there = @(Fa-PathOf $Name)
+    $common = 0
+    while ($common -lt $here.Count -and $common -lt $there.Count -and $here[$common] -eq $there[$common]) { $common++ }
+    for ($i = $here.Count - 1; $i -ge $common; $i--) {
+        $s = $m[$here[$i]]
+        $back = if ($s.Back) { $s.Back } else { "b=$($s.From)" }
+        if (-not (Fa-Moves $back)) { $script:FaWhy = "leaving $($s.Name): $script:FaWhy"; return $false }
+        $script:FaAt = $s.Parent
+    }
+    for ($i = $common; $i -lt $there.Count; $i++) {
+        $s = $m[$there[$i]]
+        if (-not (Fa-MoveTo $s.From)) { $script:FaWhy = "on $($script:FaAt) to $($s.From): $script:FaWhy"; return $false }
+        $open = if ($s.Open) { $s.Open } else { "a=$($s.Arrive)" }
+        if (-not (Fa-Moves $open)) { $script:FaWhy = "opening $($s.Name): $script:FaWhy"; return $false }
+        $script:FaAt = $s.Name
+    }
+    return $true
 }

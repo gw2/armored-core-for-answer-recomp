@@ -137,9 +137,9 @@ $alone = @('--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput', 
            '--render_target_path_d3d12=rov', '--readback_resolve=fast')
 # (No option twice: the game then takes none of them, and starts on the player's own folder.)
 $onlineA += $alone + "--user_data_root=$dirA" + "--log_file=`"$($root -replace '\\','/')/acfa/run.log`""
-# Each copy has a virtual pad of its own and listens to no other controller (-Mouse: the old way, for tests of the mouse).
+# Each copy has a virtual pad of its own and listens to no other controller, -Mouse too (2026-12-15: every test does so).
 . "$PSScriptRoot\nav.ps1"
-$slots = if ($Mouse) { @(-1, -1) } else { Nav-PadsStart 2 }
+$slots = Nav-PadsStart 2   # (also with -Mouse: every copy a test starts listens to its own pad only)
 $a = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList ($common + $peers + $onlineA + "--acfa_net_ip=$ipA" + "--acfa_test_pad=$($slots[0])")
 $argsB = $common + $alone + @("--user_data_root=$profB", "--log_file=$($profB -replace '\\','/')/b.log", "--acfa_net_ip=$ipB")
 if ($SameId) {   # (two players' PCs: both profiles have the SDK's one ID)

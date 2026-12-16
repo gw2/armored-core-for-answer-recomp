@@ -2,14 +2,22 @@
 # returns a list of groups; a group enters a screen from the mission menu,
 # runs its cases one after the other, and leaves again.
 #
+#   Input       how the group plays: 'Pad', 'Mouse' or 'Keyboard' (tools\fa_suite_rules.ps1). The suite runs the Pad groups;
+#               the Mouse and Keyboard ones are turned off for now and run only with -Mouse, -Keyboard or -All.
+#               A step of another input in a group is refused, and the group with it.
 #   Name        the group's name                    New: $true while the group has not been in a run of the whole suite (-New runs those)
 #   Enter       steps to reach the screen from the mission menu
 #   EnterFocus  the control id that must be highlighted once there
 #   Leave       steps back to the mission menu      LeaveFocus: the highlight expected there
 #   Cases       a list of cases:
 #     Name       what is tried
-#     Steps      "hover x,y [ms]; click x,y [ms]; right [ms]; wheel n [ms]; wait ms; pad:<keys>" separated by ';'
-#                (positions in the menu's 1280x720 space; [ms] is the wait after the step)
+#     Steps      separated by ';'. Pad: "goto <SCREEN>" (the shortest way by pad, tests\fa_menu_map.ps1), "focus <id>"
+#                (D-pad to a control of the screen), "press <id>" (and A), "step <key>[=<id>|=rx:<regex>]" (one press and
+#                what it must do; keys a b x y lb rb start back up down left right), "at <SCREEN>" (the screen the
+#                game is now on), "stick L|R x y [ms]", "trigger L|R [ms]", "pause <id>", "pad:<keys>" (Nav-Keys' names).
+#                Mouse: "hover x,y [ms]; click x,y [ms]; right [ms]; wheel n [ms]; middle; side; drag x,y x,y"
+#                (positions in the menu's 1280x720 space; [ms] is the wait after the step). Keyboard: "kb:<keys>".
+#                Any: "wait ms", "waitlog <regex>".
 #     Focus      the control id that must be highlighted afterwards     NotFocus: an id that must NOT be
 #     LogRx      regular expressions that must match the game's log after the steps     NoLogRx: must not
 #     After      steps to run after the check (to put things back)     AfterFocus: the highlight expected then
@@ -35,7 +43,7 @@ $leftArrow = 476; $rightArrow = 1058
 
 @(
     @{
-        Name = 'Mission menu'
+        Input = 'Mouse'; Name = 'Mission menu'
         Cases = @(Hovers @('ACSIS', '02C6', 1050, 132, 'SYSTEM', '02C8', 1050, 177, 'the first mission', '02BC', 400, 132)) + @(
             @{ Name = 'PARTNERSHIP (greyed out): the pointer does not highlight it'; Steps = 'hover 1050,177 500; hover 1050,222 600'; Focus = '02C8'; NotFocus = '02C9' }
             @{ Name = 'the wheel moves the highlight down the side buttons'; Steps = 'hover 1050,132 500; hover 640,690 300; wheel -1 700'; Focus = '02C8' }
@@ -43,7 +51,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'ACSIS'
+        Input = 'Mouse'; Name = 'ACSIS'
         Enter = $toAcsis; EnterFocus = '0384'
         Leave = 'right 5000'; LeaveFocus = '02C6'
         Cases = @(Hovers @('TUNE', '0385', 200, 180, 'STABILIZER', '0386', 200, 227, 'PAINT', '0387', 200, 274, 'SHOP', '0388', 200, 321,
@@ -55,7 +63,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'ASSEMBLE'
+        Input = 'Mouse'; Name = 'ASSEMBLE'
         Enter = "$toAcsis; click 200,133 8000; hover 640,690 500"
         Leave = 'hover 640,690 300; right 6000; right 5000'; LeaveFocus = '02C6'
         Cases = @(
@@ -73,7 +81,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'TUNE'
+        Input = 'Mouse'; Name = 'TUNE'
         Enter = "$toAcsis; click 200,180 8000; hover 640,690 500"
         Leave = 'hover 640,690 300; right 6000; right 5000'; LeaveFocus = '02C6'
         Cases = @(
@@ -86,7 +94,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'STABILIZER'
+        Input = 'Mouse'; Name = 'STABILIZER'
         Enter = "$toAcsis; click 200,227 8000; hover 640,690 500"
         Leave = 'hover 640,690 300; right 6000; right 5000'; LeaveFocus = '02C6'
         Cases = @(
@@ -95,7 +103,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'SHOP'
+        Input = 'Mouse'; Name = 'SHOP'
         Enter = "$toAcsis; click 200,321 7000"; EnterFocus = '0450'
         Leave = 'hover 640,690 300; right 5000; right 5000'; LeaveFocus = '02C6'
         Cases = @(Hovers @('SELL', '0452', 200, 187, 'BUY', '0450', 200, 133)) + @(
@@ -110,7 +118,7 @@ $leftArrow = 476; $rightArrow = 1058
         # back, so the AC, the parts and the funds end as they began (and nothing is saved: the suite never
         # saves the game). The questions' buttons are 0001 OK and 0002 CANCEL, the notices' OK is 0001.
         # It relies on that save: one spare part in L ARM UNIT, and the same rifle first in BUY's list there.
-        Name = 'SHOP: SELL and BUY'; New = $true
+        Input = 'Mouse'; Name = 'SHOP: SELL and BUY'; New = $true
         Enter = "$toAcsis; click 200,321 7000"; EnterFocus = '0450'
         Leave = 'hover 640,690 300; right 5000; right 5000'; LeaveFocus = '02C6'
         Cases = @(
@@ -138,7 +146,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'OPTION'
+        Input = 'Mouse'; Name = 'OPTION'
         Enter = "$toAcsis; click 200,462 7000"
         Leave = 'hover 640,695 300; right 5000; right 5000'; LeaveFocus = '02C6'
         Cases = @(Hovers @('PILOT NAME ENTRY', '2396', 200, 133, 'AC NAME ENTRY', '2397', 200, 187, 'COCKPIT', '2398', 200, 241,
@@ -170,7 +178,7 @@ $leftArrow = 476; $rightArrow = 1058
         # Since 0.5.13 PAINT makes its paint data without asking, so its menu is up at once. Leaving it asks "Apply new
         # settings to craft?" (YES 0006, NO 0007, CANCEL 0002); NO goes back to ACSIS and keeps nothing
         # (a right click there leaves ACSIS for the mission menu).
-        Name = 'PAINT'
+        Input = 'Mouse'; Name = 'PAINT'
         Enter = "$toAcsis; click 200,274 8000"; EnterFocus = '1F40'
         Leave = 'hover 640,695 300; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
         Cases = @(Hovers @('EDIT COLOR', '1F46', 200, 187, 'EMBLEM', '1F42', 200, 241, 'DECAL', '1F41', 200, 295, 'EDIT IMAGE', '1F43', 200, 349,
@@ -186,7 +194,7 @@ $leftArrow = 476; $rightArrow = 1058
         # PAINT > COLORING. Its buttons tell their dialog's script they were pressed (not the scene); the strip of
         # parts along the top is the script's own; the colour editor's bars and palette are panels inside a dialog.
         # The log lines "state: grid <id> selected x,y" and "state: slider <id> value n" are what the game holds.
-        Name = 'PAINT: COLORING'
+        Input = 'Mouse'; Name = 'PAINT: COLORING'
         Enter = "$toAcsis; click 200,274 8000; click 200,133 5000"; EnterFocus = '1FB8'
         Leave = 'hover 640,695 300; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
         Cases = @(Hovers @('PATTERN', '1FB9', 190, 273, 'MAIN', '1FBA', 190, 331, 'SUB', '1FBB', 190, 377, 'SUPPORT', '1FBC', 190, 423,
@@ -244,7 +252,7 @@ $leftArrow = 476; $rightArrow = 1058
         # panels of buttons. A click on a set chooses it; then one of its six colours is picked (the script's
         # selection: "state: colour set place n") and edited with the bars. A click on a colour edits that colour,
         # with the PALETTE button under the bars for the preset colours.
-        Name = 'PAINT: EDIT COLOR'
+        Input = 'Mouse'; Name = 'PAINT: EDIT COLOR'
         Enter = "$toAcsis; click 200,274 8000; click 200,187 5000"; EnterFocus = '200A'
         Leave = 'hover 640,695 300; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
         Cases = @(
@@ -296,7 +304,7 @@ $leftArrow = 476; $rightArrow = 1058
         # Log lines: "state: layers <id> row n" (the layer selected), "state: piece at x,y size w,h turned r colour c".
         # NOT tested: turning a piece and sizing one side of it (Shift, Ctrl or Alt with the wheel: the tests do not
         # touch the keyboard), DECAL's APPLY DECAL screen (the mouse does not work there).
-        Name = 'PAINT: EDIT IMAGE'
+        Input = 'Mouse'; Name = 'PAINT: EDIT IMAGE'
         Enter = "$toAcsis; click 200,274 8000; click 200,349 5000"; EnterFocus = '2EE0'
         Leave = 'hover 640,695 300; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
         Cases = @(
@@ -364,7 +372,7 @@ $leftArrow = 476; $rightArrow = 1058
     }
     @{
         # (after PAINT: EDIT IMAGE: its image is the first of the list here, REMOVE IMAGE the second)
-        Name = 'PAINT: EMBLEM'
+        Input = 'Mouse'; Name = 'PAINT: EMBLEM'
         Enter = "$toAcsis; click 200,274 8000; click 200,241 5000"; EnterFocus = '32C8'
         Leave = 'hover 640,695 300; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
         Cases = @(
@@ -384,7 +392,7 @@ $leftArrow = 476; $rightArrow = 1058
         # DECAL: a part, a layer of it, an image for the layer, and APPLY DECAL, which has no dialog and no pointer:
         # the wheel sizes the decal ("state: decal size w,h"), the left button applies, the right one goes back.
         # NOT tested: turning and moving the part there (the mouse look's sticks).
-        Name = 'PAINT: DECAL'
+        Input = 'Mouse'; Name = 'PAINT: DECAL'
         Enter = "$toAcsis; click 200,274 8000; click 200,295 5000"; EnterFocus = '2AF8'
         Leave = 'hover 640,695 300; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
         Cases = @(Hovers @('CORE', '2AF9', 190, 187, 'R ARM', '2AFA', 190, 241, 'L ARM', '2AFB', 190, 295, 'LEGS', '2AFC', 190, 349,
@@ -437,7 +445,7 @@ $leftArrow = 476; $rightArrow = 1058
         # (1398 AC NAME, 1399 CATEGORY "state: selector 1399 value N", 139B OK, 139C CANCEL). The group makes a
         # schematic in USER 01, renames it, moves it to USER 02, overwrites and deletes it; the suite puts the
         # player's schematic data back afterwards. NOT tested: LOAD answered with OK (it would change the AC).
-        Name = 'DESIGN'
+        Input = 'Mouse'; Name = 'DESIGN'
         Enter = "$toAcsis; click 200,368 8000"; EnterFocus = '1388'
         Leave = 'hover 640,695 300; right 6000; right 5000'; LeaveFocus = '02C6'
         Cases = @(
@@ -512,7 +520,7 @@ $leftArrow = 476; $rightArrow = 1058
         # 2783 NEXT; each asks "Change test settings?") are buttons. The menus are drawn wider over the field
         # than in the garage: the positions here are where the buttons are on the screen (question: OK 498, CANCEL 780).
         # The pause menu is opened with the pad's START ("pause 2774"). NOT tested: anything in the field itself.
-        Name = 'AC TEST'; New = $true
+        Input = 'Mouse'; Name = 'AC TEST'; New = $true
         Enter = "$toAcsis; click 200,415 12000; pause 2774"; EnterFocus = '2774'
         Leave = 'click 640,434 3000; click 498,383 10000; hover 640,690 300; right 5000'; LeaveFocus = '02C6'
         Cases = @(Hovers @('RESTART', '2775', 640, 328, 'TARGET SETTING', '2776', 640, 381, 'QUIT TEST', '2778', 640, 434, 'CONTINUE', '2774', 640, 275)) + @(
@@ -544,7 +552,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'System menu'
+        Input = 'Mouse'; Name = 'System menu'
         Enter = $toSystem; EnterFocus = '2328'
         Leave = 'right 4000'; LeaveFocus = '02C8'
         Cases = @(Hovers @('LOAD GAME', '2329', 250, 180, 'DELETE', '232A', 250, 227, 'IMPORT DATA', '2350', 250, 274, 'GAME SETTINGS', '232B', 250, 321, 'VIDEO OPTIONS', '2401', 250, 368,
@@ -557,7 +565,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'VIDEO OPTIONS'
+        Input = 'Mouse'; Name = 'VIDEO OPTIONS'
         Enter = "$toSystem; click 250,368 2500; hover 640,690 500"
         Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(Hovers @('DISPLAY MODE', '2410', 200, 129, 'RESOLUTION', '2411', 200, 170, 'ASPECT RATIO', '2412', 200, 211, 'FIELD OF VIEW', '2413', 200, 252,
@@ -570,7 +578,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'KEYBOARD / MOUSE'
+        Input = 'Mouse'; Name = 'KEYBOARD / MOUSE'
         Enter = "$toSystem; click 250,415 2500; hover 640,690 500"
         Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(Hovers @('INPUT DEVICE', '2410', 200, 129, 'MOUSE LOOK', '2411', 200, 170, 'MOUSE SPEED', '2412', 200, 211, 'VERTICAL SPEED', '2413', 200, 252,
@@ -579,7 +587,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'NETWORK'
+        Input = 'Mouse'; Name = 'NETWORK'
         Enter = "$toSystem; click 250,462 2500; hover 640,690 500"
         Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(Hovers @('FIND MATCHES', '2410', 200, 129, 'HOST ADDRESS', '2411', 200, 170, 'THIS PC', '2412', 200, 211, 'OK', '2430', 175, 607, 'DEFAULT', '2431', 385, 607)) + @(
@@ -587,14 +595,14 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'GAME SETTINGS'
+        Input = 'Mouse'; Name = 'GAME SETTINGS'
         Enter = "$toSystem; click 250,321 4000; hover 640,690 500"
         Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(Hovers @('BRIGHTNESS', '2332', 200, 148, 'MUSIC', '233D', 200, 201, 'SOUND EFFECTS', '233E', 200, 254, 'VOICE', '233F', 200, 307,
                            'VIBRATION', '2338', 200, 360, 'OK', '2339', 175, 431, 'DEFAULT', '233A', 386, 431))
     }
     @{
-        Name = 'SAVE GAME'
+        Input = 'Mouse'; Name = 'SAVE GAME'
         Enter = "$toSystem; click 250,133 4000"; EnterFocus = '23F0'
         Leave = 'hover 1240,400 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(
@@ -604,7 +612,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'DELETE GAME'
+        Input = 'Mouse'; Name = 'DELETE GAME'
         Enter = "$toSystem; click 250,227 4000"; EnterFocus = '23F0'
         Leave = 'hover 1240,400 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(
@@ -613,7 +621,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'LOAD GAME (from the System menu)'
+        Input = 'Mouse'; Name = 'LOAD GAME (from the System menu)'
         Enter = "$toSystem; click 250,180 4000"; EnterFocus = '23F0'
         Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(
@@ -638,3 +646,49 @@ $leftArrow = 476; $rightArrow = 1058
 # the two NAME ENTRY keyboards of OPTION, OK and DEFAULT on its pages; the MULTI, SYSTEM LINK and LOBBY screens (driven by
 # tools\fa_mp2.ps1 and tools\fa_lobby.ps1 instead); the pad on each of these (tools\fa_goto.ps1 uses
 # it to boot).
+
+# --- the pad -----------------------------------------------------------------------------------------------------
+# One group for every screen of the menu map (tests\fa_menu_map.ps1), made from the map: the screen is reached by pad
+# ("goto"), every row is reached with the D-pad down and back up, each value row is changed with right and back with
+# left, LB / RB turn its pages, and it closes with B (the parent's control highlighted again) and opens again with A.
+# The groups follow the map's order, so the way from one to the next is short; nothing leaves to the mission menu.
+$map = @(& "$PSScriptRoot\fa_menu_map.ps1")
+$byName = @{}; foreach ($s in $map) { $byName[$s.Name] = $s }
+foreach ($s in $map) {
+    $ids = @($s.Rows | ForEach-Object { ($_ -split '\s+', 2)[0] })
+    $labels = @{}; foreach ($r in $s.Rows) { $p = $r -split '\s+', 2; $labels[$p[0]] = $p[1] }
+    $cases = @()
+    if ($ids.Count -gt 1) {
+        $cases += @{ Name = "the D-pad reaches $($labels[$ids[0]]), the first row"; Steps = "focus $($ids[0])"; Focus = $ids[0] }
+        for ($i = 1; $i -lt $ids.Count; $i++) { $cases += @{ Name = "down reaches $($labels[$ids[$i]])"; Steps = "step down=$($ids[$i])"; Focus = $ids[$i] } }
+        for ($i = $ids.Count - 2; $i -ge 0; $i--) { $cases += @{ Name = "up reaches $($labels[$ids[$i]])"; Steps = "step up=$($ids[$i])"; Focus = $ids[$i] } }
+    }
+    if ($s.Edges) {
+        foreach ($k in $s.Edges.Keys) {
+            foreach ($m in ($s.Edges[$k] -split '\s+')) {
+                if (-not $m) { continue }
+                $kv = $m -split '='
+                $cases += @{ Name = "from $k, $($kv[0]) reaches $($kv[1])"; Steps = "focus $k; step $($kv[0])=$($kv[1])"; Focus = $kv[1] }
+            }
+        }
+    }
+    foreach ($v in @($s.ValueRows)) {
+        if (-not $v) { continue }
+        $p = $v -split '\s+', 2
+        $cases += @{ Name = "$($labels[$p[0]]): right changes its value"; Steps = "focus $($p[0]); step right"; LogRx = $p[1]; Focus = $p[0] }
+        $cases += @{ Name = "$($labels[$p[0]]): left changes it back"; Steps = 'step left'; LogRx = $p[1]; Focus = $p[0] }
+    }
+    if ($s.Pages) {
+        $cases += @{ Name = 'RB turns to the next page'; Steps = 'step rb'; LogRx = $s.Pages }
+        $cases += @{ Name = 'LB turns back'; Steps = 'step lb'; LogRx = $s.Pages }
+    }
+    if ($s.Parent) {
+        $cases += @{ Name = "B closes it ($($s.From) on $($s.Parent) highlighted again)"; Steps = "goto $($s.Parent)"; Focus = $s.From }
+        $cases += @{ Name = 'A opens it again'; Steps = "goto $($s.Name)"; Focus = $(if ($s.Arrive -notlike 'rx:*') { $s.Arrive }) }
+    }
+    @{
+        Input = 'Pad'; Name = "pad: $($s.Name)"; New = $true
+        Enter = "goto $($s.Name)"; EnterFocus = $(if ($s.Arrive -notlike 'rx:*') { $s.Arrive })
+        Cases = $cases
+    }
+}

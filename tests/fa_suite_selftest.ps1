@@ -1,0 +1,163 @@
+# Tests of the menu suite itself, with no game: the input rule (tools\fa_suite_rules.ps1), the menu map
+# (tests\fa_menu_map.ps1), "goto" (tools\fa_nav.ps1) walked over a pretend game made from the map, and the
+# launchers' refusal to start a copy without a pad of its own. Starts no game, connects no pad, presses nothing.
+#
+#   powershell -File tests\fa_suite_selftest.ps1        prints each check; the exit code is the number of failures
+$root = Split-Path $PSScriptRoot -Parent
+. "$root\tools\fa_nav.ps1"
+. "$root\tools\fa_suite_rules.ps1"
+$fails = 0; $checks = 0
+function Check([string]$name, [bool]$ok, [string]$why = '') {
+    $script:checks++
+    if ($ok) { "ok    $name" } else { $script:fails++; "FAIL  $name$(if ($why) { " : $why" })" }
+}
+
+# --- the input rule ---
+Check 'a click is a mouse step' ((Get-StepInput 'click 200,133 500') -eq 'Mouse')
+Check 'a wheel is a mouse step' ((Get-StepInput 'wheel -1 700') -eq 'Mouse')
+Check 'kb: is a keyboard step' ((Get-StepInput 'kb:enter') -eq 'Keyboard')
+Check 'a real key inside a pad step is a keyboard step' ((Get-StepInput 'pad:space,kb:f') -eq 'Keyboard')
+Check 'pad: is a pad step' ((Get-StepInput 'pad:space,wait:1,down') -eq 'Pad')
+Check 'goto is a pad step' ((Get-StepInput 'goto VIDEO OPTIONS') -eq 'Pad')
+Check 'wait is any input' ((Get-StepInput 'wait 500') -eq 'Any')
+Check 'an unknown step is not known' ((Get-StepInput 'teleport 1') -eq '')
+Check 'a Pad group refuses a click' ([bool](Test-InputRule @{ Input = 'Pad'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'goto ACSIS; click 1,1' }) }))
+Check 'a Pad group refuses a hover in its Enter' ([bool](Test-InputRule @{ Input = 'Pad'; Name = 'x'; Enter = 'hover 1,1'; Cases = @() }))
+Check 'a Pad group refuses a mouse step in an After' ([bool](Test-InputRule @{ Input = 'Pad'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'step down'; After = 'right 300' }) }))
+Check 'a Pad group refuses a real key' ([bool](Test-InputRule @{ Input = 'Pad'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'kb:enter' }) }))
+Check 'a Pad group refuses a real key inside pad:' ([bool](Test-InputRule @{ Input = 'Pad'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'pad:space,kb:f' }) }))
+Check 'a Mouse group refuses a real key' ([bool](Test-InputRule @{ Input = 'Mouse'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'click 1,1; kb:a' }) }))
+Check 'a Keyboard group refuses a click' ([bool](Test-InputRule @{ Input = 'Keyboard'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'kb:a; click 1,1' }) }))
+Check 'a Mouse group may use the pad (pause)' (-not (Test-InputRule @{ Input = 'Mouse'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'click 1,1; pause 2774' }) }))
+Check 'a Pad group of pad steps is taken' (-not (Test-InputRule @{ Input = 'Pad'; Name = 'x'; Enter = 'goto SYSTEM'; Cases = @(@{ Name = 'c'; Steps = 'focus 2401; step a=2410; wait 100' }) }))
+Check 'a group with no Input is refused' ([bool](Test-InputRule @{ Name = 'x'; Cases = @() }))
+Check 'a group with another Input is refused' ([bool](Test-InputRule @{ Input = 'Touch'; Name = 'x'; Cases = @() }))
+Check 'a step of another input is refused when it is run, too' ((Test-StepInput 'click 1,1' 'Pad') -ne '')
+
+$groups = @(& "$root\tests\fa_menu_cases.ps1")
+$bad = @($groups | Where-Object { Test-InputRule $_ } | ForEach-Object { "$($_.Name): $(Test-InputRule $_)" })
+Check 'every group of the cases file has an input and keeps to it' ($bad.Count -eq 0) ($bad -join '; ')
+$padOnly = @(Select-Groups $groups @('Pad'))
+Check 'by default only Pad groups run' ($padOnly.Count -gt 0 -and -not @($padOnly | Where-Object { $_.Input -ne 'Pad' }).Count)
+Check 'no Mouse group runs unless asked for' (-not @($padOnly | Where-Object { $_.Input -eq 'Mouse' }).Count)
+Check '-Mouse runs the Mouse groups' (@(Select-Groups $groups @('Mouse')).Count -eq @($groups | Where-Object Input -eq 'Mouse').Count)
+Check '-All runs every group' (@(Select-Groups $groups @('Pad', 'Mouse', 'Keyboard')).Count -eq $groups.Count)
+Check 'the Mouse groups are all still there (24)' (@($groups | Where-Object Input -eq 'Mouse').Count -eq 24)
+Check 'a group with no Input is still picked, to be reported as refused' (@(Select-Groups @(@{ Name = 'x'; Cases = @() }) @('Pad')).Count -eq 1)
+
+# --- the map ---
+$map = Fa-Map
+$names = @($map.Keys)
+Check 'the map has screens' ($names.Count -gt 10)
+foreach ($n in $names) {
+    $s = $map[$n]
+    if (-not $s.Parent) { Check "$n is the map's root (the mission menu)" ($n -eq 'MISSION'); continue }
+    $p = $map[$s.Parent]
+    Check "${n}: its parent $($s.Parent) is in the map" ([bool]$p)
+    if (-not $p) { continue }
+    $there = @(Fa-RowIds $p) + @($p.Arrive) + @(if ($p.Edges) { $p.Edges.Keys })
+    Check "${n}: it opens from $($s.From), a control of $($s.Parent)" ($there -contains $s.From)
+    Check "${n}: it says what is highlighted once open" ([bool]$s.Arrive)
+}
+$pad = @($groups | Where-Object Input -eq 'Pad' | ForEach-Object Name)
+foreach ($n in $names) { Check "pad group for $n" ($pad -contains "pad: $n") }
+
+# --- goto, over a pretend game made from the map ---
+# It keeps a screen and a highlight, and answers the pad as the map says the game does (PAINT asks when left).
+$script:Sim = @{ Screen = 'MISSION'; Focus = '02BC'; Log = New-Object System.Collections.ArrayList; Asking = $false }
+function Sim-Log([string]$l) { [void]$script:Sim.Log.Add($l) }
+function Nav-Keys([string]$Keys) {
+    $m = Fa-Map; $s = $m[$script:Sim.Screen]
+    $k = ($Keys -replace '^pad:', '').ToLower()
+    $dir = @{ up = 'up'; down = 'down'; left = 'left'; right = 'right' }[$k]
+    if ($script:Sim.Asking) {   # (PAINT's "Apply new settings to craft?": YES 0006, NO 0007, CANCEL 0002)
+        $q = @('0006', '0007', '0002'); $i = [array]::IndexOf($q, $script:Sim.Focus)
+        if ($k -eq 'right' -and $i -lt 2) { $script:Sim.Focus = $q[$i + 1] }
+        elseif ($k -eq 'left' -and $i -gt 0) { $script:Sim.Focus = $q[$i - 1] }
+        elseif ($k -eq 'a' -and $script:Sim.Focus -eq '0007') { $script:Sim.Asking = $false; $script:Sim.Screen = $s.Parent; $script:Sim.Focus = $s.From }
+        elseif ($k -eq 'a' -or $k -eq 'b') { $script:Sim.Asking = $false; $script:Sim.Focus = (Fa-RowIds $s)[0] }
+    } elseif ($dir) {
+        $e = Fa-Edges $s
+        if ($e[$script:Sim.Focus] -and $e[$script:Sim.Focus][$dir]) { $script:Sim.Focus = $e[$script:Sim.Focus][$dir] }
+    } elseif ($k -eq 'a') {
+        $c = @($m.Values | Where-Object { $_.Parent -eq $s.Name -and $_.From -eq $script:Sim.Focus })
+        if ($c.Count) {
+            $script:Sim.Screen = $c[0].Name
+            if ($c[0].Arrive -like 'rx:*') { Sim-Log '[acfa] state: grid 0B00 selected 0,0' } else { $script:Sim.Focus = $c[0].Arrive }
+        }
+    } elseif ($k -eq 'b' -and $s.Parent) {
+        if ($s.Back -and $s.Back -match '0006') { $script:Sim.Asking = $true; $script:Sim.Focus = '0006' }
+        else { $script:Sim.Screen = $s.Parent; $script:Sim.Focus = $s.From }
+    }
+    Sim-Log "[acfa] state: dialog 00000001 focus $($script:Sim.Focus)"
+}
+function Fa-Focus { $script:Sim.Focus }
+function Fa-LogCount { $script:Sim.Log.Count }
+function Fa-LastFocusLine { for ($i = $script:Sim.Log.Count - 1; $i -ge 0; $i--) { if ($script:Sim.Log[$i] -match 'focus') { return $i } }; -1 }
+function Fa-WaitFocus([string[]]$Ids, [int]$Seconds = 20) { $Ids -contains $script:Sim.Focus }
+function Fa-WaitLog([string]$Pattern, [int]$Seconds = 30, [int]$From = -1) {
+    for ($i = [math]::Max(0, $From); $i -lt $script:Sim.Log.Count; $i++) { if ($script:Sim.Log[$i] -match $Pattern) { return $true } }
+    return $false
+}
+function Start-Sleep { }   # (the pretend game answers at once)
+$script:FaAt = 'MISSION'
+$walked = 0; $wrong = @()
+foreach ($a in $names) {
+    foreach ($b in $names) {
+        if ($a -eq $b) { continue }
+        if (-not (Fa-Goto $a) -or $script:Sim.Screen -ne $a) { $wrong += "to $a : $script:FaWhy"; continue }
+        $ok = Fa-Goto $b
+        if (-not $ok -or $script:Sim.Screen -ne $b -or $script:FaAt -ne $b) { $wrong += "$a -> $b : $(if ($ok) { "ended on $($script:Sim.Screen)" } else { $script:FaWhy })" }
+        $walked++
+    }
+}
+Check "goto finds every screen from every other ($walked ways)" ($wrong.Count -eq 0) (($wrong | Select-Object -First 5) -join '; ')
+# goto finds where the game is when it was moved by hand (the highlight tells)
+$script:FaAt = ''; [void](Fa-Goto 'MISSION'); $script:Sim.Screen = 'SYSTEM'; $script:Sim.Focus = '2402'; $script:FaAt = ''
+Check 'goto works out where the game is from the highlight' ((Fa-Goto 'ACSIS') -and $script:Sim.Screen -eq 'ACSIS')
+$script:Sim.Screen = 'VIDEO OPTIONS'; $script:Sim.Focus = '2410'; $script:FaAt = 'VIDEO OPTIONS'
+Check 'on a port page (ids shared) goto goes by the screen it was left on' ((Fa-Goto 'NETWORK') -and $script:Sim.Screen -eq 'NETWORK')
+$script:Sim.Focus = 'FFFF'; $script:FaAt = ''
+Check 'goto refuses when it cannot tell where the game is' (-not (Fa-Goto 'ACSIS'))
+Check 'goto refuses a screen not in the map' (-not (Fa-Goto 'NO SUCH SCREEN'))
+Remove-Item function:Start-Sleep
+
+# --- no copy without a pad of its own ---
+$r = ''; try { Fa-LaunchTest -Copy 'selftest' -Pad 9 | Out-Null } catch { $r = "$_" }
+Check 'Fa-LaunchTest refuses a copy without a pad of its own' ($r -match 'without a pad of its own') $r
+$r = ''; try { Fa-LaunchTest -Copy 'selftest' -Pad 0 | Out-Null } catch { $r = "$_" }
+Check 'Fa-LaunchTest refuses pad 0 (none)' ($r -match 'without a pad of its own') $r
+$r = ''; try { Nav-Launch @('--acfa_test_pad=-1') } catch { $r = "$_" }
+Check 'Nav-Launch refuses a pad given in its arguments (it gives the pad itself)' ($r -match 'given by Nav-Launch') $r
+Check 'fa_mp2 starts both copies with pads of their own, also with -Mouse' (-not (Select-String "$root\tools\fa_mp2.ps1" -Pattern '@\(-1, -1\)' -Quiet))
+
+
+# --- every script parses ---
+foreach ($f in @(Get-ChildItem "$root\tools\*.ps1", "$root\tests\*.ps1")) {
+    $errs = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errs)
+    if ($errs) { Check "$($f.Name) parses" $false ($errs[0].Message) }
+}
+Check 'every script of tools\ and tests\ parses' $true
+Check "no screen of the map has a key a hashtable already has (Values, Keys, Count)" (-not @((Fa-Map).Values | Where-Object { $_.ContainsKey('Values') -or $_.ContainsKey('Keys') -or $_.ContainsKey('Count') }).Count)
+
+# --- the master script, tools\run_tests.ps1 ---
+$rt = "$root\tools\run_tests.ps1"
+$all = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -List)
+Check 'run_tests with no switch runs every test (10)' ($all.Count -eq 10) ($all -join ' | ')
+$one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -List)
+Check 'run_tests -Menus runs the menu suite only' ($one.Count -eq 1 -and $one[0] -match '^menus\s+powershell -File tools\\fa_menu_suite.ps1\s*$') ($one -join ' | ')
+$m = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Mouse -Keyboard -Copies 2 -List)
+Check 'run_tests -Mouse -Keyboard -Copies 2 hand those to the menu suite' ($m[0] -match '-Mouse -Keyboard -Copies 2') ($m -join ' | ')
+$o = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Online -SameSave -List)
+Check 'the online tests go to acmp.duckdns.org' (@($o | Where-Object { $_ -match 'online' -and $_ -match '-Server acmp\.duckdns\.org' }).Count -eq 2) ($o -join ' | ')
+$x = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -All -Only 'tunnel|https' -List)
+Check 'run_tests -Only picks by name' ($x.Count -eq 2) ($x -join ' | ')
+& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Server -NoWindow | Out-Null
+$code = $LASTEXITCODE
+$res = Get-Content "$root\work\run_tests\results.txt" -ErrorAction SilentlyContinue
+Check 'a run writes its table: a skipped test is SKIP, and the exit code counts failures only' ($code -eq 0 -and ($res -match '^server\s+SKIP')) "exit $code; $($res -join ' | ')"
+Check 'a run leaves its status for the window ("done")' ((Get-Content "$root\work\run_tests\status.txt" -ErrorAction SilentlyContinue)[1] -eq 'done')
+
+""
+"$checks checks, $fails failed"
+exit $fails

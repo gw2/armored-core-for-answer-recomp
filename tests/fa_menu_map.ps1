@@ -1,0 +1,123 @@
+# The menu map of Armored Core: For Answer, for the pad: every screen, the
+# controls on it, and how it is reached from the screen it opens from. Used by
+# the "goto <SCREEN>" step (Fa-Goto in tools\fa_nav.ps1), the pad crawler
+# (tools\fa_goto.ps1 -Crawl, which checks this map against the game) and the
+# pad groups of tests\fa_menu_cases.ps1. Returns a list of screens:
+#
+#   Name     the screen's name (what "goto" takes)
+#   Parent   the screen it is opened from (none: the mission menu, where the suite starts)
+#   From     the control on the parent that opens it with A
+#   Open     instead of plain A: moves after reaching From, "key=expect; key=expect" (expect: a control id that
+#            must then be highlighted, or rx:<regex> for a log line)
+#   Arrive   the control highlighted once it is open (rx:<regex>: a log line instead, for a screen that
+#            highlights no control of the game's own, such as a grid)
+#   Rows     its controls from top to bottom, "id LABEL": the D-pad's down and up go along them
+#   Edges    other D-pad moves: @{ '<id>' = 'key=<id> key=<id>' }
+#   Back     how it is left (default "b=<From>": B, and the parent's control is highlighted again)
+#   ValueRows the rows whose value the D-pad's left and right change, "id rx" (rx: the log line a change writes)
+#   Pages    LB / RB: "rx" of the log line a page change writes (the screen has pages, tabs or slots)
+#   NoPress  rows the crawler and the generic tests never press A on (they quit, load, or start something)
+#   Checked  $true once tools\fa_goto.ps1 -Crawl has walked the screen in the game and found it as written here
+#
+# Ids are the game's control ids, as the log's "[acfa] state: dialog X focus <id>" lines give them.
+# (The question every save list, delete and leave asks has 0001 OK and 0002 CANCEL; PAINT's has 0006 YES,
+# 0007 NO, 0002 CANCEL.)
+@(
+    @{
+        Name = 'MISSION'
+        Arrive = '02BC'
+        Rows = @('02C6 ACSIS', '02C8 SYSTEM')   # (02C9 PARTNERSHIP is greyed out with no partner)
+        Edges = @{ '02BC' = 'right=02C6'; '02C6' = 'left=02BC'; '02C8' = 'left=02BC' }
+        NoPress = @('02BC')                     # (the missions: "start a mission" is a player path of its own)
+    }
+    @{
+        Name = 'ACSIS'; Parent = 'MISSION'; From = '02C6'; Arrive = '0384'
+        Rows = @('0384 ASSEMBLE', '0385 TUNE', '0386 STABILIZER', '0387 PAINT', '0388 SHOP', '0389 DESIGN', '038A AC TEST', '038C OPTION')
+        NoPress = @('038A')                     # (AC TEST starts the test field at once: a group of its own)
+    }
+    @{ Name = 'ASSEMBLE'; Parent = 'ACSIS'; From = '0384'; Arrive = 'rx:state: grid [0-9A-F]+ selected'; Pages = 'state: grid [0-9A-F]+ selected' }
+    @{ Name = 'TUNE'; Parent = 'ACSIS'; From = '0385'; Arrive = 'rx:state: grid [0-9A-F]+ selected'; Pages = 'state: grid [0-9A-F]+ selected' }
+    @{ Name = 'STABILIZER'; Parent = 'ACSIS'; From = '0386'; Arrive = 'rx:state: grid [0-9A-F]+ selected'; Pages = 'state: grid [0-9A-F]+ selected' }
+    @{
+        # Leaving PAINT asks "Apply new settings to craft?" (YES 0006, NO 0007, CANCEL 0002): NO keeps nothing.
+        Name = 'PAINT'; Parent = 'ACSIS'; From = '0387'; Arrive = '1F40'
+        Rows = @('1F40 COLORING', '1F46 EDIT COLOR', '1F42 EMBLEM', '1F41 DECAL', '1F43 EDIT IMAGE')
+        Back = 'b=0006; right=0007; a=0387'
+    }
+    @{
+        Name = 'COLORING'; Parent = 'PAINT'; From = '1F40'; Arrive = '1FB8'
+        Rows = @('1FB8 COLOR SET', '1FB9 PATTERN', '1FBA MAIN', '1FBB SUB', '1FBC SUPPORT', '1FBD OPTIONAL', '1FBE JOINT', '1FBF DEVICE', '1FC0 EYE')
+    }
+    @{ Name = 'EDIT COLOR'; Parent = 'PAINT'; From = '1F46'; Arrive = '200A' }
+    @{ Name = 'EMBLEM'; Parent = 'PAINT'; From = '1F42'; Arrive = '32C8' }
+    @{ Name = 'DECAL'; Parent = 'PAINT'; From = '1F41'; Arrive = '2AF8'
+       Rows = @('2AF8 HEAD', '2AF9 CORE', '2AFA R ARM', '2AFB L ARM', '2AFC LEGS') }
+    @{ Name = 'EDIT IMAGE'; Parent = 'PAINT'; From = '1F43'; Arrive = '2EE0' }
+    @{
+        Name = 'SHOP'; Parent = 'ACSIS'; From = '0388'; Arrive = '0450'
+        Rows = @('0450 BUY', '0452 SELL')
+    }
+    @{ Name = 'BUY'; Parent = 'SHOP'; From = '0450'; Arrive = 'rx:state: grid [0-9A-F]+ selected'; Pages = 'state: grid [0-9A-F]+ selected' }
+    @{ Name = 'SELL'; Parent = 'SHOP'; From = '0452'; Arrive = 'rx:state: grid [0-9A-F]+ selected'; Pages = 'state: grid [0-9A-F]+ selected' }
+    @{ Name = 'DESIGN'; Parent = 'ACSIS'; From = '0389'; Arrive = '1388'; Pages = 'state: design folder tab' }
+    @{
+        Name = 'OPTION'; Parent = 'ACSIS'; From = '038C'; Arrive = '2396'
+        Rows = @('2396 PILOT NAME ENTRY', '2397 AC NAME ENTRY', '2398 COCKPIT', '2399 CONTROL OPTIONS', '239A REGULATIONS')
+        NoPress = @('2396', '2397')             # (the name keyboards: a group of their own)
+    }
+    @{
+        Name = 'COCKPIT'; Parent = 'OPTION'; From = '2398'; Arrive = '23A0'
+        Rows = @('23A0 COCKPIT COLOR', '23A1 RADAR TYPE')
+        ValueRows = @('23A0 state: selector 23A0 value', '23A1 state: selector 23A1 value')
+    }
+    @{
+        Name = 'CONTROL OPTIONS'; Parent = 'OPTION'; From = '2399'; Arrive = '2333'
+        Rows = @('2333 KEY TYPE', '2337 KEY ASSIGN', '2334 AUTO SIGHTING', '2335 AUTO BOOST', '2336 AUTO PURGE')
+        ValueRows = @('2333 state: selector 2333 value', '2334 state: selector 2334 value', '2335 state: selector 2335 value', '2336 state: selector 2336 value')
+    }
+    @{ Name = 'KEY ASSIGN'; Parent = 'CONTROL OPTIONS'; From = '2337'; Arrive = '238C' }
+    @{
+        Name = 'REGULATIONS'; Parent = 'OPTION'; From = '239A'; Arrive = '23AA'
+        Rows = @('23AA REGULATION')
+        ValueRows = @('23AA state: selector 23AA value')
+    }
+    @{
+        Name = 'SYSTEM'; Parent = 'MISSION'; From = '02C8'; Arrive = '2328'
+        Rows = @('2328 SAVE GAME', '2329 LOAD GAME', '232A DELETE', '2350 IMPORT DATA', '232B GAME SETTINGS', '2401 VIDEO OPTIONS',
+                 '2402 KEYBOARD / MOUSE', '2403 NETWORK', '232E QUIT TO TITLE', '2400 QUIT TO DESKTOP')
+        NoPress = @('232E', '2400', '2350')     # (they quit; IMPORT DATA reads another game's saves)
+    }
+    @{ Name = 'SAVE GAME'; Parent = 'SYSTEM'; From = '2328'; Arrive = '23F0' }
+    @{ Name = 'LOAD GAME'; Parent = 'SYSTEM'; From = '2329'; Arrive = '23F0' }
+    @{ Name = 'DELETE GAME'; Parent = 'SYSTEM'; From = '232A'; Arrive = '23F0' }
+    @{
+        Name = 'GAME SETTINGS'; Parent = 'SYSTEM'; From = '232B'; Arrive = '2332'
+        Rows = @('2332 BRIGHTNESS', '233D MUSIC', '233E SOUND EFFECTS', '233F VOICE', '2338 VIBRATION', '2339 OK', '233A DEFAULT')
+        Edges = @{ '2339' = 'right=233A'; '233A' = 'left=2339' }
+        ValueRows = @('233D state: slider [0-9A-F]+ value|selector 233D value', '2338 state: selector 2338 value')
+        NoPress = @('2339', '233A')
+    }
+    @{
+        # The port's own pages: rows 2410.., OK 2430, DEFAULT 2431. A change writes "[acfa] state: page '<title>' row <n> value <v>".
+        Name = 'VIDEO OPTIONS'; Parent = 'SYSTEM'; From = '2401'; Arrive = '2410'
+        Rows = @('2410 DISPLAY MODE', '2411 RESOLUTION', '2412 ASPECT RATIO', '2413 FIELD OF VIEW', '2414 RENDER SCALE', '2415 ANTI-ALIASING',
+                 '2416 TEXTURE FILTERING', '2417 VSYNC', '2418 FRAME RATE', '2419 VARIABLE REFRESH', '241A PERFORMANCE OVERLAY', '2430 OK', '2431 DEFAULT')
+        Edges = @{ '2430' = 'right=2431'; '2431' = 'left=2430' }
+        ValueRows = @("2413 state: page '[^']+' row 3 value", "241A state: page '[^']+' row 10 value")
+        NoPress = @('2430', '2431')
+    }
+    @{
+        Name = 'KEYBOARD / MOUSE'; Parent = 'SYSTEM'; From = '2402'; Arrive = '2410'
+        Rows = @('2410 INPUT DEVICE', '2411 MOUSE LOOK', '2412 MOUSE SPEED', '2413 VERTICAL SPEED', '2414 DEAD ZONE FIX', '2415 KEY CONFIGURATION', '2430 OK', '2431 DEFAULT')
+        Edges = @{ '2430' = 'right=2431'; '2431' = 'left=2430' }
+        ValueRows = @("2412 state: page '[^']+' row 2 value")
+        NoPress = @('2415', '2430', '2431')     # (KEY CONFIGURATION waits for a key: the keyboard's)
+    }
+    @{
+        Name = 'NETWORK'; Parent = 'SYSTEM'; From = '2403'; Arrive = '2410'
+        Rows = @('2410 FIND MATCHES', '2411 HOST ADDRESS', '2412 THIS PC', '2430 OK', '2431 DEFAULT')
+        Edges = @{ '2430' = 'right=2431'; '2431' = 'left=2430' }
+        ValueRows = @("2410 state: page '[^']+' row 0 value")
+        NoPress = @('2411', '2430', '2431')     # (HOST ADDRESS opens the keyboard)
+    }
+)

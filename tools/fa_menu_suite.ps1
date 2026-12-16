@@ -1,41 +1,68 @@
-﻿# Armored Core: For Answer: the menu test suite. Boots the game once to the
-# mission menu with the mouse alone (which is itself the first test) and runs
-# every case in tests\fa_menu_cases.ps1: each group enters a screen, tries its
-# controls, checks what the game reported, and leaves again. Run it between
-# builds; a FAIL names the group and the case.
+# Armored Core: For Answer: the menu test suite. Runs the groups of
+# tests\fa_menu_cases.ps1: each group reaches a screen, tries its controls,
+# checks what the game reported, and the next group goes on from there. Run it
+# between builds; a FAIL names the group and the case.
 #
-#   powershell -File tools\fa_menu_suite.ps1               run everything
-#   powershell -File tools\fa_menu_suite.ps1 -Only video   only the groups / cases whose name matches (a regular expression)
-#   powershell -File tools\fa_menu_suite.ps1 -New          only the groups marked New = $true in the cases file
-#   powershell -File tools\fa_menu_suite.ps1 -NoBoot      use a game that is already at the mission menu
-#   powershell -File tools\fa_menu_suite.ps1 -List         print the cases and stop
-#   powershell -File tools\fa_menu_suite.ps1 -KeepRunning  leave the game up afterwards
+# Every group says how it is played: Input = 'Pad', 'Mouse' or 'Keyboard'. The suite runs the Pad groups
+# (the mouse and keyboard ones are turned off for now: they stay in the file and run only when asked for), and
+# it refuses to run a step of another input in a group: a mouse or keyboard step in a Pad group is a FAIL of
+# that group, and nothing of it is run.
 #
-# The suite reads the game's own report, not the picture: the highlighted
-# control ("[acfa] state: dialog X focus ID", --acfa_log_state=true) and what
-# the mouse code did ("[acfa] mouse menu: ...", --acfa_log_mouse_menu=true).
-# A case may also take a screenshot (work\fa_suite_<name>.png) for a person to
-# look at. Results go to work\fa_menu_suite.txt; the exit code is the number
-# of failures. What the suite does NOT cover is listed at the end of
-# tests\fa_menu_cases.ps1.
-param([string]$Only = '', [switch]$New, [switch]$NoBoot, [switch]$List, [switch]$KeepRunning)
+#   powershell -File tools\fa_menu_suite.ps1               the Pad groups
+#   ... -Mouse | -Keyboard | -All   the Mouse groups, the Keyboard groups, or every group (these move the real mouse / press real keys)
+#   ... -Only video        only the groups / cases whose name matches (a regular expression)
+#   ... -New               only the groups marked New = $true in the cases file
+#   ... -Copies 2          the groups shared between two copies of the game, each with a pad of its own, side by side
+#   ... -NoBoot            use a game that is already at the mission menu (started by these tools, with its pad)
+#   ... -List              print the groups (with their input) and the cases, and stop
+#   ... -KeepRunning       leave the game up afterwards
+#
+# Every copy the suite starts listens to one virtual pad of its own (tools\pads.ps1, --acfa_test_pad) and to no
+# other controller, plays from a copy of the test save in a folder of its own (never the player's saves), writes its
+# own log, is muted, and is put on the screen Armored Core 4's window is not on. The Pad groups start at the title
+# (acfa_skip_intro) and boot to the mission menu with the pad; the game stays up from group to group, and a
+# group's "goto <SCREEN>" walks the menu map (tests\fa_menu_map.ps1) from wherever the last group left it.
+#
+# The suite reads the game's own report, not the picture: the highlighted control ("[acfa] state: dialog X
+# focus ID"), the values ("state: grid / slider / selector / page ..."), and what the mouse code did. Each wait is
+# for a log line, with a limit. Results, with each group's time, go to work\fa_menu_suite.txt; the exit code is the
+# number of failures.
+param([string]$Only = '', [switch]$New, [switch]$NoBoot, [switch]$List, [switch]$KeepRunning,
+      [switch]$Mouse, [switch]$Keyboard, [switch]$All, [ValidateRange(1, 2)][int]$Copies = 1,
+      [int]$Worker = 0, [int]$Workers = 1)
 $root = Split-Path $PSScriptRoot -Parent
 . "$PSScriptRoot\fa_nav.ps1"
-$out = "$root\work\fa_menu_suite.txt"
+. "$PSScriptRoot\fa_suite_rules.ps1"
+$out = if ($Worker) { "$root\work\fa_menu_suite_w$Worker.txt" } else { "$root\work\fa_menu_suite.txt" }
 
-$groups = & "$root\tests\fa_menu_cases.ps1"
-# -New: only the groups marked New = $true, the ones written since the whole suite was last run.
-if ($New) { $groups = @($groups | Where-Object { $_.New }); if (-not $groups.Count) { 'no group is marked New'; return } }
-if ($Only) {
-    $groups = @($groups | ForEach-Object {
-        $g = $_
-        if ($g.Name -match $Only) { $g } else {
-            $c = @($g.Cases | Where-Object { $_.Name -match $Only })
-            if ($c) { $h = $g.Clone(); $h.Cases = $c; $h }
-        }
-    })
+$inputs = if ($All) { @('Pad', 'Mouse', 'Keyboard') } else { @(if ($Mouse) { 'Mouse' }; if ($Keyboard) { 'Keyboard' }) }
+if (-not $inputs) { $inputs = @('Pad') }
+$groups = @(& "$root\tests\fa_menu_cases.ps1")
+$groups = @(Select-Groups $groups $inputs $Only $New)
+if (-not $groups.Count) { 'no group to run'; return }
+if ($List) { foreach ($g in $groups) { "[$($g.Name)] ($($g.Input))$(if (Test-InputRule $g) { '  REFUSED: ' + (Test-InputRule $g) })"; foreach ($c in $g.Cases) { "    $($c.Name)" } }; return }
+
+# --- two copies: two workers, each its own copy and pad, the groups in two halves, the results put together ---------
+if ($Copies -eq 2 -and -not $Worker) {
+    if ($inputs -ne 'Pad') { throw '-Copies 2 is for the Pad groups (the mouse is one)' }
+    $slots = Nav-PadsStart 2
+    $pass = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Workers', '2')
+    if ($Only) { $pass += '-Only', "`"$Only`"" }; if ($New) { $pass += '-New' }; if ($KeepRunning) { $pass += '-KeepRunning' }
+    $w = foreach ($n in 1, 2) { Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList ($pass + '-Worker', "$n") }
+    $w | ForEach-Object { $_.WaitForExit() }
+    $merged = @(); foreach ($n in 1, 2) { $merged += @(Get-Content "$root\work\fa_menu_suite_w$n.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch '^\d+ checks' }) }
+    $fails = @($merged | Where-Object { $_ -like 'FAIL*' }).Count
+    $checks = @($merged | Where-Object { $_ -match '^(ok|FAIL)' }).Count
+    $merged + "$checks checks, $fails failed (two copies)" | Set-Content $out
+    Get-Content $out
+    if (-not $KeepRunning) { Nav-PadsStop }
+    exit $fails
 }
-if ($List) { foreach ($g in $groups) { "[$($g.Name)]"; foreach ($c in $g.Cases) { "    $($c.Name)" } }; return }
+if ($Worker) {
+    # A worker's half: the first worker the first half of the groups, the second the rest (each half keeps the map's order).
+    $half = [math]::Ceiling($groups.Count / $Workers)
+    $groups = @($groups | Select-Object -Skip (($Worker - 1) * $half) -First $half)
+}
 
 function ReadLog {
     try {
@@ -53,12 +80,13 @@ function FocusOf($lines) {
     return ''
 }
 
-# Steps: "hover x,y [ms]; click x,y [ms]; drag x,y x,y [ms]; right [ms]; middle [ms]; side [ms]; wheel n [ms]; wait ms; pad:<keys>; pause <id>"
-# separated by ';' (middle is the game's Y, side the back side button, the game's X).
-# Positions are in the menu's 1280x720 space. The number after a mouse step is how long to wait after it (default 500 ms).
-function Run-Steps([string]$steps) {
+# Steps, separated by ';' (see the top of tests\fa_menu_cases.ps1 for each one). Every step is checked against
+# the group's input first (Test-StepInput): a step of another input is never run.
+function Run-Steps([string]$steps, [string]$kind) {
     foreach ($s in ($steps -split ';')) {
         $s = $s.Trim(); if (-not $s) { continue }
+        $bad = Test-StepInput $s $kind
+        if ($bad) { throw $bad }
         if ($s -like 'pad:*') { Nav-Keys $s.Substring(4); Nav-PadDisconnect; continue }
         # "pause <id>": the pad's START until the highlight is <id> (a pause menu's first button). A press right
         # after a test field starts is not always taken, and a second one on an open menu would close it again.
@@ -66,13 +94,24 @@ function Run-Steps([string]$steps) {
             $want = ($s -split '\s+')[1]
             for ($try = 0; $try -lt 5; $try++) {
                 if ((FocusOf (ReadLog)) -eq $want) { break }
-                Nav-Keys 'enter'; Nav-PadDisconnect; Start-Sleep -Milliseconds 2500
+                Nav-Keys 'enter'; Nav-PadDisconnect
+                if (Wait-FocusIs $want 2500) { break }
             }
             continue
         }
         $p = $s -split '\s+'
         $settle = 500
         switch ($p[0]) {
+            # --- the pad, by the menu map ---
+            'goto' { if (-not (Fa-Goto ($s.Substring(5).Trim()))) { throw "goto $($s.Substring(5).Trim()): $script:FaWhy" }; $settle = 0 }
+            'focus' { if (-not (Fa-MoveTo $p[1])) { throw "focus $($p[1]): $script:FaWhy" }; $settle = 0 }
+            'press' { if (-not (Fa-MoveTo $p[1])) { throw "press $($p[1]): $script:FaWhy" }; Fa-Step 'a' '' | Out-Null; $settle = 0 }
+            'step' { $kv = $p[1] -split '=', 2; if (-not (Fa-Step $kv[0] $(if ($kv.Count -gt 1) { $kv[1] } else { '' }))) { throw "step $($p[1]): highlight on $(Fa-Focus)" }; $settle = 0 }
+            'at' { $script:FaAt = $s.Substring(3).Trim(); $settle = 0 }
+            'stick' { Fa-PadStick $p[1] ([double]$p[2]) ([double]$p[3]) $(if ($p.Count -gt 4) { [int]$p[4] } else { 300 }); $settle = 0 }
+            'trigger' { Fa-PadTrigger $p[1] $(if ($p.Count -gt 2) { [int]$p[2] } else { 300 }); $settle = 0 }
+            'waitlog' { if (-not (Fa-WaitLog ($s.Substring(8).Trim()) 15 $script:CaseFrom)) { throw "no log line matching '$($s.Substring(8).Trim())'" }; $settle = 0 }
+            # --- the mouse ---
             'hover' { $xy = $p[1] -split ','; if ($p.Count -gt 2) { $settle = [int]$p[2] }; Fa-MouseTo ([double]$xy[0]) ([double]$xy[1]) }
             'click' { $xy = $p[1] -split ','; if ($p.Count -gt 2) { $settle = [int]$p[2] }; Fa-Click ([double]$xy[0]) ([double]$xy[1]) }
             'right' { if ($p.Count -gt 1) { $settle = [int]$p[1] }; Fa-RightClick }
@@ -83,13 +122,13 @@ function Run-Steps([string]$steps) {
             'wait' { $settle = [int]$p[1] }
             default { throw "unknown step '$s'" }
         }
-        Start-Sleep -Milliseconds $settle
+        if ($settle) { Start-Sleep -Milliseconds $settle }
     }
 }
 # Waits (up to $ms) until the highlight is $id.
 function Wait-FocusIs([string]$id, [int]$ms = 6000) {
     $end = (Get-Date).AddMilliseconds($ms)
-    while ((Get-Date) -lt $end) { if ((FocusOf (ReadLog)) -eq $id) { return $true }; Start-Sleep -Milliseconds 200 }
+    while ((Get-Date) -lt $end) { if ((FocusOf (ReadLog)) -eq $id) { return $true }; Start-Sleep -Milliseconds 150 }
     return $false
 }
 
@@ -99,62 +138,94 @@ function Report([string]$group, [string]$case, [string]$why) {
     $script:results += $line; $line
 }
 
-# PAINT's groups change the player's paint data (PAINT writes it as it is
-# left): a copy is kept and put back when the game has been closed.
-$paintKept = Fa-PaintBackup
-# (DESIGN's group makes and deletes schematics, and DESIGN writes the schematic data as it is left: the same.)
-$designKept = Fa-DesignBackup
-if (-not $NoBoot) {
-    # The mouse-only boot: each step is checked by fa_mouse_menu.ps1 itself.
-    $r = & "$PSScriptRoot\fa_mouse_menu.ps1" -To menu
-    . "$PSScriptRoot\fa_nav.ps1"
-    if ("$r" -notmatch 'at the mission menu') { Report 'Boot' 'mouse only: movie, PRESS START, LOAD GAME, slot 1, OK, OK' "$r" | Out-Null; $results | Set-Content $out; $results; exit 1 }
-    Report 'Boot' 'mouse only: movie, PRESS START, LOAD GAME, slot 1, OK, OK' ''
+$padRun = -not ($inputs -contains 'Mouse')
+$paintKept = $false; $designKept = $false
+$clock = [Diagnostics.Stopwatch]::StartNew()
+if ($padRun) {
+    # The Pad groups: a copy of their own, with its own pad and a copy of the test save (the player's saves are never used).
+    if (-not $NoBoot) {
+        if (-not $Worker) { Nav-PadsStart 1 | Out-Null; $Worker = 1 }
+        $copy = [char](96 + $Worker)
+        try { Fa-LaunchTest -Copy $copy -Pad $Worker -Index ($Worker - 1) | Out-Null } catch { Report 'Boot' 'a copy with a pad of its own' "$_" | Out-Null; $results | Set-Content $out; exit 1 }
+        $t = [Diagnostics.Stopwatch]::StartNew()
+        $r = Fa-PadBoot
+        if ($r -ne 'at the mission menu') { Report 'Boot' 'pad: PRESS START, LOAD GAME, the save, OK, OK' $r | Out-Null; Nav-Shot "fa_suite_boot_$copy" | Out-Null; $results | Set-Content $out; if (-not $KeepRunning) { Fa-StopTests $copy }; exit 1 }
+        Report 'Boot' "pad: PRESS START, LOAD GAME, the save, OK, OK ($([math]::Round($t.Elapsed.TotalSeconds, 1)) s)" ''
+    } elseif (-not $env:NAV_PAD) { throw '-NoBoot: the game must be one these tools started with its own pad (NAV_PID, NAV_LOG, NAV_PAD set)' }
+} else {
+    # The mouse (asked for): the player's own save folder is used, as before; PAINT and DESIGN write their data, so it is kept and put back.
+    $paintKept = Fa-PaintBackup
+    $designKept = Fa-DesignBackup
+    if (-not $NoBoot) {
+        $r = & "$PSScriptRoot\fa_mouse_menu.ps1" -To menu
+        . "$PSScriptRoot\fa_nav.ps1"
+        if ("$r" -notmatch 'at the mission menu') { Report 'Boot' 'mouse only: movie, PRESS START, LOAD GAME, slot 1, OK, OK' "$r" | Out-Null; $results | Set-Content $out; $results; exit 1 }
+        Report 'Boot' 'mouse only: movie, PRESS START, LOAD GAME, slot 1, OK, OK' ''
+        $script:FaAt = 'MISSION'
+    }
 }
 
 foreach ($g in $groups) {
+    $gt = [Diagnostics.Stopwatch]::StartNew()
+    $refused = Test-InputRule $g
+    if ($refused) { Report $g.Name '(input rule)' $refused | Out-Null; continue }
     if (-not (Nav-Game)) { Report $g.Name '(group)' 'the game is not running'; break }
     if ($g.Enter) {
-        Run-Steps $g.Enter
-        if ($g.EnterFocus -and -not (Wait-FocusIs $g.EnterFocus 15000)) {
-            Report $g.Name '(enter)' "highlight on $(FocusOf (ReadLog)), expected $($g.EnterFocus)"
+        $why = ''
+        try { Run-Steps $g.Enter $g.Input } catch { $why = "$_" }
+        if (-not $why -and $g.EnterFocus -and -not (Wait-FocusIs $g.EnterFocus 15000)) { $why = "highlight on $(FocusOf (ReadLog)), expected $($g.EnterFocus)" }
+        if ($why) {
+            Report $g.Name '(enter)' $why
             Nav-Shot "fa_suite_enter_$($g.Name -replace '\W', '_')" | Out-Null
-            if ($g.Leave) { Run-Steps $g.Leave }
+            if ($g.Leave) { try { Run-Steps $g.Leave $g.Input } catch {} }
             continue
         }
-        Start-Sleep -Milliseconds 800
+        if ($g.Input -ne 'Pad') { Start-Sleep -Milliseconds 800 }
     }
     foreach ($c in $g.Cases) {
-        $before = @(ReadLog).Count
+        $before = @(ReadLog).Count; $script:CaseFrom = $before
         $why = ''
-        try { Run-Steps $c.Steps } catch { $why = "$_" }
-        Start-Sleep -Milliseconds $(if ($c.Settle) { $c.Settle } else { 300 })
-        $all = @(ReadLog)
-        $fresh = if ($all.Count -gt $before) { $all[$before..($all.Count - 1)] } else { @() }
-        $text = $fresh -join "`n"
+        try { Run-Steps $c.Steps $g.Input } catch { $why = "$_" }
+        Start-Sleep -Milliseconds $(if ($c.Settle) { $c.Settle } elseif ($g.Input -eq 'Pad') { 150 } else { 300 })
         if (-not $why -and -not (Nav-Game)) { $why = 'the game closed' }
         if (-not $why -and $c.Focus) { if (-not (Wait-FocusIs $c.Focus 3000)) { $why = "highlight on $(FocusOf (ReadLog)), expected $($c.Focus)" } }
         if (-not $why -and $c.NotFocus) { $f = FocusOf (ReadLog); if ($f -eq $c.NotFocus) { $why = "highlight went to $f" } }
-        foreach ($rx in @($c.LogRx)) { if (-not $why -and $rx -and $text -notmatch $rx) { $why = "no log line matching '$rx'" } }
+        # (a log line the case waits for may come a moment after the steps: up to 3 s for each)
+        foreach ($rx in @($c.LogRx)) {
+            if ($why -or -not $rx) { continue }
+            $end = (Get-Date).AddSeconds(3); $hit = $false
+            while (-not $hit -and (Get-Date) -lt $end) { $logAll = @(ReadLog); $hit = ($logAll.Count -gt $before) -and (($logAll[$before..($logAll.Count - 1)] -join "`n") -match $rx); if (-not $hit) { Start-Sleep -Milliseconds 150 } }
+            if (-not $hit) { $why = "no log line matching '$rx'" }
+        }
+        $logAll = @(ReadLog)
+        $text = if ($logAll.Count -gt $before) { $logAll[$before..($logAll.Count - 1)] -join "`n" } else { '' }
         foreach ($rx in @($c.NoLogRx)) { if (-not $why -and $rx -and $text -match $rx) { $why = "a log line matches '$rx'" } }
         if (-not $why -and $text -match 'Guest crashed|access violation|assert') { $why = 'crash or assert text in the log' }
         if ($c.Shot -or $why) { Nav-Shot "fa_suite_$(if ($c.Shot) { $c.Shot } else { ($c.Name -replace '\W', '_') })" | Out-Null }
         Report $g.Name $c.Name $why
-        if ($c.After) { Run-Steps $c.After }
+        if ($c.After) { try { Run-Steps $c.After $g.Input } catch { Report $g.Name "$($c.Name) (afterwards)" "$_" } }
         if ($c.AfterFocus -and -not (Wait-FocusIs $c.AfterFocus 8000)) { Report $g.Name "$($c.Name) (afterwards)" "highlight on $(FocusOf (ReadLog)), expected $($c.AfterFocus)" }
     }
     if ($g.Leave) {
-        Run-Steps $g.Leave
+        try { Run-Steps $g.Leave $g.Input } catch { Report $g.Name '(leave)' "$_" }
         if ($g.LeaveFocus -and -not (Wait-FocusIs $g.LeaveFocus 15000)) { Report $g.Name '(leave)' "highlight on $(FocusOf (ReadLog)), expected $($g.LeaveFocus)" }
-        Start-Sleep -Milliseconds 1500
+        if ($g.Input -ne 'Pad') { Start-Sleep -Milliseconds 1500 }
+        $script:FaAt = ''
     }
+    $line = "time  [$($g.Name)] $([math]::Round($gt.Elapsed.TotalSeconds, 1)) s"
+    $results += $line; $line
 }
-"" ; "$($results.Count) checks, $fails failed"
-$results + "$($results.Count) checks, $fails failed" | Set-Content $out
+$checks = @($results | Where-Object { $_ -match '^(ok|FAIL)' }).Count
+"" ; "$checks checks, $fails failed, $([math]::Round($clock.Elapsed.TotalMinutes, 1)) min"
+$results + "$checks checks, $fails failed, $([math]::Round($clock.Elapsed.TotalMinutes, 1)) min" | Set-Content $out
 if (-not $KeepRunning) {
-    Nav-Stop
-    Start-Sleep -Seconds 2
-    if ($paintKept) { if (Fa-PaintRestore) { "the paint data is as it was before the tests" } else { "the paint data could NOT be put back (the copy is in work\fa_paint_backup)" } }
-    if ($designKept) { if (Fa-DesignRestore) { "the schematic data is as it was before the tests" } else { "the schematic data could NOT be put back (the copy is in work\fa_design_backup)" } }
+    if ($padRun) { Fa-StopTests ([string][char](96 + [math]::Max(1, $Worker))); if (-not $Workers -or $Workers -eq 1) { Nav-PadsStop } }
+    else {
+        Nav-Stop
+        Start-Sleep -Seconds 2
+        if ($paintKept) { if (Fa-PaintRestore) { "the paint data is as it was before the tests" } else { "the paint data could NOT be put back (the copy is in work\fa_paint_backup)" } }
+        if ($designKept) { if (Fa-DesignRestore) { "the schematic data is as it was before the tests" } else { "the schematic data could NOT be put back (the copy is in work\fa_design_backup)" } }
+        Nav-PadsStop
+    }
 } elseif ($paintKept -or $designKept) { "the game is left running: the paint and schematic data are not put back (the copies are in work\fa_paint_backup and work\fa_design_backup)" }
 exit $fails
