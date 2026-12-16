@@ -36,6 +36,31 @@ yet.
 Status of the list above on 2026-12-15: 1 is done (the server on the NAS over HTTPS since 2026-12-14). 2 was done, but those tests
 do not count (see below) and are owed again. 9: the match traffic is encrypted on branch `online-server-only`, which is not on main.
 
+## Development order (2026-12-16)
+
+This is the order the work is done in, for both ports: ![The development order](../docs/roadmap_order.png). Every item below is also in "Planned
+and owed"; this section says when it is done. Parity work (Armored Core 4 and For Answer catching up with each other) is marked
+"parity".
+
+1. **Decisions:** the go for the security re-runs (held since 2026-12-15); the two PCs, who and when.
+2. **Prove what is already built**, as a player through acmp.duckdns.org: the security re-runs through the NAS (strangers, a
+   hostile client, damage and replay on the way to the server); two PCs: ONLINE over the internet, SYSTEM LINK on one LAN (the real
+   broadcast), three or more players. Then **merge to main**: the encryption, ONLINE through the server only, the SYSTEM LINK fixes,
+   only once ALL of it passes.
+   Beside it, waiting on nothing, from today: parity: For Answer catches up with AC4; parity: AC4 catches up with For Answer, then
+   parity, both games: menus and settings.
+3. **Anti-cheat on the server**, before anything ranked counts (host vouching, unique pilot names, same-IP matches unrated, fewer
+   points for the same opponent, length and AP cross-checks, admin tools), then the security tests again on the new server, and the
+   private matches. Beside it, once the merge is done: parity (AC4): TRADE over ONLINE, check SYSTEM LINK pilot names.
+4. **What counts, and what is shown:** RANKED MATCH and PLAYER MATCH, then the leaderboard for more than two pilots and the
+   statistics. A decision on where the server for everybody runs, then the server directory.
+5. **Harder, using what came before:** cheat detection inside the match.
+6. **Release at parity:** parity tested in both games, as a player (all parity work from steps 2 and 3); the "in parallel" work done
+   (BUGS.md list, campaign testing, controllers and GPUs, documents; shared code stays an idea, not a required step); then the
+   whole test list on the release versions, as a player, and **both games 0.6.0 together** (then every release bumps both alike).
+7. **Last:** the flow chart of every menu in both games; after it, 0.7 modding framework (was 0.6); far future: the leaderboard
+   name from Steam.
+
 ## Planned and owed (checked 2026-12-15)
 
 Everything planned so far, in one place, in both ports' roadmaps. **All multiplayer testing before 2026-12-15 is invalid** (two copies
