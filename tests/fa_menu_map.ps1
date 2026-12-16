@@ -15,6 +15,8 @@
 #   Edges    other D-pad moves: @{ '<id>' = 'key=<id> key=<id>' }
 #   Back     how it is left (default "b=<From>": B, and the parent's control is highlighted again)
 #   ValueRows the rows whose value the D-pad's left and right change, "id rx" (rx: the log line a change writes)
+#   Ranges   the value rows' lowest and highest value and whether one step past them goes round or stops, "lowest|highest|round"
+#            (measured by the reading pass, tests\fa_menu_read.ps1, 2026-12-16; CONTROL OPTIONS' rows and VIBRATION log no value)
 #   Pages    LB / RB: "rx" of the log line a page change writes (the screen has pages, tabs or slots)
 #   NoPress  rows the crawler and the generic tests never press A on (they quit, load, or start something)
 #   (The D-pad wraps round: down on the last row goes to the first, as the crawl of 2026-12-15 found.)
@@ -68,12 +70,13 @@
     }
     @{
         Name = 'COCKPIT'; Parent = 'OPTION'; From = '2398'; Arrive = '23A0'
-        Rows = @('23A0 COCKPIT COLOR', '23A1 RADAR TYPE')
+        Rows = @('23A0 COCKPIT COLOR', '23A1 RADAR TYPE', '23A3 (the row under RADAR TYPE)')   # (23A3: found by the reading pass of 2026-12-16, up from the first row)
         ValueRows = @('23A0 state: selector 23A0 value', '23A1 state: selector 23A1 value')
+        Ranges = @{ '23A0' = '0|21|round'; '23A1' = '0|1|round' }
     }
     @{
         Name = 'CONTROL OPTIONS'; Parent = 'OPTION'; From = '2399'; Arrive = '2333'
-        Rows = @('2333 KEY TYPE', '2337 KEY ASSIGN', '2334 AUTO SIGHTING', '2335 AUTO BOOST', '2336 AUTO PURGE')
+        Rows = @('2333 KEY TYPE', '2337 KEY ASSIGN', '2334 AUTO SIGHTING', '2335 AUTO BOOST', '2336 AUTO PURGE', '23B4 (the row under AUTO PURGE)')   # (23B4: up from the first row goes there, 2026-12-16)
         ValueRows = @('2333 state: selector 2333 value', '2334 state: selector 2334 value', '2335 state: selector 2335 value', '2336 state: selector 2336 value')
     }
     @{ Name = 'KEY ASSIGN'; Parent = 'CONTROL OPTIONS'; From = '2337'; Arrive = '238C' }
@@ -81,6 +84,7 @@
         Name = 'REGULATIONS'; Parent = 'OPTION'; From = '239A'; Arrive = '23AA'
         Rows = @('23AA REGULATION')
         ValueRows = @('23AA state: selector 23AA value')
+        Ranges = @{ '23AA' = '0|5|round' }
     }
     @{
         Name = 'SYSTEM'; Parent = 'MISSION'; From = '02C8'; Arrive = '2328'
@@ -96,6 +100,7 @@
         Rows = @('2332 BRIGHTNESS', '233D MUSIC', '233E SOUND EFFECTS', '233F VOICE', '2338 VIBRATION', '2339 OK')   # (DEFAULT is right of OK)
         Edges = @{ '2339' = 'right=233A'; '233A' = 'left=2339' }
         ValueRows = @('233D state: slider [0-9A-F]+ value|selector 233D value', '2338 state: selector 2338 value')
+        Ranges = @{ '233D' = '0|100|stops' }   # (VIBRATION, 2338, logs no value)
         NoPress = @('2339', '233A')
     }
     @{
@@ -105,6 +110,7 @@
                  '2416 TEXTURE FILTERING', '2417 VSYNC', '2418 FRAME RATE', '2419 VARIABLE REFRESH', '241A PERFORMANCE OVERLAY', '2430 OK')   # (DEFAULT is right of OK)
         Edges = @{ '2430' = 'right=2431'; '2431' = 'left=2430' }
         ValueRows = @("2413 state: page '[^']+' row 3 value", "241A state: page '[^']+' row 10 value")
+        Ranges = @{ '2413' = 'GAME DEFAULT|140%|round'; '241A' = 'OFF|DEBUG|round' }
         NoPress = @('2430', '2431')
     }
     @{
@@ -112,6 +118,7 @@
         Rows = @('2410 INPUT DEVICE', '2411 MOUSE LOOK', '2412 MOUSE SPEED', '2413 VERTICAL SPEED', '2414 DEAD ZONE FIX', '2415 KEY CONFIGURATION', '2430 OK')   # (DEFAULT is right of OK)
         Edges = @{ '2430' = 'right=2431'; '2431' = 'left=2430' }
         ValueRows = @("2412 state: page '[^']+' row 2 value")
+        Ranges = @{ '2412' = '1X|MAX|round' }
         NoPress = @('2415', '2430', '2431')     # (KEY CONFIGURATION waits for a key: the keyboard's)
     }
     @{
@@ -119,6 +126,7 @@
         Rows = @('2410 FIND MATCHES', '2411 HOST ADDRESS', '2412 THIS PC', '2430 OK')   # (DEFAULT is right of OK)
         Edges = @{ '2430' = 'right=2431'; '2431' = 'left=2430' }
         ValueRows = @("2410 state: page '[^']+' row 0 value")
+        Ranges = @{ '2410' = 'LOCAL NETWORK|BY ADDRESS|round' }
         NoPress = @('2411', '2430', '2431')     # (HOST ADDRESS opens the keyboard)
     }
 )

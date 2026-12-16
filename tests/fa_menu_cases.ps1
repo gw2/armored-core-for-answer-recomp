@@ -659,8 +659,9 @@ $leftArrow = 476; $rightArrow = 1058
 # first row, up round to the last row and down round to the first, the first value row's right and left, RB and LB, and
 # B (which closes the screen; PAINT's question on the way is answered). The rows between, the other value rows, the
 # D-pad's other moves and A again are the full suite's.
-# NOT in either yet (the map does not hold what they need; a run of the game finds it): LB on a screen's first page and RB
-# on its last, and each value at its lowest and highest and one step past each.
+# The extremes of a value row (its lowest and highest, one step past each) come from the map's Ranges, measured by the
+# reading pass (tests\fa_menu_read.ps1). NOT here: LB on a screen's first page and RB on its last (the reading pass found
+# that LB / RB move a grid's selection round, with no first or last page), and the values of rows that log no value.
 $map = @(& "$PSScriptRoot\fa_menu_map.ps1")
 $byName = @{}; foreach ($s in $map) { $byName[$s.Name] = $s }
 foreach ($s in $map) {
@@ -691,6 +692,22 @@ foreach ($s in $map) {
         $cases += @{ Name = "$($labels[$p[0]]): right changes its value"; Steps = "focus $($p[0]); step right"; LogRx = $p[1]; Focus = $p[0]; Short = $firstValue }
         $cases += @{ Name = "$($labels[$p[0]]): left changes it back"; Steps = 'step left'; LogRx = $p[1]; Focus = $p[0]; Short = $firstValue }
         $firstValue = $false
+    }
+    # The extremes of each value row whose range the reading pass found (the map's Ranges: "lowest|highest|round" or "...|stops"):
+    # left to its lowest, one more left (round: to its highest; stops: nothing changes), right to its highest, one more
+    # right. "until" presses only until the value is reached.
+    foreach ($v in @($s.ValueRows)) {
+        if (-not $v -or -not $s.Ranges) { continue }
+        $p = $v -split '\s+', 2
+        if (-not $s.Ranges[$p[0]]) { continue }
+        $lo, $hi, $how = $s.Ranges[$p[0]] -split '\|'
+        $at = { param($val) "(?:$($p[1])) $([regex]::Escape($val))\s*$" }
+        $cases += @{ Name = "$($labels[$p[0]]): left to its lowest ($lo)"; Steps = "focus $($p[0]); step right; until left 160 $(& $at $lo)"; Focus = $p[0]; Short = $true }
+        if ($how -eq 'round') { $cases += @{ Name = "$($labels[$p[0]]): one more left goes round to its highest ($hi)"; Steps = 'step left'; LogRx = "(?m)$(& $at $hi)"; Focus = $p[0]; Short = $true } }
+        else { $cases += @{ Name = "$($labels[$p[0]]): one more left changes nothing (it stays at $lo)"; Steps = 'step left'; NoLogRx = $p[1]; Focus = $p[0]; Short = $true } }
+        $cases += @{ Name = "$($labels[$p[0]]): right to its highest ($hi)"; Steps = "step left; until right 160 $(& $at $hi)"; Focus = $p[0]; Short = $true }
+        if ($how -eq 'round') { $cases += @{ Name = "$($labels[$p[0]]): one more right goes round to its lowest ($lo)"; Steps = 'step right'; LogRx = "(?m)$(& $at $lo)"; Focus = $p[0]; Short = $true } }
+        else { $cases += @{ Name = "$($labels[$p[0]]): one more right changes nothing (it stays at $hi)"; Steps = 'step right'; NoLogRx = $p[1]; Focus = $p[0]; Short = $true } }
     }
     if ($s.Pages) {
         $cases += @{ Name = 'RB turns to the next page'; Steps = 'step rb'; LogRx = $s.Pages; Short = $true }

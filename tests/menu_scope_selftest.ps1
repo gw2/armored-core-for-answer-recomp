@@ -127,14 +127,23 @@ if ($fa) {
             if (-not ($sn -match 'the first row$')) { $why += 'no first row' }
             if (-not ($sn -match '^up on the first row goes round to .*, the last$')) { $why += 'no wrap up' }
             if (-not ($sn -match '^down on the last row goes round to .*, the first$')) { $why += 'no wrap down' }
-            if (@($gf.Cases | Where-Object { $_.Name -match 'goes round' }).Count -ne 2) { $why += 'the full suite lacks the wraps' }
+            if (@($gf.Cases | Where-Object { $_.Name -match '^(up on the first|down on the last) row goes round' }).Count -ne 2) { $why += 'the full suite lacks the wraps' }
             $last = (@($m.Rows)[-1] -split '\s+')[0]
             if (-not ($gsh.Cases | Where-Object { $_.Name -match '^up on the first' -and $_.Focus -eq $last })) { $why += 'the wrap up does not check the last row' }
         }
         if ($m.Pages -and @($sn -match '^(RB|LB) turn').Count -ne 2) { $why += 'no RB / LB' }
         if (@($m.ValueRows | Where-Object { $_ }).Count -and @($sn -match ': (right changes its value|left changes it back)$').Count -ne 2) { $why += 'not one value row' }
         Check "short: $($m.Name) (its ends, and one of each control it has)" (-not $why.Count) ($why -join ', ')
+        if ($m.Ranges) {
+            foreach ($id in $m.Ranges.Keys) {
+                $lo, $hi, $how = $m.Ranges[$id] -split '\|'
+                $ext = @($gsh.Cases | Where-Object { $_.Name -match "(left to its lowest \($([regex]::Escape($lo))\)|right to its highest \($([regex]::Escape($hi))\)|one more (left|right) $(if ($how -eq 'round') { 'goes round' } else { 'changes nothing' }))" -and $_.Focus -eq $id })
+                Check "short: $($m.Name) $id at its lowest ($lo) and highest ($hi), and one step past each ($how)" ($ext.Count -eq 4) "$($ext.Count) cases"
+            }
+        }
     }
+    . "$root\tools\fa_suite_rules.ps1"
+    Check 'sweep and until are pad steps' ((Get-StepInput 'sweep left 60 state: x') -eq 'Pad' -and (Get-StepInput 'until right 9 x') -eq 'Pad')
     Check 'the mouse groups are untouched (24) and have no short set' (@($groups | Where-Object Input -eq 'Mouse').Count -eq 24 -and -not @(Select-ShortGroups @($groups | Where-Object Input -eq 'Mouse')).Count)
     $suiteArgs = '-NoBoot -KeepRunning'; $suite = 'tools\\fa_menu_suite.ps1'
 } else {
@@ -153,6 +162,12 @@ if ($fa) {
     foreach ($n in @('SYSTEM: SAVE GAME', 'SYSTEM: LOAD GAME', 'SYSTEM: DELETE GAME', 'SYSTEM: CONTROLLER CONFIGURATION', 'ACSIS menu: TUTORIAL', 'ACSIS assembly: tuning', 'ACSIS assembly', 'SCHEMATICS list')) {
         Check "short: $n is in it" ([bool]($short | Where-Object Name -eq $n))
     }
+    foreach ($n in @('SYSTEM menu', 'SYSTEM: CONTROL OPTIONS', 'SYSTEM: GAME OPTIONS', 'SYSTEM: VIDEO OPTIONS', 'SYSTEM: REGULATIONS')) {
+        $g = $short | Where-Object Name -eq "${n}: the D-pad round the rows"
+        Check "short: $n, up round to the last row and down round to the first (by the state's focus)" ($g -and @($g.Cases | Where-Object { $_.Name -match 'goes round' -and $_.State.focus }).Count -eq 2)
+    }
+    $g = $short | Where-Object Name -eq 'ACSIS assembly: the first and last page'
+    Check 'short: the assembly screen''s first and last page, and one past each' ($g -and @($g.Cases | Where-Object { $_.State.ContainsKey('garage_page') }).Count -eq 4)
     Check 'short: a page change (RB / LB), a question and its CANCEL, the Y view' ((@($short.Cases | ForEach-Object Name) -match '^pad (RB|LB)').Count -eq 2 -and (@($short.Cases | ForEach-Object Name) -match 'asks').Count -ge 2 -and (@($short.Cases | ForEach-Object Name) -match '^CANCEL').Count -ge 2 -and (@($short.Cases | ForEach-Object Name) -match '^pad Y').Count -eq 2)
     $suiteArgs = ''; $suite = 'tools\\menu_suite.ps1'
 }
@@ -176,6 +191,18 @@ Check 'run_tests -Menus -Mouse: Full' (($l -match '^menu suite: Full \(the mouse
 $env:RUN_TESTS_CHANGED = $(if ($fa) { 'README.md|acfa/src/acfa_port_menu.cpp' } else { 'README.md|tests/menu_cases.ps1' })
 $l = L @()
 Check 'run_tests -Menus on a branch that changes a menu file: Full, naming it' (($l -match "^menu suite: Full \(this branch changes menu files vs main: $(if ($fa) { 'acfa/src/acfa_port_menu\.cpp' } else { 'tests/menu_cases\.ps1' })\)$").Count -eq 1) ($l -join ' | ')
+$l = L @('-MenuRead')
+$readFile = if ($fa) { 'fa_menu_read.ps1' } else { 'menu_read.ps1' }
+Check 'run_tests -Menus -MenuRead: the reading pass, given to the suite as its cases file, neither Short nor Full' ($l[0] -match "-CasesFile `"[^`"]*\\tests\\$([regex]::Escape($readFile))`"\s*$" -and $l[0] -notmatch '-Short' -and $l -contains 'menu suite: Picked (the reading pass (-MenuRead))') ($l -join ' | ')
+$l = L @('-MenuOnly', 'goes round|the first row$')
+Check 'run_tests -Menus -MenuOnly <regex>: the suite''s -Only, quoted, neither Short nor Full' ($l[0] -match '-Only "goes round\|the first row\$"\s*$' -and $l[0] -notmatch '-Short' -and ($l -match "^menu suite: Picked \(the cases matching 'goes round\|the first row\$' \(-MenuOnly\)\)$").Count -eq 1) ($l -join ' | ')
+$l = L @('-MenuRead', '-Full')
+Check 'a picked run is never Full, even with -Full' (-not ($l -match '^menu suite: Full')) ($l -join ' | ')
+Check 'the status window is given the picked cases too (tab-separated switches)' ((Get-Content $rt -Raw) -match '\$script:suitePick -join "`t"')
+$rf = @(& "$root\tests\$readFile")
+Check "the reading pass ($readFile) has groups, and none uses the mouse or a real key" ($rf.Count -gt 5 -and -not @($rf | ForEach-Object { $_.Enter; $_.Cases | ForEach-Object { $_.Steps } } | Where-Object { $_ -split ';' | Where-Object { $_.Trim() -match '^(go|hover|right|middle|x1|x2|wheel|lit|click|drag|side|kb:)\b' } }).Count)
+Check 'the reading pass presses only until the game stops changing (every press is in a sweep; no fixed run of presses)' (-not @($rf | ForEach-Object { $_.Cases | ForEach-Object { $_.Steps } } | Where-Object { ($_ -split ';' | Where-Object { $_.Trim() -match '^(step |pad:)' }).Count -gt 1 }).Count)
+Check 'the reading pass presses nothing with A' (-not @($rf | ForEach-Object { $_.Cases | ForEach-Object { $_.Steps } } | Where-Object { $_ -match 'step a\b|pad:space|sweep a\b|sweep:space' }).Count)
 $env:RUN_TESTS_CHANGED = 'README.md'
 $l = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Tunnel -List)
 Check 'no menu suite in the run: nothing about Short or Full' (-not ($l -match '^menu suite')) ($l -join ' | ')
@@ -187,13 +214,17 @@ Check 'run_tests names its menu paths' ($listed.Count -ge 4) $pathsLine
 Check 'the menu suite, its cases and these rules are menu paths' ((Test-MenuPath $suite.Replace('\\', '/') $listed) -and (Test-MenuPath $(if ($fa) { 'tests/fa_menu_cases.ps1' } else { 'tests/menu_cases.ps1' }) $listed) -and (Test-MenuPath 'tools/menu_scope.ps1' $listed))
 Check 'the game''s menu code is a menu path' (Test-MenuPath $(if ($fa) { 'acfa/src/acfa_mouse_menu.cpp' } else { 'ac4/src/ac4_mouse_menu.cpp' }) $listed)
 "  menu paths: $($listed -join ', ')"
-Check 'the status window is given -Short for the short suite (its case count)' ($rtText -match "'-SuiteArgs', \`$\(if \(\`$script:menuScope -and \`$script:menuScope.Scope -eq 'Short'\) \{ '-Short' \}")
+Check 'the status window is given -Short for the short suite (its case count)' ($rtText -match [regex]::Escape("elseif (`$script:menuScope.Scope -eq 'Short') { `$script:suitePick = @('-Short')"))
 # (the status window counts the cases of the suite it is given, with -SuiteArgs)
 $sd = "$tmp\status"; New-Item -ItemType Directory -Force $sd | Out-Null
 @('param([switch]$List, [switch]$Short)', '"[g1]"', 'if ($Short) { 1..2 | % { "    case $_" } } else { 1..5 | % { "    case $_" } }') | Set-Content "$sd\suite.ps1"
 @('Tests', 'running menus (0.1 min): x', 'passed 0   failed 0   of 1   elapsed 0:05', '', 'menus            running') | Set-Content "$sd\status.txt"
 $v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Suite "$sd\suite.ps1" -SuiteArgs '-Short' -Once)
 Check 'status window: the short suite''s case count' (($v -match '^  case 0 of 2 ').Count -eq 1) ($v -join ' | ')
+$v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Suite "$sd\suite.ps1" -Once)
+@('param([switch]$List, [string]$Only = '''', [string]$CasesFile = '''')', '"[g1]"', 'if ($Only -eq ''a b|c$'' -and $CasesFile -eq ''C:\x y\r.ps1'') { 1..3 | % { "    case $_" } } else { "    wrong" }') | Set-Content "$sd\suite2.ps1"
+$v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Suite "$sd\suite2.ps1" -SuiteArgs "-Only`ta b|c$`t-CasesFile`tC:\x y\r.ps1" -Once)
+Check 'status window: the picked cases'' count (switches with spaces and | given whole)' (($v -match '^  case 0 of 3 ').Count -eq 1) ($v -join ' | ')
 $v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Suite "$sd\suite.ps1" -Once)
 Check 'status window: the full suite''s case count' (($v -match '^  case 0 of 5 ').Count -eq 1) ($v -join ' | ')
 if ($fa) {

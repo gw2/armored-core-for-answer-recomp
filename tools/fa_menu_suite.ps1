@@ -18,6 +18,7 @@
 #   ... -NoBoot            use a game that is already at the mission menu (started by these tools, with its pad)
 #   ... -List              print the groups (with their input) and the cases, and stop
 #   ... -KeepRunning       leave the game up afterwards
+#   ... -CasesFile <file>  the groups of another cases file (tests\fa_menu_read.ps1: the reading pass that measures pages and values)
 #
 # Every copy the suite starts listens to one virtual pad of its own (tools\pads.ps1, --acfa_test_pad) and to no
 # other controller, plays from a copy of the test save in a folder of its own (never the player's saves), writes its
@@ -31,7 +32,7 @@
 # number of failures.
 param([string]$Only = '', [switch]$New, [switch]$NoBoot, [switch]$List, [switch]$KeepRunning,
       [switch]$Mouse, [switch]$Keyboard, [switch]$All, [switch]$Short, [ValidateRange(1, 2)][int]$Copies = 1,
-      [int]$Worker = 0, [int]$Workers = 1)
+      [int]$Worker = 0, [int]$Workers = 1, [string]$CasesFile = '')
 $root = Split-Path $PSScriptRoot -Parent
 . "$PSScriptRoot\fa_nav.ps1"
 . "$PSScriptRoot\fa_suite_rules.ps1"
@@ -40,7 +41,7 @@ $out = if ($Worker) { "$root\work\fa_menu_suite_w$Worker.txt" } else { "$root\wo
 
 $inputs = if ($All) { @('Pad', 'Mouse', 'Keyboard') } else { @(if ($Mouse) { 'Mouse' }; if ($Keyboard) { 'Keyboard' }) }
 if (-not $inputs) { $inputs = @('Pad') }
-$groups = @(& "$root\tests\fa_menu_cases.ps1")
+$groups = @(& $(if ($CasesFile) { $CasesFile } else { "$root\tests\fa_menu_cases.ps1" }))
 $groups = @(Select-Groups $groups $inputs $Only $New)
 if ($Short) { $groups = @(Select-ShortGroups $groups) }
 if (-not $groups.Count) { 'no group to run'; return }
@@ -114,6 +115,40 @@ function Run-Steps([string]$steps, [string]$kind) {
             'at' { $script:FaAt = $s.Substring(3).Trim(); $settle = 0 }
             'stick' { Fa-PadStick $p[1] ([double]$p[2]) ([double]$p[3]) $(if ($p.Count -gt 4) { [int]$p[4] } else { 300 }); $settle = 0 }
             'trigger' { Fa-PadTrigger $p[1] $(if ($p.Count -gt 2) { [int]$p[2] } else { 300 }); $settle = 0 }
+            # "sweep <key> <max> <regex>" (the reading pass): <key> again and again, each press as soon as the game has answered
+            # the last, until no new log line matches <regex> for two presses (the end) or a line comes back (it goes round), at
+            # most <max> presses. Says what it read: "read: right x7: <line> | <line> ... (stops)".
+            'sweep' {
+                $key = $p[1]; $max = [int]$p[2]; $rx = ($s -split '\s+', 4)[3]
+                $lastOf = { param($from) $l = @(ReadLog); $m = @(if ($l.Count -gt $from) { $l[$from..($l.Count - 1)] | Where-Object { $_ -match $rx } }); if ($m.Count) { ($m[-1] -replace '^.*?\] \[acfa\] ', '').Trim() } else { '' } }
+                $vals = @(); $miss = 0; $how = 'stops'; $n = 0
+                for ($n = 1; $n -le $max; $n++) {
+                    $from = @(ReadLog).Count
+                    Nav-Keys (Fa-KeyOf $key)
+                    $v = ''; $end = (Get-Date).AddMilliseconds(1500)
+                    while (-not $v -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 60; $v = & $lastOf $from }
+                    if (-not $v) { $miss++; if ($miss -ge 2) { break }; continue }
+                    $miss = 0
+                    if ($vals -contains $v) { $vals += $v; $how = 'goes round'; break }
+                    $vals += $v
+                }
+                if ($n -gt $max -and $how -eq 'stops') { $how = "still changing after $max presses" }
+                "    read: $key x$([math]::Min($n, $max)): $($vals -join ' | ') ($how)"
+                $settle = 0
+            }
+            # "until <key> <max> <regex>": <key> again and again, each press as soon as the game has answered the last, until a new
+            # log line matches <regex> (a value reached: its lowest or highest); a failure if it is not there after <max> presses.
+            'until' {
+                $key = $p[1]; $max = [int]$p[2]; $rx = ($s -split '\s+', 4)[3]; $hit = $false
+                for ($n = 1; $n -le $max -and -not $hit; $n++) {
+                    $from = @(ReadLog).Count
+                    Nav-Keys (Fa-KeyOf $key)
+                    $end = (Get-Date).AddMilliseconds(1200)
+                    while (-not $hit -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 60; $l = @(ReadLog); if ($l.Count -gt $from) { $hit = [bool](@($l[$from..($l.Count - 1)]) -match $rx) } }
+                }
+                if (-not $hit) { throw "until $key ${max}: no log line matching '$rx'" }
+                $settle = 0
+            }
             'waitlog' { if (-not (Fa-WaitLog ($s.Substring(8).Trim()) 15 $script:CaseFrom)) { throw "no log line matching '$($s.Substring(8).Trim())'" }; $settle = 0 }
             # --- the mouse ---
             'hover' { $xy = $p[1] -split ','; if ($p.Count -gt 2) { $settle = [int]$p[2] }; Fa-MouseTo ([double]$xy[0]) ([double]$xy[1]) }
