@@ -16,7 +16,7 @@
 #   Back     how it is left (default "b=<From>": B, and the parent's control is highlighted again)
 #   ValueRows the rows whose value the D-pad's left and right change, "id rx" (rx: the log line a change writes)
 #   Ranges   the value rows' lowest and highest value and whether one step past them goes round or stops, "lowest|highest|round"
-#            (measured by the reading pass, tests\fa_menu_read.ps1, 2026-12-16; CONTROL OPTIONS' rows and VIBRATION log no value)
+#            (measured by the reading pass, tests\fa_menu_read.ps1, 2026-12-16)
 #   Pages    LB / RB: "rx" of the log line a page change writes (the screen has pages, tabs or slots)
 #   NoPress  rows the crawler and the generic tests never press A on (they quit, load, or start something)
 #   (The D-pad wraps round: down on the last row goes to the first, as the crawl of 2026-12-15 found.)
@@ -77,7 +77,8 @@
     @{
         Name = 'CONTROL OPTIONS'; Parent = 'OPTION'; From = '2399'; Arrive = '2333'
         Rows = @('2333 KEY TYPE', '2337 KEY ASSIGN', '2334 AUTO SIGHTING', '2335 AUTO BOOST', '2336 AUTO PURGE', '23B4 (the row under AUTO PURGE)')   # (23B4: up from the first row goes there, 2026-12-16)
-        ValueRows = @('2333 state: selector 2333 value', '2334 state: selector 2334 value', '2335 state: selector 2335 value', '2336 state: selector 2336 value')
+        ValueRows = @('2333 state: value 2333', '2334 state: value 2334', '2335 state: value 2335', '2336 state: value 2336')   # (their values are labels: "state: value <row> <text>")
+        Ranges = @{ '2333' = 'REGULAR-A|SIMPLE|round'; '2334' = 'OFF|ON|round'; '2335' = 'OFF|ON|round'; '2336' = 'OFF|ON|round' }
     }
     @{ Name = 'KEY ASSIGN'; Parent = 'CONTROL OPTIONS'; From = '2337'; Arrive = '238C' }
     @{
@@ -99,8 +100,8 @@
         Name = 'GAME SETTINGS'; Parent = 'SYSTEM'; From = '232B'; Arrive = '2332'
         Rows = @('2332 BRIGHTNESS', '233D MUSIC', '233E SOUND EFFECTS', '233F VOICE', '2338 VIBRATION', '2339 OK')   # (DEFAULT is right of OK)
         Edges = @{ '2339' = 'right=233A'; '233A' = 'left=2339' }
-        ValueRows = @('233D state: slider [0-9A-F]+ value|selector 233D value', '2338 state: selector 2338 value')
-        Ranges = @{ '233D' = '0|100|stops' }   # (VIBRATION, 2338, logs no value)
+        ValueRows = @('233D state: slider [0-9A-F]+ value|selector 233D value', '2338 state: slider 233C value')   # (VIBRATION's bar is the slider 233C, the reading pass of 2026-12-16)
+        Ranges = @{ '233D' = '0|100|stops'; '2338' = '0|100|stops' }
         NoPress = @('2339', '233A')
     }
     @{

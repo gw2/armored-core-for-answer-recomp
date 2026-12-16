@@ -144,7 +144,13 @@ function Run-Steps([string]$steps, [string]$kind) {
                     $from = @(ReadLog).Count
                     Nav-Keys (Fa-KeyOf $key)
                     $end = (Get-Date).AddMilliseconds(1200)
-                    while (-not $hit -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 60; $l = @(ReadLog); if ($l.Count -gt $from) { $hit = [bool](@($l[$from..($l.Count - 1)]) -match $rx) } }
+                    # (the next press as soon as the game has answered this one with any state line: a slider of 100 steps takes
+                    # 100 quick presses, not 100 waits)
+                    $answered = $false
+                    while (-not $hit -and -not $answered -and (Get-Date) -lt $end) {
+                        Start-Sleep -Milliseconds 40; $l = @(ReadLog)
+                        if ($l.Count -gt $from) { $new = @($l[$from..($l.Count - 1)]); $hit = [bool]($new -match $rx); $answered = [bool]($new -match '\[acfa\] state:') }
+                    }
                 }
                 if (-not $hit) { throw "until $key ${max}: no log line matching '$rx'" }
                 $settle = 0

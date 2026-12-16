@@ -166,6 +166,11 @@ if ($fa) {
         $g = $short | Where-Object Name -eq "${n}: the D-pad round the rows"
         Check "short: $n, up round to the last row and down round to the first (by the state's focus)" ($g -and @($g.Cases | Where-Object { $_.Name -match 'goes round' -and $_.State.focus }).Count -eq 2)
     }
+    foreach ($n in @('SYSTEM: CONTROL OPTIONS: lowest and highest values', 'SYSTEM: REGULATIONS: lowest and highest values')) {
+        $g = $short | Where-Object Name -eq $n
+        $ends = @($g.Cases | Where-Object { $_.Name -match ': (left to its lowest|right to its highest|one more (left|right) (goes round|changes nothing))' })
+        Check "short: $n (each row's lowest and highest, one step past each, by the game's value line)" ($g -and $ends.Count -ge 4 -and $ends.Count % 4 -eq 0 -and -not @($g.Cases | Where-Object { $_.Steps -match '(^|;)\s*(go|hover|right|wheel)\b' }).Count) "$($ends.Count) cases"
+    }
     $g = $short | Where-Object Name -eq 'ACSIS assembly: the first and last page'
     Check 'short: the assembly screen''s first and last page, and one past each' ($g -and @($g.Cases | Where-Object { $_.State.ContainsKey('garage_page') }).Count -eq 4)
     Check 'short: a page change (RB / LB), a question and its CANCEL, the Y view' ((@($short.Cases | ForEach-Object Name) -match '^pad (RB|LB)').Count -eq 2 -and (@($short.Cases | ForEach-Object Name) -match 'asks').Count -ge 2 -and (@($short.Cases | ForEach-Object Name) -match '^CANCEL').Count -ge 2 -and (@($short.Cases | ForEach-Object Name) -match '^pad Y').Count -eq 2)

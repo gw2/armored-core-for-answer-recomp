@@ -634,6 +634,44 @@ void LogValues(const uint8_t* base, uint32_t dialog, int depth, std::vector<std:
     }
   }
 }
+// The settings rows that show their value as a label beside them, not in a selector of their own (CONTROL OPTIONS: KEY TYPE,
+// AUTO SIGHTING, AUTO BOOST, AUTO PURGE): when a label's text changes while the highlight stays on the same row, that row's
+// value has changed (left / right on it). For the menu test suite: "[acfa] state: value <row> <text>".
+constexpr uint32_t kLabelClass = 0x82065308;  // a text control: its text at +0x80, UTF-16, ending with 0
+std::string LabelText(const uint8_t* base, uint32_t c) {
+  std::string t;
+  for (uint32_t k = 0; k < 40; ++k) {
+    const uint16_t ch = uint16_t(base[c + 0x80 + 2 * k] << 8 | base[c + 0x81 + 2 * k]);
+    if (ch == 0) break;
+    if (ch < 0x20 || ch > 0x7E) return {};  // (not a value's text: the labels drawn letter by letter as a screen opens, and others)
+    t += char(ch);
+  }
+  return t;
+}
+void LogLabelValues(const uint8_t* base, uint32_t dialog) {
+  static uint32_t s_dialog = 0, s_row = 0;
+  static std::unordered_map<uint32_t, std::string> s_text;
+  const uint32_t focused = Load32(base, dialog + 0x68);
+  const uint32_t row = Pointer(focused) ? Load32(base, focused + 4) : 0;
+  const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
+  if (!Pointer(array) || count == 0 || count > 400) return;
+  const bool same = dialog == s_dialog && row == s_row;
+  for (uint32_t i = 0; i < count; ++i) {
+    const uint32_t c = Load32(base, array + i * 4);
+    if (!Pointer(c) || Load32(base, c) != kLabelClass) continue;
+    std::string t = LabelText(base, c);
+    auto it = s_text.find(c);
+    if (same && it != s_text.end() && !t.empty() && !it->second.empty() && t != it->second)
+      REXLOG_INFO("[acfa] state: value {:04X} {}", row, t);
+    s_text[c] = std::move(t);
+  }
+  if (!same) {
+    if (dialog != s_dialog) s_text.clear();
+    s_dialog = dialog;
+    s_row = row;
+  }
+}
+
 void LogValueChanges(const uint8_t* base, uint32_t dialog) {
   static std::vector<std::pair<uint32_t, uint64_t>> last;
   std::vector<std::pair<uint32_t, uint64_t>> now;
@@ -665,6 +703,7 @@ void LogValueChanges(const uint8_t* base, uint32_t dialog) {
     }
   }
   last = std::move(now);
+  LogLabelValues(base, dialog);
 }
 
 bool HitTest(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y, Hit& out) {
