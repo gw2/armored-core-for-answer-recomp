@@ -17,6 +17,7 @@
 #   ValueRows the rows whose value the D-pad's left and right change, "id rx" (rx: the log line a change writes)
 #   Pages    LB / RB: "rx" of the log line a page change writes (the screen has pages, tabs or slots)
 #   NoPress  rows the crawler and the generic tests never press A on (they quit, load, or start something)
+#   (The D-pad wraps round: down on the last row goes to the first, as the crawl of 2026-12-15 found.)
 #   Checked  $true once tools\fa_goto.ps1 -Crawl has walked the screen in the game and found it as written here
 #
 # Ids are the game's control ids, as the log's "[acfa] state: dialog X focus <id>" lines give them.
@@ -26,9 +27,9 @@
     @{
         Name = 'MISSION'
         Arrive = '02BC'
-        Rows = @('02C6 ACSIS', '02C8 SYSTEM')   # (02C9 PARTNERSHIP is greyed out with no partner)
+        Rows = @('02C6 ACSIS', '02C8 SYSTEM', '02C9 PARTNERSHIP')   # (PARTNERSHIP is greyed out with no partner, but the pad still highlights it)
         Edges = @{ '02BC' = 'right=02C6'; '02C6' = 'left=02BC'; '02C8' = 'left=02BC' }
-        NoPress = @('02BC')                     # (the missions: "start a mission" is a player path of its own)
+        NoPress = @('02BC', '02C9')             # (the missions: "start a mission" is a player path of its own)
     }
     @{
         Name = 'ACSIS'; Parent = 'MISSION'; From = '02C6'; Arrive = '0384'
@@ -51,7 +52,7 @@
     @{ Name = 'EDIT COLOR'; Parent = 'PAINT'; From = '1F46'; Arrive = '200A' }
     @{ Name = 'EMBLEM'; Parent = 'PAINT'; From = '1F42'; Arrive = '32C8' }
     @{ Name = 'DECAL'; Parent = 'PAINT'; From = '1F41'; Arrive = '2AF8'
-       Rows = @('2AF8 HEAD', '2AF9 CORE', '2AFA R ARM', '2AFB L ARM', '2AFC LEGS') }
+       Rows = @('2AF8 HEAD', '2AF9 CORE', '2AFA R ARM', '2AFB L ARM', '2AFC LEGS', '2AFD (sixth part)') }
     @{ Name = 'EDIT IMAGE'; Parent = 'PAINT'; From = '1F43'; Arrive = '2EE0' }
     @{
         Name = 'SHOP'; Parent = 'ACSIS'; From = '0388'; Arrive = '0450'
@@ -92,7 +93,7 @@
     @{ Name = 'DELETE GAME'; Parent = 'SYSTEM'; From = '232A'; Arrive = '23F0' }
     @{
         Name = 'GAME SETTINGS'; Parent = 'SYSTEM'; From = '232B'; Arrive = '2332'
-        Rows = @('2332 BRIGHTNESS', '233D MUSIC', '233E SOUND EFFECTS', '233F VOICE', '2338 VIBRATION', '2339 OK', '233A DEFAULT')
+        Rows = @('2332 BRIGHTNESS', '233D MUSIC', '233E SOUND EFFECTS', '233F VOICE', '2338 VIBRATION', '2339 OK')   # (DEFAULT is right of OK)
         Edges = @{ '2339' = 'right=233A'; '233A' = 'left=2339' }
         ValueRows = @('233D state: slider [0-9A-F]+ value|selector 233D value', '2338 state: selector 2338 value')
         NoPress = @('2339', '233A')

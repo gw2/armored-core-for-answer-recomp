@@ -142,6 +142,7 @@ Check "no screen of the map has a key a hashtable already has (Values, Keys, Cou
 
 # --- the master script, tools\run_tests.ps1 ---
 $rt = "$root\tools\run_tests.ps1"
+$env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"   # (never the files of a run going on)
 $all = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -List)
 Check 'run_tests with no switch runs every test (12)' ($all.Count -eq 12) ($all -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -List)
@@ -154,9 +155,9 @@ $x = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -All -Only '^(t
 Check 'run_tests -Only picks by name' ($x.Count -eq 2) ($x -join ' | ')
 & powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Server -NoWindow | Out-Null
 $code = $LASTEXITCODE
-$res = Get-Content "$root\work\run_tests\results.txt" -ErrorAction SilentlyContinue
+$res = Get-Content "$root\work\run_tests_selftest\results.txt" -ErrorAction SilentlyContinue
 Check 'a run writes its table: a skipped test is SKIP, and the exit code counts failures only' ($code -eq 0 -and ($res -match '^server\s+SKIP')) "exit $code; $($res -join ' | ')"
-Check 'a run leaves its status for the window ("done")' ((Get-Content "$root\work\run_tests\status.txt" -ErrorAction SilentlyContinue)[1] -eq 'done')
+Check 'a run leaves its status for the window ("done")' ((Get-Content "$root\work\run_tests_selftest\status.txt" -ErrorAction SilentlyContinue)[1] -eq 'done')
 
 
 # --- the status window's progress (run_tests_status.ps1 -Once: what it shows, from made-up files) ---
@@ -177,6 +178,10 @@ Check 'status: passes and failures of the tests so far' ($v -contains 'tests: pa
 Check 'status: time so far and time left (the suite at its pace, the rest from earlier runs)' ($v -contains 'time: 5:00 so far, about 5:00 left') ($v -join ' | ')
 Check 'status: the bar of the whole run (2.5 of 4 tests)' ($v -contains 'whole 625') ($v -join ' | ')
 Check 'status: the bar of the test running (4 of 8 cases)' ($v -contains 'part 500') ($v -join ' | ')
+Check 'status: the test list has its heading row' ($v -contains ('{0,-16} {1,-8} {2,-13} {3,8}  {4}' -f 'TEST', 'STATUS', 'DONE / TOTAL', 'TIME', 'NOTE')) ($v -join ' | ')
+Check 'status: DONE / TOTAL of the menu suite (live), of a finished test and of a waiting one' ((@($v | Where-Object { $_ -match '^menus\s+running\s+4 / 8\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^selftest\s+PASS\s+1 / 1\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^https\s+waiting\s+0 / 1\s' }).Count -eq 1)) ($v -join ' | ')
+Check 'status: the bar of the whole run is labelled (test N of M, percent, time left)' ($v -contains 'bar: ALL TESTS: test 3 of 4 - 62% - about 5:00 left') ($v -join ' | ')
+Check 'status: the bar of the test running is labelled (group, case n of m, percent, time left)' ($v -contains "bar: CURRENT: Menu suite - group 'g2' - case 4 of 8 - 50% - about 2:00 left") ($v -join ' | ')
 @('Tests', 'running tunnel (1.0 min): y', 'passed 0   failed 0   of 1   elapsed 1:00', '', 'tunnel           running') | Set-Content "$sd\status.txt"
 $v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Once)
 Check 'status: a test with no measure of its own and no earlier time: its bar moves without a value, the time left is "?"-ish' (($v -contains 'part -2') -and ($v -match 'left$' | Where-Object { $_ -match '\+ left' })) ($v -join ' | ')
@@ -186,7 +191,7 @@ Check 'status: a finished run fills the bar' (($v -contains 'whole 1000') -and $
 Remove-Item $sd -Recurse -Force -ErrorAction SilentlyContinue
 
 $fg = [Drv]::GetForegroundWindow()
-$sw = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\tools\run_tests_status.ps1`"", '-StatusFile', "`"$root\work\run_tests\status.txt`""
+$sw = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\tools\run_tests_status.ps1`"", '-StatusFile', "`"$root\work\run_tests_selftest\status.txt`""
 $h = [IntPtr]::Zero; for ($i = 0; $i -lt 40 -and $h -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 250; $h = (Get-Process -Id $sw.Id).MainWindowHandle }
 Start-Sleep -Milliseconds 500
 Check 'the status window opens' ($h -ne [IntPtr]::Zero)

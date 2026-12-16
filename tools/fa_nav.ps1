@@ -457,7 +457,13 @@ function Fa-Goto([string]$Name) {
     for ($i = $here.Count - 1; $i -ge $common; $i--) {
         $s = $m[$here[$i]]
         $back = if ($s.Back) { $s.Back } else { "b=$($s.From)" }
-        if (-not (Fa-Moves $back)) { $script:FaWhy = "leaving $($s.Name): $script:FaWhy"; return $false }
+        if (-not (Fa-Moves $back)) {
+            # A page with a changed value asks before it is left (0001 OK: leave without keeping it, 0002 CANCEL): OK, so that the
+            # player's settings are not changed by a test, then the parent's control must be highlighted.
+            $why = $script:FaWhy
+            $q = Fa-Edges @{ Rows = @('0001', '0002'); Edges = @{ '0001' = 'right=0002'; '0002' = 'left=0001' } }
+            if (-not ((Fa-Focus) -in '0001', '0002' -and (Fa-MoveTo '0001' $q) -and (Fa-Step 'a' $s.From))) { $script:FaWhy = "leaving $($s.Name): $why"; return $false }
+        }
         $script:FaAt = $s.Parent
     }
     for ($i = $common; $i -lt $there.Count; $i++) {

@@ -38,6 +38,8 @@ function Read-Suite([string]$file) {
     return $r
 }
 function Read-Times { $t = @{}; foreach ($l in @(Get-Content "$dir\times.txt" -ErrorAction SilentlyContinue)) { $p = $l -split '\s+'; if ($p.Count -ge 2) { $t[$p[0]] = [double]$p[1] } }; $t }
+$script:TableRow = '{0,-16} {1,-8} {2,-13} {3,8}  {4}'
+$script:TableHead = $script:TableRow -f 'TEST', 'STATUS', 'DONE / TOTAL', 'TIME', 'NOTE'
 function Fmt([double]$min) { if ($min -lt 0) { return '?' }; $s = [int]($min * 60); '{0}:{1:00}' -f [math]::Floor($s / 60), ($s % 60) }
 
 # Everything the window shows, from the files: returns @{ Lines; Whole (0..1000): the whole run; Part: the test running (0..1000,
@@ -75,24 +77,61 @@ function Get-View {
     $lines += "tests: passed $p   failed $f   skipped $k   of $m"
     $lines += "time: $(Fmt $elapsed) so far$(if ($st[1] -ne 'done') { ", about $(Fmt $left)$(if (-not $known) { '+' }) left" })"
     $lines += ''
-    foreach ($r in $rows) { $lines += '{0,-16} {1,-8} {2,8}  {3}' -f $r.Name, $r.State, $r.Time, $r.Why }
+    # The list's DONE / TOTAL: the menu suite its cases (live), any other test 0 / 1 until it has finished, then 1 / 1.
+    foreach ($r in $rows) {
+        if ($r.Name -eq 'menus' -and $r.State -ne 'waiting') {
+            if (-not $script:caseTotal) { $script:caseTotal = Count-Cases }
+            $ms = Read-Suite "$dir\menus.txt"; $r.Done = "$($ms.Done) / $([math]::Max($script:caseTotal, $ms.Done))"
+        } else { $r.Done = if ($r.State -in 'PASS', 'FAIL') { '1 / 1' } else { '0 / 1' } }
+    }
+    $lines += $script:TableHead
+    foreach ($r in $rows) { $lines += $script:TableRow -f $r.Name, $r.State, $r.Done, $r.Time, $r.Why }
     $whole = if ($m) { [int](1000 * [math]::Min(1.0, ($finished + $frac) / $m)) } else { 0 }
     if ($st[1] -eq 'done') { $whole = 1000 }
-    return @{ Lines = $lines; Whole = $whole; Part = $part }
+    # The two bars' labels.
+    $leftText = if ($st[1] -eq 'done') { 'finished' } else { "about $(Fmt $left)$(if (-not $known) { '+' }) left" }
+    $allLabel = "ALL TESTS: test $n of $m - $([int]($whole / 10))% - $leftText"
+    $curLabel = if (-not $running) { 'CURRENT: none' }
+        elseif ($running.Name -eq 'menus') { "CURRENT: Menu suite - group '$($s.Group)' - case $($s.Done) of $(if ($tot) { $tot } else { '?' }) - $([int]($part / 10))% - $(if ($s.Done -gt 3 -and $tot) { "about $(Fmt ($since / $s.Done * ($tot - $s.Done))) left" } else { 'time left not known yet' })" }
+        elseif ($part -ge 0) { "CURRENT: $($running.Name) - $([int]($part / 10))% - about $(Fmt ([math]::Max(0, $times[$running.Name] - $since))) left" }
+        else { "CURRENT: $($running.Name) - $(Fmt $since) so far (no earlier time to measure it by)" }
+    $lines += "bar: $allLabel"; $lines += "bar: $curLabel"
+    return @{ Lines = $lines; Whole = $whole; Part = $part; AllLabel = $allLabel; CurLabel = $curLabel; Rows = $rows; Head = $lines[0]
+              Pass = $p; Fail = $f; Skip = $k; Count = $m; Time = "time: $(Fmt $elapsed) so far"; Cases = $(if ($s) { $s } else { $null }); Running = $running }
 }
 
 if ($Once) { $v = Get-View; $v.Lines; "whole $($v.Whole)"; "part $($v.Part)"; return }
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 if (-not ('QuietForm' -as [type])) {
-Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
+Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @"
 public class QuietForm : System.Windows.Forms.Form {
     protected override bool ShowWithoutActivation { get { return true; } }
     protected override System.Windows.Forms.CreateParams CreateParams {
         get { var p = base.CreateParams; p.ExStyle |= 0x08000000; return p; }   // WS_EX_NOACTIVATE: clicks do not take the focus either
     }
 }
-'@
+// A bar drawn by hand, so that it has its own colour and its percent written on it. Value -1: moving, with no value.
+public class StatusBar : System.Windows.Forms.Panel {
+    public int Value; public System.Drawing.Color Fill = System.Drawing.Color.DodgerBlue; int step;
+    public StatusBar() { DoubleBuffered = true; }
+    public void Tick() { step = (step + 12) % 1000; Invalidate(); }
+    protected override void OnPaint(System.Windows.Forms.PaintEventArgs e) {
+        var g = e.Graphics; int w = Width, h = Height;
+        g.Clear(System.Drawing.Color.FromArgb(40, 40, 40));
+        using (var b = new System.Drawing.SolidBrush(Fill)) {
+            if (Value >= 0) g.FillRectangle(b, 0, 0, (int)((long)w * System.Math.Min(1000, Value) / 1000), h);
+            else g.FillRectangle(b, (int)((long)w * step / 1000) - w / 6, 0, w / 6, h);
+        }
+        g.DrawRectangle(System.Drawing.Pens.Gray, 0, 0, w - 1, h - 1);
+        string t = Value >= 0 ? (Value / 10) + "%" : "running";
+        using (var f = new System.Drawing.Font("Segoe UI", 9, System.Drawing.FontStyle.Bold)) {
+            var sz = g.MeasureString(t, f);
+            g.DrawString(t, f, System.Drawing.Brushes.White, (w - sz.Width) / 2, (h - sz.Height) / 2);
+        }
+    }
+}
+"@
 }
 $f = New-Object QuietForm
 $f.Text = $Title
@@ -103,9 +142,14 @@ $area = if ($other.Count) { $other[0].WorkingArea } else { [Windows.Forms.Screen
 # (Row: Armored Core 4's window in the corner, For Answer's under it)
 $f.Location = if ($other.Count) { New-Object Drawing.Point($area.X, ($area.Y + $Row * 430)) } else { New-Object Drawing.Point(($area.Right - 780), ($area.Bottom - 420 * (1 + $Row))) }
 if (-not ('StatusWin' -as [type])) { Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class StatusWin { [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; } [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r); }' }
-# Where the window goes: under the lowest of the game's test windows (on the screen it is on), at its own size, when there
-# is room for at least 200 pixels; else the place of -Row on the other screen. @(x, y, width, height).
+# Where the window goes: right under the lowest of the game's test windows, 780 wide, down to the bottom of that screen's
+# usable area (no scroll bar). With no game window open (between tests) it stays where the game window was last seen, or,
+# before any was seen, where that game's test window goes: Armored Core 4's in the left half of the main screen, For Answer's
+# in the right half. Only if that screen has no room left (under 200 pixels) does it go to the other screen. @(x, y, w, h).
 $script:testPids = @{}
+$script:lastUnder = $null
+$placeFile = "$dir\status_place_$Game.txt"
+if (Test-Path $placeFile) { $q = (Get-Content $placeFile -ErrorAction SilentlyContinue) -split ','; if ($q.Count -eq 2) { $script:lastUnder = @([int]$q[0], [int]$q[1]) } }
 function Get-Place {
     $fallback = if ($other.Count) { @($area.X, ($area.Y + $Row * 430), 780, 420) } else { @(($area.Right - 780), ($area.Bottom - 420 * (1 + $Row)), 780, 420) }
     if (-not $Game) { return $fallback }
@@ -113,34 +157,77 @@ function Get-Place {
     foreach ($p in @(Get-Process $Game -ErrorAction SilentlyContinue)) {
         if (-not $script:testPids.ContainsKey($p.Id)) { $script:testPids[$p.Id] = ((Get-CimInstance Win32_Process -Filter "ProcessId=$($p.Id)").CommandLine -match '_test_pad=\d') }
         if ($script:testPids[$p.Id] -and $p.MainWindowHandle -ne [IntPtr]::Zero) {
-            $r = New-Object StatusWin+RECT; [void][StatusWin]::GetWindowRect($p.MainWindowHandle, [ref]$r); $wins += , $r
+            $r = New-Object StatusWin+RECT; [void][StatusWin]::GetWindowRect($p.MainWindowHandle, [ref]$r); if ($r.R -gt $r.L) { $wins += , $r }
         }
     }
-    if (-not $wins.Count) { return $fallback }
-    $low = $wins | Sort-Object { $_.B } | Select-Object -Last 1
-    $scr = [Windows.Forms.Screen]::FromPoint((New-Object Drawing.Point ([int](($low.L + $low.R) / 2)), ([int](($low.T + $low.B) / 2)))).WorkingArea
-    $room = $scr.Bottom - $low.B
+    if ($wins.Count) {
+        $low = $wins | Sort-Object { $_.B } | Select-Object -Last 1
+        $under = @([int]$low.L, [int]$low.B)
+        if (-not $script:lastUnder -or $script:lastUnder[0] -ne $under[0] -or $script:lastUnder[1] -ne $under[1]) { $script:lastUnder = $under; try { Set-Content $placeFile ($under -join ',') } catch {} }
+    } elseif ($script:lastUnder) { $under = $script:lastUnder }
+    else {
+        $main = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+        $under = if ($Game -eq 'acfa') { @(($main.X + [int]($main.Width / 2)), ($main.Y + 687)) } else { @($main.X, ($main.Y + 759)) }
+    }
+    $scr = [Windows.Forms.Screen]::FromPoint((New-Object Drawing.Point ($under[0] + 20), ($under[1] - 20))).WorkingArea
+    $room = $scr.Bottom - $under[1]
     if ($room -lt 200) { return $fallback }
-    return @([math]::Max($scr.X, $low.L), $low.B, [math]::Min(780, $scr.Right - [math]::Max($scr.X, $low.L)), [math]::Min(420, $room))
-}$f.BackColor = 'Black'
-$whole = New-Object Windows.Forms.ProgressBar; $whole.Dock = 'Top'; $whole.Height = 18; $whole.Maximum = 1000
-$part = New-Object Windows.Forms.ProgressBar; $part.Dock = 'Top'; $part.Height = 14; $part.Maximum = 1000; $part.MarqueeAnimationSpeed = 40
-$cap = New-Object Windows.Forms.Label; $cap.Dock = 'Top'; $cap.Height = 16; $cap.ForeColor = 'Gray'; $cap.Font = New-Object Drawing.Font('Consolas', 8); $cap.Text = 'top bar: the whole run    lower bar: the test running'
-$box = New-Object Windows.Forms.Label
-$box.Dock = 'Fill'; $box.Font = New-Object Drawing.Font('Consolas', 10); $box.BackColor = 'Black'; $box.ForeColor = 'Gainsboro'
-$f.Controls.Add($box); $f.Controls.Add($part); $f.Controls.Add($whole); $f.Controls.Add($cap)
+    $x = [math]::Max($scr.X, $under[0])
+    return @($x, $under[1], [math]::Min(780, $scr.Right - $x), $room)
+}
+
+# --- the look: light text on black; labels bold; the whole run's bar blue, the current test's teal; passes green, failures red
+# (bold), skipped grey, the test running amber ---
+$cBg = [Drawing.Color]::Black; $cText = [Drawing.Color]::White; $cPass = [Drawing.Color]::FromArgb(80, 220, 100); $cFail = [Drawing.Color]::FromArgb(255, 80, 80)
+$cSkip = [Drawing.Color]::FromArgb(150, 150, 150); $cRun = [Drawing.Color]::FromArgb(255, 200, 40); $cWait = [Drawing.Color]::FromArgb(200, 200, 200)
+$bold = New-Object Drawing.Font('Segoe UI', 10, [Drawing.FontStyle]::Bold); $mono = New-Object Drawing.Font('Consolas', 10); $monoBold = New-Object Drawing.Font('Consolas', 10, [Drawing.FontStyle]::Bold)
+$f.BackColor = $cBg
+function New-Label([int]$h, $font) { $x = New-Object Windows.Forms.Label; $x.Dock = 'Top'; $x.Height = $h; $x.ForeColor = $cText; $x.BackColor = $cBg; $x.Font = $font; $x.AutoEllipsis = $true; $x }
+$head = New-Label 26 (New-Object Drawing.Font('Segoe UI', 12, [Drawing.FontStyle]::Bold))
+$allLbl = New-Label 22 $bold
+$allBar = New-Object StatusBar; $allBar.Dock = 'Top'; $allBar.Height = 22; $allBar.Fill = [Drawing.Color]::FromArgb(40, 110, 230)
+$gap = New-Label 6 $bold
+$curLbl = New-Label 22 $bold
+$curBar = New-Object StatusBar; $curBar.Dock = 'Top'; $curBar.Height = 22; $curBar.Fill = [Drawing.Color]::FromArgb(0, 170, 170)
+$box = New-Object Windows.Forms.RichTextBox
+$box.Dock = 'Fill'; $box.ReadOnly = $true; $box.BorderStyle = 'None'; $box.BackColor = $cBg; $box.ForeColor = $cText; $box.Font = $mono; $box.TabStop = $false
+$f.Controls.Add($box)
+foreach ($c in @($curBar, $curLbl, $gap, $allBar, $allLbl, $head)) { $f.Controls.Add($c) }   # (docked to the top: the last added is the topmost)
+function Add-Text([string]$t, $color, $font = $mono) { $box.SelectionStart = $box.TextLength; $box.SelectionColor = $color; $box.SelectionFont = $font; $box.AppendText($t) }
+$script:last = ''
 $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 1000
 $timer.Add_Tick({
     try {
         $v = Get-View
         $pl = Get-Place; if ($f.Left -ne $pl[0] -or $f.Top -ne $pl[1] -or $f.Width -ne $pl[2] -or $f.Height -ne $pl[3]) { $f.SetBounds($pl[0], $pl[1], $pl[2], $pl[3]) }   # (moved, never activated)
-        $box.Text = ($v.Lines -join "`r`n")
-        $whole.Value = [math]::Max(0, [math]::Min(1000, $v.Whole))
-        $part.Visible = ($v.Part -ne -1)
-        if ($v.Part -eq -2) { $part.Style = 'Marquee' } elseif ($v.Part -ge 0) { $part.Style = 'Continuous'; $part.Value = [math]::Max(0, [math]::Min(1000, $v.Part)) }
-        $box.ForeColor = if (($v.Lines -join "`n") -match '\bFAIL\b') { 'LightSalmon' } elseif ($v.Lines[0] -match 'finished') { 'LightGreen' } else { 'Gainsboro' }
+        $head.Text = $v.Head; $head.ForeColor = if ($v.Fail) { $cFail } elseif ($v.Head -match 'finished') { $cPass } else { $cText }
+        $allLbl.Text = $v.AllLabel; $allBar.Value = $v.Whole; $allBar.Invalidate()
+        $curLbl.Text = $v.CurLabel; $curLbl.ForeColor = if ($v.Running) { $cRun } else { $cText }
+        $curBar.Visible = ($v.Part -ne -1); if ($v.Part -eq -2) { $curBar.Value = -1; $curBar.Tick() } else { $curBar.Value = [math]::Max(0, $v.Part); $curBar.Invalidate() }
+        $key = ($v.Lines -join "`n")
+        if ($key -ne $script:last) {
+            $script:last = $key
+            $box.Clear()
+            Add-Text 'tests: ' $cText $monoBold; Add-Text "passed $($v.Pass)" $cPass $monoBold; Add-Text '   ' $cText
+            Add-Text "failed $($v.Fail)" $(if ($v.Fail) { $cFail } else { $cText }) $monoBold; Add-Text '   ' $cText
+            Add-Text "skipped $($v.Skip)" $cSkip $monoBold; Add-Text "   of $($v.Count)`n" $cText $monoBold
+            if ($v.Cases) {
+                Add-Text 'menu suite cases: ' $cText; Add-Text "ok $($v.Cases.Ok)" $cPass; Add-Text '   '  $cText
+                Add-Text "FAIL $($v.Cases.Fail)" $(if ($v.Cases.Fail) { $cFail } else { $cText }) $(if ($v.Cases.Fail) { $monoBold } else { $mono }); Add-Text '   ' $cText
+                Add-Text "skip $($v.Cases.Skip)`n" $cSkip
+                Add-Text "last case: $($v.Cases.Last)`n" $cWait
+            }
+            Add-Text "$($v.Time)`n`n" $cText
+            Add-Text ($script:TableHead + "`n") $cText $monoBold
+            foreach ($r in $v.Rows) {
+                $c = switch ($r.State) { 'PASS' { $cPass } 'FAIL' { $cFail } 'SKIP' { $cSkip } 'running' { $cRun } default { $cWait } }
+                $fn = if ($r.State -in 'FAIL', 'running') { $monoBold } else { $mono }
+                Add-Text (($script:TableRow -f $r.Name, $r.State, $r.Done, $r.Time, $r.Why) + "`n") $c $fn
+            }
+        }
     } catch {}
 })
 $timer.Start()
+$anim = New-Object Windows.Forms.Timer; $anim.Interval = 80; $anim.Add_Tick({ if ($curBar.Value -lt 0) { $curBar.Tick() } }); $anim.Start()
 [Windows.Forms.Application]::Run($f)

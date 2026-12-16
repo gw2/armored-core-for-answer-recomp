@@ -29,7 +29,7 @@ param([switch]$SelfTest, [switch]$OwnPad, [switch]$Menus, [switch]$SkipIntro, [s
       [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [switch]$Mouse, [switch]$Keyboard,
       [ValidateRange(1, 2)][int]$Copies = 1, [string]$ServerName = 'acmp.duckdns.org', [switch]$List, [switch]$NoWindow)
 $root = Split-Path $PSScriptRoot -Parent
-$dir = "$root\work\run_tests"
+$dir = if ($env:RUN_TESTS_DIR) { $env:RUN_TESTS_DIR } else { "$root\work\run_tests" }   # (RUN_TESTS_DIR: the self-tests' runs, beside a real one)
 New-Item -ItemType Directory -Force $dir | Out-Null
 
 # --- the tests: name, switch, how it is run, and how its output says it passed ---
@@ -85,10 +85,17 @@ foreach ($t in $run) {
     "...   $name  ($(Command-Of $t))"
     $log = "$dir\$name.txt"
     $tt = [Diagnostics.Stopwatch]::StartNew()
+    $p = $null
+    try {
     if ($t.File -like '*.bat') {
-        $p = Start-Process cmd -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err" -ArgumentList '/c', "`"$root\$($t.File)`"", ($t.Args -join ' ')
+        $p = Start-Process cmd -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err" -ArgumentList (@('/c', "`"$root\$($t.File)`"") + @($t.Args | Where-Object { $_ }))
     } else {
         $p = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err" -ArgumentList (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\$($t.File)`"") + $t.Args)
+    }
+    } catch { $p = $null; "$_" | Set-Content "$log.err" }
+    if (-not $p) {   # (it did not start: a failure, never a pass)
+        $rows[$name].State = 'FAIL'; $rows[$name].Why = "did not start: $(Get-Content "$log.err" -ErrorAction SilentlyContinue | Select-Object -First 1)"; $rows[$name].Time = '0 min'
+        Write-Status "finished $name"; "FAIL  $name : $($rows[$name].Why)"; continue
     }
     $null = $p.Handle   # (without this, Windows PowerShell 5.1 forgets the exit code of a process started with -RedirectStandardOutput)
     while (-not $p.HasExited) {
