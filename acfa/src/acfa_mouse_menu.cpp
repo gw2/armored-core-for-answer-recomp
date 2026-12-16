@@ -447,6 +447,7 @@ bool PromptWithoutButtons(const uint8_t* base, uint32_t dialog) {
 // The control under (x, y) in menu space: something shown, with an id, that is
 // not the dialog's whole background. The last match wins (drawn on top).
 constexpr uint32_t kChildDialogClass = 0x82068E88;  // a control that is a dialog of its own (at control + 0x50)
+constexpr uint32_t kSaveListClass = 0x820663E8;  // a save list (SAVE / LOAD / DELETE GAME): +0x34 the row selected
 constexpr uint32_t kSliderClass = 0x82068EE0;       // +0x34 least, +0x38 most, +0x3C value, +0x40 step, +0x44 the bar (four floats)
 constexpr uint32_t kChildDialogAt = 0x50;
 // (x, y: in the dialog's own space; dx, dy: where that space starts in the menu's.)
@@ -624,6 +625,9 @@ void LogValues(const uint8_t* base, uint32_t dialog, int depth, std::vector<std:
       seen.push_back({c, Load32(base, c + 0x34)});
     } else if (IsGridClass(cls)) {
       seen.push_back({c, (uint64_t(Load32(base, c + 0x44)) << 32) | Load32(base, c + 0x68)});
+    } else if (cls == kSaveListClass) {
+      // (the save lists of SAVE GAME, LOAD GAME and DELETE GAME: the row selected, which the pad's up / down move)
+      seen.push_back({c, Load32(base, c + 0x34)});
     } else if (cls == kSliderClass) {
       seen.push_back({c, Load32(base, c + 0x3C)});
     } else if (cls == kSelectorClass) {
@@ -661,7 +665,7 @@ void LogLabelValues(const uint8_t* base, uint32_t dialog) {
     if (!Pointer(c) || Load32(base, c) != kLabelClass) continue;
     std::string t = LabelText(base, c);
     auto it = s_text.find(c);
-    if (same && it != s_text.end() && !t.empty() && !it->second.empty() && t != it->second)
+    if (same && row != 0 && it != s_text.end() && !t.empty() && !it->second.empty() && t != it->second)   // (row 0: no row highlighted, a loading screen's dots)
       REXLOG_INFO("[acfa] state: value {:04X} {}", row, t);
     s_text[c] = std::move(t);
   }
@@ -686,6 +690,8 @@ void LogValueChanges(const uint8_t* base, uint32_t dialog) {
       REXLOG_INFO("[acfa] state: panel {:04X} focus {:04X}", Load32(base, c + 4), uint32_t(v));
     } else if (Load32(base, c) == kDecalLayersClass || Load32(base, c) == kImageLayersClass) {
       REXLOG_INFO("[acfa] state: layers {:04X} row {}", Load32(base, c + 4), uint32_t(v));
+    } else if (Load32(base, c) == kSaveListClass) {
+      REXLOG_INFO("[acfa] state: list {:04X} row {}", Load32(base, c + 4), uint32_t(v));
     } else if (Load32(base, c) == kSelectorClass) {
       uint32_t id = Load32(base, c + 4);
       if (id == 0) {

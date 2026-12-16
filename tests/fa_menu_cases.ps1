@@ -723,3 +723,23 @@ foreach ($s in $map) {
         Cases = $cases
     }
 }
+
+# --- the player's paths, by pad: a real save, delete and load (in the copy's own save folder, never the player's) ---
+# A save into slot 2 must make GAMEDAT0001 in the copy's save folder, deleting slot 2 must take it away again, and loading
+# slot 1 must read the save (the game mounts it) and say so. (The questions: OK 0001, CANCEL 0002; after a save or a delete a
+# notice with OK 0001 is up, and A on it goes back to the list.)
+@{
+    Input = 'Pad'; Name = 'pad: player paths: save, delete, load'; New = $true
+    Enter = 'goto SAVE GAME'; EnterFocus = '23F0'
+    Cases = @(
+        @{ Short = $true; Name = 'SAVE GAME: slot 2 asks to save there'; Steps = 'step down; until up 40 state: list 23F0 row 0\s*$; step down=rx:list.23F0.row.1; step a=0001'; Focus = '0001' }
+        @{ Short = $true; Name = 'SAVE GAME: OK saves into slot 2 (GAMEDAT0001 is written)'; Steps = 'step a'; Exists = 'GAMEDAT0001'; Focus = '0001' }
+        @{ Short = $true; Name = 'SAVE GAME: the notice afterwards closes with A'; Steps = 'step a=23F0; wait 1500'; Focus = '23F0' }
+        @{ Short = $true; Name = 'DELETE GAME: slot 2 asks to delete it'; Steps = 'goto DELETE GAME; step down; until up 40 state: list 23F0 row 0\s*$; step down=rx:list.23F0.row.1; step a=0001'; Focus = '0001' }
+        @{ Short = $true; Name = 'DELETE GAME: OK deletes slot 2 (GAMEDAT0001 is gone)'; Steps = 'step a'; Missing = 'GAMEDAT0001'; Focus = '0001' }
+        @{ Short = $true; Name = 'DELETE GAME: the notice afterwards closes with A'; Steps = 'step a=23F0; wait 1500'; Focus = '23F0' }
+        @{ Short = $true; Name = 'LOAD GAME: slot 1 asks to load it'; Steps = 'goto LOAD GAME; step down; until up 40 state: list 23F0 row 0\s*$; step a=0001'; Focus = '0001' }
+        @{ Short = $true; Name = 'LOAD GAME: OK loads it (the save is read, then a notice)'; Steps = 'step a'; LogRx = 'Registered symbolic link: con:'; Focus = '0001' }
+        @{ Short = $true; Name = 'LOAD GAME: the notice closes with A, and the game goes on'; Steps = 'step a=rx:focus.(2329|23F0|02BC); wait 1500'; NotFocus = '0001' }
+    )
+}

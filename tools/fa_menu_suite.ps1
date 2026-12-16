@@ -243,6 +243,11 @@ foreach ($g in $groups) {
             while (-not $hit -and (Get-Date) -lt $end) { $logAll = @(ReadLog); $hit = ($logAll.Count -gt $before) -and (($logAll[$before..($logAll.Count - 1)] -join "`n") -match $rx); if (-not $hit) { Start-Sleep -Milliseconds 150 } }
             if (-not $hit) { $why = "no log line matching '$rx'" }
         }
+        # (Exists / Missing: what a save, load or delete really did: entries of the copy's own save folder, the test save's
+        # content folder, e.g. 'GAMEDAT0001' for slot 2; up to 8 s for the game to write it)
+        $saveDir = Join-Path (Split-Path $script:FaLog -Parent) 'B13EBABEBABEBABE\465307DA\00000001'
+        foreach ($f in @($c.Exists)) { if ($why -or -not $f) { continue }; $end = (Get-Date).AddSeconds(8); while (-not (Test-Path (Join-Path $saveDir $f)) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 250 }; if (-not (Test-Path (Join-Path $saveDir $f))) { $why = "no $f in the save folder" } }
+        foreach ($f in @($c.Missing)) { if ($why -or -not $f) { continue }; $end = (Get-Date).AddSeconds(8); while ((Test-Path (Join-Path $saveDir $f)) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 250 }; if (Test-Path (Join-Path $saveDir $f)) { $why = "$f is still in the save folder" } }
         $logAll = @(ReadLog)
         $text = if ($logAll.Count -gt $before) { $logAll[$before..($logAll.Count - 1)] -join "`n" } else { '' }
         foreach ($rx in @($c.NoLogRx)) { if (-not $why -and $rx -and $text -match $rx) { $why = "a log line matches '$rx'" } }
