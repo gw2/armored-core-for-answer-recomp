@@ -8,7 +8,8 @@
 #     runs (work\run_tests\times.txt, written by run_tests.ps1)
 #   - every test's state and time
 # It reads the files every second, opens on a screen other than the main one when there is one (the game windows are on the
-# main one), and is never made the active window (also not when it is clicked). It stays up after the run, until it is closed.
+# main one), and is never made the active window (also not when it is clicked). After the run it stays up 60 s,
+# counting down, and then closes itself.
 #
 #   run_tests_status.ps1 -StatusFile <work\run_tests\status.txt> [-Title <text>] [-Suite <the menu suite .ps1>] [-SuiteArgs "-Short" | "-Only<TAB><regex>"] [-Game ac4|acfa] [-Row 0|1]
 # With -Game it is placed once under the place that game's test window goes (see Get-Place), and never moved after.
@@ -178,6 +179,13 @@ $timer.Interval = 1000
 $timer.Add_Tick({
     try {
         $v = Get-View
+        # (after the run: 60 s from when the status file said "done", counting down, then the window closes itself)
+        $stl = @(Get-Content $StatusFile -ErrorAction SilentlyContinue)
+        if ($stl.Count -ge 2 -and $stl[1] -eq 'done') {
+            $left = [math]::Ceiling(60 - ((Get-Date) - (Get-Item $StatusFile).LastWriteTime).TotalSeconds)
+            if ($left -le 0) { $timer.Stop(); $f.Close(); return }
+            $v.Head = "$($v.Head)   (this window closes in $left s)"
+        }
         $head.Text = $v.Head; $head.ForeColor = if ($v.Fail) { $cFail } elseif ($v.Head -match 'finished') { $cPass } else { $cText }
         $allLbl.Text = $v.AllLabel; $allBar.Value = $v.Whole; $allBar.Invalidate()
         $curLbl.Text = $v.CurLabel; $curLbl.ForeColor = if ($v.Running) { $cRun } else { $cText }
