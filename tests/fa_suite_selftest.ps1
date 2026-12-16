@@ -43,6 +43,7 @@ Check 'no Mouse group runs unless asked for' (-not @($padOnly | Where-Object { $
 Check '-Mouse runs the Mouse groups' (@(Select-Groups $groups @('Mouse')).Count -eq @($groups | Where-Object Input -eq 'Mouse').Count)
 Check '-All runs every group' (@(Select-Groups $groups @('Pad', 'Mouse', 'Keyboard')).Count -eq $groups.Count)
 Check 'the Mouse groups are all still there (24)' (@($groups | Where-Object Input -eq 'Mouse').Count -eq 24)
+Check 'the suite''s own variable $inputs does not hide the known inputs (case-insensitive names): Mouse groups are left out, not refused' (& { $inputs = @('Pad'); -not (Test-InputRule @{ Input = 'Mouse'; Name = 'x'; Cases = @() }) -and @(Select-Groups @(@{ Input = 'Mouse'; Name = 'm'; Cases = @() }) $inputs).Count -eq 0 })
 Check 'a group with no Input is still picked, to be reported as refused' (@(Select-Groups @(@{ Name = 'x'; Cases = @() }) @('Pad')).Count -eq 1)
 
 # --- the map ---

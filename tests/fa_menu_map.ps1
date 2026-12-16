@@ -102,21 +102,21 @@
         # The port's own pages: rows 2410.., OK 2430, DEFAULT 2431. A change writes "[acfa] state: page '<title>' row <n> value <v>".
         Name = 'VIDEO OPTIONS'; Parent = 'SYSTEM'; From = '2401'; Arrive = '2410'
         Rows = @('2410 DISPLAY MODE', '2411 RESOLUTION', '2412 ASPECT RATIO', '2413 FIELD OF VIEW', '2414 RENDER SCALE', '2415 ANTI-ALIASING',
-                 '2416 TEXTURE FILTERING', '2417 VSYNC', '2418 FRAME RATE', '2419 VARIABLE REFRESH', '241A PERFORMANCE OVERLAY', '2430 OK', '2431 DEFAULT')
+                 '2416 TEXTURE FILTERING', '2417 VSYNC', '2418 FRAME RATE', '2419 VARIABLE REFRESH', '241A PERFORMANCE OVERLAY', '2430 OK')   # (DEFAULT is right of OK)
         Edges = @{ '2430' = 'right=2431'; '2431' = 'left=2430' }
         ValueRows = @("2413 state: page '[^']+' row 3 value", "241A state: page '[^']+' row 10 value")
         NoPress = @('2430', '2431')
     }
     @{
         Name = 'KEYBOARD / MOUSE'; Parent = 'SYSTEM'; From = '2402'; Arrive = '2410'
-        Rows = @('2410 INPUT DEVICE', '2411 MOUSE LOOK', '2412 MOUSE SPEED', '2413 VERTICAL SPEED', '2414 DEAD ZONE FIX', '2415 KEY CONFIGURATION', '2430 OK', '2431 DEFAULT')
+        Rows = @('2410 INPUT DEVICE', '2411 MOUSE LOOK', '2412 MOUSE SPEED', '2413 VERTICAL SPEED', '2414 DEAD ZONE FIX', '2415 KEY CONFIGURATION', '2430 OK')   # (DEFAULT is right of OK)
         Edges = @{ '2430' = 'right=2431'; '2431' = 'left=2430' }
         ValueRows = @("2412 state: page '[^']+' row 2 value")
         NoPress = @('2415', '2430', '2431')     # (KEY CONFIGURATION waits for a key: the keyboard's)
     }
     @{
         Name = 'NETWORK'; Parent = 'SYSTEM'; From = '2403'; Arrive = '2410'
-        Rows = @('2410 FIND MATCHES', '2411 HOST ADDRESS', '2412 THIS PC', '2430 OK', '2431 DEFAULT')
+        Rows = @('2410 FIND MATCHES', '2411 HOST ADDRESS', '2412 THIS PC', '2430 OK')   # (DEFAULT is right of OK)
         Edges = @{ '2430' = 'right=2431'; '2431' = 'left=2430' }
         ValueRows = @("2410 state: page '[^']+' row 0 value")
         NoPress = @('2411', '2430', '2431')     # (HOST ADDRESS opens the keyboard)

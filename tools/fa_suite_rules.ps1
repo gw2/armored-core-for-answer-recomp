@@ -12,7 +12,7 @@
 $script:MouseSteps = @('hover', 'click', 'right', 'wheel', 'middle', 'side', 'drag')
 $script:PadSteps = @('pause', 'goto', 'focus', 'press', 'step', 'at', 'stick', 'trigger')
 $script:AnySteps = @('wait', 'waitlog')
-$script:Inputs = @('Pad', 'Mouse', 'Keyboard')
+$script:KnownInputs = @('Pad', 'Mouse', 'Keyboard')
 
 # The input a step belongs to: Pad, Mouse, Keyboard, Any, or '' for a step the suite does not know.
 function Get-StepInput([string]$Step) {
@@ -37,7 +37,7 @@ function Test-StepInput([string]$Step, [string]$Kind) {
 # Why a whole group is refused ('' if it may run): no input, an input not known, or a step of another input.
 function Test-InputRule($Group) {
     if (-not $Group.Input) { return 'the group has no Input (Pad, Mouse or Keyboard)' }
-    if ($script:Inputs -notcontains $Group.Input) { return "the group's Input '$($Group.Input)' is not Pad, Mouse or Keyboard" }
+    if ($script:KnownInputs -notcontains $Group.Input) { return "the group's Input '$($Group.Input)' is not Pad, Mouse or Keyboard" }
     $all = @($Group.Enter, $Group.Leave) + @($Group.Cases | ForEach-Object { $_.Steps; $_.After })
     foreach ($steps in $all) {
         if (-not $steps) { continue }
@@ -48,7 +48,7 @@ function Test-InputRule($Group) {
 # The groups to run: those of the inputs asked for (a group with no or an unknown Input is kept, so that it is
 # reported as refused), then -Only and -New as before.
 function Select-Groups($Groups, [string[]]$Inputs, [string]$Only = '', [bool]$New = $false) {
-    $g = @($Groups | Where-Object { $Inputs -contains $_.Input -or $script:Inputs -notcontains $_.Input })
+    $g = @($Groups | Where-Object { $Inputs -contains $_.Input -or $script:KnownInputs -notcontains $_.Input })
     if ($New) { $g = @($g | Where-Object { $_.New }) }
     if ($Only) {
         $g = @($g | ForEach-Object {
