@@ -142,8 +142,7 @@ $area = if ($other.Count) { $other[0].WorkingArea } else { [Windows.Forms.Screen
 # (Row: Armored Core 4's window in the corner, For Answer's under it)
 $f.Location = if ($other.Count) { New-Object Drawing.Point($area.X, ($area.Y + $Row * 430)) } else { New-Object Drawing.Point(($area.Right - 780), ($area.Bottom - 420 * (1 + $Row))) }
 if (-not ('StatusWin' -as [type])) { Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class StatusWin { [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; } [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r); }' }
-# Where the window goes: right under the lowest of the game's test windows, 780 wide, down to the bottom of that screen's
-# usable area (no scroll bar). With no game window open (between tests) it stays where the game window was last seen, or,
+# Where the window goes: right under the lowest of the game's test windows, at its own size (780 x 420). With no game window open (between tests) it stays where the game window was last seen, or,
 # before any was seen, where that game's test window goes: Armored Core 4's in the left half of the main screen, For Answer's
 # in the right half. Only if that screen has no room left (under 200 pixels) does it go to the other screen. @(x, y, w, h).
 $script:testPids = @{}
@@ -173,7 +172,7 @@ function Get-Place {
     $room = $scr.Bottom - $under[1]
     if ($room -lt 200) { return $fallback }
     $x = [math]::Max($scr.X, $under[0])
-    return @($x, $under[1], [math]::Min(780, $scr.Right - $x), $room)
+    return @($x, $under[1], [math]::Min(780, $scr.Right - $x), [math]::Min(420, $room))
 }
 
 # --- the look: light text on black; labels bold; the whole run's bar blue, the current test's teal; passes green, failures red
