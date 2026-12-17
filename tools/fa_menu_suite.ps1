@@ -72,7 +72,10 @@ if ($Copies -eq 2 -and -not $Worker) {
     $checks = @($merged | Where-Object { $_ -match '^(ok|FAIL)' }).Count
     $merged + "$checks checks, $fails failed (two copies)" | Set-Content $out
     "$checks checks, $fails failed (two copies)"   # (only the total: each case was shown as it came)
-    if (-not $KeepRunning) { Nav-PadsStop }
+    # (the two copies the workers started are closed whatever -KeepRunning says: they are the workers' own, not a copy the caller gave;
+    # 2026-12-16 one was left running after a run_tests run)
+    Fa-StopTests 'a', 'b'
+    Nav-PadsStop
     exit $fails
 }
 # A worker of -Copies 2 takes its groups one at a time from the queue (Next-Group: the number of the next group, -1 when none is left).

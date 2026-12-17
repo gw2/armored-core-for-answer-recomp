@@ -452,7 +452,11 @@ function Fa-Where {
     $m = Fa-Map; $f = Fa-Focus
     if ($script:FaAt -and $m[$script:FaAt]) {
         $s = $m[$script:FaAt]
-        if (-not $s.Rows -or (Fa-RowIds $s) -contains $f -or $s.Arrive -eq $f -or ($s.Edges -and $s.Edges.ContainsKey($f))) { return $script:FaAt }
+        $mine = (Fa-RowIds $s) -contains $f -or $s.Arrive -eq $f -or ($s.Edges -and $s.Edges.ContainsKey($f))
+        # (a screen with no rows in the map, e.g. LOAD GAME's list, is taken as where the game is unless the highlight is a control of
+        # another screen: after a load the game is back at the mission menu (02C8 highlighted) while the suite still thought LOAD GAME)
+        $elsewhere = -not $mine -and @($m.Values | Where-Object { $_.Name -ne $script:FaAt -and ((Fa-RowIds $_) -contains $f -or $_.Arrive -eq $f) }).Count
+        if ($mine -or (-not $s.Rows -and -not $elsewhere)) { return $script:FaAt }
     }
     $hits = @($m.Values | Where-Object { (Fa-RowIds $_) -contains $f -or $_.Arrive -eq $f -or ($_.Edges -and $_.Edges.ContainsKey($f)) })
     if ($hits.Count -gt 1 -and $script:FaAt) {   # (the port's pages share their ids: the one next to where the game was)
