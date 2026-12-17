@@ -380,21 +380,29 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        # (after PAINT: EDIT IMAGE: its image is the first of the list here, REMOVE IMAGE the second)
+        # The test save, ...BF: EMBLEM's list (32C8, six across, "state: grid 32C8 selected <across>,<down>") holds the
+        # player's images in ten rows, REMOVE IMAGE third in the last (2,9); six rows show at a time. No emblem is set.
+        # The wheel goes a row at a time and round from the last row to the first. The group does not depend on any other.
         Input = 'Mouse'; Name = 'PAINT: EMBLEM'
         Enter = "$toAcsis; click 200,274 8000; click 200,241 5000"; EnterFocus = '32C8'
         Leave = 'hover 640,695 300; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
         Cases = @(
-            @{ Name = 'pointing at REMOVE IMAGE'; Steps = 'hover 310,172 800'; LogRx = 'grid 32C8 selected 1,0' }
-            @{ Name = 'pointing at the image'; Steps = 'hover 228,172 800'; LogRx = 'grid 32C8 selected 0,0' }
-            @{ Name = 'a click on REMOVE IMAGE, with no emblem set, says so'; Steps = 'click 310,172 3000'; LogRx = 'click on list grid 32C8'; Focus = '0001'; Shot = 'emblem_none' }
+            @{ Name = 'pointing at the second image selects it'; Steps = 'hover 310,172 800'; LogRx = 'grid 32C8 selected 1,0' }
+            @{ Name = 'pointing at the first selects it'; Steps = 'hover 228,172 800'; LogRx = 'grid 32C8 selected 0,0' }
+            @{ Name = 'pointing at the first of the second row selects it'; Steps = 'hover 228,246 800'; LogRx = 'grid 32C8 selected 0,1' }
+            @{ Name = 'the wheel moves the selection down a row'; Steps = 'hover 1240,500 300; wheel -1 800'; LogRx = 'grid 32C8 selected 0,2' }
+            @{ Name = 'the wheel goes on to the last row'; Steps = 'wheel -3 800; wheel -3 800; wheel -1 800'; LogRx = 'grid 32C8 selected 0,9'; Shot = 'emblem_last_row' }
+            @{ Name = 'the wheel goes round from the last row to the first'; Steps = 'wheel -1 800'; LogRx = 'grid 32C8 selected 0,0' }
+            @{ Name = 'and round from the first back to the last'; Steps = 'wheel 1 800'; LogRx = 'grid 32C8 selected 0,9' }
+            @{ Name = 'pointing at REMOVE IMAGE selects it'; Steps = 'hover 392,542 800'; LogRx = 'grid 32C8 selected 2,9' }
+            @{ Name = 'a click on REMOVE IMAGE, with no emblem set, says so'; Steps = 'click 392,542 3000'; LogRx = 'click on list grid 32C8'; Focus = '0001'; Shot = 'emblem_none' }
             @{ Name = 'OK closes the notice'; Steps = 'click 640,383 2500'; LogRx = 'press 0001'; Focus = '32C8' }
-            @{ Name = 'a right click closes the notice too'; Steps = 'click 310,172 3000; hover 640,695 300; right 2500'; Focus = '32C8' }
-            @{ Name = 'a click on the image makes it the emblem'; Steps = 'click 228,172 5000'; LogRx = 'click on list grid 32C8'; Focus = '1F42'; Shot = 'emblem_set' }
-            @{ Name = 'EMBLEM again: a click on REMOVE IMAGE asks'; Steps = 'click 200,241 5000; click 310,172 4000'; LogRx = 'click on list grid 32C8'; Focus = '0001'; Shot = 'emblem_remove_ask' }
+            @{ Name = 'a right click closes the notice too'; Steps = 'click 392,542 3000; hover 640,695 300; right 2500'; Focus = '32C8' }
+            @{ Name = 'a click on an image makes it the emblem'; Steps = 'click 228,172 5000'; LogRx = 'click on list grid 32C8'; Focus = '1F42'; Shot = 'emblem_set' }
+            @{ Name = 'EMBLEM again opens on the emblem (the fifth row); the wheel down to the last row, and a click on REMOVE IMAGE asks'; Steps = 'click 200,241 5000; hover 1240,500 300; wheel -3 800; wheel -2 800; click 392,542 4000'; LogRx = 'grid 32C8 selected 0,4', 'grid 32C8 selected 0,9', 'grid 32C8 selected 2,9', 'click on list grid 32C8'; Focus = '0001'; Shot = 'emblem_remove_ask' }
             @{ Name = 'remove: CANCEL under the pointer'; Steps = 'hover 745,383 600'; Focus = '0002' }
             @{ Name = 'remove: CANCEL keeps the emblem'; Steps = 'click 745,383 3000'; LogRx = 'press 0002'; Focus = '32C8' }
-            @{ Name = 'remove: OK takes the emblem off'; Steps = 'click 310,172 4000; click 535,383 5000'; LogRx = 'press 0001'; Focus = '1F42'; Shot = 'emblem_removed' }
+            @{ Name = 'remove: OK takes the emblem off'; Steps = 'click 392,542 4000; click 535,383 5000'; LogRx = 'press 0001'; Focus = '1F42'; Shot = 'emblem_removed' }
         )
     }
     @{
