@@ -40,6 +40,10 @@ param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [s
       [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [string]$MenuOnly = '', [switch]$MenuRead, [switch]$Full, [switch]$Short, [switch]$Mouse, [switch]$Keyboard,
       [ValidateRange(1, 2)][int]$Copies = 1, [string]$ServerName = 'acmp.duckdns.org', [switch]$List, [switch]$NoWindow, [switch]$Demo, [int]$DemoSeconds = 20)
 $root = Split-Path $PSScriptRoot -Parent
+# (every game copy a test starts, here or in a script started from here, inherits these: SDL does not make its window the active one when it
+# is shown or raised, so a test copy never takes the focus from the person's window. 2026-12-17: a copy did, on opening)
+$env:SDL_WINDOW_ACTIVATE_WHEN_SHOWN = '0'
+$env:SDL_WINDOW_ACTIVATE_WHEN_RAISED = '0'
 $dir = if ($env:RUN_TESTS_DIR) { $env:RUN_TESTS_DIR } else { "$root\work\run_tests" }   # (RUN_TESTS_DIR: the self-tests' runs, beside a real one)
 New-Item -ItemType Directory -Force $dir | Out-Null
 
