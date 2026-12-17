@@ -262,12 +262,12 @@ $script:FaSeed = "$script:Root\work\fa_pad_seed"
 function Fa-TestFolder([string]$Copy) { "$env:USERPROFILE\acfa_test_$Copy" }
 function Fa-PadSlot([int]$Pad) {
     $slots = @(Get-Content "$script:PadsDir\slots.txt" -ErrorAction SilentlyContinue | ForEach-Object { [int]$_ })
-    if ($Pad -lt 1 -or $Pad -gt $slots.Count -or $slots[$Pad - 1] -lt 0) { return -1 }
+    if ($Pad -lt 1 -or $Pad -gt $slots.Count -or $slots[$Pad - 1] -lt 0 -or $slots[$Pad - 1] -gt 3) { return -1 }   # (255: Windows gave the pad no slot)
     return $slots[$Pad - 1]
 }
 function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B')][string]$Spot = 'B', [string[]]$GameArgs = @(), [switch]$KeepData, [switch]$WithIntro) {   # (-KeepData: the copy's folder as the last launch left it, for a planned restart; -WithIntro: without acfa_skip_intro, the logos and the opening movie as on any start)
     $slot = Fa-PadSlot $Pad
-    if ($slot -lt 0) { throw "no copy is started without a pad of its own: pad $Pad has no slot in $script:PadsDir\slots.txt (Nav-PadsStart first)" }
+    if ($slot -lt 0 -or $slot -gt 3) { throw "no copy is started without a pad of its own: pad $Pad has no slot in $script:PadsDir\slots.txt (Nav-PadsStart first)" }
     if (@($GameArgs | Where-Object { $_ -match '^--acfa_test_pad' }).Count) { throw 'the pad is given by Fa-LaunchTest, not in -GameArgs' }
     # The copy this function started last time under this name, and no other game.
     $pidFile = "$script:Root\work\fa_test_$Copy.pid"
@@ -347,9 +347,12 @@ function Fa-PadBoot {
     if (-not (Fa-WaitFocus @('01F4', '01F5', '01F6') 20)) { return "the title menu did not come up (highlight on $(Fa-Focus))" }
     if (-not (Fa-MoveTo '01F5' (Fa-Edges @{ Rows = @('01F4', '01F5', '01F6') }))) { return "LOAD GAME could not be highlighted (on $(Fa-Focus))" }
     if (-not (Fa-Step 'a' '23F0' 15)) { return "LOAD GAME did not open the saves (highlight on $(Fa-Focus))" }
-    # The list starts on the newest save; the test save has one, in the first row.
-    $n = Fa-LogCount
-    Nav-Keys 'pad:A'
+    # The list starts on the newest save; the test save has one, in the first row. Right after it opens the list takes no press for a
+    # moment (2026-12-16: A 86 and 122 ms after it opened did nothing, 190 and 445 ms worked), so A is pressed again until the question
+    # comes (a new dialog on the list); once it is up no more A is pressed here, so a press never counts twice.
+    $asked = $false
+    for ($i = 0; $i -lt 4 -and -not $asked; $i++) { $n = Fa-LogCount; Nav-Keys 'pad:A'; $asked = Fa-WaitLog 'state: opened dialog .* \(now 2 on it\)' 1.5 $n }
+    if (-not $asked) { return 'A on the save list did not open the question (4 presses)' }
     # OK on "Load game progress.", OK on "loaded": A on each question, until the mission menu's first mission is highlighted.
     for ($i = 0; $i -lt 8; $i++) {
         if (Fa-WaitFocus @('02BC') 4) { break }

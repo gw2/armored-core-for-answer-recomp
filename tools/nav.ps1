@@ -140,7 +140,11 @@ function Nav-PadsStart([int]$Count = 2) {
     $end = (Get-Date).AddSeconds(20)
     while (-not (Test-Path "$script:PadsDir\slots.txt") -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100 }
     $slots = @(Get-Content "$script:PadsDir\slots.txt" -ErrorAction SilentlyContinue | ForEach-Object { [int]$_ })
-    if ($slots.Count -ne $Count -or $slots -contains -1) { throw "the virtual pads did not connect (slots: $slots)" }
+    # (a pad Windows gave no controller slot says 255 (XInput has four slots, 0 to 3): a copy tied to it would hear nothing)
+    if ($slots.Count -ne $Count -or @($slots | Where-Object { $_ -lt 0 -or $_ -gt 3 }).Count) {
+        Nav-PadsStop
+        throw "the virtual pads got no controller slot (slots: $slots): Windows has four, and other pads hold them"
+    }
     return $slots
 }
 function Nav-PadsStop {

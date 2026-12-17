@@ -48,5 +48,6 @@ if ($Server) {
     } catch { $fail += "the leaderboard could not be read: $_" }
 }
 Stop-Process -Id $ids -Force -ErrorAction SilentlyContinue
+Nav-PadsStop   # (fa_mp2.ps1's pads, held for the match until now: let go, so they hold no controller slot after the test)
 if ($Server) { Start-Sleep -Seconds 1; Swap-Keys 'named' 'same' }
 if ($fail) { $fail | ForEach-Object { "FAIL: $_" } } else { 'PASS: both copies on the same save reached the lobby and played the match (check the end screenshots)' }

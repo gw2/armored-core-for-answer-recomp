@@ -171,6 +171,15 @@ function Test-SkipIntro {
     return ''
 }
 
+# The virtual pads of this repository's tools (tools\pads.ps1 of For Answer), stopped after each game test of its own copies: a pad
+# left connected holds one of Windows' four controller slots, and the next test, or Armored Core 4's, then gets none. fa_mp2.ps1 and
+# fa_goto.ps1 leave theirs up on purpose, for driving the copies afterwards; they go here. Armored Core 4's pads are never touched.
+function Stop-TestPads {
+    foreach ($d in @(Get-ChildItem "$root\work" -Directory -Filter 'pads*' -ErrorAction SilentlyContinue)) { if (Test-Path "$($d.FullName)\slots.txt") { Set-Content "$($d.FullName)\quit" 'quit' } }
+    $end = (Get-Date).AddSeconds(5); $mine = "$root\tools\pads.ps1"
+    do { $left = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($mine) }); if ($left.Count) { Start-Sleep -Milliseconds 200 } } while ($left.Count -and (Get-Date) -lt $end)
+    $left | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
 # --- the status: a file the status window reads (tools\run_tests_status.ps1) ---
 $status = "$dir\status.txt"
 $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -240,6 +249,7 @@ foreach ($t in $run) {
     # (a game test leaves no copy behind: the test copies, each started with its own pad, are closed; no other game is touched)
     # (the shared copy stays up for the next test)
     if ($t.Game -and -not $t.Shared) { Get-CimInstance Win32_Process -Filter "Name='acfa.exe'" | Where-Object { $_.CommandLine -match '--acfa_test_pad=\d' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
+    if ($t.Game -and -not $t.Shared -and -not $env:RUN_TESTS_FAKE_GAME) { Stop-TestPads }   # (nor any pad of its own)
     $text = (@(Get-Content $log -ErrorAction SilentlyContinue) + @(Get-Content "$log.err" -ErrorAction SilentlyContinue)) -join "`n"
     $why = & $t.Pass $p.ExitCode $text
     $rows[$name].State = if ($why) { 'FAIL' } else { 'PASS' }
