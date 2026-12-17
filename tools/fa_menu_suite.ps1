@@ -50,10 +50,10 @@ if ($List) { foreach ($g in $groups) { "[$($g.Name)] ($($g.Input))$(if (Test-Inp
 
 # --- two copies: two workers, each its own copy and pad, taking the groups from one queue, the results put together ---
 if ($Copies -eq 2 -and -not $Worker) {
-    if ($inputs -ne 'Pad') { throw '-Copies 2 is for the Pad groups (the mouse is one)' }
+    # (the mouse and keyboard groups too: each copy has its own mouse and keyboard, --acfa_test_input, 2026-12-17)
     $slots = Nav-PadsStart 2
     $pass = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Workers', '2')
-    if ($Only) { $pass += '-Only', "`"$Only`"" }; if ($New) { $pass += '-New' }; if ($Short) { $pass += '-Short' }; if ($KeepRunning) { $pass += '-KeepRunning' }
+    if ($Only) { $pass += '-Only', "`"$Only`"" }; if ($New) { $pass += '-New' }; if ($Short) { $pass += '-Short' }; if ($KeepRunning) { $pass += '-KeepRunning' }; if ($Mouse) { $pass += '-Mouse' }; if ($Keyboard) { $pass += '-Keyboard' }; if ($All) { $pass += '-All' }
     # (the queue: the groups' numbers in the map's order, one a line; a worker takes the first under a lock, work\fa_menu_queue.lock)
     Set-Content "$root\work\fa_menu_queue.txt" @(0..($groups.Count - 1)) -Encoding ascii
     $w = @(); $seen = @{}
