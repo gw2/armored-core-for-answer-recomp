@@ -759,16 +759,17 @@ foreach ($s in $map) {
 }
 
 # --- a part changed, by pad ---
-# ASSEMBLE opens with its part list on the part the AC has (the list's second row, "grid 0000 selected 0,1"); down and A take the
-# next part, B leaves (no question: the change is kept), and ASSEMBLE opened again is on the new part, a row further down.
+# ASSEMBLE opens with its part list on the part the AC has (on the test save, ...BF: row 62 of R ARM UNIT's list, "grid 0000 selected
+# 0,62"); down and A take the next part, B leaves (no question: the change is kept), and ASSEMBLE opened again is on the new part, a
+# row further down. ACSIS takes no press for a moment after it comes back (2026-12-17: an A right away did nothing), so A waits.
 @{
     Input = 'Pad'; Name = 'pad: player paths: a part changed'; New = $true
     Enter = 'goto ASSEMBLE'
     Cases = @(
-        @{ Short = $true; Name = 'ASSEMBLE opens on the part the AC has'; Steps = 'wait 1500; step b=0384; at ACSIS; step a; wait 2500'; LogRx = '(?m)grid 0000 selected 0,1\s*$' }
-        @{ Short = $true; Name = 'down and A take the next part'; Steps = 'step down=rx:grid.0000.selected.0,2; step a; wait 2000' }
+        @{ Short = $true; Name = 'ASSEMBLE opens on the part the AC has'; Steps = 'wait 1500; step b=0384; at ACSIS; wait 1500; step a; wait 2500'; LogRx = '(?m)grid 0000 selected 0,62\s*$' }
+        @{ Short = $true; Name = 'down and A take the next part'; Steps = 'step down=rx:grid.0000.selected.0,63; step a; wait 2000' }
         @{ Short = $true; Name = 'B leaves ASSEMBLE (no question)'; Steps = 'step b=0384; at ACSIS'; Focus = '0384' }
-        @{ Short = $true; Name = 'ASSEMBLE opened again is on the new part'; Steps = 'step a; wait 2500'; LogRx = '(?m)grid 0000 selected 0,2\s*$'; NoLogRx = '(?m)grid 0000 selected 0,1\s*$' }
+        @{ Short = $true; Name = 'ASSEMBLE opened again is on the new part'; Steps = 'wait 1500; step a; wait 2500'; LogRx = '(?m)grid 0000 selected 0,63\s*$'; NoLogRx = '(?m)grid 0000 selected 0,62\s*$' }
     )
 }
 
@@ -777,7 +778,7 @@ foreach ($s in $map) {
 # gameplay"), and START asks whether to leave it, with CANCEL first; CANCEL goes on with the mission.
 @{
     Input = 'Pad'; Name = 'pad: player paths: a mission started'; New = $true
-    Enter = 'goto MISSION'; EnterFocus = '02BC'
+    Enter = 'goto MISSION; focus 02BC'; EnterFocus = '02BC'   # (goto MISSION from ACSIS or SYSTEM leaves that row highlighted: the missions are left of it)
     Cases = @(
         @{ Short = $true; Name = 'A on the first mission plays its briefing'; Steps = 'focus 02BC; step a'; LogRx = 'movie open: .*brf_' }
         @{ Short = $true; Name = 'A skips the briefing, and A on its last screen starts the mission'; Steps = 'step a; waitlog focus 0001; wait 2500; step a; waitlog picture: gameplay'; LogRx = 'picture: gameplay' }

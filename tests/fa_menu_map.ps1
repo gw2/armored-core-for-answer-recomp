@@ -31,9 +31,9 @@
     @{
         Name = 'MISSION'
         Arrive = '02BC'
-        Rows = @('02C6 ACSIS', '02C8 SYSTEM', '02C9 PARTNERSHIP')   # (PARTNERSHIP is greyed out with no partner, but the pad still highlights it)
+        Rows = @('02C6 ACSIS', '02C8 SYSTEM', '02C9 PARTNERSHIP', '02C7 FREE PLAY')   # (PARTNERSHIP is greyed out with no partner, but the pad still highlights it; FREE PLAY is there once missions are cleared, as on the test save, 2026-12-17: up on ACSIS goes round to it)
         Edges = @{ '02BC' = 'right=02C6'; '02C6' = 'left=02BC'; '02C8' = 'left=02BC' }
-        NoPress = @('02BC', '02C9')             # (the missions: "start a mission" is a player path of its own)
+        NoPress = @('02BC', '02C9', '02C7')     # (the missions: "start a mission" is a player path of its own; FREE PLAY is not in the map yet)
     }
     @{
         Name = 'ACSIS'; Parent = 'MISSION'; From = '02C6'; Arrive = '0384'
@@ -87,7 +87,7 @@
         Name = 'REGULATIONS'; Parent = 'OPTION'; From = '239A'; Arrive = '23AA'
         Rows = @('23AA REGULATION')
         ValueRows = @('23AA state: selector 23AA value')
-        Ranges = @{ '23AA' = '0|5|round' }
+        Ranges = @{ '23AA' = '0|1|stops' }   # (the test save, ...BF, 2026-12-17: two regulations, 0 and 1; right on 1 changes nothing)
     }
     @{
         Name = 'SYSTEM'; Parent = 'MISSION'; From = '02C8'; Arrive = '2328'
