@@ -71,7 +71,7 @@ if ($Demo) {
 }
 # --- the tests: name, switch, how it is run, and how its output says it passed ---
 # Pass: a script block given the exit code and the output; it returns '' when the test passed, else why not.
-$byExit = { param($code, $text) if ($code -eq 0) { '' } else { "exit code $code$(if ($text -match '(\d+) checks, (\d+) failed') { " ($($Matches[2]) of $($Matches[1]) checks failed)" })" } }
+$byExit = { param($code, $text) if ($code -eq 0) { '' } else { $m = [regex]::Matches($text, '(\d+) checks, (\d+) failed'); "exit code $code$(if ($m.Count) { $l = $m[$m.Count - 1]; " ($($l.Groups[2].Value) of $($l.Groups[1].Value) checks failed)" })" } }   # (the LAST total: a two-copy run passes each copy's own on first)
 $bothInLobby = { param($code, $text)
     $why = @()
     if ($text -notmatch 'A: in the lobby') { $why += 'A did not reach the lobby' }
