@@ -223,7 +223,6 @@ function Report([string]$group, [string]$case, [string]$why) {
 }
 
 $padRun = -not ($inputs -contains 'Mouse')
-$paintKept = $false; $designKept = $false
 $clock = [Diagnostics.Stopwatch]::StartNew()
 if ($padRun) {
     # The Pad groups: a copy of their own, with its own pad and a copy of the test save (the player's saves are never used).
@@ -237,11 +236,14 @@ if ($padRun) {
         Report 'Boot' "pad: PRESS START, LOAD GAME, the save, OK, OK ($([math]::Round($t.Elapsed.TotalSeconds, 1)) s)" ''
     } elseif (-not $env:NAV_PAD) { throw '-NoBoot: the game must be one these tools started with its own pad (NAV_PID, NAV_LOG, NAV_PAD set)' }
 } else {
-    # The mouse (asked for): the player's own save folder is used, as before; PAINT and DESIGN write their data, so it is kept and put back.
-    $paintKept = Fa-PaintBackup
-    $designKept = Fa-DesignBackup
+    # The mouse and keyboard groups (asked for): like the Pad groups, a copy of their own (Fa-LaunchTest: a fresh copy of the test save,
+    # its own pad, and its own mouse and keyboard, --acfa_test_input), never the player's saves, the real pointer or real keys. It is
+    # booted with the copy's own mouse (tools\fa_mouse_menu.ps1 -NoLaunch).
     if (-not $NoBoot) {
-        $r = & "$PSScriptRoot\fa_mouse_menu.ps1" -To menu
+        if (-not $Worker) { Nav-PadsStart 1 | Out-Null; $Worker = 1 }
+        $copy = [char](96 + $Worker)
+        try { Fa-LaunchTest -Copy $copy -Pad $Worker -Spot $(if ($Workers -eq 2 -and $Worker -eq 1) { 'A' } else { 'B' }) | Out-Null } catch { Report 'Boot' 'a copy with its own pad, mouse and keyboard' "$_" | Out-Null; $results | Set-Content $out; exit 1 }
+        $r = & "$PSScriptRoot\fa_mouse_menu.ps1" -To menu -NoLaunch
         . "$PSScriptRoot\fa_nav.ps1"
         if ("$r" -notmatch 'at the mission menu') { Report 'Boot' 'mouse only: movie, PRESS START, LOAD GAME, slot 1, OK, OK' "$r" | Out-Null; $results | Set-Content $out; $results; exit 1 }
         Report 'Boot' 'mouse only: movie, PRESS START, LOAD GAME, slot 1, OK, OK' ''
@@ -311,12 +313,6 @@ if ($script:plannedRestarts) { "planned restarts in the cases: $script:plannedRe
 $results + "$checks checks, $fails failed, $([math]::Round($clock.Elapsed.TotalMinutes, 1)) min" | Set-Content $out
 if (-not $KeepRunning) {
     if ($padRun) { Fa-StopTests ([string][char](96 + [math]::Max(1, $Worker))); if (-not $Workers -or $Workers -eq 1) { Nav-PadsStop } }
-    else {
-        Nav-Stop
-        Start-Sleep -Seconds 2
-        if ($paintKept) { if (Fa-PaintRestore) { "the paint data is as it was before the tests" } else { "the paint data could NOT be put back (the copy is in work\fa_paint_backup)" } }
-        if ($designKept) { if (Fa-DesignRestore) { "the schematic data is as it was before the tests" } else { "the schematic data could NOT be put back (the copy is in work\fa_design_backup)" } }
-        Nav-PadsStop
-    }
-} elseif ($paintKept -or $designKept) { "the game is left running: the paint and schematic data are not put back (the copies are in work\fa_paint_backup and work\fa_design_backup)" }
+    else { Fa-StopTests ([string][char](96 + [math]::Max(1, $Worker))); if (-not $Workers -or $Workers -eq 1) { Nav-PadsStop } }   # (the copy's own test save: nothing of the player's to put back)
+}
 exit $fails
