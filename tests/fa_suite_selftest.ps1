@@ -151,7 +151,10 @@ $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -List 
 Check 'run_tests -Menus runs the menu suite only, on the run''s game copy (-NoBoot -KeepRunning)' ($one.Count -eq 1 -and $one[0] -match '^menus\s+powershell -File tools\\fa_menu_suite.ps1 -NoBoot -KeepRunning\s*$') ($one -join ' | ')
 $m = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Mouse -Keyboard -Copies 2 -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Mouse -Keyboard -Copies 2 hand those to the menu suite' ($m[0] -match '-Mouse -Keyboard -Copies 2') ($m -join ' | ')
-$o = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Online -SameSave -List | Where-Object { $_ -notmatch '^menu suite:' })
+$sh = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Short -List)
+Check 'run_tests -Short plays the short suite whatever the automatic pick says' (($sh -match '^menus\s.*-Short\s*$').Count -eq 1 -and ($sh -contains 'menu suite: Short (asked for with -Short)')) ($sh -join ' | ')
+$both = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Short -Full -List 2>&1) -join ' '
+Check 'run_tests -Short -Full is refused' ($both -match 'give -Short or -Full, not both') $both$o = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Online -SameSave -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'the online tests go to acmp.duckdns.org' (@($o | Where-Object { $_ -match 'online' -and $_ -match '-Server acmp\.duckdns\.org' }).Count -eq 2) ($o -join ' | ')
 $x = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -All -Only '^(tunnel|https)$' -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Only picks by name' ($x.Count -eq 2) ($x -join ' | ')

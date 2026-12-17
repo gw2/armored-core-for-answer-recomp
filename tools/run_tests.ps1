@@ -25,6 +25,7 @@
 #     -Full       the whole menu suite. Without it -Menus plays the short suite, unless this branch changes menu files vs main,
 #                 no Full run has passed in 7 days, or the mouse / keyboard groups are asked for (tools\menu_scope.ps1 says
 #                 exactly when); the output, the status window and results.txt say Short or Full and why
+#     -Short      the short menu suite, whatever the automatic pick above says (not with -Full)
 #     -Only <regex>   of the tests picked, only those whose name matches
 #     -Mouse, -Keyboard   the menu suite's mouse / keyboard groups too (off unless asked for: they move the real mouse,
 #                 press real keys)
@@ -35,7 +36,7 @@
 # Every game copy these tests start listens to a virtual pad of its own (tools\pads.ps1), plays from copies of the
 # saves, writes its own log and is muted. The online tests go through the matchmaking server only.
 param([switch]$SelfTest, [switch]$OwnPad, [switch]$Menus, [switch]$SkipIntro, [switch]$Fuzz, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Tunnel,
-      [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [string]$MenuOnly = '', [switch]$MenuRead, [switch]$Full, [switch]$Mouse, [switch]$Keyboard,
+      [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [string]$MenuOnly = '', [switch]$MenuRead, [switch]$Full, [switch]$Short, [switch]$Mouse, [switch]$Keyboard,
       [ValidateRange(1, 2)][int]$Copies = 1, [string]$ServerName = 'acmp.duckdns.org', [switch]$List, [switch]$NoWindow, [switch]$Demo, [int]$DemoSeconds = 20)
 $root = Split-Path $PSScriptRoot -Parent
 $dir = if ($env:RUN_TESTS_DIR) { $env:RUN_TESTS_DIR } else { "$root\work\run_tests" }   # (RUN_TESTS_DIR: the self-tests' runs, beside a real one)
@@ -116,6 +117,10 @@ if ($menusRun) {
     $ch = if ($env:RUN_TESTS_CHANGED) { @{ Files = @(($env:RUN_TESTS_CHANGED -split '\|') | Where-Object { $_ -and $_ -ne '-' }); Error = '' } } else { Get-BranchChanges $root }
     $now = if ($env:RUN_TESTS_NOW) { [datetime]::ParseExact($env:RUN_TESTS_NOW, 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture) } else { Get-Date }
     $script:menuScope = Get-MenuScope -FullAsked:$Full -OtherInputs (@(if ($Mouse) { 'mouse' }; if ($Keyboard) { 'keyboard' }) -join ' and ') -Changed $ch.Files -ChangeError $ch.Error -Patterns $menuPaths -Runs @(Read-FullRuns $script:fullRuns) -Now $now
+    if ($Short) {   # (-Short: the short suite, asked for: it overrides the automatic pick)
+        if ($Full) { throw 'give -Short or -Full, not both' }
+        $script:menuScope = @{ Scope = 'Short'; Why = 'asked for with -Short' }
+    }
     # (-MenuOnly / -MenuRead: the cases asked for, neither Short nor Full, and never recorded as a Full run)
     $script:suitePick = @()
     if ($MenuRead) { $script:suitePick += '-CasesFile', "$root\tests\fa_menu_read.ps1" }
