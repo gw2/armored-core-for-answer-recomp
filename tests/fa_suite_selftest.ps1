@@ -237,7 +237,7 @@ Remove-Item $fd -Recurse -Force -ErrorAction SilentlyContinue
 
 # --- windows are placed once ---
 $calls = @(Select-String "$root\tools\*.ps1" -Pattern '\bFa-PlaceTest\b' | Where-Object { $_.Line -notmatch '^\s*#|function Fa-PlaceTest' })
-Check 'a test copy''s window is placed in one place only: when Fa-LaunchTest starts it' ($calls.Count -eq 1 -and $calls[0].Filename -eq 'fa_nav.ps1') (($calls | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')
+Check 'a test copy''s window is placed only when it is started: by Fa-LaunchTest, and the two copies of fa_mp2 (A and B)' ($calls.Count -eq 2 -and @($calls | Where-Object { $_.Filename -eq 'fa_nav.ps1' }).Count -eq 1 -and @($calls | Where-Object { $_.Filename -eq 'fa_mp2.ps1' }).Count -eq 1)(($calls | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')
 $sb = @(Select-String "$root\tools\run_tests_status.ps1" -Pattern 'SetBounds|SetWindowPos|\.Location\s*=' | Where-Object { $_.Line -notmatch '^\s*#' })
 Check 'the status window is placed once, before it is shown, and never moved (no placing in its timer)' ($sb.Count -eq 2 -and -not ((Get-Content "$root\tools\run_tests_status.ps1" -Raw) -match '(?s)Add_Tick\(\{[^}]*SetBounds')) (($sb | ForEach-Object { "$($_.LineNumber): $($_.Line.Trim())" }) -join ' | ')
 

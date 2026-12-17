@@ -207,7 +207,7 @@ if ($padRun) {
     if (-not $NoBoot) {
         if (-not $Worker) { Nav-PadsStart 1 | Out-Null; $Worker = 1 }
         $copy = [char](96 + $Worker)
-        try { Fa-LaunchTest -Copy $copy -Pad $Worker -Index ($Worker - 1) | Out-Null } catch { Report 'Boot' 'a copy with a pad of its own' "$_" | Out-Null; $results | Set-Content $out; exit 1 }
+        try { Fa-LaunchTest -Copy $copy -Pad $Worker -Spot $(if ($Workers -eq 2 -and $Worker -eq 1) { 'A' } else { 'B' }) | Out-Null } catch { Report 'Boot' 'a copy with a pad of its own' "$_" | Out-Null; $results | Set-Content $out; exit 1 }
         $t = [Diagnostics.Stopwatch]::StartNew()
         $r = Fa-PadBoot
         if ($r -ne 'at the mission menu') { Report 'Boot' 'pad: PRESS START, LOAD GAME, the save, OK, OK' $r | Out-Null; Nav-Shot "fa_suite_boot_$copy" | Out-Null; $results | Set-Content $out; if (-not $KeepRunning) { Fa-StopTests $copy }; exit 1 }

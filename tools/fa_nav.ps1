@@ -254,10 +254,10 @@ function Fa-PadTrigger([string]$Which, [int]$Ms = 300) {
 
 # --- test copies, each tied to its own virtual pad (2026-12-15: every test run does it this way) -----------------------
 # Fa-LaunchTest starts one copy of the game for a test: its own player folder (a fresh copy of the test save,
-# work\fa_pad_seed), its own log, muted, windowed and placed in the right half of the main screen (two: one above the other), and
+# work\fa_pad_seed), its own log, muted, windowed (1152x648) and placed in the test layout's For Answer row (Fa-PlaceTest), and
 # listening to ONE controller only: the pad of tools\pads.ps1 it is given (--acfa_test_pad). It refuses to start a
 # copy without such a pad. It sets NAV_PID, NAV_LOG and NAV_PAD, so every helper here drives that copy with that pad.
-#   Fa-LaunchTest -Copy a -Pad 1 [-Index 0] [-GameArgs ...]      (Pad: the number of the pad in work\pads\slots.txt)
+#   Fa-LaunchTest -Copy a -Pad 1 [-Spot B] [-GameArgs ...]      (Pad: the number of the pad in work\pads\slots.txt; Spot: A or B, Fa-PlaceTest)
 $script:FaSeed = "$script:Root\work\fa_pad_seed"
 function Fa-TestFolder([string]$Copy) { "$env:USERPROFILE\acfa_test_$Copy" }
 function Fa-PadSlot([int]$Pad) {
@@ -265,7 +265,7 @@ function Fa-PadSlot([int]$Pad) {
     if ($Pad -lt 1 -or $Pad -gt $slots.Count -or $slots[$Pad - 1] -lt 0) { return -1 }
     return $slots[$Pad - 1]
 }
-function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [int]$Index = 0, [string[]]$GameArgs = @(), [switch]$KeepData, [switch]$WithIntro) {   # (-KeepData: the copy's folder as the last launch left it, for a planned restart; -WithIntro: without acfa_skip_intro, the logos and the opening movie as on any start)
+function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B')][string]$Spot = 'B', [string[]]$GameArgs = @(), [switch]$KeepData, [switch]$WithIntro) {   # (-KeepData: the copy's folder as the last launch left it, for a planned restart; -WithIntro: without acfa_skip_intro, the logos and the opening movie as on any start)
     $slot = Fa-PadSlot $Pad
     if ($slot -lt 0) { throw "no copy is started without a pad of its own: pad $Pad has no slot in $script:PadsDir\slots.txt (Nav-PadsStart first)" }
     if (@($GameArgs | Where-Object { $_ -match '^--acfa_test_pad' }).Count) { throw 'the pad is given by Fa-LaunchTest, not in -GameArgs' }
@@ -297,12 +297,22 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [int]$Index = 0, [str
     Set-Content $pidFile $p.Id
     Nav-Mute $p.Id
     $env:NAV_PID = "$($p.Id)"; $env:NAV_LOG = $log; $env:NAV_PAD = "$Pad"; $script:FaLog = $log; $script:FaAt = ''
-    Fa-PlaceTest $p.Id $Index
+    Fa-PlaceTest $p.Id $Spot
     return $p
 }
-# Puts a test copy's window in the right half of the main (left) screen, the copies one above the other by Index
-# (Armored Core 4's test window has the left half), without making it the active window and without the mouse.
-function Fa-PlaceTest([int]$Id, [int]$Index = 0) {
+# The test layout (2026-12-16), by the windows' visible frames (without Windows' invisible resize borders), edge to edge: Armored Core 4's
+# row at the very top of the main screen, For Answer's right under it, from y 680. Every test copy is 1152x648 (game area), 1154x680
+# visible: A at x 0..1154, B at 1154..2308, the status window from 2308 (tools\run_tests_status.ps1). A one-copy test is the same row
+# without A: its copy in B's place. Placed once, without making it the active window and without the mouse; nothing moves it afterwards.
+$script:FaRowTop = 680
+$script:FaSpotLeft = @{ A = 0; B = 1154 }
+if (-not ('FaFrame' -as [type])) {
+Add-Type -MemberDefinition '[StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rt, B; }
+[DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out R r, int size);
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);' -Name FaFrame -Namespace FaNative
+}
+function Fa-PlaceTest([int]$Id, [ValidateSet('A', 'B')][string]$Spot = 'B') {
     Add-Type -AssemblyName System.Windows.Forms
     $end = (Get-Date).AddSeconds(30); $h = [IntPtr]::Zero
     while ((Get-Date) -lt $end) {
@@ -312,11 +322,12 @@ function Fa-PlaceTest([int]$Id, [int]$Index = 0) {
         Start-Sleep -Milliseconds 200
     }
     if ($h -eq [IntPtr]::Zero) { return }
-    $area = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-    $r = New-Object Drv+RECT; [Drv]::GetWindowRect($h, [ref]$r) | Out-Null
-    $x = $area.X + [int]($area.Width / 2)
-    $y = $area.Y + [math]::Min($Index * ($r.B - $r.T), [math]::Max(0, $area.Height - ($r.B - $r.T)))
-    [Drv]::SetWindowPos($h, [IntPtr]::Zero, $x, $y, 0, 0, 0x15) | Out-Null   # (place only: no size, no z-order, not activated)
+    $main = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $w = New-Object FaNative.FaFrame+R; [void][FaNative.FaFrame]::GetWindowRect($h, [ref]$w)
+    $v = New-Object FaNative.FaFrame+R
+    if ([FaNative.FaFrame]::DwmGetWindowAttribute($h, 9, [ref]$v, 16) -ne 0) { $v = $w }   # (9: the visible frame)
+    $x = $main.X + $script:FaSpotLeft[$Spot] - ($v.L - $w.L); $y = $main.Y + $script:FaRowTop - ($v.T - $w.T)
+    [void][FaNative.FaFrame]::SetWindowPos($h, [IntPtr]::Zero, $x, $y, 0, 0, 0x15)   # (place only: no size, no z-order, not activated)
 }
 # Closes the test copies Fa-LaunchTest started (only those).
 function Fa-StopTests([string[]]$Copies = @()) {   # (-Copies a, b: only those; none: every one)

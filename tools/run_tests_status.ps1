@@ -143,16 +143,16 @@ $area = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 # (Row: Armored Core 4's window in the corner, For Answer's under it)
 $f.Location = New-Object Drawing.Point(($area.Right - 780), ($area.Bottom - 420 * (1 + $Row)))
 if (-not ('StatusWin' -as [type])) { Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class StatusWin { [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; } [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r); }' }
-# Where the window goes, once, when it opens, and never again (it does not follow anything): 420 pixels tall, right under
-# the place its game's test window is put: Armored Core 4's at the top of the left half of the main screen (its window is
-# 759 tall), For Answer's at the top of the right half (687 tall). Without -Game, or with no room there: the bottom right corner of the main screen.
+# Where the window goes, once, when it opens, and never again (it does not follow anything): right of the test copies' row (two 1152x648
+# copies, visible 0..1154 and 1154..2308, one copy in B's place), its visible left edge at 2308: Armored Core 4's row at the very top of the
+# main screen, For Answer's right under it, from y 680 (tools\fa_nav.ps1, Fa-PlaceTest). The form's invisible left border, 7 px, is left of
+# that, so the visible edges meet (the top has none). Without -Game: the main screen's bottom right corner (never another screen).
 function Get-Place {
     $fallback = @(($area.Right - 780), ($area.Bottom - 420 * (1 + $Row)), 780, 420)
     if (-not $Game) { return $fallback }
     $main = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-    $under = if ($Game -eq 'acfa') { @(($main.X + [int]($main.Width / 2)), ($main.Y + 687)) } else { @($main.X, ($main.Y + 759)) }
-    if ($main.Bottom - $under[1] -lt 420) { return $fallback }
-    return @($under[0], $under[1], 780, 420)
+    if ($Game -ne 'acfa') { return @(($main.X + 2308 - 7), $main.Y, 780, 420) }
+    return @(($main.X + 2308 - 7), ($main.Y + 680), 780, 420)
 }
 if ($Once) { $v = Get-View; $v.Lines; "whole $($v.Whole)"; "part $($v.Part)"; "place $((Get-Place) -join ',')"; return }
 

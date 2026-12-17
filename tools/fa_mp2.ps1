@@ -21,7 +21,7 @@
 #   ... -Mouse                  the old way, with the mouse, for tests of the mouse: do not touch it meanwhile
 #
 # Logs: A acfa\run.log, B %USERPROFILE%\acfa_prof_b\b.log. The windows are
-# 1280x720, side by side, and need not be in front. To drive one copy
+# 1152x648 (game area), A and B in the test layout's For Answer row (Fa-PlaceTest), and need not be in front. To drive one copy
 # afterwards: $env:NAV_PID / $env:NAV_LOG (printed at the end), then dot-source
 # tools\fa_nav.ps1.
 param([switch]$NoDrive, [switch]$Lan, [switch]$PilotNames, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [string]$LoadOnly = '', [switch]$SameId, [switch]$Ask, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [int]$JoinWait = 30, [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
@@ -111,7 +111,7 @@ if (-not (Test-Path "$profB\B13EBABEBABEBABF")) {
     Copy-Item "$saved\B13EBABEBABEBABE" "$profB\B13EBABEBABEBABF" -Recurse
 }
 Remove-Item "$root\acfa\run.log", "$profB\b.log", "$profB\acfa.toml" -ErrorAction SilentlyContinue
-$common = @('--fullscreen=false', '--window_width=1280', '--window_height=720', '--acfa_log_net=true', '--acfa_log_state=true',
+$common = @('--fullscreen=false', '--window_width=1152', '--window_height=648', '--acfa_log_net=true', '--acfa_log_state=true',
             '--acfa_log_mouse_menu=true', '--acfa_skip_intro=true') + $GameArgs
 $peers = if ($Lan) { @() } else { @('--acfa_net_peers=127.0.0.2,127.0.0.3') }
 $ipA = if ($Lan) { '10.250.0.1' } else { '127.0.0.2' }; $ipB = if ($Lan) { '10.250.0.2' } else { '127.0.0.3' }
@@ -157,7 +157,7 @@ if (-not (Select-String -LiteralPath "$root\acfa\run.log" -SimpleMatch "player d
 "A pid $($a.Id) log $root\acfa\run.log"
 "B pid $($b.Id) log $profB\b.log"
 Set-Content "$root\work\mp2_pids.txt" $a.Id, $b.Id -ErrorAction SilentlyContinue
-Nav-SideBySide $a.Id, $b.Id   # (A on the left, B on the right)
+. "$PSScriptRoot\fa_nav.ps1"; Fa-PlaceTest $a.Id 'A'; Fa-PlaceTest $b.Id 'B'   # (A on the left, B right of it: the test layout's For Answer row)
 Nav-Mute $a.Id, $b.Id
 if ($NoDrive) { return }
 function Use-Copy([string]$which) {
