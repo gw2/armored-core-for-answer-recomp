@@ -2,7 +2,7 @@
 # two copies through ONLINE and the matchmaking server (tools\fa_mp2.ps1 -Online -Server: real menus, a virtual pad each, B joins
 # A's listed room), and one of the security scripts of tests\tunnel at the same time.
 #
-#   powershell -File tests\fa_security_test.ps1 -Kind strangers|damage|replay|relay [-Server acmp.duckdns.org] [-UdpPort 8444]
+#   powershell -File tests\fa_security_test.ps1 -Kind strangers|damage|replay|relay [-Server acmp.duckdns.org] [-UdpPort 443]   (the port of the server's address: where the copies send their UDP)
 #
 #   strangers  both in the lobby; tests\tunnel\strangers.py sends A (the host) for 20 s everything a stranger on the internet could,
 #              without the keys. Both must still be in the lobby afterwards, and A must have answered nothing but HELLOs.
@@ -15,7 +15,7 @@
 # Prints each check and "n checks, n failed" (work\fa_security_<kind>.txt); the exit code is the number of failures.
 #   ... -Count   prints how many checks it makes, and runs nothing (tools\run_tests.ps1 counts every total before a run)
 param([Parameter(Mandatory)][ValidateSet('strangers', 'damage', 'replay', 'relay')][string]$Kind, [string]$Server = 'acmp.duckdns.org',
-      [int]$UdpPort = 8444, [int]$MatchMinutes = 8, [switch]$Count)
+      [int]$UdpPort = 443, [int]$MatchMinutes = 8, [switch]$Count)
 $Declared = @{ strangers = 5; damage = 7; replay = 7; relay = 5 }[$Kind]
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent

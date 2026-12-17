@@ -360,6 +360,7 @@ void Core::OnData(Session& from, const uint8_t* p, size_t size, uint64_t now) {
   if (!IsGamePort(from_port) || !IsGamePort(to_port)) return;
   if (hosting_ ? source != from.address : source == address_ || !IsAddress(source)) return;
   if (!hosting_ && source != from.address && ByAddress(source) != sessions_.end()) return;  // another host's address
+  if (!hosting_) from.data_heard = now;  // (an answer: its search is not sent to it again)
   if (to == kBroadcast) {
     if (hosting_) {  // a search
       if (((p[kBody] & kPartnerFlag) != 0) != partner_) return;  // for a room of the other kind
@@ -472,6 +473,12 @@ void Core::Tick(uint64_t now) {
     if (now - it->second.told_names > kAliveMs) TellNames(it->first, it->second, now);  // (a lost one is made good)
     ++it;
   }
+  // (a player's: the latest search again, to the hosts that have not answered it; see kSearchAgainMs)
+  if (!hosting_ && !search_.empty() && now - search_at_ < kSearchAgainForMs && now - search_again_ >= kSearchAgainMs) {
+    search_again_ = now;
+    for (auto& [secret, s] : sessions_)
+      if (s.data_heard < search_at_ && std::find(hosts_.begin(), hosts_.end(), s.at) != hosts_.end()) Tell(secret, s, search_, now);
+  }
   for (auto it = calls_.begin(); it != calls_.end();) {
     if (now - it->second.wanted > kSearchMs) {
       it = calls_.erase(it);
@@ -549,6 +556,8 @@ void Core::SendData(uint16_t from_port, uint32_t to, uint16_t to_port, const uin
     for (auto& [secret, s] : sessions_)
       if (hosting_ || std::find(hosts_.begin(), hosts_.end(), s.at) != hosts_.end()) Tell(secret, s, d, now);
     if (hosting_) return;
+    search_ = d;
+    search_at_ = search_again_ = now;
     SetHosts(std::vector<Endpoint>(hosts_), now);  // (calls those that did not answer, or are gone, again)
     for (auto& [at, call] : calls_) {
       call.wanted = now;

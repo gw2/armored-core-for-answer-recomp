@@ -574,6 +574,39 @@ void BadShares() {
 
 }  // namespace
 
+// The game sends a search once: one lost or refused on the way, and its player saw "No rooms found". The search is sent again to a host
+// that has not answered it, and no more once the host has.
+int SearchesAt(Copy& host) {
+  int n = 0;
+  Packet p;
+  while (host->Receive(5003, &p)) n += p.data.size() == 12;
+  return n;
+}
+void LostSearch() {
+  Net net;
+  Copy host(net, kHostAt, true), a(net, kAt1, false);
+  Connect(net, a);
+  SearchesAt(host);
+  bool drop = true;  // (the search itself, the first datagram from the player after it)
+  net.middle = [&](Datagram& d) {
+    if (drop && d.from == kAt1) {
+      drop = false;
+      return false;
+    }
+    return true;
+  };
+  Search(net, a);
+  net.Run(1000);
+  CHECK(!drop && SearchesAt(host) >= 1);
+  net.middle = nullptr;
+  Search(net, a);
+  net.Deliver();
+  CHECK(SearchesAt(host) == 1);
+  host->SendData(5003, a->address(), 5003, reinterpret_cast<const uint8_t*>("room"), 4, net.now);  // (the host's answer)
+  net.Run(3000);
+  CHECK(SearchesAt(host) == 0);
+}
+
 int main() {
   const struct {
     const char* name;
@@ -581,7 +614,8 @@ int main() {
   } tests[] = {{"search and play", SearchAndPlay}, {"lossy network", LossyNetwork}, {"host started again", HostStartedAgain},
                {"strangers", Strangers}, {"another player's game", AnotherPlayersGame}, {"limits", Limits}, {"other kinds", OtherKinds},
                {"roaming", Roaming}, {"noise", Noise}, {"crypto", Crypto}, {"nothing to read", NothingToRead},
-               {"tampering", Tampering}, {"forgery", Forgery}, {"man in the middle", ManInTheMiddle}, {"bad shares", BadShares}};
+               {"tampering", Tampering}, {"forgery", Forgery}, {"man in the middle", ManInTheMiddle}, {"bad shares", BadShares},
+               {"a lost search is sent again", LostSearch}};
   for (const auto& t : tests) {
     const int before = g_failed;
     t.run();

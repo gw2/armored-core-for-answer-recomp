@@ -87,6 +87,10 @@ constexpr uint64_t kQuietMs = 30000;       // without a word for this long, a se
 constexpr uint64_t kAliveMs = 5000;        // how often a session that has nothing to say says so
 constexpr uint64_t kRetryMs = 400;         // a HELLO or JOIN without an answer
 constexpr uint64_t kSearchMs = 10000;      // a host that does not answer is tried for this long after the game's last search
+// The game sends a search once (twice, 10 ms apart) and shows "No rooms found" if no answer comes: one lost, changed or replayed datagram
+// either way (refused, sealed) was enough. So a player's copy sends its latest search again to every host it has a session with that has
+// not answered since, this often, for this long.
+constexpr uint64_t kSearchAgainMs = 250, kSearchAgainForMs = 2000;
 constexpr uint64_t kCookieMs = 10000;      // a cookie is good for one to two of these
 
 class Core {
@@ -145,6 +149,7 @@ class Core {
     Nonce nonce{};
     uint32_t address = 0;   // of the copy at the other end
     uint64_t heard = 0, told = 0, told_names = 0;
+    uint64_t data_heard = 0;                    // (a player's) the last of the game's own datagrams from this host
     uint64_t second = 0;    // the second being counted, and the datagrams in it
     uint32_t count = 0;
     uint32_t pilots = 0;
@@ -210,6 +215,8 @@ class Core {
   std::map<Secret, Session> sessions_;
   std::map<Endpoint, Call> calls_;
   std::vector<Endpoint> hosts_;
+  std::vector<uint8_t> search_;  // (a player's) the game's latest search, and when it was sent and last sent again
+  uint64_t search_at_ = 0, search_again_ = 0;
   Endpoint hub_{};  // the host this copy joined
   std::map<uint16_t, std::deque<Packet>> waiting_;
 };
