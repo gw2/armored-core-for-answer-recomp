@@ -336,9 +336,9 @@ $leftArrow = 476; $rightArrow = 1058
             @{ Name = 'pieces: "<<" turns it back'; Steps = 'click 899,150 1500'; LogRx = 'previous page'; Shot = 'image_pieces_back' }
             @{ Name = 'pieces: a right click leaves them'; Steps = 'hover 640,695 300; right 2500'; Focus = '2EFE' }
             @{ Name = 'pieces: a click on one puts it on the picture'; Steps = 'click 566,266 4000; click 968,229 4000'; LogRx = 'click on list grid 2F08', 'piece at 0,0 size 32,32 turned 0 colour 0'; Shot = 'image_piece' }
-            @{ Name = 'piece: a drag moves it'; Steps = 'drag 500,300 628,364 1000'; LogRx = 'piece at 64,32 size 32,32'; Shot = 'image_piece_moved' }
-            @{ Name = 'piece: the wheel makes it smaller'; Steps = 'wheel -8 1000'; LogRx = 'piece at 64,32 size 24,24' }
-            @{ Name = 'piece: the wheel makes it bigger'; Steps = 'wheel 2 1000'; LogRx = 'piece at 64,32 size 26,26' }
+            @{ Name = 'piece: a drag moves it'; Steps = 'drag 500,300 630,370 1000'; LogRx = 'piece at 65,35 size 32,32'; Shot = 'image_piece_moved' }   # (130,70: whole pixels in the 1152x648 test window, 0.9 of the menu space)
+            @{ Name = 'piece: the wheel makes it smaller'; Steps = 'wheel -8 1000'; LogRx = 'piece at 65,35 size 24,24' }
+            @{ Name = 'piece: the wheel makes it bigger'; Steps = 'wheel 2 1000'; LogRx = 'piece at 65,35 size 26,26' }
             @{ Name = 'piece: a click on a colour takes it'; Steps = 'click 957,570 2000'; LogRx = 'colour 2 \(2 steps\)', 'size 26,26 turned 0 colour 2'; Shot = 'image_piece_red' }
             @{ Name = 'piece: a click on the last colour'; Steps = 'click 1171,570 2500'; LogRx = 'turned 0 colour 7' }
             @{ Name = 'piece: a click on the first colour'; Steps = 'click 871,570 3000'; LogRx = 'turned 0 colour 0' }
@@ -448,38 +448,39 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        # DESIGN: the list of schematics (1388; the five the game comes with under ALL, four shown), the row of
-        # folders over it ("state: design folder tab N", 0 ALL to 8 ENEMY), a schematic's sheet (the SWITCH hint,
-        # the middle button), its menu (138E OVERWRITE, 1389 LOAD, 138B DELETE, 138C PROPERTY) and FILE SETTINGS
-        # (1398 AC NAME, 1399 CATEGORY "state: selector 1399 value N", 139B OK, 139C CANCEL). The group makes a
-        # schematic in USER 01, renames it, moves it to USER 02, overwrites and deletes it; the suite puts the
-        # player's schematic data back afterwards. NOT tested: LOAD answered with OK (it would change the AC).
+        # DESIGN: the list of schematics (1388), the row of folders over it ("state: design folder tab N", 0 ALL, 1 to 5
+        # USER 01 to 05, 6 TRADE, 7 COMPANY, 8 ENEMY), a schematic's sheet (the SWITCH hint, the middle button), its menu
+        # (138E OVERWRITE, 1389 LOAD, 138B DELETE, 138C PROPERTY) and FILE SETTINGS (1398 AC NAME, 1399 CATEGORY
+        # "state: selector 1399 value N", 0 for USER 01, 139B OK, 139C CANCEL).
+        # The test save, ...BF: DESIGN opens on USER 01, which holds the player's own schematic "Strayed" (Heero) and then
+        # NEW DESIGN; USER 02 to USER 05 hold only NEW DESIGN; TRADE is empty. The group makes a schematic in USER 02,
+        # renames it, moves it to USER 03, overwrites and deletes it; the suite puts the player's schematic data back
+        # afterwards. NOT tested: OVERWRITE, DELETE and LOAD answered with OK on the player's own schematic (they would
+        # change it or the AC); those answers are tested on the schematic the group makes.
         Input = 'Mouse'; Name = 'DESIGN'
         Enter = "$toAcsis; click 200,368 8000"; EnterFocus = '1388'
         Leave = 'hover 640,695 300; right 6000; right 5000'; LeaveFocus = '02C6'
         Cases = @(
-            @{ Name = 'pointing at the second schematic selects it'; Steps = 'hover 640,341 800'; LogRx = 'grid 1388 selected 0,1' }
-            @{ Name = 'pointing at the third selects it'; Steps = 'hover 640,450 800'; LogRx = 'grid 1388 selected 0,2'; Shot = 'design_list' }
-            @{ Name = 'pointing at the last one shown leaves the list alone (it would scroll on)'; Steps = 'hover 640,558 800'; NoLogRx = 'list grid 1388 by' }
-            @{ Name = 'pointing at the first selects it'; Steps = 'hover 640,233 800'; LogRx = 'grid 1388 selected 0,0' }
+            @{ Name = 'pointing at NEW DESIGN (the second row of USER 01) selects it'; Steps = 'hover 640,341 800'; LogRx = 'grid 1388 selected 0,1' }
+            @{ Name = 'pointing under the last row leaves the list alone'; Steps = 'hover 640,450 800'; NoLogRx = 'grid 1388 selected', 'list grid 1388 by'; Shot = 'design_list' }
+            @{ Name = 'pointing at the first (the player''s schematic) selects it'; Steps = 'hover 640,233 800'; LogRx = 'grid 1388 selected 0,0' }
             @{ Name = 'the wheel moves the selection down a row'; Steps = 'hover 1240,400 300; wheel -1 700'; LogRx = 'wheel, list grid 1388 by 0,1', 'grid 1388 selected 0,1' }
-            @{ Name = 'the wheel goes on to the last schematic'; Steps = 'wheel -1 600; wheel -1 600; wheel -1 700'; LogRx = 'grid 1388 selected 0,4'; Shot = 'design_list_end' }
-            @{ Name = 'the wheel stops at the end of the list (the highlight does not go to the tabs)'; Steps = 'wheel -1 700'; NoLogRx = 'wheel, list grid', 'focus 0097'; Focus = '1388' }
-            @{ Name = 'the wheel goes back up to the first'; Steps = 'wheel 1 600; wheel 1 600; wheel 1 600; wheel 1 700'; LogRx = 'grid 1388 selected 0,0' }
+            @{ Name = 'the wheel stops at the end of the list (the highlight does not go to the tabs)'; Steps = 'wheel -1 700'; NoLogRx = 'wheel, list grid', 'focus 0097'; Focus = '1388'; Shot = 'design_list_end' }
+            @{ Name = 'the wheel goes back up to the first'; Steps = 'wheel 1 700'; LogRx = 'wheel, list grid 1388 by 0,-1', 'grid 1388 selected 0,0' }
             @{ Name = 'the wheel stops at the top of the list'; Steps = 'wheel 1 700'; NoLogRx = 'wheel, list grid', 'focus 0097'; Focus = '1388' }
             @{ Name = 'a click on SWITCH shows the schematic''s sheet'; Steps = 'click 1000,58 2500'; LogRx = 'click on SWITCH \(Y\)', 'key 5803 given'; Focus = '0000'; Shot = 'design_sheet' }
             @{ Name = 'a click on the sheet goes back to the list'; Steps = 'click 600,400 2500'; LogRx = "click on the schematic's sheet", 'key 5803 given'; Focus = '1388' }
             @{ Name = 'the middle button shows the sheet too'; Steps = 'hover 1240,400 300; middle 2500'; LogRx = 'key 5803 given'; Focus = '0000' }
             @{ Name = 'and the middle button goes back'; Steps = 'middle 2500'; LogRx = 'key 5803 given'; Focus = '1388' }
-            @{ Name = 'a click on a schematic opens its menu'; Steps = 'click 640,233 2500'; LogRx = 'click on list grid 1388', 'opened dialog'; Shot = 'design_menu' }
+            @{ Name = 'a click on the player''s schematic opens its menu'; Steps = 'hover 640,233 800; click 640,233 2500'; LogRx = 'click on list grid 1388', 'opened dialog'; Shot = 'design_menu' }
         ) + @(Hovers @('menu: LOAD', '1389', 640, 327, 'menu: DELETE', '138B', 640, 380, 'menu: PROPERTY', '138C', 640, 433, 'menu: OVERWRITE', '138E', 640, 274)) + @(
             @{ Name = 'menu: the wheel moves the highlight down'; Steps = 'hover 640,695 300; wheel -1 700'; Focus = '1389' }
-            @{ Name = 'menu: OVERWRITE on one of the game''s own schematics says it cannot'; Steps = 'click 640,274 2500'; LogRx = 'press 138E'; Focus = '0001'; Shot = 'design_own_overwrite'
-               After = 'click 640,383 2500'; AfterFocus = '138E' }
-            @{ Name = 'menu: DELETE on it says it cannot'; Steps = 'click 640,380 2500'; LogRx = 'press 138B'; Focus = '0001'; Shot = 'design_own_delete'
-               After = 'click 640,383 2500'; AfterFocus = '138B' }
-            @{ Name = 'menu: PROPERTY on it says it cannot'; Steps = 'click 640,433 2500'; LogRx = 'press 138C'; Focus = '0001'; Shot = 'design_own_property'
-               After = 'click 640,383 2500'; AfterFocus = '138C' }
+            @{ Name = 'menu: OVERWRITE asks'; Steps = 'click 640,274 2500'; LogRx = 'press 138E'; Focus = '0001'; Shot = 'design_own_overwrite' }
+            @{ Name = 'overwrite: CANCEL keeps the schematic'; Steps = 'click 745,383 2500'; LogRx = 'press 0002'; Focus = '138E' }
+            @{ Name = 'menu: DELETE asks'; Steps = 'click 640,380 2500'; LogRx = 'press 138B'; Focus = '0001'; Shot = 'design_own_delete' }
+            @{ Name = 'delete: a right click keeps the schematic'; Steps = 'hover 640,695 300; right 2500'; Focus = '138B' }
+            @{ Name = 'menu: PROPERTY opens FILE SETTINGS, on USER 01'; Steps = 'click 640,433 3000'; LogRx = 'press 138C', 'selector 1399 value 0'; Focus = '1399'; Shot = 'design_own_property' }
+            @{ Name = 'settings: CANCEL closes them'; Steps = 'click 745,447 2500'; LogRx = 'press 139C'; Focus = '138C' }
             @{ Name = 'menu: LOAD asks'; Steps = 'click 640,327 2500'; LogRx = 'press 1389'; Focus = '0001'; Shot = 'design_load_ask' }
             @{ Name = 'load: CANCEL under the pointer'; Steps = 'hover 745,443 600'; Focus = '0002' }
             @{ Name = 'load: OK under the pointer'; Steps = 'hover 535,443 600'; Focus = '0001' }
@@ -493,34 +494,34 @@ $leftArrow = 476; $rightArrow = 1058
             @{ Name = 'a click on USER 05 (four folders back)'; Steps = 'click 764,136 1500'; LogRx = 'click on tab 5; state: design folder tab 5' }
             @{ Name = 'a click on USER 04'; Steps = 'click 639,136 1500'; LogRx = 'click on tab 4; state: design folder tab 4' }
             @{ Name = 'a click on USER 03'; Steps = 'click 514,136 1500'; LogRx = 'click on tab 3; state: design folder tab 3' }
-            @{ Name = 'a click on USER 02'; Steps = 'click 389,136 1500'; LogRx = 'click on tab 2; state: design folder tab 2' }
-            @{ Name = 'a click on ALL'; Steps = 'click 139,136 1500'; LogRx = 'click on tab 0; state: design folder tab 0' }
+            @{ Name = 'a click on USER 01'; Steps = 'click 264,136 1500'; LogRx = 'click on tab 1; state: design folder tab 1' }
+            @{ Name = 'a click on ALL'; Steps = 'click 139,136 1500'; LogRx = 'click on tab 0; state: design folder tab 0'; Shot = 'design_all' }
             @{ Name = 'a click on the tab the list is on changes nothing'; Steps = 'click 139,136 1500'; LogRx = 'click on tab 0; state: design folder tab 0' }
-            @{ Name = 'a click on USER 01, which is empty'; Steps = 'click 264,136 1500'; LogRx = 'click on tab 1; state: design folder tab 1'; Shot = 'design_user01' }
+            @{ Name = 'a click on USER 02, which has only NEW DESIGN'; Steps = 'click 389,136 1500'; LogRx = 'click on tab 2; state: design folder tab 2'; Shot = 'design_user02' }
             @{ Name = 'SWITCH does nothing on NEW DESIGN'; Steps = 'click 1000,58 1500'; NoLogRx = 'opened dialog'; Focus = '1388' }
             @{ Name = 'a click on NEW DESIGN makes a schematic of the AC, without a menu'; Steps = 'click 640,233 3500'; LogRx = 'click on list grid 1388'; NoLogRx = 'opened dialog'; Shot = 'design_new' }
             @{ Name = 'NEW DESIGN is now the second row'; Steps = 'hover 640,341 800'; LogRx = 'grid 1388 selected 0,1'; After = 'hover 640,233 800' }
             @{ Name = 'the new schematic''s sheet'; Steps = 'click 1000,58 2500'; LogRx = 'click on SWITCH \(Y\)'; Focus = '0000'; Shot = 'design_new_sheet'; After = 'click 600,400 2500'; AfterFocus = '1388' }
-            @{ Name = 'its menu, and PROPERTY opens FILE SETTINGS'; Steps = 'click 640,233 2500; click 640,433 3000'; LogRx = 'press 138C', 'selector 1399 value 0'; Shot = 'design_settings' }
+            @{ Name = 'its menu, and PROPERTY opens FILE SETTINGS, on USER 02'; Steps = 'click 640,233 2500; click 640,433 3000'; LogRx = 'press 138C', 'selector 1399 value 1'; Shot = 'design_settings' }
         ) + @(Hovers @('settings: AC NAME', '1398', 450, 308, 'settings: OK', '139B', 534, 447, 'settings: CANCEL', '139C', 745, 447, 'settings: CATEGORY', '1399', 800, 362)) + @(
-            @{ Name = 'settings: CATEGORY''s right arrow'; Steps = 'click 880,362 800'; LogRx = 'right arrow of 1399', 'selector 1399 value 1' }
-            @{ Name = 'settings: the right arrow again'; Steps = 'click 880,362 800'; LogRx = 'right arrow of 1399', 'selector 1399 value 2' }
-            @{ Name = 'settings: the left arrow'; Steps = 'click 745,362 800'; LogRx = 'left arrow of 1399', 'selector 1399 value 1'; Shot = 'design_settings_user02' }
+            @{ Name = 'settings: CATEGORY''s right arrow'; Steps = 'click 880,362 800'; LogRx = 'right arrow of 1399', 'selector 1399 value 2' }
+            @{ Name = 'settings: the right arrow again'; Steps = 'click 880,362 800'; LogRx = 'right arrow of 1399', 'selector 1399 value 3' }
+            @{ Name = 'settings: the left arrow'; Steps = 'click 745,362 800'; LogRx = 'left arrow of 1399', 'selector 1399 value 2'; Shot = 'design_settings_user03' }
             @{ Name = 'settings: CANCEL leaves the schematic where it was'; Steps = 'click 745,447 2500'; LogRx = 'press 139C'; Focus = '138C' }
-            @{ Name = 'settings: a right click closes them too'; Steps = 'click 640,433 3000; hover 640,695 300; right 2500'; LogRx = 'selector 1399 value 0'; Focus = '138C' }
+            @{ Name = 'settings: a right click closes them too'; Steps = 'click 640,433 3000; hover 640,695 300; right 2500'; LogRx = 'selector 1399 value 1'; Focus = '138C' }
             @{ Name = 'settings: AC NAME opens the keyboard'; Steps = 'click 640,433 3000; click 450,308 3500'; LogRx = 'press 1398'; Focus = '0000'; Shot = 'design_keyboard' }
             @{ Name = 'keyboard: a letter and OK'; Steps = 'click 359,493 800; click 980,553 3000'; Focus = '1398'; Shot = 'design_renamed' }
-            @{ Name = 'settings: USER 02 and OK move the schematic'; Steps = 'click 880,362 800; click 534,447 3500'; LogRx = 'selector 1399 value 1', 'press 139B'; Focus = '1388'; Shot = 'design_moved_from' }
-            @{ Name = 'USER 01 is empty again (its only row is NEW DESIGN)'; Steps = 'hover 640,341 800'; NoLogRx = 'list grid 1388 by' }
-            @{ Name = 'USER 02 has the schematic: a click on it opens its menu'; Steps = 'click 389,136 1500; click 640,233 2500'; LogRx = 'design folder tab 2', 'opened dialog'; Shot = 'design_moved_to' }
+            @{ Name = 'settings: USER 03 and OK move the schematic'; Steps = 'click 880,362 800; click 534,447 3500'; LogRx = 'selector 1399 value 2', 'press 139B'; Focus = '1388'; Shot = 'design_moved_from' }
+            @{ Name = 'USER 02 has only NEW DESIGN again'; Steps = 'hover 640,341 800'; NoLogRx = 'list grid 1388 by' }
+            @{ Name = 'USER 03 has the schematic: a click on it opens its menu'; Steps = 'click 514,136 1500; click 640,233 2500'; LogRx = 'design folder tab 3', 'opened dialog'; Shot = 'design_moved_to' }
             @{ Name = 'menu: OVERWRITE asks'; Steps = 'click 640,274 2500'; LogRx = 'press 138E'; Focus = '0001'; Shot = 'design_overwrite_ask' }
             @{ Name = 'overwrite: CANCEL'; Steps = 'click 745,383 2500'; LogRx = 'press 0002'; Focus = '138E' }
             @{ Name = 'overwrite: OK saves the AC over it and closes the menu'; Steps = 'click 640,274 2500; click 535,383 3500'; LogRx = 'press 0001'; Focus = '1388'; Shot = 'design_overwritten' }
             @{ Name = 'menu: DELETE asks'; Steps = 'click 640,233 2500; click 640,380 2500'; LogRx = 'press 138B'; Focus = '0001'; Shot = 'design_delete_ask' }
             @{ Name = 'delete: CANCEL keeps it'; Steps = 'click 745,383 2500'; LogRx = 'press 0002'; Focus = '138B' }
             @{ Name = 'delete: OK takes it away and closes the menu'; Steps = 'click 640,380 2500; click 535,383 3500'; LogRx = 'press 0001'; Focus = '1388'; Shot = 'design_deleted' }
-            @{ Name = 'USER 02 is empty again'; Steps = 'hover 640,341 800'; NoLogRx = 'list grid 1388 by' }
-            @{ Name = 'back to ALL'; Steps = 'click 139,136 1500'; LogRx = 'design folder tab 0' }
+            @{ Name = 'USER 03 has only NEW DESIGN again'; Steps = 'hover 640,341 800'; NoLogRx = 'list grid 1388 by' }
+            @{ Name = 'back to USER 01'; Steps = 'click 264,136 1500'; LogRx = 'design folder tab 1' }
         )
     }
     @{
