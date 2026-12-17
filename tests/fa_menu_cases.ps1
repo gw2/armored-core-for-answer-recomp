@@ -710,8 +710,8 @@ foreach ($s in $map) {
         else { $cases += @{ Name = "$($labels[$p[0]]): one more right changes nothing (it stays at $hi)"; Steps = 'step right'; NoLogRx = $p[1]; Focus = $p[0]; Short = $true } }
     }
     if ($s.Pages) {
-        $cases += @{ Name = 'RB turns to the next page'; Steps = 'step rb'; LogRx = $s.Pages; Short = $true }
-        $cases += @{ Name = 'LB turns back'; Steps = 'step lb'; LogRx = $s.Pages; Short = $true }
+        $cases += @{ Name = 'right turns to the next page'; Steps = 'step right'; LogRx = $s.Pages; Short = $true }
+        $cases += @{ Name = 'left turns back'; Steps = 'step left'; LogRx = $s.Pages; Short = $true }
     }
     if ($s.Parent) {
         $cases += @{ Name = "B closes it ($($s.From) on $($s.Parent) highlighted again)"; Steps = "goto $($s.Parent)"; Focus = $s.From; Short = $true }

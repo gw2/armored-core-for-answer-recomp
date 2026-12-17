@@ -17,7 +17,9 @@
 #   ValueRows the rows whose value the D-pad's left and right change, "id rx" (rx: the log line a change writes)
 #   Ranges   the value rows' lowest and highest value and whether one step past them goes round or stops, "lowest|highest|round"
 #            (measured by the reading pass, tests\fa_menu_read.ps1, 2026-12-16)
-#   Pages    LB / RB: "rx" of the log line a page change writes (the screen has pages, tabs or slots)
+#   Pages    the D-pad's right / left on the screen as it opens: "rx" of the log line a page change writes (the screen has pages, tabs or
+#            slots). (2026-12-16: in For Answer LB / RB turn nothing on these screens; right / left move the part category or folder tab,
+#            as the pictures of a probe run showed.)
 #   NoPress  rows the crawler and the generic tests never press A on (they quit, load, or start something)
 #   (The D-pad wraps round: down on the last row goes to the first, as the crawl of 2026-12-15 found.)
 #   Checked  $true once tools\fa_goto.ps1 -Crawl has walked the screen in the game and found it as written here
