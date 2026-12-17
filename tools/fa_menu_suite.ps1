@@ -14,7 +14,8 @@
 #   ... -New               only the groups marked New = $true in the cases file
 #   ... -Short             only the short suite: the cases marked Short (tools\menu_scope.ps1 says which, and when
 #                          tools\run_tests.ps1 plays it); without -Short, every case
-#   ... -Copies 2          the groups shared between two copies of the game, each with a pad of its own, side by side
+#   ... -Copies 2          two copies of the game, each with a pad of its own, side by side, take the groups from one queue: whichever
+#                          copy is free takes the next group, until none is left (a group's cases stay together and in order)
 #   ... -NoBoot            use a game that is already at the mission menu (started by these tools, with its pad)
 #   ... -List              print the groups (with their input) and the cases, and stop
 #   ... -KeepRunning       leave the game up afterwards
@@ -47,12 +48,14 @@ if ($Short) { $groups = @(Select-ShortGroups $groups) }
 if (-not $groups.Count) { 'no group to run'; return }
 if ($List) { foreach ($g in $groups) { "[$($g.Name)] ($($g.Input))$(if (Test-InputRule $g) { '  REFUSED: ' + (Test-InputRule $g) })"; foreach ($c in $g.Cases) { "    $($c.Name)" } }; return }
 
-# --- two copies: two workers, each its own copy and pad, the groups in two halves, the results put together ---------
+# --- two copies: two workers, each its own copy and pad, taking the groups from one queue, the results put together ---
 if ($Copies -eq 2 -and -not $Worker) {
     if ($inputs -ne 'Pad') { throw '-Copies 2 is for the Pad groups (the mouse is one)' }
     $slots = Nav-PadsStart 2
     $pass = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Workers', '2')
     if ($Only) { $pass += '-Only', "`"$Only`"" }; if ($New) { $pass += '-New' }; if ($Short) { $pass += '-Short' }; if ($KeepRunning) { $pass += '-KeepRunning' }
+    # (the queue: the groups' numbers in the map's order, one a line; a worker takes the first under a lock, work\fa_menu_queue.lock)
+    Set-Content "$root\work\fa_menu_queue.txt" @(0..($groups.Count - 1)) -Encoding ascii
     $w = foreach ($n in 1, 2) { Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList ($pass + '-Worker', "$n") }
     $w | ForEach-Object { $_.WaitForExit() }
     $merged = @(); foreach ($n in 1, 2) { $merged += @(Get-Content "$root\work\fa_menu_suite_w$n.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch '^\d+ checks' }) }
@@ -63,10 +66,18 @@ if ($Copies -eq 2 -and -not $Worker) {
     if (-not $KeepRunning) { Nav-PadsStop }
     exit $fails
 }
-if ($Worker) {
-    # A worker's half: the first worker the first half of the groups, the second the rest (each half keeps the map's order).
-    $half = [math]::Ceiling($groups.Count / $Workers)
-    $groups = @($groups | Select-Object -Skip (($Worker - 1) * $half) -First $half)
+# A worker of -Copies 2 takes its groups one at a time from the queue (Next-Group: the number of the next group, -1 when none is left).
+$script:queue = if ($Worker -and $Workers -gt 1) { "$root\work\fa_menu_queue.txt" } else { '' }
+function Next-Group {
+    $end = (Get-Date).AddSeconds(30); $lock = $null
+    while (-not $lock -and (Get-Date) -lt $end) { try { $lock = [IO.File]::Open("$root\work\fa_menu_queue.lock", 'OpenOrCreate', 'ReadWrite', 'None') } catch { Start-Sleep -Milliseconds 50 } }
+    if (-not $lock) { return -1 }
+    try {
+        $left = @(Get-Content $script:queue -ErrorAction SilentlyContinue | Where-Object { $_ -match '^\d+$' })
+        if (-not $left.Count) { return -1 }
+        Set-Content $script:queue @($left | Select-Object -Skip 1) -Encoding ascii
+        return [int]$left[0]
+    } finally { $lock.Dispose() }
 }
 
 function ReadLog {
@@ -226,7 +237,8 @@ if ($padRun) {
     }
 }
 
-foreach ($g in $groups) {
+for ($gi = 0; ; $gi++) {
+    if ($script:queue) { $k = Next-Group; if ($k -lt 0) { break }; $g = $groups[$k] } else { if ($gi -ge $groups.Count) { break }; $g = $groups[$gi] }
     $gt = [Diagnostics.Stopwatch]::StartNew()
     $refused = Test-InputRule $g
     if ($refused) { Report $g.Name '(input rule)' $refused | Out-Null; continue }
