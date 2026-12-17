@@ -273,12 +273,16 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
     $pidFile = "$script:Root\work\fa_test_$Copy.pid"
     Get-Content $pidFile -ErrorAction SilentlyContinue | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'acfa' | Stop-Process -Force }
     Start-Sleep -Milliseconds 500
-    # The test save: taken once from the player's folder (read only), then every copy starts from that seed.
-    $saved = "$env:USERPROFILE\Saved Games\Armored Core For Answer\B13EBABEBABEBABE"
-    if (-not (Test-Path "$script:FaSeed\B13EBABEBABEBABE")) {
+    # The test save: taken once from the player's own save, profile B13EBABEBABEBABF (read only: never written), then every copy starts
+    # from that seed. The copies play as the SDK's one profile, B13EBABEBABEBABE, so the save goes into a folder of that name (as
+    # fa_same_save_test's -SameId does). work\fa_pad_seed\from.txt names the save the seed was made from; another one makes it anew.
+    $saved = "$env:USERPROFILE\Saved Games\Armored Core For Answer\B13EBABEBABEBABF"
+    if ((Get-Content "$script:FaSeed\from.txt" -ErrorAction SilentlyContinue | Select-Object -First 1) -ne $saved) {
         if (-not (Test-Path $saved)) { throw "there is no save to make the test save from ($saved)" }
+        Remove-Item $script:FaSeed -Recurse -Force -ErrorAction SilentlyContinue
         New-Item -ItemType Directory -Force $script:FaSeed | Out-Null
         Copy-Item $saved "$script:FaSeed\B13EBABEBABEBABE" -Recurse
+        Set-Content "$script:FaSeed\from.txt" $saved
     }
     $dir = Fa-TestFolder $Copy
     if (-not ($KeepData -and (Test-Path "$dir\B13EBABEBABEBABE"))) {
