@@ -7,8 +7,8 @@
 #   - the time so far and about how long is left: the suite from its pace so far, the other tests from their times in earlier
 #     runs (work\run_tests\times.txt, written by run_tests.ps1)
 #   - every test's state and time
-# It reads the files every second, opens on a screen other than the main one when there is one (the game windows are on the
-# main one), and is never made the active window (also not when it is clicked). After the run it stays up 60 s,
+# It reads the files every second, opens on the main screen only (never on another
+# screen), and is never made the active window (also not when it is clicked). After the run it stays up 60 s,
 # counting down, and then closes itself.
 #
 #   run_tests_status.ps1 -StatusFile <work\run_tests\status.txt> [-Title <text>] [-Suite <the menu suite .ps1>] [-SuiteArgs "-Short" | "-Only<TAB><regex>"] [-Game ac4|acfa] [-Row 0|1]
@@ -138,16 +138,16 @@ $f = New-Object QuietForm
 $f.Text = $Title
 $f.StartPosition = 'Manual'
 $f.Size = New-Object Drawing.Size(780, 420)
-$other = @([Windows.Forms.Screen]::AllScreens | Where-Object { -not $_.Primary })
-$area = if ($other.Count) { $other[0].WorkingArea } else { [Windows.Forms.Screen]::PrimaryScreen.WorkingArea }
+# (the main screen only, never another one)
+$area = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 # (Row: Armored Core 4's window in the corner, For Answer's under it)
-$f.Location = if ($other.Count) { New-Object Drawing.Point($area.X, ($area.Y + $Row * 430)) } else { New-Object Drawing.Point(($area.Right - 780), ($area.Bottom - 420 * (1 + $Row))) }
+$f.Location = New-Object Drawing.Point(($area.Right - 780), ($area.Bottom - 420 * (1 + $Row)))
 if (-not ('StatusWin' -as [type])) { Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class StatusWin { [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; } [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r); }' }
 # Where the window goes, once, when it opens, and never again (it does not follow anything): 420 pixels tall, right under
 # the place its game's test window is put: Armored Core 4's at the top of the left half of the main screen (its window is
-# 759 tall), For Answer's at the top of the right half (687 tall). Without -Game, or with no room there: the other screen.
+# 759 tall), For Answer's at the top of the right half (687 tall). Without -Game, or with no room there: the bottom right corner of the main screen.
 function Get-Place {
-    $fallback = if ($other.Count) { @($area.X, ($area.Y + $Row * 430), 780, 420) } else { @(($area.Right - 780), ($area.Bottom - 420 * (1 + $Row)), 780, 420) }
+    $fallback = @(($area.Right - 780), ($area.Bottom - 420 * (1 + $Row)), 780, 420)
     if (-not $Game) { return $fallback }
     $main = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
     $under = if ($Game -eq 'acfa') { @(($main.X + [int]($main.Width / 2)), ($main.Y + 687)) } else { @($main.X, ($main.Y + 759)) }

@@ -249,7 +249,7 @@ Check 'the status window opens' ($h -ne [IntPtr]::Zero)
 Check 'the status window does not take the focus' ([Drv]::GetForegroundWindow() -ne $h -and [Drv]::GetForegroundWindow() -eq $fg)
 Add-Type -AssemblyName System.Windows.Forms
 $scr = [Windows.Forms.Screen]::FromHandle($h)
-Check 'the status window is not on the main screen (where the game windows are), when there is another' ((@([Windows.Forms.Screen]::AllScreens).Count -lt 2) -or -not $scr.Primary)
+Check 'the status window is on the main screen, never on another' ($scr.Primary)
 Stop-Process -Id $sw.Id -Force -ErrorAction SilentlyContinue
 
 Remove-Item Env:RUN_TESTS_CHANGED -ErrorAction SilentlyContinue
