@@ -1,12 +1,13 @@
 # Armored Core: For Answer: two copies of the game on one PC for SYSTEM LINK
 # tests. Both play on copies of the real player folder, so nothing of the
-# player's own is touched: A (127.0.0.2) in %USERPROFILE%\acfa_prof_a, B
-# (127.0.0.3) in %USERPROFILE%\acfa_prof_b with the next profile ID.
+# player's own is touched: A (127.0.0.4) in %USERPROFILE%\acfa_prof_a, B
+# (127.0.0.5) in %USERPROFILE%\acfa_prof_b with the next profile ID. For Answer's test addresses and ports are its own, apart from Armored
+# Core 4's (127.0.0.1/.2, 10.250.0.1/.2, ONLINE port 5003), so both games' tests can run at the same time: 127.0.0.4/.5, 10.250.0.3/.4, 5013.
 #
 #   tools\fa_mp2.ps1            launch both and bring each to the MULTI menu, with a virtual controller for each copy
 #   tools\fa_mp2.ps1 -NoDrive   launch only
-#   tools\fa_mp2.ps1 -Lan -Join as two PCs on one LAN: A 10.250.0.1, B 10.250.0.2 on the test LAN adapter (tools\test_lan.ps1 in the
-#                               Armored Core 4 repository adds it), B finds A by the game's own broadcast (no list of addresses), same ID
+#   tools\fa_mp2.ps1 -Lan -Join as two PCs on one LAN: A 10.250.0.3, B 10.250.0.4 on the test LAN adapter (the AC Test LAN adapter of
+#                               tools\test_lan.ps1 in the Armored Core 4 repository, with these two addresses added), B finds A by the game's own broadcast (no list of addresses), same ID
 #   tools\fa_mp2.ps1 -Create    then A: SYSTEM LINK, CREATE MATCH, OK
 #   tools\fa_mp2.ps1 -Join      -Create, then B: SYSTEM LINK, ENTER MATCH (both end in the LOBBY)
 #   tools\fa_mp2.ps1 -Mouse -Join -TypeAddress
@@ -113,9 +114,9 @@ if (-not (Test-Path "$profB\B13EBABEBABEBABF")) {
 Remove-Item "$root\acfa\run.log", "$profB\b.log", "$profB\acfa.toml" -ErrorAction SilentlyContinue
 $common = @('--fullscreen=false', '--window_width=1152', '--window_height=648', '--acfa_log_net=true', '--acfa_log_state=true',
             '--acfa_log_mouse_menu=true', '--acfa_skip_intro=true') + $GameArgs
-$peers = if ($Lan) { @() } else { @('--acfa_net_peers=127.0.0.2,127.0.0.3') }
-$ipA = if ($Lan) { '10.250.0.1' } else { '127.0.0.2' }; $ipB = if ($Lan) { '10.250.0.2' } else { '127.0.0.3' }
-if ($Lan -and -not (Get-NetIPAddress -IPAddress 10.250.0.2 -ErrorAction SilentlyContinue)) { throw 'the test LAN adapter is not there: tools\test_lan.ps1 (Armored Core 4 repository) adds it' }
+$peers = if ($Lan) { @() } else { @('--acfa_net_peers=127.0.0.4,127.0.0.5') }
+$ipA = if ($Lan) { '10.250.0.3' } else { '127.0.0.4' }; $ipB = if ($Lan) { '10.250.0.4' } else { '127.0.0.5' }
+if ($Lan -and -not (Get-NetIPAddress -IPAddress 10.250.0.4 -ErrorAction SilentlyContinue)) { throw 'the test LAN adapter has no 10.250.0.3/.4 (For Answer''s addresses on it)' }
 $onlineA = @(); $onlineB = @()
 $dirA = "$env:USERPROFILE\acfa_prof_a"
 if (-not (Test-Path "$dirA\B13EBABEBABEBABE")) {
@@ -126,7 +127,7 @@ if ($Online) {
     $peers = @()
     Remove-Item "$dirA\online.txt", "$profB\online.txt" -ErrorAction SilentlyContinue
     if (-not $Server) { throw 'ONLINE goes through a matchmaking server: give -Server' }
-    "port=5003`nserver=$Server" | Set-Content "$dirA\online.txt", "$profB\online.txt" -Encoding ascii
+    "port=5013`nserver=$Server" | Set-Content "$dirA\online.txt", "$profB\online.txt" -Encoding ascii
     $both = @("--acfa_online_ask=$(if ($Ask) { 'true' } else { 'false' })")
     # (-PilotNames: no name given, so each copy is known to the server by its pilot's name, as a player is)
     $onlineA = $both; $onlineB = $both

@@ -3,7 +3,7 @@
 #
 #   tools\fa_lobby.ps1
 #
-# The copy is given 127.0.0.2, so Windows Firewall is not asked anything (a
+# The copy is given 127.0.0.4 (For Answer's test address, apart from Armored Core 4's), so Windows Firewall is not asked anything (a
 # match made on the PC's own address raises its question). Prints "ok" or
 # "FAIL" per check, told by the highlight and the dialog the game reports;
 # screenshots go to work\lobby_*.png. The game is left running in the lobby.
@@ -12,7 +12,7 @@ $script:bad = 0
 function Check([string]$What, [bool]$Ok) { if ($Ok) { "ok    $What" } else { "FAIL  $What"; $script:bad++ } }
 function Top { $m = Get-Content "$script:Root\acfa\run.log" | Select-String 'state: dialog ([0-9A-F]{8}) focus' | Select-Object -Last 1; if ($m) { $m.Matches[0].Groups[1].Value } else { '' } }
 
-if (-not (Fa-MouseTitle @('--acfa_net_ip=127.0.0.2', '--acfa_net_peers=127.0.0.2,127.0.0.3'))) { "the title menu did not come up"; return }
+if (-not (Fa-MouseTitle @('--acfa_net_ip=127.0.0.4', '--acfa_net_peers=127.0.0.4,127.0.0.5'))) { "the title menu did not come up"; return }
 Fa-Click 640 508; Start-Sleep -Seconds 6      # MULTIPLAYER
 Fa-Click 745 473; Start-Sleep -Seconds 6      # NO on "Load P1 data?"
 Fa-Click 218 186; Start-Sleep -Seconds 6      # SYSTEM LINK

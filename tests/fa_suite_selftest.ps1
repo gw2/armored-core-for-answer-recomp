@@ -217,24 +217,14 @@ Remove-Item Env:RUN_TESTS_FAKE_CRASH_BEFORE, Env:RUN_TESTS_FAKE_GAME -ErrorActio
 $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"
 Remove-Item $fd -Recurse -Force -ErrorAction SilentlyContinue
 
-# --- the network tests of the two games never run at the same time (a lock in the user's folder) ---
-$lock = "$env:USERPROFILE\ac_test_network.lock"
-$holder = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 20'
-Set-Content $lock $holder.Id
-$fd = "$root\work\run_tests_selftest_lock"; Remove-Item $fd -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $fd | Out-Null
-$env:RUN_TESTS_DIR = $fd; $env:RUN_TESTS_FAKE_GAME = '1'
-$sw = [Diagnostics.Stopwatch]::StartNew()
-$job = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$rt`"", '-Online', '-NoWindow'
-Start-Sleep -Seconds 6
-$waiting = (Get-Content "$fd\status.txt" -ErrorAction SilentlyContinue | Select-Object -Index 1) -match 'waiting: the other game'
-Stop-Process -Id $holder.Id -Force
-$job.WaitForExit(60000) | Out-Null
-Check 'an online test waits while the other game''s run holds the network lock' $waiting
-Check 'and runs once that run has ended (the lock of a process that is gone counts for nothing)' (@(Get-Content "$fd\stub_seen.txt" -ErrorAction SilentlyContinue).Count -eq 1 -and $sw.Elapsed.TotalSeconds -gt 5)
-Check 'the lock is let go at the end of the run' (-not (Test-Path $lock))
-Remove-Item Env:RUN_TESTS_FAKE_GAME -ErrorAction SilentlyContinue; $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"
-Remove-Item $fd -Recurse -Force -ErrorAction SilentlyContinue
-
+# --- both games' tests run at the same time: For Answer's test addresses and ports are its own, never Armored Core 4's ---
+# (Armored Core 4: 127.0.0.1/.2, 10.250.0.1/.2, ONLINE port 5003; For Answer: 127.0.0.4/.5, 10.250.0.3/.4, 5013; no lock between the runs)
+$mp = Get-Content "$root\tools\fa_mp2.ps1" -Raw
+Check 'For Answer''s two copies use 127.0.0.4/.5 and, on the test LAN, 10.250.0.3/.4' ($mp -match "\`$ipA = if \(\`$Lan\) \{ '10\.250\.0\.3' \} else \{ '127\.0\.0\.4' \}; \`$ipB = if \(\`$Lan\) \{ '10\.250\.0\.4' \} else \{ '127\.0\.0\.5' \}" -and $mp -match 'acfa_net_peers=127\.0\.0\.4,127\.0\.0\.5')
+Check 'For Answer''s ONLINE test copies use port 5013' ($mp -match 'port=5013' -and $mp -notmatch 'port=5003')
+$ac4 = @(Select-String "$root\tools\*.ps1", "$root\tests\*.ps1" -Pattern "127\.0\.0\.[12]\b|10\.250\.0\.[12]\b|port=5003" | Where-Object { $_.Line -notmatch '^\s*#' -and $_.Path -notmatch 'fa_suite_selftest' })
+Check 'no test script of For Answer uses Armored Core 4''s addresses or port' ($ac4.Count -eq 0) (($ac4 | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')
+Check 'run_tests has no network lock (both games'' network tests may run at the same time)' (-not ((Get-Content "$root\tools\run_tests.ps1" -Raw) -match 'NetLock|ac_test_network\.lock'))
 # --- windows are placed once ---
 $calls = @(Select-String "$root\tools\*.ps1" -Pattern '\bFa-PlaceTest\b' | Where-Object { $_.Line -notmatch '^\s*#|function Fa-PlaceTest' })
 Check 'a test copy''s window is placed only when it is started: by Fa-LaunchTest, and the two copies of fa_mp2 (A and B)' ($calls.Count -eq 2 -and @($calls | Where-Object { $_.Filename -eq 'fa_nav.ps1' }).Count -eq 1 -and @($calls | Where-Object { $_.Filename -eq 'fa_mp2.ps1' }).Count -eq 1)(($calls | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')

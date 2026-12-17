@@ -91,9 +91,9 @@ $tests = @(
     @{ Name = 'skipintro-off'; On = $SkipIntro; File = 'tools\fa_skip_intro_off_test.ps1'; Args = @(); Pass = $byExit; Game = $true }
     @{ Name = 'online'; On = $Online; File = 'tools\fa_mp2.ps1'; Args = @('-Online', '-Server', $ServerName, '-Join', '-Ready'); Pass = $bothInLobby; Game = $true }
     @{ Name = 'lan'; On = $Lan; File = 'tools\fa_mp2.ps1'; Args = @('-Lan', '-Join', '-Ready', '-Fight'); Pass = $bothInLobby; Game = $true
-       Skip = { if (-not (Get-NetIPAddress -IPAddress 10.250.0.2 -ErrorAction SilentlyContinue)) { 'the test LAN adapter is not there (tools\test_lan.ps1 of the Armored Core 4 repository adds it)' } } }
+       Skip = { if (-not (Get-NetIPAddress -IPAddress 10.250.0.4 -ErrorAction SilentlyContinue)) { 'the test LAN adapter has no 10.250.0.3/.4 (For Answer''s addresses on the AC Test LAN adapter)' } } }
     @{ Name = 'samesave-lan'; On = $SameSave; File = 'tools\fa_same_save_test.ps1'; Args = @('-Lan'); Pass = $passLines; Game = $true
-       Skip = { if (-not (Get-NetIPAddress -IPAddress 10.250.0.2 -ErrorAction SilentlyContinue)) { 'the test LAN adapter is not there' } } }
+       Skip = { if (-not (Get-NetIPAddress -IPAddress 10.250.0.4 -ErrorAction SilentlyContinue)) { 'the test LAN adapter has no 10.250.0.3/.4' } } }
     @{ Name = 'samesave-online'; On = $SameSave; File = 'tools\fa_same_save_test.ps1'; Args = @('-Server', $ServerName); Pass = $passLines; Game = $true }
     @{ Name = 'fuzz'; On = $Fuzz; File = ''; Args = @(); Pass = $byExit; Skip = { 'no fuzz script in the repository yet (the old runs, work\fa_fuzz_loop.ps1, went by address, which no longer counts)' } }
     @{ Name = 'tunnel'; On = $Tunnel; File = 'tools\test_tunnel.bat'; Args = @(); Pass = $byExit }
@@ -171,20 +171,6 @@ function Test-SkipIntro {
     return ''
 }
 
-# --- the network tests of both games, one at a time ---
-# The two-copy tests (ONLINE, SYSTEM LINK, same save) of Armored Core 4 and For Answer use the same local addresses and ports,
-# so while one game's run has them, the other game's waits: a lock file in the user's folder holds the run's process id.
-$script:netLock = "$env:USERPROFILE\ac_test_network.lock"
-function Enter-NetLock([string]$name) {
-    while ($true) {
-        $holder = Get-Content $script:netLock -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $holder -or $holder -eq "$PID" -or -not (Get-Process -Id ([int]$holder) -ErrorAction SilentlyContinue)) { Set-Content $script:netLock $PID; return }
-        Write-Status "waiting: the other game's network tests are running ($name next)"
-        Start-Sleep -Seconds 2
-    }
-}
-function Exit-NetLock { if ((Get-Content $script:netLock -ErrorAction SilentlyContinue | Select-Object -First 1) -eq "$PID") { Remove-Item $script:netLock -ErrorAction SilentlyContinue } }
-
 # --- the status: a file the status window reads (tools\run_tests_status.ps1) ---
 $status = "$dir\status.txt"
 $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -218,7 +204,6 @@ foreach ($t in $run) {
 
     } elseif ($t.Game -and $script:sharedPid) { Stop-Shared }
     if ($env:RUN_TESTS_FAKE_GAME -and $t.Game -and $t.File) { $t = $t.Clone(); $t.File = 'tests\run_tests_stub.ps1'; $t.Args = @(); $t.Skip = $null }   # (the self-tests: a stub, no game)
-    if ($name -match '^(online|lan|samesave)') { Enter-NetLock $name } else { Exit-NetLock }
     $rows[$name].State = 'running'; Write-Status "running $name"
     "...   $name  ($(Command-Of $t))"
     $log = "$dir\$name.txt"
@@ -271,7 +256,6 @@ foreach ($t in $run) {
     '{0,-5} {1} ({2}){3}' -f $rows[$name].State, $name, $rows[$name].Time, $(if ($why) { " : $why" })
 }
 if ($script:sharedPid) { Stop-Shared }
-Exit-NetLock
 $table = @('', 'test             result     time  why', '---------------- -------- -------  ---')
 foreach ($k in $rows.Keys) { $table += '{0,-16} {1,-8} {2,7}  {3}' -f $k, $rows[$k].State, $rows[$k].Time, $rows[$k].Why }
 $failed = @($rows.Values | Where-Object State -eq 'FAIL').Count
