@@ -7,7 +7,10 @@
 #   ... -Shared   on the master run's game copy (tools\run_tests.ps1: NAV_PID / NAV_LOG / NAV_PAD, its pads in work\pads): nothing is
 #                 started or closed; the copy is taken to the mission menu by goto first
 # Prints each check and "n checks, n failed" (work\fa_own_pad_test.txt); the exit code is the number of failures.
-param([switch]$KeepRunning, [switch]$Shared)
+#   ... -Count   prints how many checks it makes (4), and runs nothing (tools\run_tests.ps1 counts every total before a run)
+param([switch]$KeepRunning, [switch]$Shared, [switch]$Count)
+$Declared = 4
+if ($Count) { $Declared; exit 0 }
 if (-not $Shared) { $env:NAV_PADS_DIR = "$(Split-Path $PSScriptRoot -Parent)\work\pads_ownpad" }   # (pads of its own: another test run may be using work\pads)
 . "$PSScriptRoot\fa_nav.ps1"
 $out = "$script:Root\work\fa_own_pad_test.txt"
@@ -41,4 +44,5 @@ try {
 $res + "$($res.Count) checks, $fails failed" | Set-Content $out
 "$($res.Count) checks, $fails failed"
 if (-not $KeepRunning -and -not $Shared) { Fa-StopTests 'ownpad'; Nav-PadsStop }
+if ($res.Count -ne $Declared) { "this run made $($res.Count) checks, but the script declares $Declared"; exit ($fails + 1000) }
 exit $fails

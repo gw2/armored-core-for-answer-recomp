@@ -6,6 +6,10 @@
 # none. Prints each check; the exit code is the number of failures.
 #
 #   powershell -File tests\fa_test_input_check.ps1
+#   ... -Count   prints how many checks it makes (11), and runs nothing (tools\run_tests.ps1 counts every total before a run)
+param([switch]$Count)
+$Declared = 11
+if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 $env:NAV_PADS_DIR = "$root\work\pads_inputcheck"   # (pads of its own: another test run may be using work\pads)
 . "$root\tools\fa_nav.ps1"
@@ -65,4 +69,5 @@ try {
 finally { Fa-StopTests 'inputcheck'; Nav-PadsStop }
 ""
 "$checks checks, $fails failed"
+if ($checks -ne $Declared) { "this run made $checks checks, but the script declares $Declared"; exit ($fails + 1000) }
 exit $fails

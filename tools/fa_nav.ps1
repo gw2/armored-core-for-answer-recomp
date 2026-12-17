@@ -311,6 +311,10 @@ function Fa-PlaceTest([int]$Id, [ValidateSet('A', 'B')][string]$Spot = 'B') {
     if ([FaNative.FaFrame]::DwmGetWindowAttribute($h, 9, [ref]$v, 16) -ne 0) { $v = $w }   # (9: the visible frame)
     $x = $main.X + $script:FaSpotLeft[$Spot] - ($v.L - $w.L); $y = $main.Y + $script:FaRowTop - ($v.T - $w.T)
     [void][FaNative.FaFrame]::SetWindowPos($h, [IntPtr]::Zero, $x, $y, 0, 0, 0x15)   # (place only: no size, no z-order, not activated)
+    # (in front of the other windows as it opens, without the focus, as in Armored Core 4: put above all windows and back among the
+    # ordinary ones, so it is on top until the person puts something over it, and the person keeps the window they are typing in)
+    [void][FaNative.FaFrame]::SetWindowPos($h, [IntPtr](-1), 0, 0, 0, 0, 0x13)
+    [void][FaNative.FaFrame]::SetWindowPos($h, [IntPtr](-2), 0, 0, 0, 0, 0x13)
 }
 # Closes the test copies Fa-LaunchTest started (only those).
 function Fa-StopTests([string[]]$Copies = @()) {   # (-Copies a, b: only those; none: every one)

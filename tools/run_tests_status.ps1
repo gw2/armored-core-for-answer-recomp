@@ -8,7 +8,7 @@
 #     runs (work\run_tests\times.txt, written by run_tests.ps1)
 #   - every test's state and time
 # It reads the files every second, opens on a screen other than the main one when there is one (the game windows are on the
-# main one), and is never made the active window (also not when it is clicked). After the run it stays up 60 s,
+# main one), and never takes the focus by itself: it opens without it, and comes to the front only when it is clicked. After the run it stays up 60 s,
 # counting down, and then closes itself.
 #
 #   run_tests_status.ps1 -StatusFile <work\run_tests\status.txt> [-Title <text>] [-Suite <the menu suite .ps1>] [-SuiteArgs "-Short" | "-Only<TAB><regex>"] [-Game ac4|acfa] [-Row 0|1]
@@ -19,56 +19,7 @@ param([Parameter(Mandatory)][string]$StatusFile, [string]$Title = 'Tests', [stri
 $dir = Split-Path $StatusFile -Parent
 
 # The number of cases of the menu suite: the indented lines of its -List (both games' suites list "[group]" and "    case").
-$script:caseTotal = 0
-function Count-Cases {
-    if (-not $Suite -or -not (Test-Path $Suite)) { return 0 }
-    $l = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $Suite -List @($SuiteArgs -split "`t" | Where-Object { $_ }) 2>$null)   # (SuiteArgs: the suite's own switches, separated by tabs: -Short, or -Only <regex>, -CasesFile <file>)
-    return @($l | Where-Object { $_ -match '^\s{4}\S' }).Count
-}
-# What the suite's output says so far: the group, the cases done, ok / FAIL / skip, the last case, and each group's own ok / FAIL / skip
-# (Groups, in the order they began; a group's second try starts its counts again). With two copies (menu_suite -Copies 2) every line
-# ends in "(copy n)": each copy's lines belong to the group that copy is on.
-function Read-Suite([string]$file) {
-    $r = @{ Group = ''; Done = 0; Ok = 0; Fail = 0; Skip = 0; Last = ''; Groups = [Collections.Generic.List[object]]::new() }
-    $byName = @{}; $cur = @{}
-    foreach ($l in @(Get-Content $file -ErrorAction SilentlyContinue)) {
-        $copy = '1'; if ($l -match '\s+\(copy (\d)\)\s*$') { $copy = $Matches[1]; $l = $l -replace '\s+\(copy \d\)\s*$', '' }
-        if ($l -match '^\[(.+?)\](\s+\(second try\))?\s*$') {                                                   # (Armored Core 4: "[group]")
-            $name = $Matches[1]; $r.Group = $name
-            if (-not $byName.ContainsKey($name)) { $g = @{ Name = $name; Ok = 0; Fail = 0; Skip = 0; Copy = $copy }; $byName[$name] = $g; $r.Groups.Add($g) }
-            elseif ($Matches[2]) { $g = $byName[$name]; $g.Ok = 0; $g.Fail = 0; $g.Skip = 0 }
-            $cur[$copy] = $byName[$name]; continue
-        }
-        if ($l -match '^\s*(ok|FAIL|skip)\s+(?:\[([^\]]+)\]\s+)?(.*?)\s*$' -and $l -notmatch '^\s*FAIL\s+\[Boot\]|^ok\s+\[Boot\]') {
-            $kind = $Matches[1]; $last = $Matches[3]
-            if ($Matches[2]) {                                                                                     # (For Answer: "ok    [group] case")
-                $name = $Matches[2]; $r.Group = $name
-                if (-not $byName.ContainsKey($name)) { $byName[$name] = @{ Name = $name; Ok = 0; Fail = 0; Skip = 0; Copy = $copy }; $r.Groups.Add($byName[$name]) }
-                $cur[$copy] = $byName[$name]
-            }
-            $r.Done++; $r.Last = ($last -replace '\s+:\s.*$', ''); if ($r.Last.Length -gt 72) { $r.Last = $r.Last.Substring(0, 72) + '...' }
-            switch ($kind) { 'ok' { $r.Ok++ } 'FAIL' { $r.Fail++ } 'skip' { $r.Skip++ } }
-            if ($cur[$copy]) { switch ($kind) { 'ok' { $cur[$copy].Ok++ } 'FAIL' { $cur[$copy].Fail++ } 'skip' { $cur[$copy].Skip++ } } }
-        }
-    }
-    return $r
-}
-# A test's own counts, from its output (work\run_tests\<test>.txt and .txt.err): "n checks, m failed"; Python's "Ran n tests" with
-# "FAILED (failures=a, errors=b)"; or its "ok" / "PASS" and "FAIL" lines. @(passed, failed, total), or $null when it gives none.
-function Read-Counts([string]$name) {
-    $t = (@(Get-Content "$dir\$name.txt" -ErrorAction SilentlyContinue) + @(Get-Content "$dir\$name.txt.err" -ErrorAction SilentlyContinue)) -join "`n"
-    if (-not $t) { return $null }
-    $c = [regex]::Matches($t, '(\d+) checks, (\d+) failed')
-    if ($c.Count) { $n = [int]$c[$c.Count - 1].Groups[1].Value; $f = [int]$c[$c.Count - 1].Groups[2].Value; return @(($n - $f), $f, $n) }
-    if ($t -match 'Ran (\d+) tests?') {
-        $n = [int]$Matches[1]; $f = 0
-        foreach ($m in [regex]::Matches($t, '(?:failures|errors)=(\d+)')) { $f += [int]$m.Groups[1].Value }
-        return @(($n - $f), $f, $n)
-    }
-    $p = [regex]::Matches($t, '(?m)^\s*(ok|PASS)\b').Count; $f = [regex]::Matches($t, '(?m)^\s*FAIL\b').Count
-    if ($p + $f) { return @($p, $f, ($p + $f)) }
-    return $null
-}
+. "$PSScriptRoot\test_counts.ps1"   # (Read-Totals, Read-Suite, Get-Counts: the same counting as tools\run_tests.ps1)
 function Read-Times { $t = @{}; foreach ($l in @(Get-Content "$dir\times.txt" -ErrorAction SilentlyContinue)) { $p = $l -split '\s+'; if ($p.Count -ge 2) { $t[$p[0]] = [double]$p[1] } }; $t }
 $script:TableRow = '{0,-16} {1,-8} {2,-23} {3,-8}  {4}'
 $script:TableHead = $script:TableRow -f 'TEST', 'STATUS', 'PASSED / FAILED / TOTAL', 'TIME', 'NOTE'
@@ -84,14 +35,14 @@ function Get-View {
     $m = $rows.Count; $finished = @($rows | Where-Object { $_.State -in 'PASS', 'FAIL', 'SKIP' }).Count
     $running = @($rows | Where-Object { $_.State -eq 'running' }) | Select-Object -First 1
     $times = Read-Times
+    $totals = Read-Totals $dir   # (counted before the run began: never changed during it)
     $lines = @(); $part = -1; $frac = 0.0; $left = 0.0; $known = $true
     $n = if ($running) { [array]::IndexOf(@($rows | ForEach-Object Name), $running.Name) + 1 } else { $finished }
     if ($st[1] -eq 'done') { $lines += "${Title}: finished, $m tests" }
     elseif ($running) { $lines += "${Title}: test $n of ${m}: $($running.Name)" } else { $lines += "${Title}: $($st[1])" }
     if ($running -and $running.Name -eq 'menus') {
-        if (-not $script:caseTotal) { $script:caseTotal = Count-Cases }
         $s = Read-Suite "$dir\menus.txt"
-        $tot = [math]::Max($script:caseTotal, $s.Done)
+        $tot = if ($totals['menus']) { $totals['menus'].Total } else { 0 }
         $part = if ($tot) { [int](1000 * $s.Done / $tot) } else { 0 }
         $frac = if ($tot) { $s.Done / $tot } else { 0 }
         $lines += "  group: $($s.Group)"
@@ -109,21 +60,45 @@ function Get-View {
     $lines += "tests: passed $p   failed $f   skipped $k   of $m"
     $lines += "time: $(Fmt $elapsed) so far$(if ($st[1] -ne 'done') { ", about $(Fmt $left)$(if (-not $known) { '+' }) left" })"
     $lines += ''
-    # The list's PASSED / FAILED / TOTAL: the menu suite its cases (live), a test that counts its own checks those (live too), any
-    # other test 1 / 0 / 1 or 0 / 1 / 1 once it has finished; a test not begun yet "-".
-    $ms = $null
+    # The list's PASSED / FAILED / TOTAL: TOTAL as counted before the run (totals.txt, from each test itself; "?" if it was not), from
+    # the start of the run to its end; PASSED and FAILED read from the test's output by its rule (tools\test_counts.ps1).
     foreach ($r in $rows) {
-        if ($r.State -eq 'waiting') { $r.Done = '-'; continue }
-        if ($r.Name -eq 'menus') {
-            if (-not $script:caseTotal) { $script:caseTotal = Count-Cases }
-            $ms = Read-Suite "$dir\menus.txt"; $r.Done = "$($ms.Ok) / $($ms.Fail) / $([math]::Max($script:caseTotal, $ms.Done))"
-            continue
-        }
-        $cnt = Read-Counts $r.Name
-        $r.Done = if ($cnt) { "$($cnt[0]) / $($cnt[1]) / $($cnt[2])" } elseif ($r.State -eq 'PASS') { '1 / 0 / 1' } elseif ($r.State -eq 'FAIL') { '0 / 1 / 1' } else { '0 / 0 / 1' }
+        $tt = $totals[$r.Name]
+        if (-not $tt) { $r.Done = '0 / 0 / ?'; continue }
+        if ($r.State -eq 'waiting') { $r.Done = "0 / 0 / $($tt.Total)"; continue }
+        $c = Get-Counts $dir $r.Name $tt.Rule $r.State
+        $r.Done = "$($c.Passed) / $($c.Failed) / $($tt.Total)"
+    }
+    # The rows shown: the tests together by their row (totals.txt: Core, Menus, Network code, Server, Multiplayer), in the run's order.
+    # A row's TOTAL is its tests' totals added up (all counted before the run); its PASSED and FAILED theirs added up; its state:
+    # running while any of its tests runs or some are still to come, FAIL once one failed and none is left, PASS when all passed (a
+    # skipped one aside), SKIP when all were skipped, waiting before the first; its time their times added up; its note the failed
+    # ones' notes, or the running one's.
+    $shown = [Collections.Generic.List[object]]::new(); $byRow = @{}
+    foreach ($r in $rows) {
+        $rn = if ($totals[$r.Name]) { $totals[$r.Name].Row } else { $r.Name }
+        if (-not $byRow.ContainsKey($rn)) { $byRow[$rn] = [Collections.Generic.List[object]]::new(); $shown.Add(@{ Name = $rn }) }
+        $byRow[$rn].Add($r)
+    }
+    foreach ($g in $shown) {
+        $mem = $byRow[$g.Name]; $states = @($mem | ForEach-Object State)
+        $tp = 0; $tf = 0; $tt = 0; $known = $true
+        foreach ($r in $mem) { if ($r.Done -match '^(\d+) / (\d+) / (\d+)$') { $tp += [int]$Matches[1]; $tf += [int]$Matches[2]; $tt += [int]$Matches[3] } else { $known = $false } }
+        $g.Done = if ($known) { "$tp / $tf / $tt" } else { "$tp / $tf / ?" }
+        $g.State = if ($states -contains 'running') { 'running' }
+            elseif (@($states | Where-Object { $_ -eq 'waiting' }).Count -eq $states.Count) { 'waiting' }
+            elseif ($states -contains 'waiting') { 'running' }
+            elseif ($states -contains 'FAIL') { 'FAIL' }
+            elseif (@($states | Where-Object { $_ -eq 'SKIP' }).Count -eq $states.Count) { 'SKIP' }
+            else { 'PASS' }
+        $mins = 0.0; foreach ($r in $mem) { if ($r.Time -match '^([\d.]+) min$') { $mins += [double]$Matches[1] } }
+        $g.Time = if ($mins -gt 0) { "$([math]::Round($mins, 1)) min" } else { '' }
+        $notes = @($mem | Where-Object { $_.State -eq 'FAIL' -and $_.Why } | ForEach-Object { "$($_.Name): $($_.Why)" })
+        if (-not $notes.Count) { $notes = @($mem | Where-Object { $_.State -in 'running', 'SKIP' -and $_.Why } | ForEach-Object { "$($_.Name): $($_.Why)" }) }
+        $g.Why = $notes -join '; '
     }
     $lines += $script:TableHead
-    foreach ($r in $rows) { $lines += $script:TableRow -f $r.Name, $r.State, $r.Done, $r.Time, $r.Why }
+    foreach ($r in $shown) { $lines += $script:TableRow -f $r.Name, $r.State, $r.Done, $r.Time, $r.Why }
     $whole = if ($m) { [int](1000 * [math]::Min(1.0, ($finished + $frac) / $m)) } else { 0 }
     if ($st[1] -eq 'done') { $whole = 1000 }
     # The two bars' labels.
@@ -134,7 +109,7 @@ function Get-View {
         elseif ($part -ge 0) { "CURRENT: $($running.Name) - $([int]($part / 10))% - about $(Fmt ([math]::Max(0, $times[$running.Name] - $since))) left" }
         else { "CURRENT: $($running.Name) - $(Fmt $since) so far (no earlier time to measure it by)" }
     $lines += "bar: $allLabel"; $lines += "bar: $curLabel"
-    return @{ Lines = $lines; Whole = $whole; Part = $part; AllLabel = $allLabel; CurLabel = $curLabel; Rows = $rows; Head = $lines[0]
+    return @{ Lines = $lines; Whole = $whole; Part = $part; AllLabel = $allLabel; CurLabel = $curLabel; Rows = $shown; Head = $lines[0]
               Pass = $p; Fail = $f; Skip = $k; Count = $m; Time = "time: $(Fmt $elapsed) so far"; Cases = $(if ($s) { $s } else { $null }); Running = $running }
 }
 
@@ -144,10 +119,7 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 if (-not ('QuietForm' -as [type])) {
 Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @"
 public class QuietForm : System.Windows.Forms.Form {
-    protected override bool ShowWithoutActivation { get { return true; } }
-    protected override System.Windows.Forms.CreateParams CreateParams {
-        get { var p = base.CreateParams; p.ExStyle |= 0x08000000; return p; }   // WS_EX_NOACTIVATE: clicks do not take the focus either
-    }
+    protected override bool ShowWithoutActivation { get { return true; } }   // (it opens without taking the focus; a click brings it to the front)
 }
 // A bar drawn by hand, so that it has its own colour and its percent written on it. Value -1: moving, with no value.
 public class StatusBar : System.Windows.Forms.Panel {
@@ -265,6 +237,9 @@ $timer.Add_Tick({
     } catch {}
 })
 $pl = Get-Place; $f.SetBounds($pl[0], $pl[1], $pl[2], $pl[3])   # (placed once, before it is shown)
+# (in front of the other windows as it opens, without taking the focus: above all, then back among the ordinary windows)
+if (-not ('StatusFront' -as [type])) { Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);' -Name StatusFront -Namespace SF }
+$f.Add_Shown({ [SF.StatusFront]::SetWindowPos($f.Handle, [IntPtr](-1), 0, 0, 0, 0, 0x13) | Out-Null; [SF.StatusFront]::SetWindowPos($f.Handle, [IntPtr](-2), 0, 0, 0, 0, 0x13) | Out-Null })
 $timer.Start()
 $anim = New-Object Windows.Forms.Timer; $anim.Interval = 80; $anim.Add_Tick({ if ($curBar.Value -lt 0) { $curBar.Tick() } }); $anim.Start()
 [Windows.Forms.Application]::Run($f)

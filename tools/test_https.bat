@@ -2,6 +2,8 @@
 rem Builds the games' HTTPS client as a small program and tests it against servers on this PC (tests\https).
 setlocal
 set "ROOT=%~dp0.."
+rem "count": how many results this test gives, without running it: the unittest cases of tests\https\test_client.py
+if /i "%~1"=="count" ( python -I "%ROOT%\tools\count_tests.py" "%ROOT%\tests\https\test_client.py" & exit /b 0 )
 set "SRC=%ROOT%\acfa\src"
 set "OUT=%ROOT%\acfa\out\test"
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"

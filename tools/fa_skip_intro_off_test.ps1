@@ -8,7 +8,10 @@
 #
 # A picture of the movie goes to work\fa_skip_intro_off\movie.png. Prints each check and "n checks, n failed"
 # (work\fa_skip_intro_off_test.txt); the exit code is the number of failures.
-param([int]$Seconds = 90, [switch]$KeepRunning)
+#   ... -Count   prints how many checks it makes (4), and runs nothing (tools\run_tests.ps1 counts every total before a run)
+param([int]$Seconds = 90, [switch]$KeepRunning, [switch]$Count)
+$Declared = 4
+if ($Count) { $Declared; exit 0 }
 $env:NAV_PADS_DIR = "$(Split-Path $PSScriptRoot -Parent)\work\pads_skipintro_off"   # (a pad of its own: another test run may be using work\pads)
 . "$PSScriptRoot\fa_nav.ps1"
 $out = "$script:Root\work\fa_skip_intro_off_test.txt"
@@ -35,4 +38,5 @@ try {
 $res + "$($res.Count) checks, $fails failed" | Set-Content $out
 "$($res.Count) checks, $fails failed"
 if (-not $KeepRunning) { Fa-StopTests 'introoff'; Nav-PadsStop }
+if ($res.Count -ne $Declared) { "this run made $($res.Count) checks, but the script declares $Declared"; exit ($fails + 1000) }
 exit $fails

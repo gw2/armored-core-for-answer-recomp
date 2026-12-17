@@ -3,6 +3,11 @@
 # launchers' refusal to start a copy without a pad of its own. Starts no game, connects no pad, presses nothing.
 #
 #   powershell -File tests\fa_suite_selftest.ps1        prints each check; the exit code is the number of failures
+#   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
+# $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
+param([switch]$Count)
+$Declared = 306
+if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
 . "$root\tools\fa_suite_rules.ps1"
@@ -179,7 +184,9 @@ Remove-Item $sd -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemTyp
 @('param([switch]$List)', '"[g1]"', '1..5 | % { "    case $_" }', '"[g2]"', '1..3 | % { "    other $_" }') | Set-Content "$sd\suite.ps1"
 @('[g1]', '    ok  case 1', '    FAIL  case 2', 'ok    [g2] other 1', 'skip  [g2] other 2') | Set-Content "$sd\menus.txt"
 'https 3.00' | Set-Content "$sd\times.txt"
-@('ok    one', 'FAIL  two', '10 checks, 2 failed') | Set-Content "$sd\tunnel.txt"   # (a test's own counts, read from its output)
+@('ok    one', 'FAIL  two', '10 checks, 2 failed') | Set-Content "$sd\tunnel.txt"   # (a test's results, read from its output by its rule)
+# (the totals, counted before the run: the window shows these and no other)
+@("selftest`t1`tstate", "tunnel`t10`tlines", "menus`t8`tsuite", "https`t3`tunittest") | Set-Content "$sd\totals.txt"
 $v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Suite "$sd\suite.ps1" -Once)
 Check 'status: the test running and "test N of M"' ($v[0] -eq 'T: test 3 of 4: menus') $v[0]
 Check 'status: the suite''s group' ($v -contains '  group: g2') ($v -join ' | ')
@@ -190,10 +197,23 @@ Check 'status: time so far and time left (the suite at its pace, the rest from e
 Check 'status: the bar of the whole run (2.5 of 4 tests)' ($v -contains 'whole 625') ($v -join ' | ')
 Check 'status: the bar of the test running (4 of 8 cases)' ($v -contains 'part 500') ($v -join ' | ')
 Check 'status: the test list has its heading row' ($v -contains ('{0,-16} {1,-8} {2,-23} {3,-8}  {4}' -f 'TEST', 'STATUS', 'PASSED / FAILED / TOTAL', 'TIME', 'NOTE')) ($v -join ' | ')
-Check 'status: PASSED / FAILED / TOTAL of the menu suite (live), of a test from its own counts, of a finished test without any, and of a waiting one' ((@($v | Where-Object { $_ -match '^menus\s+running\s+2 / 1 / 8\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^tunnel\s+FAIL\s+8 / 2 / 10\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^selftest\s+PASS\s+1 / 0 / 1\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^https\s+waiting\s+-\s' }).Count -eq 1)) ($v -join ' | ')
+Check 'status: PASSED / FAILED / TOTAL: every TOTAL from totals.txt (counted before the run), PASSED and FAILED by each test''s rule, a waiting test with its total from the start' ((@($v | Where-Object { $_ -match '^menus\s+running\s+2 / 1 / 8\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^tunnel\s+FAIL\s+1 / 1 / 10\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^selftest\s+PASS\s+1 / 0 / 1\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^https\s+waiting\s+0 / 0 / 3\s' }).Count -eq 1)) ($v -join ' | ')
+$rtText4 = Get-Content $rt -Raw; $stText4 = Get-Content "$root\tools\run_tests_status.ps1" -Raw; $tb4 = [regex]::Match($rtText4, '(?s)\$tests = @\((.*?)\r?\n\)').Groups[1].Value
+Check 'every total is counted before the run and never changed: run_tests writes totals.txt before the window opens, the window takes TOTAL from it alone, and a test whose results differ from its total fails' (($rtText4 -match '(?s)Write-Totals \$dir.*?run_tests_status\.ps1') -and ($stText4 -match 'Read-Totals \$dir') -and ($stText4 -notmatch 'Max\(\$script:caseTotal|Read-Counts|Count-Cases') -and ($rtText4 -match 'if \(\$c\.Done -ne \$script:totals\[\$name\]\.Total\)') -and ([regex]::Matches($tb4, '@\{ Name = ').Count -eq [regex]::Matches($tb4, 'Total = \{').Count) -and ([regex]::Matches($tb4, 'Total = \{').Count -gt 0))
+# (the window's rows: the tests together by their row from totals.txt, each row adding up its tests)
+$gd = "$sd\rows"; New-Item -ItemType Directory -Force $gd | Out-Null
+@("selftest`t159`tlines`tCore", "ownpad`t6`tlines`tCore", "online`t1`tstate`tMultiplayer", "lan`t1`tstate`tMultiplayer") | Set-Content "$gd\totals.txt"
+@('ok    a', 'FAIL  b') | Set-Content "$gd\ownpad.txt"
+@('Tests', 'running ownpad (0.2 min): x', 'passed 1   failed 0   of 4   elapsed 1:00', '', 'selftest         PASS     0.3 min', 'ownpad           running', 'online           PASS     1.0 min', 'lan              FAIL     1.0 min  B did not reach the lobby') | Set-Content "$gd\status.txt"
+$gv = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$gd\status.txt" -Title 'T' -Once)
+Check 'status: one row per row of totals.txt, adding up its tests (Core: selftest + ownpad running; Multiplayer: online passed + lan failed)' ((@($gv | Where-Object { $_ -match '^Core\s+running\s+1 / 1 / 165\s' }).Count -eq 1) -and (@($gv | Where-Object { $_ -match '^Multiplayer\s+FAIL\s+1 / 1 / 2\s+2 min\s+lan: B did not reach the lobby' }).Count -eq 1) -and (@($gv | Where-Object { $_ -match '^(selftest|ownpad|online|lan)\s' }).Count -eq 0)) ($gv -join ' | ')
 Check 'status: no list of the menu suite''s groups (the window stays short, no scroll bar)' (-not ($v -match 'MENU SUITE GROUP')) ($v -join ' | ')
 Check 'status: the bar of the whole run is labelled (test N of M, percent, time left)' ($v -contains 'bar: ALL TESTS: test 3 of 4 - 62% - about 5:00 left') ($v -join ' | ')
 Check 'status: the bar of the test running is labelled (group, case n of m, percent, time left)' ($v -contains "bar: CURRENT: Menu suite - group 'g2' - case 4 of 8 - 50% - about 2:00 left") ($v -join ' | ')
+# (a group played twice counts once, its last try: the cases done never outgrow the total)
+@('[g1]', '    ok  case 1', '    FAIL  case 2', '[g1]  (second try)', '    ok  case 1', '    ok  case 2', '[g2]', '    FAIL  (could not enter the screen)  state: x', 'ok    [g3] (enter)', 'ok    [g3] other 1', 'FAIL  [g3] other 1 (afterwards) : x', 'FAIL  [g3] (leave) : y', '[g4]', '    KNOWN  case k   (a written-down bug)') | Set-Content "$sd\menus.txt"
+$v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Suite "$sd\suite.ps1" -Once)
+Check 'status: what is no case never counts as one (a second try once, AC4 "could not enter", For Answer enter / leave / afterwards; an afterwards failure fails its case; a KNOWN case is done and failed): case 4 of 8, ok 2, FAIL 4' (($v -contains '  cases ok 2   FAIL 4   skip 0') -and @($v | Where-Object { $_ -match '^  case 4 of 8 : ' }).Count -eq 1) ($v -join ' | ')
 @('Tests', 'running tunnel (1.0 min): y', 'passed 0   failed 0   of 1   elapsed 1:00', '', 'tunnel           running') | Set-Content "$sd\status.txt"
 $v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Once)
 Check 'status: a test with no measure of its own and no earlier time: its bar moves without a value, the time left is "?"-ish' (($v -contains 'part -2') -and ($v -match 'left$' | Where-Object { $_ -match '\+ left' })) ($v -join ' | ')
@@ -251,7 +271,7 @@ Remove-Item $wd -Recurse -Force -ErrorAction SilentlyContinue
 # --- windows are placed once ---
 $calls = @(Select-String "$root\tools\*.ps1" -Pattern '\bFa-PlaceTest\b' | Where-Object { $_.Line -notmatch '^\s*#|function Fa-PlaceTest' })
 Check 'a test copy''s window is placed only when it is started: by Fa-LaunchTest, and the two copies of fa_mp2 (A and B)' ($calls.Count -eq 2 -and @($calls | Where-Object { $_.Filename -eq 'fa_nav.ps1' }).Count -eq 1 -and @($calls | Where-Object { $_.Filename -eq 'fa_mp2.ps1' }).Count -eq 1)(($calls | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')
-$sb = @(Select-String "$root\tools\run_tests_status.ps1" -Pattern 'SetBounds|SetWindowPos|\.Location\s*=' | Where-Object { $_.Line -notmatch '^\s*#' })
+$sb = @(Select-String "$root\tools\run_tests_status.ps1" -Pattern 'SetBounds|SetWindowPos|\.Location\s*=' | Where-Object { $_.Line -notmatch '^\s*#|Add_Shown|Add-Type' })   # (the Shown z-order step moves nothing)
 Check 'the status window is placed once, before it is shown, and never moved (no placing in its timer)' ($sb.Count -eq 2 -and -not ((Get-Content "$root\tools\run_tests_status.ps1" -Raw) -match '(?s)Add_Tick\(\{[^}]*SetBounds')) (($sb | ForEach-Object { "$($_.LineNumber): $($_.Line.Trim())" }) -join ' | ')
 
 $fg = [Drv]::GetForegroundWindow()
@@ -260,6 +280,7 @@ $h = [IntPtr]::Zero; for ($i = 0; $i -lt 40 -and $h -eq [IntPtr]::Zero; $i++) { 
 Start-Sleep -Milliseconds 500
 Check 'the status window opens' ($h -ne [IntPtr]::Zero)
 Check 'the status window does not take the focus' ([Drv]::GetForegroundWindow() -ne $h -and [Drv]::GetForegroundWindow() -eq $fg)
+Check 'the status window can be clicked to the front (no WS_EX_NOACTIVATE)' (-not ((Get-Content "$root\tools\run_tests_status.ps1" -Raw) -match '0x08000000'))
 Add-Type -AssemblyName System.Windows.Forms
 $scr = [Windows.Forms.Screen]::FromHandle($h)
 Check 'the status window is on the main screen, never on another' ($scr.Primary)
@@ -275,4 +296,5 @@ $script:fails += @($ms | Where-Object { $_ -match '^FAIL' }).Count
 
 ""
 "$checks checks, $fails failed"
+if ($checks -ne $Declared) { "this run made $checks checks, but the script declares $Declared (`$Declared at its top): set it right"; exit ($fails + 1000) }
 exit $fails

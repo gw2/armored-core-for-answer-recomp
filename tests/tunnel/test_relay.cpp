@@ -420,6 +420,7 @@ int main() {
   TestStrangers();
   TestServerCannotRead();
   TestWrongKey();
-  std::printf(g_failed ? "%d FAILED\n" : "all passed\n", g_failed);
+  // (one result line for the whole program, as tools\\run_tests.ps1 counts it: test_core gives one per case)
+  if (g_failed) std::printf("FAILED: the relay's cases, %d checks failed\n", g_failed); else std::printf("ok    : the relay's cases\n");
   return g_failed ? 1 : 0;
 }
