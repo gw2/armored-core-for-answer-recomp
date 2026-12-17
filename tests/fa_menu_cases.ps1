@@ -689,7 +689,7 @@ foreach ($s in $map) {
     foreach ($v in @($s.ValueRows)) {
         if (-not $v) { continue }
         $p = $v -split '\s+', 2
-        $cases += @{ Name = "$($labels[$p[0]]): right changes its value"; Steps = "focus $($p[0]); step right"; LogRx = $p[1]; Focus = $p[0]; Short = $firstValue }
+        $cases += @{ Name = "$($labels[$p[0]]): right changes its value"; Steps = "focus $($p[0]); $(if ($firstValue) { 'wait 1000; ' })step right"; LogRx = $p[1]; Focus = $p[0]; Short = $firstValue }   # (a screen just opened takes no press for a moment: 2026-12-17, REGULATIONS)
         $cases += @{ Name = "$($labels[$p[0]]): left changes it back"; Steps = 'step left'; LogRx = $p[1]; Focus = $p[0]; Short = $firstValue }
         $firstValue = $false
     }
@@ -710,7 +710,7 @@ foreach ($s in $map) {
         else { $cases += @{ Name = "$($labels[$p[0]]): one more right changes nothing (it stays at $hi)"; Steps = 'step right'; NoLogRx = $p[1]; Focus = $p[0]; Short = $true } }
     }
     if ($s.Pages) {
-        $cases += @{ Name = 'right turns to the next page'; Steps = 'step right'; LogRx = $s.Pages; Short = $true }
+        $cases += @{ Name = 'right turns to the next page'; Steps = 'wait 1000; step right'; LogRx = $s.Pages; Short = $true }   # (as above: 2026-12-17, DESIGN)
         $cases += @{ Name = 'left turns back'; Steps = 'step left'; LogRx = $s.Pages; Short = $true }
     }
     if ($s.Parent) {
@@ -771,6 +771,7 @@ foreach ($s in $map) {
         @{ Short = $true; Name = 'B leaves ASSEMBLE (no question)'; Steps = 'step b=0384; at ACSIS'; Focus = '0384' }
         @{ Short = $true; Name = 'ASSEMBLE opened again is on the new part'; Steps = 'wait 1500; step a; wait 2500'; LogRx = '(?m)grid 0000 selected 0,63\s*$'; NoLogRx = '(?m)grid 0000 selected 0,62\s*$' }
     )
+    Leave = 'step b=0384; at ACSIS'; LeaveFocus = '0384'   # (back on ACSIS, so the next group knows where the game is)
 }
 
 # --- a mission started, by pad (last: the game is left in the mission) ---

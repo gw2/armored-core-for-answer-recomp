@@ -87,7 +87,7 @@
         Name = 'REGULATIONS'; Parent = 'OPTION'; From = '239A'; Arrive = '23AA'
         Rows = @('23AA REGULATION')
         ValueRows = @('23AA state: selector 23AA value')
-        Ranges = @{ '23AA' = '0|1|stops' }   # (the test save, ...BF, 2026-12-17: two regulations, 0 and 1; right on 1 changes nothing)
+        Ranges = @{ '23AA' = '0|1|round' }   # (the test save, ...BF, 2026-12-17: two regulations, 0 and 1, going round: a short suite run saw left on 0 and right on 1 change it)
     }
     @{
         Name = 'SYSTEM'; Parent = 'MISSION'; From = '02C8'; Arrive = '2328'
