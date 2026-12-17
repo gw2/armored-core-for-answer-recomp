@@ -179,6 +179,7 @@ Remove-Item $sd -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemTyp
 @('param([switch]$List)', '"[g1]"', '1..5 | % { "    case $_" }', '"[g2]"', '1..3 | % { "    other $_" }') | Set-Content "$sd\suite.ps1"
 @('[g1]', '    ok  case 1', '    FAIL  case 2', 'ok    [g2] other 1', 'skip  [g2] other 2') | Set-Content "$sd\menus.txt"
 'https 3.00' | Set-Content "$sd\times.txt"
+@('ok    one', 'FAIL  two', '10 checks, 2 failed') | Set-Content "$sd\tunnel.txt"   # (a test's own counts, read from its output)
 $v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Suite "$sd\suite.ps1" -Once)
 Check 'status: the test running and "test N of M"' ($v[0] -eq 'T: test 3 of 4: menus') $v[0]
 Check 'status: the suite''s group' ($v -contains '  group: g2') ($v -join ' | ')
@@ -188,8 +189,9 @@ Check 'status: passes and failures of the tests so far' ($v -contains 'tests: pa
 Check 'status: time so far and time left (the suite at its pace, the rest from earlier runs)' ($v -contains 'time: 5:00 so far, about 5:00 left') ($v -join ' | ')
 Check 'status: the bar of the whole run (2.5 of 4 tests)' ($v -contains 'whole 625') ($v -join ' | ')
 Check 'status: the bar of the test running (4 of 8 cases)' ($v -contains 'part 500') ($v -join ' | ')
-Check 'status: the test list has its heading row' ($v -contains ('{0,-16} {1,-8} {2,-13} {3,-8}  {4}' -f 'TEST', 'STATUS', 'DONE / TOTAL', 'TIME', 'NOTE')) ($v -join ' | ')
-Check 'status: DONE / TOTAL of the menu suite (live), of a finished test and of a waiting one' ((@($v | Where-Object { $_ -match '^menus\s+running\s+4 / 8\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^selftest\s+PASS\s+1 / 1\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^https\s+waiting\s+0 / 1\s' }).Count -eq 1)) ($v -join ' | ')
+Check 'status: the test list has its heading row' ($v -contains ('{0,-16} {1,-8} {2,-23} {3,-8}  {4}' -f 'TEST', 'STATUS', 'PASSED / FAILED / TOTAL', 'TIME', 'NOTE')) ($v -join ' | ')
+Check 'status: PASSED / FAILED / TOTAL of the menu suite (live), of a test from its own counts, of a finished test without any, and of a waiting one' ((@($v | Where-Object { $_ -match '^menus\s+running\s+2 / 1 / 8\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^tunnel\s+FAIL\s+8 / 2 / 10\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^selftest\s+PASS\s+1 / 0 / 1\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^https\s+waiting\s+-\s' }).Count -eq 1)) ($v -join ' | ')
+Check 'status: no list of the menu suite''s groups (the window stays short, no scroll bar)' (-not ($v -match 'MENU SUITE GROUP')) ($v -join ' | ')
 Check 'status: the bar of the whole run is labelled (test N of M, percent, time left)' ($v -contains 'bar: ALL TESTS: test 3 of 4 - 62% - about 5:00 left') ($v -join ' | ')
 Check 'status: the bar of the test running is labelled (group, case n of m, percent, time left)' ($v -contains "bar: CURRENT: Menu suite - group 'g2' - case 4 of 8 - 50% - about 2:00 left") ($v -join ' | ')
 @('Tests', 'running tunnel (1.0 min): y', 'passed 0   failed 0   of 1   elapsed 1:00', '', 'tunnel           running') | Set-Content "$sd\status.txt"
