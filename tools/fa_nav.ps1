@@ -265,7 +265,7 @@ function Fa-PadSlot([int]$Pad) {
     if ($Pad -lt 1 -or $Pad -gt $slots.Count -or $slots[$Pad - 1] -lt 0) { return -1 }
     return $slots[$Pad - 1]
 }
-function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [int]$Index = 0, [string[]]$GameArgs = @(), [switch]$KeepData) {   # (-KeepData: the copy's folder as the last launch left it, for a planned restart)
+function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [int]$Index = 0, [string[]]$GameArgs = @(), [switch]$KeepData, [switch]$WithIntro) {   # (-KeepData: the copy's folder as the last launch left it, for a planned restart; -WithIntro: without acfa_skip_intro, the logos and the opening movie as on any start)
     $slot = Fa-PadSlot $Pad
     if ($slot -lt 0) { throw "no copy is started without a pad of its own: pad $Pad has no slot in $script:PadsDir\slots.txt (Nav-PadsStart first)" }
     if (@($GameArgs | Where-Object { $_ -match '^--acfa_test_pad' }).Count) { throw 'the pad is given by Fa-LaunchTest, not in -GameArgs' }
@@ -291,8 +291,8 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [int]$Index = 0, [str
     # (--user_data_root skips the settings file, so what it would give is given here; no option twice, or the game takes none)
     $argv = @('--fullscreen=false', '--window_width=1152', '--window_height=648', '--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput',
               '--video_mode_width=1280', '--video_mode_height=720', '--render_target_path_d3d12=rov', '--readback_resolve=fast',
-              '--acfa_log_state=true', '--acfa_log_mouse_menu=true', '--acfa_skip_intro=true',
-              "--user_data_root=$dir", "--log_file=$($log -replace '\\', '/')", "--acfa_test_pad=$slot") + $GameArgs
+              '--acfa_log_state=true', '--acfa_log_mouse_menu=true',
+              "--user_data_root=$dir", "--log_file=$($log -replace '\\', '/')", "--acfa_test_pad=$slot") + @(if (-not $WithIntro) { '--acfa_skip_intro=true' }) + $GameArgs
     $p = Start-Process -FilePath "$script:Build\acfa.exe" -WorkingDirectory $script:Build -PassThru -ArgumentList $argv
     Set-Content $pidFile $p.Id
     Nav-Mute $p.Id

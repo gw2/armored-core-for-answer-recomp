@@ -146,7 +146,7 @@ $rt = "$root\tools\run_tests.ps1"
 $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"   # (never the files of a run going on)
 $env:RUN_TESTS_CHANGED = '-'   # (these checks do not depend on what this branch changes: tests\menu_scope_selftest.ps1 checks Short / Full)
 $all = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -List | Where-Object { $_ -notmatch '^menu suite:' })
-Check 'run_tests with no switch runs every test (12)' ($all.Count -eq 12) ($all -join ' | ')
+Check 'run_tests with no switch runs every test (15)' ($all.Count -eq 15) ($all -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Menus runs the menu suite only, on the run''s game copy (-NoBoot -KeepRunning)' ($one.Count -eq 1 -and $one[0] -match '^menus\s+powershell -File tools\\fa_menu_suite.ps1 -NoBoot -KeepRunning\s*$') ($one -join ' | ')
 $m = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Mouse -Keyboard -Copies 2 -List | Where-Object { $_ -notmatch '^menu suite:' })
@@ -155,10 +155,14 @@ $o = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Online -SameSa
 Check 'the online tests go to acmp.duckdns.org' (@($o | Where-Object { $_ -match 'online' -and $_ -match '-Server acmp\.duckdns\.org' }).Count -eq 2) ($o -join ' | ')
 $x = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -All -Only '^(tunnel|https)$' -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Only picks by name' ($x.Count -eq 2) ($x -join ' | ')
-& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Server -NoWindow | Out-Null
+$si = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -List | Where-Object { $_ -notmatch '^menu suite:' })
+Check 'run_tests -SkipIntro checks both ways: with the option (the run''s copy) and without it (a copy of its own)' ($si.Count -eq 2 -and $si[0] -match '^skipintro\s' -and $si[1] -match '^skipintro-off\s+powershell -File tools\\fa_skip_intro_off_test.ps1') ($si -join ' | ')
+$sv = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Server -List | Where-Object { $_ -notmatch '^menu suite:' })
+Check 'run_tests -Server runs the Armored Core 4 repository''s three server tests' ($sv.Count -eq 3 -and $sv[0] -match '^server\s+python -I \.\.\\ac4_gh\\server\\test_server\.py' -and $sv[1] -match 'test_relay\.py' -and $sv[2] -match 'test_https_keeper\.py') ($sv -join ' | ')
+& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Fuzz -NoWindow | Out-Null
 $code = $LASTEXITCODE
 $res = Get-Content "$root\work\run_tests_selftest\results.txt" -ErrorAction SilentlyContinue
-Check 'a run writes its table: a skipped test is SKIP, and the exit code counts failures only' ($code -eq 0 -and ($res -match '^server\s+SKIP')) "exit $code; $($res -join ' | ')"
+Check 'a run writes its table: a skipped test is SKIP, and the exit code counts failures only' ($code -eq 0 -and ($res -match '^fuzz\s+SKIP')) "exit $code; $($res -join ' | ')"
 Check 'a run leaves its status for the window ("done")' ((Get-Content "$root\work\run_tests_selftest\status.txt" -ErrorAction SilentlyContinue)[1] -eq 'done')
 
 
@@ -196,7 +200,7 @@ Remove-Item $sd -Recurse -Force -ErrorAction SilentlyContinue
 $fd = "$root\work\run_tests_selftest_fake"
 Remove-Item $fd -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $fd | Out-Null
 $env:RUN_TESTS_DIR = $fd; $env:RUN_TESTS_FAKE_GAME = '1'
-& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -OwnPad -Menus -NoWindow | Out-Null
+& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -OwnPad -Menus -Only '^(skipintro|ownpad|menus)$' -NoWindow | Out-Null   # (the shared tests only: skipintro-off has a copy of its own)
 $seen = @(Get-Content "$fd\stub_seen.txt" -ErrorAction SilentlyContinue); $launched = @(Get-Content "$fd\fake_launches.txt" -ErrorAction SilentlyContinue)
 Check 'one run, one game copy: launched once for skipintro, ownpad and menus' ($launched.Count -eq 1) "launches: $($launched -join ', ')"
 Check 'every shared test was given that same copy (no relaunch between tests)' ($seen.Count -eq 2 -and @($seen | Sort-Object -Unique).Count -eq 1 -and $seen[0] -eq $launched[0]) "seen: $($seen -join ', ')"
@@ -204,7 +208,7 @@ Check 'the results say how many launches there were' ((Get-Content "$fd\results.
 Check 'the copy is closed at the end of the run' (-not (Get-Process -Id ([int]$launched[0]) -ErrorAction SilentlyContinue))
 Remove-Item "$fd\*" -Force -ErrorAction SilentlyContinue
 $env:RUN_TESTS_FAKE_CRASH_BEFORE = 'menus'
-& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -OwnPad -Menus -NoWindow | Out-Null
+& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -OwnPad -Menus -Only '^(skipintro|ownpad|menus)$' -NoWindow | Out-Null   # (the shared tests only: skipintro-off has a copy of its own)
 $seen = @(Get-Content "$fd\stub_seen.txt" -ErrorAction SilentlyContinue); $launched = @(Get-Content "$fd\fake_launches.txt" -ErrorAction SilentlyContinue)
 $res = @(Get-Content "$fd\results.txt" -ErrorAction SilentlyContinue)
 Check 'after a crash the copy is started again, once, and only then' ($launched.Count -eq 2 -and $seen.Count -eq 2 -and $seen[1] -eq $launched[1]) "launches: $($launched -join ', '); seen: $($seen -join ', ')"

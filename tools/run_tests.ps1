@@ -11,11 +11,13 @@
 #     -Online     two copies through ONLINE and the matchmaking server (tools\fa_mp2.ps1 -Online -Join -Ready)
 #     -Lan        two copies through SYSTEM LINK on the test LAN adapter (tools\fa_mp2.ps1 -Lan -Join -Ready -Fight)
 #     -SameSave   two identical pilots, over SYSTEM LINK and over ONLINE (tools\fa_same_save_test.ps1)
-#     -SkipIntro  the game starts at the title, by pad (tools\fa_goto.ps1 -To title, acfa_skip_intro)
+#     -SkipIntro  the game starts at the title with acfa_skip_intro (the run's game copy, by pad), and with the opening movie without it
+#                 (tools\fa_skip_intro_off_test.ps1)
 #     -Fuzz       damaged online data (no script in the repository yet: listed as skipped)
 #     -Tunnel     ONLINE's protocol (tools\test_tunnel.bat)
 #     -Https      the HTTPS client (tools\test_https.bat)
-#     -Server     the matchmaking server's own tests (they are in the Armored Core 4 repository: listed as skipped here)
+#     -Server     the matchmaking server's own tests, from the Armored Core 4 repository beside this one (the server's code is there):
+#                 python -I ..\ac4_gh\server\test_server.py, test_relay.py, test_https_keeper.py
 #     -All        every one of these
 #     -MenuOnly <regex>  of the menu suite, only the groups / cases whose name matches (the suite's -Only)
 #     -MenuRead   the menu suite's reading pass instead of its cases (tests\fa_menu_read.ps1): it checks nothing, it reads each
@@ -76,6 +78,8 @@ $bothInLobby = { param($code, $text)
     if ($text -notmatch 'both ready') { $why += 'the match was not started' }
     $why -join '; ' }
 $passLines = { param($code, $text) $f = @($text -split "`n" | Where-Object { $_ -match '^FAIL' }); if ($f.Count) { $f -join '; ' } elseif ($text -match '(?m)^PASS') { '' } else { 'no PASS line' } }
+$ac4Root = [IO.Path]::GetFullPath("$root\..\ac4_gh")
+$noAc4 = { if (-not (Test-Path "$ac4Root\server\test_server.py")) { "the Armored Core 4 repository is not beside this one ($ac4Root\server)" } }
 $menuArgs = @(); if ($Mouse) { $menuArgs += '-Mouse' }; if ($Keyboard) { $menuArgs += '-Keyboard' }; if ($Copies -eq 2) { $menuArgs += '-Copies', '2' }
 $tests = @(
     @{ Name = 'selftest'; On = $SelfTest; File = 'tests\fa_suite_selftest.ps1'; Args = @(); Pass = $byExit }
@@ -83,6 +87,8 @@ $tests = @(
     @{ Name = 'skipintro'; On = $SkipIntro; File = ''; Args = @(); Pass = $byExit; Game = $true; Shared = $true; Check = { Test-SkipIntro } }
     @{ Name = 'ownpad'; On = $OwnPad; File = 'tools\fa_own_pad_test.ps1'; Args = @('-Shared'); Pass = $byExit; Game = $true; Shared = $true }
     @{ Name = 'menus'; On = $Menus; File = 'tools\fa_menu_suite.ps1'; Args = ($menuArgs + '-NoBoot', '-KeepRunning'); Pass = $byExit; Game = $true; Shared = $true }
+    # (after the shared tests: a copy of its own, started without acfa_skip_intro; the shared copy is closed before it)
+    @{ Name = 'skipintro-off'; On = $SkipIntro; File = 'tools\fa_skip_intro_off_test.ps1'; Args = @(); Pass = $byExit; Game = $true }
     @{ Name = 'online'; On = $Online; File = 'tools\fa_mp2.ps1'; Args = @('-Online', '-Server', $ServerName, '-Join', '-Ready'); Pass = $bothInLobby; Game = $true }
     @{ Name = 'lan'; On = $Lan; File = 'tools\fa_mp2.ps1'; Args = @('-Lan', '-Join', '-Ready', '-Fight'); Pass = $bothInLobby; Game = $true
        Skip = { if (-not (Get-NetIPAddress -IPAddress 10.250.0.2 -ErrorAction SilentlyContinue)) { 'the test LAN adapter is not there (tools\test_lan.ps1 of the Armored Core 4 repository adds it)' } } }
@@ -92,7 +98,10 @@ $tests = @(
     @{ Name = 'fuzz'; On = $Fuzz; File = ''; Args = @(); Pass = $byExit; Skip = { 'no fuzz script in the repository yet (the old runs, work\fa_fuzz_loop.ps1, went by address, which no longer counts)' } }
     @{ Name = 'tunnel'; On = $Tunnel; File = 'tools\test_tunnel.bat'; Args = @(); Pass = $byExit }
     @{ Name = 'https'; On = $Https; File = 'tools\test_https.bat'; Args = @(); Pass = $byExit }
-    @{ Name = 'server'; On = $Server; File = ''; Args = @(); Pass = $byExit; Skip = { "the matchmaking server's tests are in the Armored Core 4 repository" } }
+    # (the server's code and tests are in the Armored Core 4 repository, work\ac4_gh beside this one: run there, as its own run_tests.ps1 runs them)
+    @{ Name = 'server'; On = $Server; File = '..\ac4_gh\server\test_server.py'; Args = @(); Pass = $byExit; Skip = $noAc4 }
+    @{ Name = 'server-relay'; On = $Server; File = '..\ac4_gh\server\test_relay.py'; Args = @(); Pass = $byExit; Skip = $noAc4 }
+    @{ Name = 'server-https'; On = $Server; File = '..\ac4_gh\server\test_https_keeper.py'; Args = @(); Pass = $byExit; Skip = $noAc4 }
 )
 $picked = $SelfTest -or $OwnPad -or $Menus -or $SkipIntro -or $Fuzz -or $Online -or $Lan -or $SameSave -or $Tunnel -or $Https -or $Server
 $run = @($tests | Where-Object { ($All -or -not $picked -or $_.On) -and (-not $Only -or $_.Name -match $Only) })
@@ -116,7 +125,7 @@ if ($menusRun) {
         $menusRun.Args = @($menusRun.Args) + @($script:suitePick | ForEach-Object { if ($_ -match '[\s|]') { "`"$_`"" } else { $_ } })
     } elseif ($script:menuScope.Scope -eq 'Short') { $script:suitePick = @('-Short'); $menusRun.Args = @($menusRun.Args) + '-Short' }
 }
-function Command-Of($t) { if ($t.Check) { "(a check of the run's game copy)" } elseif ($t.File -like '*.bat') { "cmd /c $($t.File) $($t.Args -join ' ')" } elseif ($t.File) { "powershell -File $($t.File) $($t.Args -join ' ')" } else { '(none)' } }
+function Command-Of($t) { if ($t.Check) { "(a check of the run's game copy)" } elseif ($t.File -like '*.py') { "python -I $($t.File)" } elseif ($t.File -like '*.bat') { "cmd /c $($t.File) $($t.Args -join ' ')" } elseif ($t.File) { "powershell -File $($t.File) $($t.Args -join ' ')" } else { '(none)' } }
 if ($List) { foreach ($t in $run) { '{0,-16} {1}' -f $t.Name, (Command-Of $t) }; if ($script:menuScope) { "menu suite: $($script:menuScope.Scope) ($($script:menuScope.Why))" }; return }
 if (-not $run.Count) { 'no test picked'; exit 0 }
 
@@ -220,7 +229,9 @@ foreach ($t in $run) {
     }
     $p = $null
     try {
-    if ($t.File -like '*.bat') {
+    if ($t.File -like '*.py') {   # (in the Armored Core 4 repository's folder, as there)
+        $p = Start-Process python -PassThru -WindowStyle Hidden -WorkingDirectory $ac4Root -RedirectStandardOutput $log -RedirectStandardError "$log.err" -ArgumentList '-I', "`"$([IO.Path]::GetFullPath("$root\$($t.File)"))`""
+    } elseif ($t.File -like '*.bat') {
         $p = Start-Process cmd -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err" -ArgumentList (@('/c', "`"$root\$($t.File)`"") + @($t.Args | Where-Object { $_ }))
     } else {
         $p = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err" -ArgumentList (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\$($t.File)`"") + $t.Args)
