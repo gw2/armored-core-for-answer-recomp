@@ -56,13 +56,22 @@ if ($Copies -eq 2 -and -not $Worker) {
     if ($Only) { $pass += '-Only', "`"$Only`"" }; if ($New) { $pass += '-New' }; if ($Short) { $pass += '-Short' }; if ($KeepRunning) { $pass += '-KeepRunning' }
     # (the queue: the groups' numbers in the map's order, one a line; a worker takes the first under a lock, work\fa_menu_queue.lock)
     Set-Content "$root\work\fa_menu_queue.txt" @(0..($groups.Count - 1)) -Encoding ascii
-    $w = foreach ($n in 1, 2) { Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList ($pass + '-Worker', "$n") }
-    $w | ForEach-Object { $_.WaitForExit() }
+    $w = @(); $seen = @{}
+    foreach ($n in 1, 2) {
+        Remove-Item "$root\work\fa_menu_suite_w$n.out", "$root\work\fa_menu_suite_w$n.txt" -ErrorAction SilentlyContinue
+        $w += Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput "$root\work\fa_menu_suite_w$n.out" -RedirectStandardError "$root\work\fa_menu_suite_w$n.err" -ArgumentList ($pass + '-Worker', "$n")
+        $seen[$n] = 0
+    }
+    $w | ForEach-Object { $null = $_.Handle }
+    # (the workers' lines as they come, each marked with its copy: tools\run_tests.ps1's status window counts the cases from them, live)
+    $echo = { foreach ($n in 1, 2) { $l = @(Get-Content "$root\work\fa_menu_suite_w$n.out" -ErrorAction SilentlyContinue); for ($i = $seen[$n]; $i -lt $l.Count; $i++) { if ($l[$i] -match '^\[') { $l[$i] } else { "$($l[$i])  (copy $n)" } }; $seen[$n] = $l.Count } }
+    while (@($w | Where-Object { -not $_.HasExited }).Count) { & $echo; Start-Sleep -Seconds 1 }
+    & $echo
     $merged = @(); foreach ($n in 1, 2) { $merged += @(Get-Content "$root\work\fa_menu_suite_w$n.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch '^\d+ checks' }) }
     $fails = @($merged | Where-Object { $_ -like 'FAIL*' }).Count
     $checks = @($merged | Where-Object { $_ -match '^(ok|FAIL)' }).Count
     $merged + "$checks checks, $fails failed (two copies)" | Set-Content $out
-    Get-Content $out
+    "$checks checks, $fails failed (two copies)"   # (only the total: each case was shown as it came)
     if (-not $KeepRunning) { Nav-PadsStop }
     exit $fails
 }
