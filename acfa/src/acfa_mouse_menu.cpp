@@ -81,6 +81,7 @@ REXCVAR_DEFINE_BOOL(acfa_mouse_menus, true, "ACFA",
 REXCVAR_DEFINE_BOOL(acfa_log_mouse_menu, false, "ACFA", "Log what the mouse does in the menus (testing)");
 REXCVAR_DECLARE(int32_t, video_mode_width);
 REXCVAR_DECLARE(int32_t, video_mode_height);
+REXCVAR_DECLARE(bool, acfa_log_state);
 
 REX_EXTERN(sub_826454C0);  // dialog: put the highlight on a control(dialog, control)
 REX_EXTERN(sub_82643278);  // dialog: press the control with this id(dialog, id)
@@ -880,6 +881,28 @@ REX_HOOK_RAW(sub_826454C0) {
   __imp__sub_826454C0(ctx, base);
 }
 
+// DESIGN's folder, by any input: the scene's own handlers for Left and Right step it (a pad's Left / Right, and the clicks on a tab
+// above). For the test tools (acfa_log_state) each step is logged as "state: design folder tab <n>" (1 ALL to 9 ENEMY, as the tabs
+// are counted); nothing else is changed.
+namespace {
+void LogDesignFolder(const uint8_t* base, uint32_t scene) {
+  if (!REXCVAR_GET(acfa_log_state) || !Pointer(scene) || Load32(base, scene) != kDesignSceneClass) return;
+  const uint32_t keeper = Load32(base, scene + 0x2BC), data = Pointer(keeper) ? Load32(base, keeper + 4) : 0;
+  if (Pointer(data)) REXLOG_INFO("[acfa] state: design folder tab {}", int(Load32(base, data + 0x8380)) + 1);
+}
+}  // namespace
+REX_EXTERN(__imp__sub_82389818);
+REX_HOOK_RAW(sub_82389818) {
+  const uint32_t scene = ctx.r3.u32;
+  __imp__sub_82389818(ctx, base);
+  LogDesignFolder(base, scene);
+}
+REX_EXTERN(__imp__sub_82389870);
+REX_HOOK_RAW(sub_82389870) {
+  const uint32_t scene = ctx.r3.u32;
+  __imp__sub_82389870(ctx, base);
+  LogDesignFolder(base, scene);
+}
 bool AcfaMouseMenuApplyDecal() { return g_apply_decal.load(); }
 
 void AcfaMouseMenuSetHost(AcfaMouseMenuHost host) { g_window_size = std::move(host.window_size); }
