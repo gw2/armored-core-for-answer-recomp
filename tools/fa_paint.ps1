@@ -17,7 +17,7 @@ function Check([string]$Name, [bool]$Ok, [string]$Got = '') {
 }
 $paint = "$env:USERPROFILE\Saved Games\Armored Core For Answer\B13EBABEBABEBABE\465307DA\00000001\PAINT0000"
 $had = Test-Path $paint
-Get-Process acfa -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+Nav-Stop; Start-Sleep 1
 $r = & "$PSScriptRoot\fa_goto.ps1" -To acsis -GameArgs (@('--acfa_log_users=true') + $GameArgs)
 if ("$r" -notmatch 'ACSIS') { "did not reach ACSIS: $r"; return }
 Nav-Focus | Out-Null
@@ -37,5 +37,5 @@ Nav-Keys 'space'; Start-Sleep 3
 Nav-Shot paint_coloring | Out-Null
 Check 'COLORING opens' ((Fa-Focus) -eq '1FB8') "(highlight on $(Fa-Focus))"
 Nav-PadDisconnect
-Get-Process acfa -ErrorAction SilentlyContinue | Stop-Process -Force
+Nav-Stop
 "$($script:pass) passed, $($script:fail) failed; paint data was $(if ($had) { 'there before' } else { 'not there before' })"

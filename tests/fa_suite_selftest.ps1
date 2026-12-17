@@ -225,6 +225,23 @@ Check 'For Answer''s ONLINE test copies use port 5013' ($mp -match 'port=5013' -
 $ac4 = @(Select-String "$root\tools\*.ps1", "$root\tests\*.ps1" -Pattern "127\.0\.0\.[12]\b|10\.250\.0\.[12]\b|port=5003" | Where-Object { $_.Line -notmatch '^\s*#' -and $_.Path -notmatch 'fa_suite_selftest' })
 Check 'no test script of For Answer uses Armored Core 4''s addresses or port' ($ac4.Count -eq 0) (($ac4 | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')
 Check 'run_tests has no network lock (both games'' network tests may run at the same time)' (-not ((Get-Content "$root\tools\run_tests.ps1" -Raw) -match 'NetLock|ac_test_network\.lock'))
+# --- pads never left holding a controller slot; only test copies of the game are ever closed ---
+$kills = @(Select-String "$root\tools\*.ps1" -Pattern 'Get-Process (acfa|\$script:Game)[^|#]*\|\s*Stop-Process' | Where-Object { $_.Line -notmatch '^\s*#' })
+Check 'no tool closes every copy of the game (only test copies, started with --acfa_test_pad)' ($kills.Count -eq 0) (($kills | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')
+$nav = Get-Content "$root\tools\nav.ps1" -Raw
+Check 'Nav-PadsStart gives its pads their owner (the watchdog), and refuses a pad with no slot (255)' ($nav -match "'-Owner', \`$PID" -and $nav -match 'Where-Object \{ \$_ -lt 0 -or \$_ -gt 3 \}')
+Check 'Nav-PadConnect and hold_pad refuse a pad with no slot' ($nav -match 'the virtual pad got no controller slot' -and (Get-Content "$root\tools\hold_pad.ps1" -Raw) -match 'the pad got no controller slot')
+$wd = "$root\work\pads_selftest_watchdog"; Remove-Item $wd -Recurse -Force -ErrorAction SilentlyContinue
+$owner = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 60'
+$pp = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\tools\pads.ps1`"", '-Count', '1', '-Dir', "`"$wd`"", '-Owner', "$($owner.Id)"
+for ($i = 0; $i -lt 100 -and -not (Test-Path "$wd\slots.txt"); $i++) { Start-Sleep -Milliseconds 100 }
+$up = Test-Path "$wd\slots.txt"
+Start-Sleep -Seconds 2; $stillUp = -not $pp.HasExited
+Stop-Process -Id $owner.Id -Force
+$gone = $pp.WaitForExit(6000)
+Check 'pads.ps1 watchdog: its pad stays while its owner runs, and quits by itself once the owner is gone (no copy listening)' ($up -and $stillUp -and $gone -and -not (Test-Path "$wd\slots.txt")) "up $up, still up $stillUp, gone $gone"
+if (-not $pp.HasExited) { Stop-Process -Id $pp.Id -Force -ErrorAction SilentlyContinue }
+Remove-Item $wd -Recurse -Force -ErrorAction SilentlyContinue
 # --- windows are placed once ---
 $calls = @(Select-String "$root\tools\*.ps1" -Pattern '\bFa-PlaceTest\b' | Where-Object { $_.Line -notmatch '^\s*#|function Fa-PlaceTest' })
 Check 'a test copy''s window is placed only when it is started: by Fa-LaunchTest, and the two copies of fa_mp2 (A and B)' ($calls.Count -eq 2 -and @($calls | Where-Object { $_.Filename -eq 'fa_nav.ps1' }).Count -eq 1 -and @($calls | Where-Object { $_.Filename -eq 'fa_mp2.ps1' }).Count -eq 1)(($calls | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')

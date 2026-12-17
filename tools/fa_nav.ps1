@@ -130,7 +130,7 @@ function Fa-MousePark { Fa-MouseTo 1270 715 }
 # takes PRESS START with a click. (Started with acfa_skip_intro: no logos, no opening movie.)
 function Fa-MouseTitle([string[]]$GameArgs = @(), [switch]$NoLaunch) {
     if (-not $NoLaunch) {
-        Get-Process acfa -ErrorAction SilentlyContinue | Stop-Process -Force
+        Nav-Stop   # (its test copies only)
         Nav-Launch (@('--acfa_log_state=true', '--acfa_log_mouse_menu=true', '--acfa_skip_intro=true') + $GameArgs)
     }
     if (-not (Fa-WaitLog 'movie open: .*title_nosound' 90 0)) { return $false }

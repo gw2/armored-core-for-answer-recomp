@@ -136,7 +136,7 @@ function Nav-PadServerAlive {
 $script:PadsDir = if ($env:NAV_PADS_DIR) { $env:NAV_PADS_DIR } else { "$script:Root\work\pads" }   # (NAV_PADS_DIR: a test run of its own, beside another)
 function Nav-PadsStart([int]$Count = 2) {
     Nav-PadsStop
-    Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\pads.ps1`"", '-Count', $Count, '-Dir', "`"$script:PadsDir`""
+    Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\pads.ps1`"", '-Count', $Count, '-Dir', "`"$script:PadsDir`"", '-Owner', $PID
     $end = (Get-Date).AddSeconds(20)
     while (-not (Test-Path "$script:PadsDir\slots.txt") -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100 }
     $slots = @(Get-Content "$script:PadsDir\slots.txt" -ErrorAction SilentlyContinue | ForEach-Object { [int]$_ })
@@ -196,6 +196,10 @@ function Nav-PadConnect {
     $script:PadClient = New-Object Nefarius.ViGEm.Client.ViGEmClient
     $script:Pad = $script:PadClient.CreateXbox360Controller()
     $script:Pad.Connect()
+    # (a pad Windows gave no controller slot says 255: XInput has four, 0 to 3, and other pads may hold them all)
+    $slot = -1; $end = (Get-Date).AddSeconds(5)
+    while ($slot -lt 0 -and (Get-Date) -lt $end) { try { $slot = [int]$script:Pad.UserIndex } catch { Start-Sleep -Milliseconds 100 } }
+    if ($slot -lt 0 -or $slot -gt 3) { $script:Pad.Disconnect(); $script:Pad = $null; throw "the virtual pad got no controller slot (slot $slot): Windows has four, and other pads hold them" }
     Start-Sleep -Milliseconds 800     # the game notices a new pad on its next poll
 }
 function Nav-PadDisconnect {
@@ -239,7 +243,8 @@ $script:Extended = @('up', 'down', 'left', 'right')
 # NAV_PID picks one of several running copies (two-copy multiplayer tests).
 function Nav-Game { if ($env:NAV_PID) { Get-Process -Id ([int]$env:NAV_PID) -ErrorAction SilentlyContinue } else { Get-Process $script:Game -ErrorAction SilentlyContinue | Select-Object -First 1 } }
 
-function Nav-Stop { Get-Process $script:Game -ErrorAction SilentlyContinue | Stop-Process -Force }
+# Closes the game's TEST copies only (each started with a pad of its own, --<game>_test_pad): never the player's own game, never the other game.
+function Nav-Stop { Get-CimInstance Win32_Process -Filter "Name='$($script:Game).exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match "--$($script:Game)_test_pad=\d" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
 
 function Nav-Launch([string[]]$GameArgs = @()) {
     # Every copy a test starts listens to one virtual pad of its own (tools\pads.ps1), never to every controller: other

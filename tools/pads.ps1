@@ -1,12 +1,17 @@
 # Virtual Xbox pads for the tests (ViGEm), one for each copy of the game, kept connected until told to quit.
 #
-#   pads.ps1 -Count 2 [-Dir <folder>]      (start it hidden, see Nav-PadsStart in nav.ps1)
+#   pads.ps1 -Count 2 [-Dir <folder>] [-Owner <pid>]      (start it hidden, see Nav-PadsStart in nav.ps1)
+#
+# -Owner: the script that started it. Once that script is gone AND no test copy of the game listens to one of these pads any more
+# (acfa.exe started with --acfa_test_pad=<one of their slots>), the pads quit by themselves: a pad is never left holding one of Windows'
+# four controller slots after a test, also not after one that was stopped or crashed. (While a copy still listens, they stay: fa_mp2 and
+# fa_goto leave their copies up to be driven afterwards.)
 #
 # In the folder (work\pads):  slots.txt   the XInput slot of each pad, one per line: which controller a copy has to listen to
 #                             <n>.press   "Button ms": pressed once, then the file is gone
 #                             <n>.hold    "LX LY RX RY LT RT [Button,Button]": held until it changes (sticks -32768..32767, triggers 0..255)
 #                             quit        ends it
-param([int]$Count = 2, [string]$Dir = "$(Split-Path $PSScriptRoot -Parent)\work\pads")
+param([int]$Count = 2, [string]$Dir = "$(Split-Path $PSScriptRoot -Parent)\work\pads", [int]$Owner = 0)
 $root = Split-Path $PSScriptRoot -Parent
 Add-Type -Path "$root\work\vigem\lib\netstandard2.0\Nefarius.ViGEm.Client.dll"
 New-Item -ItemType Directory -Force $Dir | Out-Null
@@ -24,8 +29,17 @@ for ($n = 1; $n -le $Count; $n++) {
 }
 Set-Content "$Dir\slots.txt" ($pads | % { $_.Slot }) -Encoding ascii
 $parent = $PID
+$nextLook = (Get-Date).AddSeconds(1)
 try {
     while (-not (Test-Path "$Dir\quit")) {
+        if ($Owner -and (Get-Date) -ge $nextLook) {   # (the watchdog, once a second)
+            $nextLook = (Get-Date).AddSeconds(1)
+            if (-not (Get-Process -Id $Owner -ErrorAction SilentlyContinue)) {
+                $mine = @($pads | ForEach-Object { $_.Slot })
+                $heard = @(Get-CimInstance Win32_Process -Filter "Name='acfa.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match '--acfa_test_pad=(\d+)' -and $mine -contains [int]$Matches[1] })
+                if (-not $heard.Count) { break }
+            }
+        }
         for ($i = 0; $i -lt $pads.Count; $i++) {
             $p = $pads[$i]; $n = $i + 1
             $press = "$Dir\$n.press"

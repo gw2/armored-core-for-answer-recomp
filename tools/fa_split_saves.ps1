@@ -1,4 +1,4 @@
-﻿# Armored Core: For Answer: SPLIT-SCREEN with each player's own saves. A test
+# Armored Core: For Answer: SPLIT-SCREEN with each player's own saves. A test
 # on its own (none of the menu suite): two virtual pads, YES on "Load P1
 # data?" and on "Load P2 data?", then DESIGN for PLAYER 02.
 #
@@ -22,7 +22,7 @@ function Check([string]$Name, [bool]$Ok, [string]$Got = '') {
     if ($Ok) { $script:pass++; "PASS  $Name" } else { $script:fail++; "FAIL  $Name  $Got" }
 }
 function Users([int]$From) { @(Get-Content $script:FaLog | Select-Object -Skip $From | Where-Object { $_ -match 'users: ' }) }
-Get-Process acfa -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+Nav-Stop; Start-Sleep 1
 if (-not (Fa-MouseTitle (@('--acfa_log_users=true') + $GameArgs))) { "the title menu did not come up"; return }
 Fa-Click 640 508; Start-Sleep -Seconds 6           # MULTIPLAYER
 Fa-Click 745 473; Start-Sleep -Seconds 3           # NO on "Load game progress?"
@@ -67,5 +67,5 @@ Check 'DESIGN is open' ((Fa-Focus) -eq '1388') "(highlight on $(Fa-Focus))"
 Pad2-Keys 'e,wait:2'                               # the next tab: USER 01, the player's own schematics
 Nav-Shot split_saves_design | Out-Null
 Pad2-Off; Nav-PadDisconnect
-Get-Process acfa -ErrorAction SilentlyContinue | Stop-Process -Force
+Nav-Stop
 "$($script:pass) passed, $($script:fail) failed; screenshots work\split_saves_p1list, _p1loaded, _p2list, _panels, _design"
