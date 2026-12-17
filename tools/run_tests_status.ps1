@@ -53,7 +53,7 @@ function Get-View {
     } elseif ($running) {
         $lines += "  $($st[1] -replace '^running \S+ ', '')"
         $since = if ($st[1] -match '\((\d+(?:\.\d+)?) min\)') { [double]$Matches[1] } else { 0 }
-        if ($times[$running.Name]) { $frac = [math]::Min(0.99, $since / $times[$running.Name]); $part = [int](1000 * $frac); $left += [math]::Max(0, $times[$running.Name] - $since) } else { $known = $false; $part = -2 }
+        if ($times[$running.Name]) { $left += [math]::Max(0, $times[$running.Name] - $since) } else { $known = $false }
     }
     foreach ($r in $rows | Where-Object { $_.State -eq 'waiting' }) { if ($times[$r.Name]) { $left += $times[$r.Name] } else { $known = $false } }
     $p = @($rows | Where-Object State -eq 'PASS').Count; $f = @($rows | Where-Object State -eq 'FAIL').Count; $k = @($rows | Where-Object State -eq 'SKIP').Count
@@ -68,6 +68,21 @@ function Get-View {
         if ($r.State -eq 'waiting') { $r.Done = "0 / 0 / $($tt.Total)"; continue }
         $c = Get-Counts $dir $r.Name $tt.Rule $r.State
         $r.Done = "$($c.Passed) / $($c.Failed) / $($tt.Total)"
+    }
+    # The bars: checks done of the checks counted before the run, never a guess from earlier runs' times (a test whose earlier run
+    # took seconds showed 99% at once: 2026-12-17). A finished test counts as all of its total, a skipped one not at all; the test
+    # running counts the results it has so far. The current bar is the running test's results of its own total (the menu suite's
+    # above, the same way).
+    $sumT = 0; $sumD = 0
+    foreach ($r in $rows) {
+        $tt = $totals[$r.Name]
+        if (-not $tt -or $r.State -eq 'SKIP') { continue }
+        $T = [int]$tt.Total; $sumT += $T
+        if ($r.State -in 'PASS', 'FAIL') { $sumD += $T }
+        elseif ($r.State -eq 'running' -and $r.Done -match '^(\d+) / (\d+) / ') {
+            $d = [math]::Min($T, [int]$Matches[1] + [int]$Matches[2]); $sumD += $d
+            if ($r.Name -ne 'menus') { $part = if ($T) { [int](1000 * $d / $T) } else { 0 } }
+        }
     }
     # The rows shown: the tests together by their row (totals.txt: Core, Menus, Network code, Server, Multiplayer), in the run's order.
     # A row's TOTAL is its tests' totals added up (all counted before the run); its PASSED and FAILED theirs added up; its state:
@@ -99,15 +114,15 @@ function Get-View {
     }
     $lines += $script:TableHead
     foreach ($r in $shown) { $lines += $script:TableRow -f $r.Name, $r.State, $r.Done, $r.Time, $r.Why }
-    $whole = if ($m) { [int](1000 * [math]::Min(1.0, ($finished + $frac) / $m)) } else { 0 }
+    $whole = if ($sumT) { [int](1000 * [math]::Min(1.0, $sumD / $sumT)) } else { 0 }
     if ($st[1] -eq 'done') { $whole = 1000 }
     # The two bars' labels.
     $leftText = if ($st[1] -eq 'done') { 'finished' } else { "about $(Fmt $left)$(if (-not $known) { '+' }) left" }
     $allLabel = "ALL TESTS: test $n of $m - $([int]($whole / 10))% - $leftText"
     $curLabel = if (-not $running) { 'CURRENT: none' }
         elseif ($running.Name -eq 'menus') { "CURRENT: Menu suite - group '$($s.Group)' - case $($s.Done) of $(if ($tot) { $tot } else { '?' }) - $([int]($part / 10))% - $(if ($s.Done -gt 3 -and $tot) { "about $(Fmt ($since / $s.Done * ($tot - $s.Done))) left" } else { 'time left not known yet' })" }
-        elseif ($part -ge 0) { "CURRENT: $($running.Name) - $([int]($part / 10))% - about $(Fmt ([math]::Max(0, $times[$running.Name] - $since))) left" }
-        else { "CURRENT: $($running.Name) - $(Fmt $since) so far (no earlier time to measure it by)" }
+        elseif ($part -ge 0) { "CURRENT: $($running.Name) - $([int]($part / 10))% of its checks - $(if ($times[$running.Name]) { "about $(Fmt ([math]::Max(0, $times[$running.Name] - $since))) left" } else { "$(Fmt $since) so far" })" }
+        else { "CURRENT: $($running.Name) - $(Fmt $since) so far (no total counted for it)" }
     $lines += "bar: $allLabel"; $lines += "bar: $curLabel"
     return @{ Lines = $lines; Whole = $whole; Part = $part; AllLabel = $allLabel; CurLabel = $curLabel; Rows = $shown; Head = $lines[0]
               Pass = $p; Fail = $f; Skip = $k; Count = $m; Time = "time: $(Fmt $elapsed) so far"; Cases = $(if ($s) { $s } else { $null }); Running = $running }

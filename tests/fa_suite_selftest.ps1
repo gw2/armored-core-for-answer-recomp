@@ -151,7 +151,7 @@ $rt = "$root\tools\run_tests.ps1"
 $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"   # (never the files of a run going on)
 $env:RUN_TESTS_CHANGED = '-'   # (these checks do not depend on what this branch changes: tests\menu_scope_selftest.ps1 checks Short / Full)
 $all = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -List | Where-Object { $_ -notmatch '^menu suite:' })
-Check 'run_tests with no switch runs every test (16)' ($all.Count -eq 16) ($all -join ' | ')
+Check 'run_tests with no switch runs every test (20)' ($all.Count -eq 20) ($all -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Menus runs the menu suite only, on the run''s game copy (-NoBoot -KeepRunning)' ($one.Count -eq 1 -and $one[0] -match '^menus\s+powershell -File tools\\fa_menu_suite.ps1 -NoBoot -KeepRunning\s*$') ($one -join ' | ')
 $m = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Mouse -Keyboard -Copies 2 -List | Where-Object { $_ -notmatch '^menu suite:' })
@@ -194,7 +194,7 @@ Check 'status: "case n of m" and the case''s name' ($v -contains '  case 4 of 8 
 Check 'status: the suite''s ok / FAIL / skip so far' ($v -contains '  cases ok 2   FAIL 1   skip 1') ($v -join ' | ')
 Check 'status: passes and failures of the tests so far' ($v -contains 'tests: passed 1   failed 1   skipped 0   of 4') ($v -join ' | ')
 Check 'status: time so far and time left (the suite at its pace, the rest from earlier runs)' ($v -contains 'time: 5:00 so far, about 5:00 left') ($v -join ' | ')
-Check 'status: the bar of the whole run (2.5 of 4 tests)' ($v -contains 'whole 625') ($v -join ' | ')
+Check 'status: the bar of the whole run counts checks: 14 of the 22 counted before the run (1 + 10 finished, 3 of 8 running)' ($v -contains 'whole 636') ($v -join ' | ')
 Check 'status: the bar of the test running (4 of 8 cases)' ($v -contains 'part 500') ($v -join ' | ')
 Check 'status: the test list has its heading row' ($v -contains ('{0,-16} {1,-8} {2,-23} {3,-8}  {4}' -f 'TEST', 'STATUS', 'PASSED / FAILED / TOTAL', 'TIME', 'NOTE')) ($v -join ' | ')
 Check 'status: PASSED / FAILED / TOTAL: every TOTAL from totals.txt (counted before the run), PASSED and FAILED by each test''s rule, a waiting test with its total from the start' ((@($v | Where-Object { $_ -match '^menus\s+running\s+2 / 1 / 8\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^tunnel\s+FAIL\s+1 / 1 / 10\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^selftest\s+PASS\s+1 / 0 / 1\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^https\s+waiting\s+0 / 0 / 3\s' }).Count -eq 1)) ($v -join ' | ')
@@ -208,7 +208,7 @@ $gd = "$sd\rows"; New-Item -ItemType Directory -Force $gd | Out-Null
 $gv = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$gd\status.txt" -Title 'T' -Once)
 Check 'status: one row per row of totals.txt, adding up its tests (Core: selftest + ownpad running; Multiplayer: online passed + lan failed)' ((@($gv | Where-Object { $_ -match '^Core\s+running\s+1 / 1 / 165\s' }).Count -eq 1) -and (@($gv | Where-Object { $_ -match '^Multiplayer\s+FAIL\s+1 / 1 / 2\s+2 min\s+lan: B did not reach the lobby' }).Count -eq 1) -and (@($gv | Where-Object { $_ -match '^(selftest|ownpad|online|lan)\s' }).Count -eq 0)) ($gv -join ' | ')
 Check 'status: no list of the menu suite''s groups (the window stays short, no scroll bar)' (-not ($v -match 'MENU SUITE GROUP')) ($v -join ' | ')
-Check 'status: the bar of the whole run is labelled (test N of M, percent, time left)' ($v -contains 'bar: ALL TESTS: test 3 of 4 - 62% - about 5:00 left') ($v -join ' | ')
+Check 'status: the bar of the whole run is labelled (test N of M, percent, time left)' ($v -contains 'bar: ALL TESTS: test 3 of 4 - 64% - about 5:00 left') ($v -join ' | ')
 Check 'status: the bar of the test running is labelled (group, case n of m, percent, time left)' ($v -contains "bar: CURRENT: Menu suite - group 'g2' - case 4 of 8 - 50% - about 2:00 left") ($v -join ' | ')
 # (a group played twice counts once, its last try: the cases done never outgrow the total)
 @('[g1]', '    ok  case 1', '    FAIL  case 2', '[g1]  (second try)', '    ok  case 1', '    ok  case 2', '[g2]', '    FAIL  (could not enter the screen)  state: x', 'ok    [g3] (enter)', 'ok    [g3] other 1', 'FAIL  [g3] other 1 (afterwards) : x', 'FAIL  [g3] (leave) : y', '[g4]', '    KNOWN  case k   (a written-down bug)') | Set-Content "$sd\menus.txt"
@@ -216,7 +216,7 @@ $v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_te
 Check 'status: what is no case never counts as one (a second try once, AC4 "could not enter", For Answer enter / leave / afterwards; an afterwards failure fails its case; a KNOWN case is done and failed): case 4 of 8, ok 2, FAIL 4' (($v -contains '  cases ok 2   FAIL 4   skip 0') -and @($v | Where-Object { $_ -match '^  case 4 of 8 : ' }).Count -eq 1) ($v -join ' | ')
 @('Tests', 'running tunnel (1.0 min): y', 'passed 0   failed 0   of 1   elapsed 1:00', '', 'tunnel           running') | Set-Content "$sd\status.txt"
 $v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Once)
-Check 'status: a test with no measure of its own and no earlier time: its bar moves without a value, the time left is "?"-ish' (($v -contains 'part -2') -and ($v -match 'left$' | Where-Object { $_ -match '\+ left' })) ($v -join ' | ')
+Check 'status: a test with no earlier time: its bar is its results of its own total (2 of 10), the time left is "?"-ish' (($v -contains 'part 200') -and ($v -match 'left$' | Where-Object { $_ -match '\+ left' })) ($v -join ' | ')
 @('Tests', 'done', 'passed 1   failed 0   of 1   elapsed 2:00', '', 'tunnel           PASS     2.0 min') | Set-Content "$sd\status.txt"
 $v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Once)
 Check 'status: a finished run fills the bar' (($v -contains 'whole 1000') -and $v[0] -eq 'T: finished, 1 tests') ($v -join ' | ')

@@ -18,6 +18,7 @@
 #                               the same through ONLINE and the matchmaking server, the only way ONLINE connects (B by CUSTOM MATCH,
 #                               or QUICK MATCH with -Quick), without the connect form: A's room is listed, B searches the rooms listed
 #   ... -Load                   with the first saved game instead of none (-LoadOnly A or B: that copy only, so the two pilots have different names); -Coop: PARTNERSHIP instead (needs -Load)
+#   ... -ViaB 127.0.0.5:<port> B's UDP for the server through tests\tunnel\path_proxy.py (with --acfa_online_direct=false in -GameArgs)
 #   ... -Ready                  then READY on both: the match, or the mission, starts (-Fight: both pads forward and firing)
 #   ... -Mouse                  the old way, with the mouse, for tests of the mouse: do not touch it meanwhile
 #
@@ -25,7 +26,7 @@
 # 1152x648 (game area), A and B in the test layout's For Answer row (Fa-PlaceTest), and need not be in front. To drive one copy
 # afterwards: $env:NAV_PID / $env:NAV_LOG (printed at the end), then dot-source
 # tools\fa_nav.ps1.
-param([switch]$NoDrive, [switch]$Lan, [switch]$PilotNames, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [string]$LoadOnly = '', [switch]$SameId, [switch]$Ask, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [int]$JoinWait = 30, [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
+param([switch]$NoDrive, [switch]$Lan, [switch]$PilotNames, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [string]$LoadOnly = '', [switch]$SameId, [switch]$Ask, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [int]$JoinWait = 30, [string]$ViaB = '', [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
 if ($Join) { $Create = $true }
 if ($Lan) { $SameId = $true }   # (two PCs: both profiles have the SDK's one ID)
 $root = Split-Path $PSScriptRoot -Parent
@@ -151,7 +152,11 @@ if ($SameId) {   # (two players' PCs: both profiles have the SDK's one ID)
 if (-not $TypeAddress) { $argsB += $peers }
 $argsB += $onlineB
 $argsB += "--acfa_test_pad=$($slots[1])", "--acfa_test_input=`"$("$root\work\input_mp2b" -replace '\\', '/')`""
+# -ViaB a.b.c.d:port: B's UDP for the matchmaking server goes there instead (tests\tunnel\path_proxy.py: somebody on the way;
+# the test setting AC_TEST_SERVER_VIA, read by tunnel.cpp, for B only)
+if ($ViaB) { $env:AC_TEST_SERVER_VIA = $ViaB }
 $b = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList $argsB
+Remove-Item Env:AC_TEST_SERVER_VIA -ErrorAction SilentlyContinue
 for ($i = 0; $i -lt 60 -and -not (Select-String -LiteralPath "$root\acfa\run.log" -SimpleMatch "player data folder: $dirA" -Quiet -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
 if (-not (Select-String -LiteralPath "$root\acfa\run.log" -SimpleMatch "player data folder: $dirA" -Quiet -ErrorAction SilentlyContinue)) {
     Stop-Process -Id $a.Id, $b.Id -Force

@@ -11,6 +11,8 @@
 #     -Online     two copies through ONLINE and the matchmaking server (tools\fa_mp2.ps1 -Online -Join -Ready)
 #     -Lan        two copies through SYSTEM LINK on the test LAN adapter (tools\fa_mp2.ps1 -Lan -Join -Ready -Fight)
 #     -SameSave   two identical pilots, over SYSTEM LINK and over ONLINE (tools\fa_same_save_test.ps1)
+#     -Security   the sealed ONLINE match against others, in the real game through the server (tests\fa_security_test.ps1):
+#                 a stranger flooding the host, somebody on the way changing or replaying datagrams, and the server-only path
 #     -TestInput  a copy's own mouse and keyboard (--acfa_test_input): it ignores the real ones and takes its own (tests\fa_test_input_check.ps1)
 #     -SkipIntro  the game starts at the title with acfa_skip_intro (the run's game copy, by pad), and with the opening movie without it
 #                 (tools\fa_skip_intro_off_test.ps1)
@@ -37,7 +39,7 @@
 #
 # Every game copy these tests start listens to a virtual pad of its own (tools\pads.ps1), plays from copies of the
 # saves, writes its own log and is muted. The online tests go through the matchmaking server only.
-param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Fuzz, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Tunnel,
+param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Fuzz, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
       [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [string]$MenuOnly = '', [switch]$MenuRead, [switch]$Full, [switch]$Short, [switch]$Mouse, [switch]$Keyboard,
       [ValidateRange(1, 2)][int]$Copies = 1, [string]$ServerName = 'acmp.duckdns.org', [switch]$List, [switch]$ShowTotals, [switch]$NoWindow, [switch]$Demo, [int]$DemoSeconds = 20)
 $root = Split-Path $PSScriptRoot -Parent
@@ -108,6 +110,10 @@ $tests = @(
     @{ Name = 'samesave-lan'; Row = 'Multiplayer'; On = $SameSave; File = 'tools\fa_same_save_test.ps1'; Args = @('-Lan'); Pass = $passLines; Game = $true; Rule = 'state'; Total = { 1 }
        Skip = { if (-not (Get-NetIPAddress -IPAddress 10.250.0.4 -ErrorAction SilentlyContinue)) { 'the test LAN adapter has no 10.250.0.3/.4' } } }
     @{ Name = 'samesave-online'; Row = 'Multiplayer'; On = $SameSave; File = 'tools\fa_same_save_test.ps1'; Args = @('-Server', $ServerName); Pass = $passLines; Game = $true; Rule = 'state'; Total = { 1 } }
+    @{ Name = 'security-strangers'; Row = 'Multiplayer'; On = $Security; File = 'tests\fa_security_test.ps1'; Args = @('-Kind', 'strangers', '-Server', $ServerName); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_security_test.ps1' @('-Kind', 'strangers') } }
+    @{ Name = 'security-damage'; Row = 'Multiplayer'; On = $Security; File = 'tests\fa_security_test.ps1'; Args = @('-Kind', 'damage', '-Server', $ServerName); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_security_test.ps1' @('-Kind', 'damage') } }
+    @{ Name = 'security-replay'; Row = 'Multiplayer'; On = $Security; File = 'tests\fa_security_test.ps1'; Args = @('-Kind', 'replay', '-Server', $ServerName); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_security_test.ps1' @('-Kind', 'replay') } }
+    @{ Name = 'security-relay'; Row = 'Multiplayer'; On = $Security; File = 'tests\fa_security_test.ps1'; Args = @('-Kind', 'relay', '-Server', $ServerName); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_security_test.ps1' @('-Kind', 'relay') } }
     @{ Name = 'fuzz'; Row = 'Network code'; On = $Fuzz; File = ''; Args = @(); Pass = $byExit; Rule = 'state'; Total = { 0 }; Skip = { 'no fuzz script in the repository yet (the old runs, work\fa_fuzz_loop.ps1, went by address, which no longer counts)' } }
     @{ Name = 'tunnel'; Row = 'Network code'; On = $Tunnel; File = 'tools\test_tunnel.bat'; Args = @(); Pass = $byExit; Rule = 'lines'; Total = { Count-Of 'tools\test_tunnel.bat' } }
     @{ Name = 'https'; Row = 'Network code'; On = $Https; File = 'tools\test_https.bat'; Args = @(); Pass = $byExit; Rule = 'unittest'; Total = { Count-Of 'tools\test_https.bat' } }
@@ -116,7 +122,7 @@ $tests = @(
     @{ Name = 'server-relay'; Row = 'Server'; On = $Server; File = '..\ac4_gh\server\test_relay.py'; Args = @(); Pass = $byExit; Skip = $noAc4; Rule = 'unittest'; Total = { Count-Of '..\ac4_gh\server\test_relay.py' } }
     @{ Name = 'server-https'; Row = 'Server'; On = $Server; File = '..\ac4_gh\server\test_https_keeper.py'; Args = @(); Pass = $byExit; Skip = $noAc4; Rule = 'unittest'; Total = { Count-Of '..\ac4_gh\server\test_https_keeper.py' } }
 )
-$picked = $SelfTest -or $OwnPad -or $TestInput -or $Menus -or $SkipIntro -or $Fuzz -or $Online -or $Lan -or $SameSave -or $Tunnel -or $Https -or $Server
+$picked = $SelfTest -or $OwnPad -or $TestInput -or $Menus -or $SkipIntro -or $Fuzz -or $Online -or $Lan -or $SameSave -or $Security -or $Tunnel -or $Https -or $Server
 $run = @($tests | Where-Object { ($All -or -not $picked -or $_.On) -and (-not $Only -or $_.Name -match $Only) })
 # --- the menu suite: Short or Full (tools\menu_scope.ps1) ---
 # The menu code and the menu test files: a branch that changes any of them (vs main) plays the Full suite.
@@ -151,9 +157,9 @@ if (-not $run.Count) { 'no test picked'; exit 0 }
 # through tools\count_tests.py (its unittest cases), the menu suite by its list. Written to totals.txt once, before the status window
 # opens; nothing changes it during the run. A test that cannot be counted stops the run before anything is started.
 . "$PSScriptRoot\test_counts.ps1"
-function Count-Of([string]$file) {
+function Count-Of([string]$file, [string[]]$more = @()) {
     $f = [IO.Path]::GetFullPath("$root\$file")
-    $o = if ($file -like '*.ps1') { & powershell -NoProfile -ExecutionPolicy Bypass -File $f -Count }
+    $o = if ($file -like '*.ps1') { & powershell -NoProfile -ExecutionPolicy Bypass -File $f @more -Count }
          elseif ($file -like '*.bat') { & cmd /c "`"$f`" count" }
          else { & python -I "$root\tools\count_tests.py" $f }
     $n = @($o | Where-Object { "$_" -match '^\s*\d+\s*$' } | Select-Object -Last 1)
