@@ -14,7 +14,8 @@
 #   run_tests_status.ps1 -StatusFile <work\run_tests\status.txt> [-Title <text>] [-Suite <the menu suite .ps1>] [-SuiteArgs "-Short" | "-Only<TAB><regex>"] [-Game ac4|acfa] [-Row 0|1]
 # With -Game it is placed once under the place that game's test window goes (see Get-Place), and never moved after.
 #   ... -Once      no window: print what it would show, once (for the self-tests)
-param([Parameter(Mandatory)][string]$StatusFile, [string]$Title = 'Tests', [string]$Suite = '', [string]$SuiteArgs = '', [string]$Game = '', [int]$Row = 0, [switch]$Once)
+#   ... -RunPid n  the run's process: if it ends without "done" (the run was stopped), the window closes 60 s after that, counting down
+param([Parameter(Mandatory)][string]$StatusFile, [string]$Title = 'Tests', [string]$Suite = '', [string]$SuiteArgs = '', [string]$Game = '', [int]$Row = 0, [switch]$Once, [int]$RunPid = 0)
 $dir = Split-Path $StatusFile -Parent
 
 # The number of cases of the menu suite: the indented lines of its -List (both games' suites list "[group]" and "    case").
@@ -185,6 +186,12 @@ $timer.Add_Tick({
             $left = [math]::Ceiling(60 - ((Get-Date) - (Get-Item $StatusFile).LastWriteTime).TotalSeconds)
             if ($left -le 0) { $timer.Stop(); $f.Close(); return }
             $v.Head = "$($v.Head)   (this window closes in $left s)"
+        } elseif ($RunPid -and -not (Get-Process -Id $RunPid -ErrorAction SilentlyContinue)) {
+            # (the run was stopped: it never wrote "done". 60 s from when this window saw it gone, then it closes itself)
+            if (-not $script:goneAt) { $script:goneAt = Get-Date }
+            $left = [math]::Ceiling(60 - ((Get-Date) - $script:goneAt).TotalSeconds)
+            if ($left -le 0) { $timer.Stop(); $f.Close(); return }
+            $v.Head = "$($v.Head)   (the run was stopped; this window closes in $left s)"
         }
         $head.Text = $v.Head; $head.ForeColor = if ($v.Fail) { $cFail } elseif ($v.Head -match 'finished') { $cPass } else { $cText }
         $allLbl.Text = $v.AllLabel; $allBar.Value = $v.Whole; $allBar.Invalidate()

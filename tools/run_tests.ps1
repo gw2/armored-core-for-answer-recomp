@@ -197,7 +197,9 @@ function Write-Status([string]$now) {
     for ($i = 0; $i -lt 10; $i++) { try { Set-Content "$status.new" $lines -Encoding UTF8 -ErrorAction Stop; Move-Item "$status.new" $status -Force -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 50 } }
 }
 Write-Status 'starting'
-if (-not $NoWindow) { Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\run_tests_status.ps1`"", '-StatusFile', "`"$status`"", '-Title', "`"For Answer tests`"", '-Suite', "`"$PSScriptRoot\fa_menu_suite.ps1`"", '-SuiteArgs', "`"$(if ($script:menuScope) { $script:suitePick -join "`t" })`"", '-Row', '1', '-Game', 'acfa' | Out-Null }
+# (one window per status file: a window an earlier run left open, still counting down or following a stopped run, is closed first)
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'run_tests_status\.ps1' -and $_.CommandLine.Contains("-StatusFile `"$status`"") } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+if (-not $NoWindow) { Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\run_tests_status.ps1`"", '-StatusFile', "`"$status`"", '-Title', "`"For Answer tests`"", '-Suite', "`"$PSScriptRoot\fa_menu_suite.ps1`"", '-SuiteArgs', "`"$(if ($script:menuScope) { $script:suitePick -join "`t" })`"", '-Row', '1', '-Game', 'acfa', '-RunPid', "$PID" | Out-Null }
 
 foreach ($t in $run) {
     $name = $t.Name
