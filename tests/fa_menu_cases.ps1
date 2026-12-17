@@ -39,7 +39,7 @@ function Hovers([object[]]$list) {
     }
 }
 $toSystem = 'click 1050,177 3500'
-$toAcsis = 'click 1050,132 5000'
+$toAcsis = 'wait 1000; click 1050,132 5000; wait 1000'   # (the screens take no click for a moment after they open or come back: 2026-12-17)
 # A row of the port's pages and of GAME SETTINGS: its arrows are at about 0.355 and 0.87 of its width (75 to 1205).
 $leftArrow = 476; $rightArrow = 1058
 
@@ -47,7 +47,8 @@ $leftArrow = 476; $rightArrow = 1058
     @{
         Input = 'Mouse'; Name = 'Mission menu'
         Cases = @(Hovers @('ACSIS', '02C6', 1050, 132, 'SYSTEM', '02C8', 1050, 177, 'the first mission', '02BC', 400, 132)) + @(
-            @{ Name = 'PARTNERSHIP (greyed out): the pointer does not highlight it'; Steps = 'hover 1050,177 500; hover 1050,222 600'; Focus = '02C8'; NotFocus = '02C9' }
+            @{ Name = 'PARTNERSHIP: the pointer highlights it'; Steps = 'hover 1050,177 500; hover 1050,222 600'; Focus = '02C9' }   # (the test save, ...BF, has a partner: it is not greyed out)
+            @{ Name = 'FREE PLAY: the pointer highlights it'; Steps = 'hover 1050,267 600'; Focus = '02C7' }   # (on the test save: missions cleared)
             @{ Name = 'the wheel moves the highlight down the side buttons'; Steps = 'hover 1050,132 500; hover 640,690 300; wheel -1 700'; Focus = '02C8' }
             @{ Name = 'the wheel moves it up again'; Steps = 'wheel 1 700'; Focus = '02C6' }
         )
@@ -59,9 +60,9 @@ $leftArrow = 476; $rightArrow = 1058
         Cases = @(Hovers @('TUNE', '0385', 200, 180, 'STABILIZER', '0386', 200, 227, 'PAINT', '0387', 200, 274, 'SHOP', '0388', 200, 321,
                            'DESIGN', '0389', 200, 368, 'AC TEST', '038A', 200, 415, 'OPTION', '038C', 200, 462, 'ASSEMBLE', '0384', 200, 133)) + @(
             @{ Name = 'TUNE opens with a click and closes with a right click'; Steps = 'click 200,180 7000'; LogRx = 'press 0385'; After = 'hover 640,690 300; right 6000'; AfterFocus = '0385' }
-            @{ Name = 'STABILIZER opens and closes'; Steps = 'click 200,227 7000'; LogRx = 'press 0386'; After = 'hover 640,690 300; right 6000'; AfterFocus = '0386' }
-            @{ Name = 'SHOP opens and closes'; Steps = 'click 200,321 7000'; LogRx = 'press 0388'; After = 'hover 640,690 300; right 6000'; AfterFocus = '0388' }
-            @{ Name = 'OPTION opens and closes'; Steps = 'click 200,462 7000'; LogRx = 'press 038C'; After = 'hover 640,690 300; right 6000'; AfterFocus = '038C' }
+            @{ Name = 'STABILIZER opens and closes'; Steps = 'wait 1500; click 200,227 7000'; LogRx = 'press 0386'; After = 'hover 640,690 300; right 6000'; AfterFocus = '0386' }
+            @{ Name = 'SHOP opens and closes'; Steps = 'wait 1500; click 200,321 7000'; LogRx = 'press 0388'; After = 'hover 640,690 300; right 6000'; AfterFocus = '0388' }
+            @{ Name = 'OPTION opens and closes'; Steps = 'wait 1500; click 200,462 7000'; LogRx = 'press 038C'; After = 'hover 640,690 300; right 6000'; AfterFocus = '038C' }
         )
     }
     @{
@@ -69,8 +70,10 @@ $leftArrow = 476; $rightArrow = 1058
         Enter = "$toAcsis; click 200,133 8000; hover 640,690 500"
         Leave = 'hover 640,690 300; right 6000; right 5000'; LeaveFocus = '02C6'
         Cases = @(
-            @{ Name = 'pointing at the third part selects it (one step down from the equipped one)'; Steps = 'hover 140,350 900'; LogRx = 'grid [0-9A-F]+ by 0,1'; Shot = 'asm_part3' }
-            @{ Name = 'pointing at the second part selects it again'; Steps = 'hover 140,295 900'; LogRx = 'grid [0-9A-F]+ by 0,-1' }
+            # (the test save, ...BF: R ARM UNIT's list is long and scrolls, keeping the selection in its fourth row, at y 404, so the
+            # pointer alone selects nothing there, only a click does: acfa_mouse_menu.cpp)
+            @{ Name = 'a click on the part under the selected one selects it'; Steps = 'click 140,461 1500'; LogRx = 'grid [0-9A-F]+ by 0,1'; Shot = 'asm_part3' }
+            @{ Name = 'a click on the part above the selected one selects it'; Steps = 'click 140,404 1500'; LogRx = 'grid [0-9A-F]+ by 0,-1' }   # (the selection moved down a row with the click above)
             @{ Name = 'pointing at a slot does not change the slot'; Steps = 'hover 305,155 900'; NoLogRx = 'grid [0-9A-F]+ by' }
             @{ Name = 'a click on the third slot goes to it'; Steps = 'click 305,155 1500'; LogRx = 'grid [0-9A-F]+ by 2,0'; Shot = 'asm_slot3' }
             @{ Name = 'a click on the second slot goes on by one'; Steps = 'click 222,155 1500'; LogRx = 'grid [0-9A-F]+ by 1,0' }
@@ -101,7 +104,7 @@ $leftArrow = 476; $rightArrow = 1058
         Leave = 'hover 640,690 300; right 6000; right 5000'; LeaveFocus = '02C6'
         Cases = @(
             @{ Name = 'a click on the third place goes to it'; Steps = 'click 305,155 1500'; LogRx = 'grid [0-9A-F]+ by 2,0'; Shot = 'stab_place3' }
-            @{ Name = 'pointing at the second stabilizer selects it'; Steps = 'hover 140,295 1500'; LogRx = 'grid [0-9A-F]+ by 0,1'; Shot = 'stab_part2' }
+            @{ Name = 'a click on the second stabilizer selects it'; Steps = 'click 140,290 1500'; LogRx = 'grid [0-9A-F]+ by 0,1'; Shot = 'stab_part2' }   # (the test save's list is long and scrolls: only a click selects)
         )
     }
     @{
@@ -110,18 +113,19 @@ $leftArrow = 476; $rightArrow = 1058
         Leave = 'hover 640,690 300; right 5000; right 5000'; LeaveFocus = '02C6'
         Cases = @(Hovers @('SELL', '0452', 200, 187, 'BUY', '0450', 200, 133)) + @(
             @{ Name = 'BUY opens its parts'; Steps = 'click 200,133 8000; hover 640,690 500'; LogRx = 'press 0450', 'class 82068938' }
-            @{ Name = 'BUY: pointing at the third part selects it'; Steps = 'hover 140,350 1500'; LogRx = 'grid [0-9A-F]+ by 0,2'; Shot = 'shop_part3' }
-            @{ Name = 'BUY: a click on the third slot goes to it'; Steps = 'click 305,155 1500'; LogRx = 'grid [0-9A-F]+ by 2,0' }
+            # (the test save, ...BF: BUY has nothing for R ARM UNIT, the first slot; L ARM UNIT, the second, has parts)
+            @{ Name = 'BUY: a click on the second slot goes to it'; Steps = 'click 222,155 1500'; LogRx = 'grid [0-9A-F]+ by 1,0' }
+            @{ Name = 'BUY: a click on the third part selects it'; Steps = 'click 140,347 1500'; LogRx = 'grid [0-9A-F]+ by 0,2'; Shot = 'shop_part3' }
+            @{ Name = 'BUY: a click on the fourth slot goes on by three'; Steps = 'click 388,155 1500'; LogRx = 'grid [0-9A-F]+ by 3,0' }   # (the row of slots scrolls: the selected one is always first)
             @{ Name = 'BUY closes with a right click'; Steps = 'hover 640,690 300; right 5000'; Focus = '0450' }
         )
     }
     @{
-        # SHOP for real: the spare left arm rifle of the test save (GAN02-NSS-WR, 100000 C) is sold and bought
-        # back, so the AC, the parts and the funds end as they began (and nothing is saved: the suite never
-        # saves the game). The questions' buttons are 0001 OK and 0002 CANCEL, the notices' OK is 0001.
-        # It relies on that save: one spare part in L ARM UNIT, and the same rifle first in BUY's list there.
+        # SHOP for real, on the test save (...BF; the copy is the run's own and nothing is saved: the suite never saves the game):
+        # the spare left arm rifle (GAN02-NSS-WR, 100000 C) is sold, then GAN01-SS-LUS1 (STABILIZER: LEGS UPPER, 2000 C) is
+        # bought with the funds. The questions' buttons are 0001 OK and 0002 CANCEL, the notices' OK is 0001.
         Input = 'Mouse'; Name = 'SHOP: SELL and BUY'; New = $true
-        Enter = "$toAcsis; click 200,321 7000"; EnterFocus = '0450'
+        Enter = "$toAcsis; wait 1500; click 200,321 7000"; EnterFocus = '0450'
         Leave = 'hover 640,690 300; right 5000; right 5000'; LeaveFocus = '02C6'
         Cases = @(
             @{ Name = 'SELL opens its parts'; Steps = 'click 200,187 8000; hover 640,690 500'; LogRx = 'press 0452', 'opened dialog'; Shot = 'shop_sell' }
@@ -133,10 +137,13 @@ $leftArrow = 476; $rightArrow = 1058
             @{ Name = 'sell: a right click closes the question and stays in SELL'; Steps = 'click 140,235 3000; hover 640,690 300; right 2500'; NoLogRx = 'focus 0452'; Focus = '0000' }
             @{ Name = 'sell: OK sells the part'; Steps = 'click 140,235 3000; click 535,441 4000'; LogRx = 'press 0001'; Focus = '0001'; Shot = 'shop_sold' }
             @{ Name = 'sell: the notice''s OK'; Steps = 'click 640,383 2500'; LogRx = 'press 0001'; Focus = '0000'; Shot = 'shop_sold_after' }
-            @{ Name = 'SELL: with nothing left there a click says so'; Steps = 'click 140,235 3000'; LogRx = 'opened dialog'; Focus = '0001'; Shot = 'shop_sell_none'
-               After = 'click 640,383 2500'; AfterFocus = '0000' }
             @{ Name = 'SELL closes with a right click'; Steps = 'hover 640,690 300; right 5000'; Focus = '0452' }
-            @{ Name = 'BUY, and its second slot'; Steps = 'click 200,133 8000; hover 640,690 500; click 222,155 2000'; LogRx = 'press 0450', 'grid [0-9A-F]+ by 1,0'; Shot = 'shop_buy_larm' }
+            # (the test save, ...BF, has more left arm parts to sell; BUY has nothing for R ARM UNIT, the slot it opens on, so "nothing
+            # there" is checked in BUY. L ARM UNIT's parts, the second slot, are bought from.)
+            @{ Name = 'BUY opens on its first slot'; Steps = 'wait 1500; click 200,133 8000; hover 640,690 500'; LogRx = 'press 0450' }
+            @{ Name = 'BUY: where there is nothing to buy a click says so'; Steps = 'click 140,235 3000'; LogRx = 'opened dialog'; Focus = '0001'; Shot = 'shop_buy_none'
+               After = 'click 640,383 2500'; AfterFocus = '0000' }
+            @{ Name = 'BUY: its second slot'; Steps = 'click 222,155 2000'; LogRx = 'grid [0-9A-F]+ by 1,0'; Shot = 'shop_buy_larm' }
             @{ Name = 'BUY: a click on the first part asks'; Steps = 'click 140,235 3000'; LogRx = 'click on the selected part', 'opened dialog'; Focus = '0001'; Shot = 'shop_buy_ask' }
             @{ Name = 'buy: CANCEL under the pointer'; Steps = 'hover 746,441 600'; Focus = '0002' }
             @{ Name = 'buy: OK under the pointer'; Steps = 'hover 535,441 600'; Focus = '0001' }

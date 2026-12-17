@@ -345,10 +345,14 @@ function Nav-Input([string[]]$Lines) {
     if (Test-Path "$d\input.cmd") { "the game did not take its test input (work: $d)" }
 }
 # A point of the 1280x720 menu space (drawn 16:9 in the middle of the window) in the window's client area, in pixels.
+if (-not ('NavClient' -as [type])) { Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class NavClient { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rt, B; } [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out R r); }' }
+# (the client area's own size, not the window's: the title bar and borders are not the game's picture)
 function Nav-ClientPoint([double]$x, [double]$y) {
-    $r = Nav-Rect
-    if (-not $r) { return @(0, 0) }
-    $w = $r.R - $r.L; $h = $r.B - $r.T
+    $g = Nav-Game
+    if (-not $g) { return @(0, 0) }
+    $c = New-Object NavClient+R
+    if (-not [NavClient]::GetClientRect($g.MainWindowHandle, [ref]$c)) { return @(0, 0) }
+    $w = $c.Rt - $c.L; $h = $c.B - $c.T
     $s = [math]::Min($w / 1280.0, $h / 720.0)
     return @([int](($w - 1280 * $s) / 2 + $x * $s), [int](($h - 720 * $s) / 2 + $y * $s))
 }

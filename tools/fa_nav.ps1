@@ -76,6 +76,21 @@ function Fa-MouseTo([double]$x, [double]$y) {
     $p = Nav-ClientPoint $x $y
     Nav-Input @('focus', "move $($p[0] - 6) $($p[1] - 6)", 'wait 20', "move $($p[0]) $($p[1])", 'wait 250')
 }
+# A screen that has just opened or come back takes no click for a moment (2026-12-17: clicks 0.3 s after the dialog opened did
+# nothing, on ACSIS, SHOP and the save list alike): a button press waits until 1.2 s after the last "opened dialog" of the log.
+function Fa-Settle([int]$Ms = 1200) {
+    if (-not $script:FaLog -or -not (Test-Path $script:FaLog)) { return }
+    try {
+        $fs = New-Object IO.FileStream($script:FaLog, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        $fs.Seek([math]::Max(0, $fs.Length - 32768), [IO.SeekOrigin]::Begin) | Out-Null
+        $sr = New-Object IO.StreamReader($fs); $tail = $sr.ReadToEnd(); $sr.Dispose(); $fs.Dispose()
+    } catch { return }
+    $m = [regex]::Matches($tail, '\[\d{4}-\d\d-\d\d (\d\d:\d\d:\d\d\.\d{3})\][^\n]*state: opened dialog')
+    if (-not $m.Count) { return }
+    $at = [datetime]::ParseExact($m[$m.Count - 1].Groups[1].Value, 'HH:mm:ss.fff', [Globalization.CultureInfo]::InvariantCulture)
+    $left = $Ms - ((Get-Date) - $at).TotalMilliseconds
+    if ($left -gt 0 -and $left -le $Ms) { Start-Sleep -Milliseconds ([int]$left) }
+}
 # Whether a click would land in the game: the copy is running (its own mouse: nothing else on the screen can get it).
 function Fa-OnGame {
     $g = Nav-Game
@@ -85,19 +100,19 @@ function Fa-OnGame {
 function Fa-Click([double]$x = -1, [double]$y = -1) {
     if ($x -ge 0) { Fa-MouseTo $x $y }
     if (-not (Fa-OnGame)) { return }
-    Nav-Input @('click left', 'wait 300')
+    Fa-Settle; Nav-Input @('click left', 'wait 300')
 }
 # Presses the left button at one place, moves to another with it held, and lets go.
 function Fa-Drag([double]$x1, [double]$y1, [double]$x2, [double]$y2) {
     Fa-MouseTo $x1 $y1
     if (-not (Fa-OnGame)) { return }
-    $lines = @('down left', 'wait 150')
+    Fa-Settle; $lines = @('down left', 'wait 150')
     for ($i = 1; $i -le 8; $i++) { $p = Nav-ClientPoint ($x1 + ($x2 - $x1) * $i / 8) ($y1 + ($y2 - $y1) * $i / 8); $lines += "move $($p[0]) $($p[1])", 'wait 60' }
     Nav-Input ($lines + 'wait 150', 'up left', 'wait 300')
 }
 function Fa-RightClick {
     if (-not (Fa-OnGame)) { return }
-    Nav-Input @('click right', 'wait 300')
+    Fa-Settle; Nav-Input @('click right', 'wait 300')
 }
 function Fa-Wheel([int]$Notches) {
     if (-not (Fa-OnGame)) { return }
@@ -128,8 +143,8 @@ function Fa-LogSince([string]$After, [int]$Max = 80, [string]$Pattern = 'mouse m
 # Has the game log the top dialog's controls again (needs --acfa_log_mouse_menu=true).
 function Fa-Dump { Fa-MouseTo 300 300; Start-Sleep -Milliseconds 200; Fa-MouseTo 2 2; Start-Sleep -Milliseconds 400 }
 # The mouse's other buttons: middle (the game's Y), back side button (X), forward side button (START).
-function Fa-MiddleClick { if (-not (Fa-OnGame)) { return }; Nav-Input @('click middle', 'wait 300') }
-function Fa-SideClick([int]$Button = 1) { if (-not (Fa-OnGame)) { return }; Nav-Input @("click x$Button", 'wait 300') }
+function Fa-MiddleClick { if (-not (Fa-OnGame)) { return }; Fa-Settle; Nav-Input @('click middle', 'wait 300') }
+function Fa-SideClick([int]$Button = 1) { if (-not (Fa-OnGame)) { return }; Fa-Settle; Nav-Input @("click x$Button", 'wait 300') }
 
 # A Windows Security question (the firewall asking about acfa.exe when the game
 # first listens on the network, say) is the user's to answer, never a test's.
