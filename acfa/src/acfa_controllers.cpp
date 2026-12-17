@@ -24,6 +24,7 @@
 #include <rex/logging.h>
 
 #include "acfa_regulations.h"
+#include "acfa_test_input.h"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -75,6 +76,9 @@ class AcfaDeviceAssignment final : public rex::input::DeviceAssignment {
       constexpr uint32_t kXInput = 0x58490000;  // ("XI", then the slot)
       out.clear();
       if (user_index == 0) out.push_back(static_cast<rex::input::DeviceId>(kXInput + uint32_t(pad)));
+      // (a copy with its own test mouse and keyboard, acfa_test_input, has the keyboard emulation as player 1 too: the real keyboard
+      // never reaches it, only the test's)
+      if (user_index == 0 && AcfaTestInputOn()) out.insert(out.end(), synthetic_.begin(), synthetic_.end());
       return;
     }
     if (!g_keyboard_only.load(std::memory_order_relaxed)) {

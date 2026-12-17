@@ -28,7 +28,7 @@ foreach ($s in ($Steps -split ';')) {
             'wait' { $settle = [int]$p[1] }
             'shot' { Nav-Shot $p[1] | Out-Null; $settle = 0 }
             'dump' { Fa-Dump }
-            'scan' { $r = Nav-Rect; [FaMs.Ms]::SetCursorPos($r.R - 40, $r.B - 40) | Out-Null; Start-Sleep -Milliseconds 150; [FaMs.Ms]::SetCursorPos($r.R - 3, $r.B - 3) | Out-Null; Start-Sleep -Milliseconds 400; [FaMs.Ms]::SetCursorPos($r.R - 300, $r.B - 300) | Out-Null }
+            'scan' { $r = Nav-Rect; $w = $r.R - $r.L; $h = $r.B - $r.T; Nav-Input @("move $($w - 40) $($h - 40)", 'wait 150', "move $($w - 3) $($h - 3)", 'wait 400', "move $($w - 300) $($h - 300)") }   # (the copy's own pointer, in its client area)
             'raw' { Fa-MouseTo 1278 2; Start-Sleep -Milliseconds 300; Fa-MouseTo 1200 700 }
             'stick' { $xy = $p[2] -split ','; Fa-PadStick $p[1] ([double]$xy[0]) ([double]$xy[1]) ([int]$p[3]); Nav-PadDisconnect }
             'trig' { Fa-PadTrigger $p[1] ([int]$p[2]); Nav-PadDisconnect }

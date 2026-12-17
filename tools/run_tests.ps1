@@ -11,6 +11,7 @@
 #     -Online     two copies through ONLINE and the matchmaking server (tools\fa_mp2.ps1 -Online -Join -Ready)
 #     -Lan        two copies through SYSTEM LINK on the test LAN adapter (tools\fa_mp2.ps1 -Lan -Join -Ready -Fight)
 #     -SameSave   two identical pilots, over SYSTEM LINK and over ONLINE (tools\fa_same_save_test.ps1)
+#     -TestInput  a copy's own mouse and keyboard (--acfa_test_input): it ignores the real ones and takes its own (tests\fa_test_input_check.ps1)
 #     -SkipIntro  the game starts at the title with acfa_skip_intro (the run's game copy, by pad), and with the opening movie without it
 #                 (tools\fa_skip_intro_off_test.ps1)
 #     -Fuzz       damaged online data (no script in the repository yet: listed as skipped)
@@ -35,7 +36,7 @@
 #
 # Every game copy these tests start listens to a virtual pad of its own (tools\pads.ps1), plays from copies of the
 # saves, writes its own log and is muted. The online tests go through the matchmaking server only.
-param([switch]$SelfTest, [switch]$OwnPad, [switch]$Menus, [switch]$SkipIntro, [switch]$Fuzz, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Tunnel,
+param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Fuzz, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Tunnel,
       [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [string]$MenuOnly = '', [switch]$MenuRead, [switch]$Full, [switch]$Short, [switch]$Mouse, [switch]$Keyboard,
       [ValidateRange(1, 2)][int]$Copies = 1, [string]$ServerName = 'acmp.duckdns.org', [switch]$List, [switch]$NoWindow, [switch]$Demo, [int]$DemoSeconds = 20)
 $root = Split-Path $PSScriptRoot -Parent
@@ -90,6 +91,8 @@ $tests = @(
     @{ Name = 'menus'; On = $Menus; File = 'tools\fa_menu_suite.ps1'; Args = ($menuArgs + '-NoBoot', '-KeepRunning'); Pass = $byExit; Game = $true; Shared = $true }
     # (after the shared tests: a copy of its own, started without acfa_skip_intro; the shared copy is closed before it)
     @{ Name = 'skipintro-off'; On = $SkipIntro; File = 'tools\fa_skip_intro_off_test.ps1'; Args = @(); Pass = $byExit; Game = $true }
+    # (a copy of its own: its own mouse and keyboard, --acfa_test_input, and a control copy without them)
+    @{ Name = 'testinput'; On = $TestInput; File = 'tests\fa_test_input_check.ps1'; Args = @(); Pass = $byExit; Game = $true }
     @{ Name = 'online'; On = $Online; File = 'tools\fa_mp2.ps1'; Args = @('-Online', '-Server', $ServerName, '-Join', '-Ready'); Pass = $bothInLobby; Game = $true }
     @{ Name = 'lan'; On = $Lan; File = 'tools\fa_mp2.ps1'; Args = @('-Lan', '-Join', '-Ready', '-Fight'); Pass = $bothInLobby; Game = $true
        Skip = { if (-not (Get-NetIPAddress -IPAddress 10.250.0.4 -ErrorAction SilentlyContinue)) { 'the test LAN adapter has no 10.250.0.3/.4 (For Answer''s addresses on the AC Test LAN adapter)' } } }
@@ -104,7 +107,7 @@ $tests = @(
     @{ Name = 'server-relay'; On = $Server; File = '..\ac4_gh\server\test_relay.py'; Args = @(); Pass = $byExit; Skip = $noAc4 }
     @{ Name = 'server-https'; On = $Server; File = '..\ac4_gh\server\test_https_keeper.py'; Args = @(); Pass = $byExit; Skip = $noAc4 }
 )
-$picked = $SelfTest -or $OwnPad -or $Menus -or $SkipIntro -or $Fuzz -or $Online -or $Lan -or $SameSave -or $Tunnel -or $Https -or $Server
+$picked = $SelfTest -or $OwnPad -or $TestInput -or $Menus -or $SkipIntro -or $Fuzz -or $Online -or $Lan -or $SameSave -or $Tunnel -or $Https -or $Server
 $run = @($tests | Where-Object { ($All -or -not $picked -or $_.On) -and (-not $Only -or $_.Name -match $Only) })
 # --- the menu suite: Short or Full (tools\menu_scope.ps1) ---
 # The menu code and the menu test files: a branch that changes any of them (vs main) plays the Full suite.

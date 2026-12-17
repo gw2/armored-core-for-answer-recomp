@@ -32,6 +32,7 @@ set(ACFA_SOURCES
     src/acfa_menu_patch.cpp
     src/acfa_mouse_look.cpp
     src/acfa_mouse_menu.cpp
+    src/acfa_test_input.cpp
     src/acfa_net_checks.cpp
     src/acfa_netlog.cpp
     src/acfa_perf_overlay.cpp

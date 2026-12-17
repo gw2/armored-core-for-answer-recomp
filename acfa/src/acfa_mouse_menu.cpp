@@ -42,6 +42,7 @@
 // menu, which is not on the game's lists, from the title scene.
 
 #include "acfa_mouse_menu.h"
+#include "acfa_test_input.h"
 
 #include <algorithm>
 #include <atomic>
@@ -1002,7 +1003,7 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
       wheel_left -= notches * 120;
       if (notches != 0) {
 #ifdef _WIN32
-        const bool ctrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0, alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+        const bool ctrl = AcfaKeyHeld(VK_CONTROL), alt = AcfaKeyHeld(VK_MENU);   // (the test's keys with acfa_test_input)
 #else
         const bool ctrl = false, alt = false;
 #endif
@@ -1100,8 +1101,8 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
     wheel_left -= notches * 120;
     if (notches != 0) {
 #ifdef _WIN32
-      const bool shift = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0, ctrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0,
-                 alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+      const bool shift = AcfaKeyHeld(VK_SHIFT), ctrl = AcfaKeyHeld(VK_CONTROL),
+                 alt = AcfaKeyHeld(VK_MENU);   // (the test's keys with acfa_test_input)
 #else
       const bool shift = false, ctrl = false, alt = false;
 #endif

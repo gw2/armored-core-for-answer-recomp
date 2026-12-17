@@ -141,14 +141,16 @@ $onlineA += $alone + "--user_data_root=$dirA" + "--log_file=`"$($root -replace '
 # Each copy has a virtual pad of its own and listens to no other controller, -Mouse too (2026-12-15: every test does so).
 . "$PSScriptRoot\nav.ps1"
 $slots = Nav-PadsStart 2   # (also with -Mouse: every copy a test starts listens to its own pad only)
-$a = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList ($common + $peers + $onlineA + "--acfa_net_ip=$ipA" + "--acfa_test_pad=$($slots[0])")
+# (each copy its own mouse and keyboard too, --acfa_test_input: it ignores the real ones; tools\nav.ps1 Nav-Input)
+foreach ($c in 'a', 'b') { New-Item -ItemType Directory -Force "$root\work\input_mp2$c" | Out-Null }
+$a = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList ($common + $peers + $onlineA + "--acfa_net_ip=$ipA" + "--acfa_test_pad=$($slots[0])" + "--acfa_test_input=`"$("$root\work\input_mp2a" -replace '\\', '/')`"")
 $argsB = $common + $alone + @("--user_data_root=$profB", "--log_file=$($profB -replace '\\','/')/b.log", "--acfa_net_ip=$ipB")
 if ($SameId) {   # (two players' PCs: both profiles have the SDK's one ID)
     if (-not (Test-Path "$profB\B13EBABEBABEBABE")) { Copy-Item "$profB\B13EBABEBABEBABF" "$profB\B13EBABEBABEBABE" -Recurse }
 } else { $argsB += '--acfa_xuid_offset=1' }
 if (-not $TypeAddress) { $argsB += $peers }
 $argsB += $onlineB
-$argsB += "--acfa_test_pad=$($slots[1])"
+$argsB += "--acfa_test_pad=$($slots[1])", "--acfa_test_input=`"$("$root\work\input_mp2b" -replace '\\', '/')`""
 $b = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList $argsB
 for ($i = 0; $i -lt 60 -and -not (Select-String -LiteralPath "$root\acfa\run.log" -SimpleMatch "player data folder: $dirA" -Quiet -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
 if (-not (Select-String -LiteralPath "$root\acfa\run.log" -SimpleMatch "player data folder: $dirA" -Quiet -ErrorAction SilentlyContinue)) {

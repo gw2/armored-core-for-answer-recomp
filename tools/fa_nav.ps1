@@ -69,62 +69,40 @@ function Fa-Point([double]$x, [double]$y) {
     $s = [math]::Min($w / 1280.0, $h / 720.0)
     return @([int]($r.L + ($w - 1280 * $s) / 2 + $x * $s), [int]($r.T + ($h - 720 * $s) / 2 + $y * $s))
 }
+# The mouse of a test copy is its own (--acfa_test_input, acfa\src\acfa_test_input.cpp; tools\nav.ps1, Nav-Input): the steps below
+# hand the copy its pointer moves, clicks and wheel, and never move the person's pointer or press a real button. A copy without
+# the test input is refused (Nav-Input throws).
 function Fa-MouseTo([double]$x, [double]$y) {
-    if (-not (Nav-Focus)) { return }
-    $p = Fa-Point $x $y
-    for ($i = 1; $i -le 3; $i++) { [FaMs.Ms]::SetCursorPos($p[0] - 8 + 3 * $i, $p[1] - 8 + 3 * $i) | Out-Null; Start-Sleep -Milliseconds 20 }
-    [FaMs.Ms]::SetCursorPos($p[0], $p[1]) | Out-Null
-    Start-Sleep -Milliseconds 250
+    $p = Nav-ClientPoint $x $y
+    Nav-Input @('focus', "move $($p[0] - 6) $($p[1] - 6)", 'wait 20', "move $($p[0]) $($p[1])", 'wait 250')
 }
-# Whether a click would land in the game: its window is there, in front, and the pointer is on it. Anything else on the
-# screen is the user's, so every button press here asks first. (2026-12-12: the game had not started, and clicks went to
-# whatever was under the pointer.)
-Add-Type -MemberDefinition @'
-[StructLayout(LayoutKind.Sequential)] public struct P { public int X, Y; }
-[DllImport("user32.dll")] public static extern bool GetCursorPos(out P p);
-[DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(P p);
-[DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
-'@ -Name At -Namespace FaMs -ErrorAction SilentlyContinue
+# Whether a click would land in the game: the copy is running (its own mouse: nothing else on the screen can get it).
 function Fa-OnGame {
     $g = Nav-Game
     if (-not $g -or $g.MainWindowHandle -eq [IntPtr]::Zero) { Write-Warning 'no click: the game is not running'; return $false }
-    $p = New-Object FaMs.At+P
-    [FaMs.At]::GetCursorPos([ref]$p) | Out-Null
-    $under = [FaMs.At]::GetAncestor([FaMs.At]::WindowFromPoint($p), 2)
-    if ($under -ne $g.MainWindowHandle -or [Drv]::GetForegroundWindow() -ne $g.MainWindowHandle) {
-        Write-Warning 'no click: the pointer is not on the game, or the game is not in front'
-        return $false
-    }
     return $true
 }
 function Fa-Click([double]$x = -1, [double]$y = -1) {
     if ($x -ge 0) { Fa-MouseTo $x $y }
     if (-not (Fa-OnGame)) { return }
-    [FaMs.Ms]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [FaMs.Ms]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
-    Start-Sleep -Milliseconds 300
+    Nav-Input @('click left', 'wait 300')
 }
 # Presses the left button at one place, moves to another with it held, and lets go.
 function Fa-Drag([double]$x1, [double]$y1, [double]$x2, [double]$y2) {
     Fa-MouseTo $x1 $y1
     if (-not (Fa-OnGame)) { return }
-    [FaMs.Ms]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 150
-    for ($i = 1; $i -le 8; $i++) {
-        $p = Fa-Point ($x1 + ($x2 - $x1) * $i / 8) ($y1 + ($y2 - $y1) * $i / 8)
-        [FaMs.Ms]::SetCursorPos($p[0], $p[1]) | Out-Null; Start-Sleep -Milliseconds 60
-    }
-    Start-Sleep -Milliseconds 150
-    [FaMs.Ms]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300
+    $lines = @('down left', 'wait 150')
+    for ($i = 1; $i -le 8; $i++) { $p = Nav-ClientPoint ($x1 + ($x2 - $x1) * $i / 8) ($y1 + ($y2 - $y1) * $i / 8); $lines += "move $($p[0]) $($p[1])", 'wait 60' }
+    Nav-Input ($lines + 'wait 150', 'up left', 'wait 300')
 }
 function Fa-RightClick {
-    if (-not (Nav-Focus) -or -not (Fa-OnGame)) { return }
-    [FaMs.Ms]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [FaMs.Ms]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero)
-    Start-Sleep -Milliseconds 300
+    if (-not (Fa-OnGame)) { return }
+    Nav-Input @('click right', 'wait 300')
 }
 function Fa-Wheel([int]$Notches) {
-    if (-not (Nav-Focus) -or -not (Fa-OnGame)) { return }
-    [FaMs.Ms]::mouse_event(0x800, 0, 0, $Notches * 120, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300
-}
-function Fa-MousePark { Fa-MouseTo 1270 715 }
+    if (-not (Fa-OnGame)) { return }
+    Nav-Input @("wheel $Notches", 'wait 300')
+}function Fa-MousePark { Fa-MouseTo 1270 715 }
 
 # Starts the game and gets to the title menu with the mouse alone: a click
 # takes PRESS START with a click. (Started with acfa_skip_intro: no logos, no opening movie.)
@@ -150,8 +128,8 @@ function Fa-LogSince([string]$After, [int]$Max = 80, [string]$Pattern = 'mouse m
 # Has the game log the top dialog's controls again (needs --acfa_log_mouse_menu=true).
 function Fa-Dump { Fa-MouseTo 300 300; Start-Sleep -Milliseconds 200; Fa-MouseTo 2 2; Start-Sleep -Milliseconds 400 }
 # The mouse's other buttons: middle (the game's Y), back side button (X), forward side button (START).
-function Fa-MiddleClick { if (-not (Nav-Focus) -or -not (Fa-OnGame)) { return }; [FaMs.Ms]::mouse_event(0x20, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [FaMs.Ms]::mouse_event(0x40, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300 }
-function Fa-SideClick([int]$Button = 1) { if (-not (Nav-Focus) -or -not (Fa-OnGame)) { return }; [FaMs.Ms]::mouse_event(0x80, 0, 0, $Button, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [FaMs.Ms]::mouse_event(0x100, 0, 0, $Button, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300 }
+function Fa-MiddleClick { if (-not (Fa-OnGame)) { return }; Nav-Input @('click middle', 'wait 300') }
+function Fa-SideClick([int]$Button = 1) { if (-not (Fa-OnGame)) { return }; Nav-Input @("click x$Button", 'wait 300') }
 
 # A Windows Security question (the firewall asking about acfa.exe when the game
 # first listens on the network, say) is the user's to answer, never a test's.
@@ -292,11 +270,12 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
     }
     Remove-Item "$dir\run.log" -ErrorAction SilentlyContinue   # (a kept folder: the boot reads a log of this launch only)
     $log = "$dir\run.log"
+    New-Item -ItemType Directory -Force "$script:Root\work\input_$Copy" | Out-Null
     # (--user_data_root skips the settings file, so what it would give is given here; no option twice, or the game takes none)
     $argv = @('--fullscreen=false', '--window_width=1152', '--window_height=648', '--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput',
               '--video_mode_width=1280', '--video_mode_height=720', '--render_target_path_d3d12=rov', '--readback_resolve=fast',
               '--acfa_log_state=true', '--acfa_log_mouse_menu=true',
-              "--user_data_root=$dir", "--log_file=$($log -replace '\\', '/')", "--acfa_test_pad=$slot") + @(if (-not $WithIntro) { '--acfa_skip_intro=true' }) + $GameArgs
+              "--user_data_root=$dir", "--log_file=$($log -replace '\\', '/')", "--acfa_test_pad=$slot") + @(if (-not $env:NAV_NO_TEST_INPUT) { "--acfa_test_input=`"$("$script:Root\work\input_$Copy" -replace '\\', '/')`"" }) + @(if (-not $WithIntro) { '--acfa_skip_intro=true' }) + $GameArgs   # (test_input: the copy's own mouse and keyboard, tools\nav.ps1 Nav-Input; NAV_NO_TEST_INPUT: the control copy of tests\fa_test_input_check.ps1 only)
     $p = Start-Process -FilePath "$script:Build\acfa.exe" -WorkingDirectory $script:Build -PassThru -ArgumentList $argv
     Set-Content $pidFile $p.Id
     Nav-Mute $p.Id
