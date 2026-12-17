@@ -131,7 +131,7 @@ if ($fa) {
             $last = (@($m.Rows)[-1] -split '\s+')[0]
             if (-not ($gsh.Cases | Where-Object { $_.Name -match '^up on the first' -and $_.Focus -eq $last })) { $why += 'the wrap up does not check the last row' }
         }
-        if ($m.Pages -and @($sn -match '^(RB|LB) turn').Count -ne 2) { $why += 'no RB / LB' }
+        if ($m.Pages -and @($sn -match '^(right turns|left turns)').Count -ne 2) { $why += 'no right / left page turn' }   # (For Answer turns pages with the D-pad, 2026-12-16)
         if (@($m.ValueRows | Where-Object { $_ }).Count -and @($sn -match ': (right changes its value|left changes it back)$').Count -ne 2) { $why += 'not one value row' }
         Check "short: $($m.Name) (its ends, and one of each control it has)" (-not $why.Count) ($why -join ', ')
         if ($m.Ranges) {
