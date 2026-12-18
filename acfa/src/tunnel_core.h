@@ -136,6 +136,9 @@ class Core {
   void SetName(const std::u16string& name, uint64_t now);
   void SetRoom(std::function<uint32_t()> pilots) { room_ = std::move(pilots); }
   void SetKeys(KeyFor keys) { keys_ = std::move(keys); }
+  // Where a SURE sent again also goes (relay_core.h: through the matchmaking server, whatever way the first went): a direct way that
+  // stopped working as a connection opened lost its handshake for the 2 s it takes to notice, and the game gave up (a 0:00 draw).
+  void SetSureAlso(Send also) { sure_also_ = std::move(also); }
   void Join(uint32_t address);  // what cannot be sent to a player directly goes through this host from now on
 
   Endpoint Where(uint32_t address) const;
@@ -231,6 +234,7 @@ class Core {
   std::u16string name_;
   std::function<uint32_t()> room_;
   KeyFor keys_;
+  Send sure_also_;
   uint64_t refused_ = 0, refused_told_ = 0, refused_at_ = 0;
   std::map<Secret, Session> sessions_;
   std::map<Endpoint, Call> calls_;

@@ -316,6 +316,16 @@ void Paths::Send(const Endpoint& to, const uint8_t* data, size_t size, uint64_t 
   send_(server_, d.data(), d.size());
 }
 
+void Paths::SendThroughServer(const Endpoint& to, const uint8_t* data, size_t size, uint64_t now) {
+  const auto it = paths_.find(to.ip);
+  if (it == paths_.end() || !it->second.peer || server_.ip == 0) return;
+  it->second.used = now;
+  std::vector<uint8_t> d = Start(kPass);
+  d.insert(d.end(), it->second.key.begin(), it->second.key.end());
+  d.insert(d.end(), data, data + size);
+  send_(server_, d.data(), d.size());
+}
+
 void Paths::Tick(uint64_t now) {
   if (server_.ip == 0) return;
   if (Since(now, here_tried_) >= (seen_at_ && Since(now, seen_at_) < kHereMs + 1000 ? kHereMs : kHereRetryMs)) Here(now);

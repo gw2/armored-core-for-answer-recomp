@@ -48,6 +48,7 @@ class Paths {
   // Is this a stand-in address?
   static bool IsStandIn(const Endpoint& e) { return e.ip != 0 && e.ip < 0x01000000u; }
   void Send(const Endpoint& to, const uint8_t* data, size_t size, uint64_t now);
+  void SendThroughServer(const Endpoint& to, const uint8_t* data, size_t size, uint64_t now);  // (even when there is a direct way)
   void Tick(uint64_t now);  // several times a second
 
   // How many of the called rooms are still without a path (or a reason why there is none).

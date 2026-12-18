@@ -183,6 +183,9 @@ struct Player {
                                     else out(to, p, size);
                                   },
                                   Random, [](const std::string&) {});
+    core->SetSureAlso([this](const Endpoint& to, const uint8_t* p, size_t size) {
+      if (Paths::IsStandIn(to)) paths->SendThroughServer(to, p, size, net.now);
+    });
     core->SetKeys([this](const Endpoint& at) -> Core::Trust {
       const auto key = paths->KeyOf(at);
       return {key.has_value(), key};
@@ -424,6 +427,24 @@ void TestLaterClock() {
   CHECK(m.Talks());
 }
 
+void TestCutAsItOpens() {
+  std::printf("the direct way stops just as a connection opens: its first datagram still gets there, through the server\n");
+  // (the game sends a connection's handshake once and gives up after 2 s, before the tunnel would notice the direct way is gone: a
+  // match started as the direct way dropped ended at once as a 0:00 draw, 2026-12-15)
+  Match m(Router::kCone, Router::kCone);
+  m.Run(3000);
+  CHECK(m.Direct() && m.Talks());
+  m.net.cut = true;
+  const uint8_t open[4] = {'o', 'p', 'e', 'n'};
+  m.player.core->SendData(5001, m.host.core->address(), 5001, open, sizeof open, m.net.now);  // (a new pair of ports: a connection opens)
+  m.Run(1500);  // (less than the 2 s after which the direct way counts as gone)
+  Packet got;
+  bool there = false;
+  while (m.host.core->Receive(5001, &got)) there |= got.from == m.player.core->address() && got.data.size() == sizeof open;
+  CHECK(there);
+  m.net.cut = false;
+}
+
 int main() {
   TestIds();
   TestRouters();
@@ -435,6 +456,7 @@ int main() {
   TestServerCannotRead();
   TestWrongKey();
   TestLaterClock();
+  TestCutAsItOpens();
   // (one result line for the whole program, as tools\\run_tests.ps1 counts it: test_core gives one per case)
   if (g_failed) std::printf("FAILED: the relay's cases, %d checks failed\n", g_failed); else std::printf("ok    : the relay's cases\n");
   return g_failed ? 1 : 0;
