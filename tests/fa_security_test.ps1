@@ -8,7 +8,8 @@
 #              without the keys. Both must still be in the lobby afterwards, and A must have answered nothing but HELLOs.
 #   damage     the match played through the server only (--acfa_online_direct=false), B's UDP for the server through
 #              tests\tunnel\path_proxy.py, which changes a tenth of the match's datagrams on the way. Both must refuse them and
-#              play the match to its end.
+#              play the match to its end. When the game takes READY back (it does under damage, as the match starts), it is pressed
+#              again by that copy's pad, as a player would.
 #   replay     the same, with path_proxy.py sending earlier datagrams again instead.
 #   relay      the same match through the server only, nobody in between: it is played to its end.
 #
@@ -58,7 +59,22 @@ try {
         }
     } else {
         $end = (Get-Date).AddMinutes($MatchMinutes)
-        while ((Get-Date) -lt $end -and -not ((MatchOver $logA) -and (MatchOver $logB))) { if (($a -and $a.HasExited) -or ($b -and $b.HasExited)) { break }; Start-Sleep -Seconds 2 }
+        # (under damage the game sometimes takes READY back, as the match is being started: a player presses it again. So does this, by
+        # that copy's pad, whenever a copy is back on the lobby's READY (1B8A) and its match has not begun)
+        $again = @{ A = 0; B = 0 }; $pressed = @{ A = Get-Date; B = Get-Date }
+        while ((Get-Date) -lt $end -and -not ((MatchOver $logA) -and (MatchOver $logB))) {
+            if (($a -and $a.HasExited) -or ($b -and $b.HasExited)) { break }
+            foreach ($c in @(@('A', $a, $logA, 1), @('B', $b, $logB, 2))) {
+                if (((Get-Date) - $pressed[$c[0]]).TotalSeconds -lt 5) { continue }
+                if (Select-String -LiteralPath $c[2] -SimpleMatch 'picture: gameplay' -Quiet -ErrorAction SilentlyContinue) { continue }
+                $env:NAV_PID = "$($c[1].Id)"; $env:NAV_LOG = $c[2]; $env:NAV_PAD = "$($c[3])"; . "$root\tools\fa_nav.ps1"
+                if ((Fa-Focus) -ne '1B8A') { continue }
+                Nav-PadConnect; Nav-Keys 'space'; $pressed[$c[0]] = Get-Date; $again[$c[0]]++
+                "      $($c[0]): READY taken back by the game: pressed again"
+            }
+            Start-Sleep -Seconds 2
+        }
+        if ($again.A + $again.B) { "      READY pressed again: A $($again.A), B $($again.B)" }
         Check 'A played the match to its end' (MatchOver $logA) "no 'online: match over' within $MatchMinutes min"
         Check 'B played the match to its end' (MatchOver $logB) "no 'online: match over' within $MatchMinutes min"
         Check 'both copies still running' ($a -and -not $a.HasExited -and $b -and -not $b.HasExited) 'a copy is gone'
