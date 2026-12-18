@@ -505,7 +505,12 @@ void Core::Tick(uint64_t now) {
       }
       if (Since(now, s->second.again) >= kSureAgainMs) {
         s->second.again = now;
-        Tell(it->first, it->second, s->second.datagram, now);
+        const std::vector<uint8_t> out = Seal(it->first, it->second, s->second.datagram);  // (one sealing for both ways: the copy that
+        if (!out.empty()) {                                                                  // gets both takes the first, refuses the other)
+          it->second.told = now;
+          send_(it->second.at, out.data(), out.size());
+          if (sure_also_) sure_also_(it->second.at, out.data(), out.size());
+        }
       }
       ++s;
     }

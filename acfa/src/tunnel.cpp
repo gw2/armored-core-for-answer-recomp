@@ -135,6 +135,9 @@ bool Open(const Game& game, uint16_t port, const std::string& bind_to, std::stri
   g_paths = std::make_unique<Paths>([s](const Endpoint& to, const uint8_t* p, size_t n) { SendTo(s, to, p, n); }, Random,
                                     [](const std::string& text) { REXLOG_INFO("[tunnel] {}", text); });
   if (g_never_direct) g_paths->NeverDirect();
+  g_core->SetSureAlso([](const Endpoint& to, const uint8_t* p, size_t n) {
+    if (Paths::IsStandIn(to)) g_paths->SendThroughServer(to, p, n, Now());
+  });
   // Only who the server brought, with the key it gave: nobody connects to a copy by its address.
   g_core->SetKeys([](const Endpoint& at) -> Core::Trust {
     if (!Paths::IsStandIn(at)) return {false, std::nullopt};
