@@ -91,13 +91,15 @@ constexpr uint64_t kSearchMs = 10000;      // a host that does not answer is tri
 // either way (refused, sealed) was enough. So a player's copy sends its latest search again to every host it has a session with that has
 // not answered since, this often, for this long.
 constexpr uint64_t kSearchAgainMs = 250, kSearchAgainForMs = 2000;
-// The game opens a connection (a join's, on its own ports) with one datagram and gives up 2 s later if no answer comes: it never sends
-// that datagram again (its send code takes a datagram off its queue once it is out). A lost, changed or replayed one ended the join with
-// "communication failure". So the first datagram of a new connection (a pair of ports with nothing heard or sent for kConnQuietMs) is
-// sent again every kFirstAgainMs until the other side sends anything on that pair, for kFirstAgainForMs. The game takes it twice as it
-// takes a datagram the network doubled.
-constexpr uint64_t kFirstAgainMs = 500, kFirstAgainForMs = 2000, kConnQuietMs = 5000;
-constexpr size_t kMostConns = 64;  // pairs of ports remembered for one session
+// The game opens a connection (a join's, on its own ports) with a handshake each way and gives up 2 s later: it never sends any of
+// those datagrams again (its send code takes a datagram off its queue once it is out). One lost, changed or replayed ended the join with
+// "communication failure". So in a connection's first kSureForMs (a pair of ports with nothing heard or sent for kConnQuietMs before),
+// every game datagram goes as SURE: the other copy's tunnel answers SURE ACK with its number, and it is sent again every kSureAgainMs
+// until that comes, for kSureForMs. A SURE that comes again is answered again and not given to the game twice.
+constexpr uint64_t kSureAgainMs = 250, kSureForMs = 2000, kConnQuietMs = 5000;
+constexpr size_t kMostConns = 64;   // pairs of ports remembered for one session
+constexpr size_t kMostSure = 128;   // SUREs of one session not answered yet
+constexpr size_t kSureSeen = 128;   // numbers of SUREs taken, remembered for one session
 constexpr uint64_t kCookieMs = 10000;      // a cookie is good for one to two of these
 
 class Core {
@@ -158,10 +160,16 @@ class Core {
     uint64_t heard = 0, told = 0, told_names = 0;
     uint64_t data_heard = 0;                    // (a player's) the last of the game's own datagrams from this host
     struct Conn {                               // a pair of game ports: this side's, the other's
-      uint64_t heard = 0, sent = 0, first_at = 0, again_at = 0;
-      std::vector<uint8_t> first;               // its first datagram, while it is unanswered (kFirstAgainMs)
+      uint64_t heard = 0, sent = 0, started = 0;
     };
     std::map<uint32_t, Conn> conns;             // by this side's port << 16 | the other side's
+    struct Sure {                               // a SURE not answered yet (kSureAgainMs)
+      std::vector<uint8_t> datagram;
+      uint64_t first = 0, again = 0;
+    };
+    uint32_t sure_number = 0;
+    std::map<uint32_t, Sure> sure;              // by its number
+    std::deque<uint32_t> sure_taken;            // the numbers of the last SUREs taken (kSureSeen)
     uint64_t second = 0;    // the second being counted, and the datagrams in it
     uint32_t count = 0;
     uint32_t pilots = 0;
