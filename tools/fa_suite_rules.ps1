@@ -2,7 +2,7 @@
 # tests\fa_suite_selftest.ps1, which needs no game).
 #
 # Every group of tests\fa_menu_cases.ps1 has Input = 'Pad', 'Mouse' or 'Keyboard'. A step belongs to one input:
-#   Pad       pad:<keys> (the pad's buttons, never "kb:"), pause, goto, focus, press, step, at, stick, trigger, sweep, until, restart
+#   Pad       pad:<keys> (the pad's buttons, never "kb:"), padovl:, padkey: (the overlay), pause, goto, focus, press, step, at, stick, trigger, sweep, until, restart
 #   Mouse     hover, click, right, wheel, middle, side, drag
 #   Keyboard  kb:<keys> (real key presses), and pad:...kb:... (a real key press inside a pad step)
 #   any       wait, waitlog
@@ -19,6 +19,7 @@ function Get-StepInput([string]$Step) {
     $s = $Step.Trim()
     if (-not $s) { return 'Any' }
     if ($s -match '^kb:') { return 'Keyboard' }
+    if ($s -match '^pad(ovl|key):') { return 'Pad' }   # (the overlay's steps: padovl:<key>,<regex> and padkey:<label>, the pad's)
     if ($s -match '^pad:') { if ($s -match '(^|,)\s*kb:') { return 'Keyboard' } else { return 'Pad' } }
     $w = ($s -split '\s+')[0]
     if ($script:MouseSteps -contains $w) { return 'Mouse' }
