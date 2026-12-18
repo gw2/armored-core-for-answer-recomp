@@ -11,7 +11,11 @@ $script:Pad2 = $null
 function Pad2-Off { if ($script:Pad2) { try { $script:Pad2.Disconnect() } catch {}; $script:Pad2 = $null; Start-Sleep -Milliseconds 500 } }
 function Pad2-Keys([string]$keys) {
     Nav-PadConnect
-    if (-not $script:Pad2) { $script:Pad2 = $script:PadClient.CreateXbox360Controller(); $script:Pad2.Connect(); Start-Sleep -Milliseconds 1500 }
+    if (-not $script:Pad2) {
+        # (one more pad: the game's tests may use $script:MostPads at a time, tools\nav.ps1)
+        if ((Nav-PadsInUse) + 1 -gt $script:MostPads) { throw "the game's tests may use $($script:MostPads) virtual pads at a time: $(Nav-PadsInUse) are up already, and player 2's would be one more" }
+        $script:Pad2 = $script:PadClient.CreateXbox360Controller(); $script:Pad2.Connect(); Start-Sleep -Milliseconds 1500
+    }
     $btn = [Nefarius.ViGEm.Client.Targets.Xbox360.Xbox360Button]
     foreach ($k in ($keys -split ',')) {
         $k = $k.Trim(); if (-not $k) { continue }

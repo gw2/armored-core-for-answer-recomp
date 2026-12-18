@@ -1,4 +1,4 @@
-# Tests of the menu suite itself, with no game: the input rule (tools\fa_suite_rules.ps1), the menu map
+﻿# Tests of the menu suite itself, with no game: the input rule (tools\fa_suite_rules.ps1), the menu map
 # (tests\fa_menu_map.ps1), "goto" (tools\fa_nav.ps1) walked over a pretend game made from the map, and the
 # launchers' refusal to start a copy without a pad of its own. Starts no game, connects no pad, presses nothing.
 #
@@ -6,7 +6,7 @@
 #   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
 # $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
 param([switch]$Count)
-$Declared = 306
+$Declared = 307
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -268,6 +268,17 @@ $gone = $pp.WaitForExit(6000)
 Check 'pads.ps1 watchdog: its pad stays while its owner runs, and quits by itself once the owner is gone (no copy listening)' ($up -and $stillUp -and $gone -and -not (Test-Path "$wd\slots.txt")) "up $up, still up $stillUp, gone $gone"
 if (-not $pp.HasExited) { Stop-Process -Id $pp.Id -Force -ErrorAction SilentlyContinue }
 Remove-Item $wd -Recurse -Force -ErrorAction SilentlyContinue
+# (at most two virtual pads at a time for one game's tests: a stand-in that looks like two pads up in another folder, and a third asked for)
+$fakeDir = "$root\work\pads_selftest_fake"; $capDir = "$root\work\pads_selftest_cap"
+$base = [int](& powershell -NoProfile -ExecutionPolicy Bypass -Command ". '$root\tools\nav.ps1'; Nav-PadsInUse '$capDir'")   # (pads of this game up already, e.g. left by an earlier step)
+$fake = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 30; #', "`"$root\tools\pads.ps1`"", '-Count', '2', '-Dir', "`"$fakeDir`""
+Start-Sleep -Milliseconds 800
+$env:NAV_PADS_DIR = $capDir
+$said = & powershell -NoProfile -ExecutionPolicy Bypass -Command ". '$root\tools\nav.ps1'; try { Nav-PadsStart 1 | Out-Null; 'started'; Nav-PadsStop } catch { 'refused: ' + `$_ }"
+Remove-Item Env:NAV_PADS_DIR
+Stop-Process -Id $fake.Id -Force -ErrorAction SilentlyContinue
+Remove-Item $capDir -Recurse -Force -ErrorAction SilentlyContinue
+Check 'a third virtual pad for one game is refused (two at a time: both games fit in the four controller slots)' ("$said" -match "refused: .*may use 2 virtual pads at a time: $($base + 2) are up already") "$said ($base up before the stand-in)"
 # --- windows are placed once ---
 $calls = @(Select-String "$root\tools\*.ps1" -Pattern '\bFa-PlaceTest\b' | Where-Object { $_.Line -notmatch '^\s*#|function Fa-PlaceTest' })
 Check 'a test copy''s window is placed only when it is started: by Fa-LaunchTest, and the two copies of fa_mp2 (A and B)' ($calls.Count -eq 2 -and @($calls | Where-Object { $_.Filename -eq 'fa_nav.ps1' }).Count -eq 1 -and @($calls | Where-Object { $_.Filename -eq 'fa_mp2.ps1' }).Count -eq 1)(($calls | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')

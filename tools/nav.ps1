@@ -134,8 +134,25 @@ function Nav-PadServerAlive {
 # The pads of tools\pads.ps1, one for each copy of a multiplayer test. $env:NAV_PAD (1, 2, ...) says whose pad the presses go to. A copy started
 # with its slot (--ac4_test_pad, --acfa_test_pad) listens to no other, and needs neither the mouse nor the front window.
 $script:PadsDir = if ($env:NAV_PADS_DIR) { $env:NAV_PADS_DIR } else { "$script:Root\work\pads" }   # (NAV_PADS_DIR: a test run of its own, beside another)
+# Rule (2026-12-18): one game's tests use at most two virtual pads at a time, so both games' runs fit in Windows' four controller
+# slots. The pads of this repository's tools\pads.ps1 that are up in other folders count, but not the ones of the folder about to
+# be started again (Nav-PadsStart stops those first).
+$script:MostPads = 2
+function Nav-PadsInUse([string]$Except = '') {
+    $n = 0
+    foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue)) {
+        $c = "$($p.CommandLine)"
+        if ($c -notmatch [regex]::Escape("$PSScriptRoot\pads.ps1") -or $c -notmatch '-Count (\d+)') { continue }
+        $count = [int]$Matches[1]
+        if ($Except -and $c -match '-Dir "([^"]+)"' -and $Matches[1] -eq $Except) { continue }
+        $n += $count
+    }
+    $n
+}
 function Nav-PadsStart([int]$Count = 2) {
     Nav-PadsStop
+    $up = Nav-PadsInUse $script:PadsDir
+    if ($up + $Count -gt $script:MostPads) { throw "the game's tests may use $($script:MostPads) virtual pads at a time: $up are up already, $Count more asked for" }
     Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\pads.ps1`"", '-Count', $Count, '-Dir', "`"$script:PadsDir`"", '-Owner', $PID
     $end = (Get-Date).AddSeconds(20)
     while (-not (Test-Path "$script:PadsDir\slots.txt") -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100 }
