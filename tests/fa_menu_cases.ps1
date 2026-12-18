@@ -790,6 +790,19 @@ foreach ($s in $map) {
     Leave = 'step b=0384; at ACSIS'; LeaveFocus = '0384'   # (back on ACSIS, so the next group knows where the game is)
 }
 
+# --- SHOP > SELL, RB and LB through every page, by pad (BUGS.md: on 2026-12-15 the pad crawler's LB after RB crashed the game in
+# SELL; not seen again since, so it is watched here). RB and LB turn SELL's pages; the game must still be in SELL after each. ---
+@{
+    Input = 'Pad'; Name = 'pad: SHOP > SELL, RB and LB through every page'; New = $true
+    Enter = 'goto SELL'
+    Cases = @(
+        @{ Short = $true; Name = 'RB turns the pages, eight times (round the end), and SELL is still up'; Steps = ('wait 1500; ' + ((1..8 | ForEach-Object { 'pad:pad:RightShoulder; wait 900' }) -join '; ')); LogRx = 'grid 0000 selected [1-9]\d*,0'; Focus = '0000' }
+        @{ Short = $true; Name = 'LB turns them back, eight times, and SELL is still up'; Steps = (((1..8 | ForEach-Object { 'pad:pad:LeftShoulder; wait 900' }) -join '; ')); LogRx = 'grid 0000 selected'; Focus = '0000' }
+        @{ Short = $true; Name = 'RB then LB at once, four times, and SELL is still up'; Steps = (((1..4 | ForEach-Object { 'pad:pad:RightShoulder; pad:pad:LeftShoulder; wait 900' }) -join '; ')); Focus = '0000' }
+    )
+    Leave = 'step b=0452; at SHOP'; LeaveFocus = '0452'
+}
+
 # --- a mission started, by pad (last: the game is left in the mission) ---
 # The first mission: A on it plays its briefing (a movie), A on the briefing's last screen starts the mission ("picture:
 # gameplay"), and START asks whether to leave it, with CANCEL first; CANCEL goes on with the mission.
