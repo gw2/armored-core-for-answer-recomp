@@ -1,0 +1,300 @@
+# Tests of the menu suite itself, with no game: the input rule (tools\fa_suite_rules.ps1), the menu map
+# (tests\fa_menu_map.ps1), "goto" (tools\fa_nav.ps1) walked over a pretend game made from the map, and the
+# launchers' refusal to start a copy without a pad of its own. Starts no game, connects no pad, presses nothing.
+#
+#   powershell -File tests\fa_suite_selftest.ps1        prints each check; the exit code is the number of failures
+#   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
+# $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
+param([switch]$Count)
+$Declared = 306
+if ($Count) { $Declared; exit 0 }
+$root = Split-Path $PSScriptRoot -Parent
+. "$root\tools\fa_nav.ps1"
+. "$root\tools\fa_suite_rules.ps1"
+$fails = 0; $checks = 0
+function Check([string]$name, [bool]$ok, [string]$why = '') {
+    $script:checks++
+    if ($ok) { "ok    $name" } else { $script:fails++; "FAIL  $name$(if ($why) { " : $why" })" }
+}
+
+# --- the input rule ---
+Check 'a click is a mouse step' ((Get-StepInput 'click 200,133 500') -eq 'Mouse')
+Check 'a wheel is a mouse step' ((Get-StepInput 'wheel -1 700') -eq 'Mouse')
+Check 'kb: is a keyboard step' ((Get-StepInput 'kb:enter') -eq 'Keyboard')
+Check 'a real key inside a pad step is a keyboard step' ((Get-StepInput 'pad:space,kb:f') -eq 'Keyboard')
+Check 'pad: is a pad step' ((Get-StepInput 'pad:space,wait:1,down') -eq 'Pad')
+Check 'goto is a pad step' ((Get-StepInput 'goto VIDEO OPTIONS') -eq 'Pad')
+Check 'wait is any input' ((Get-StepInput 'wait 500') -eq 'Any')
+Check 'an unknown step is not known' ((Get-StepInput 'teleport 1') -eq '')
+Check 'a Pad group refuses a click' ([bool](Test-InputRule @{ Input = 'Pad'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'goto ACSIS; click 1,1' }) }))
+Check 'a Pad group refuses a hover in its Enter' ([bool](Test-InputRule @{ Input = 'Pad'; Name = 'x'; Enter = 'hover 1,1'; Cases = @() }))
+Check 'a Pad group refuses a mouse step in an After' ([bool](Test-InputRule @{ Input = 'Pad'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'step down'; After = 'right 300' }) }))
+Check 'a Pad group refuses a real key' ([bool](Test-InputRule @{ Input = 'Pad'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'kb:enter' }) }))
+Check 'a Pad group refuses a real key inside pad:' ([bool](Test-InputRule @{ Input = 'Pad'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'pad:space,kb:f' }) }))
+Check 'a Mouse group refuses a real key' ([bool](Test-InputRule @{ Input = 'Mouse'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'click 1,1; kb:a' }) }))
+Check 'a Keyboard group refuses a click' ([bool](Test-InputRule @{ Input = 'Keyboard'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'kb:a; click 1,1' }) }))
+Check 'a Mouse group may use the pad (pause)' (-not (Test-InputRule @{ Input = 'Mouse'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'click 1,1; pause 2774' }) }))
+Check 'a Pad group of pad steps is taken' (-not (Test-InputRule @{ Input = 'Pad'; Name = 'x'; Enter = 'goto SYSTEM'; Cases = @(@{ Name = 'c'; Steps = 'focus 2401; step a=2410; wait 100' }) }))
+Check 'a group with no Input is refused' ([bool](Test-InputRule @{ Name = 'x'; Cases = @() }))
+Check 'a group with another Input is refused' ([bool](Test-InputRule @{ Input = 'Touch'; Name = 'x'; Cases = @() }))
+Check 'a step of another input is refused when it is run, too' ((Test-StepInput 'click 1,1' 'Pad') -ne '')
+
+$groups = @(& "$root\tests\fa_menu_cases.ps1")
+$bad = @($groups | Where-Object { Test-InputRule $_ } | ForEach-Object { "$($_.Name): $(Test-InputRule $_)" })
+Check 'every group of the cases file has an input and keeps to it' ($bad.Count -eq 0) ($bad -join '; ')
+$padOnly = @(Select-Groups $groups @('Pad'))
+Check 'by default only Pad groups run' ($padOnly.Count -gt 0 -and -not @($padOnly | Where-Object { $_.Input -ne 'Pad' }).Count)
+Check 'no Mouse group runs unless asked for' (-not @($padOnly | Where-Object { $_.Input -eq 'Mouse' }).Count)
+Check '-Mouse runs the Mouse groups' (@(Select-Groups $groups @('Mouse')).Count -eq @($groups | Where-Object Input -eq 'Mouse').Count)
+Check '-All runs every group' (@(Select-Groups $groups @('Pad', 'Mouse', 'Keyboard')).Count -eq $groups.Count)
+Check 'the Mouse groups are all still there (24)' (@($groups | Where-Object Input -eq 'Mouse').Count -eq 24)
+Check 'the suite''s own variable $inputs does not hide the known inputs (case-insensitive names): Mouse groups are left out, not refused' (& { $inputs = @('Pad'); -not (Test-InputRule @{ Input = 'Mouse'; Name = 'x'; Cases = @() }) -and @(Select-Groups @(@{ Input = 'Mouse'; Name = 'm'; Cases = @() }) $inputs).Count -eq 0 })
+Check 'a group with no Input is still picked, to be reported as refused' (@(Select-Groups @(@{ Name = 'x'; Cases = @() }) @('Pad')).Count -eq 1)
+
+# --- the map ---
+$map = Fa-Map
+$names = @($map.Keys)
+Check 'the map has screens' ($names.Count -gt 10)
+foreach ($n in $names) {
+    $s = $map[$n]
+    if (-not $s.Parent) { Check "$n is the map's root (the mission menu)" ($n -eq 'MISSION'); continue }
+    $p = $map[$s.Parent]
+    Check "${n}: its parent $($s.Parent) is in the map" ([bool]$p)
+    if (-not $p) { continue }
+    $there = @(Fa-RowIds $p) + @($p.Arrive) + @(if ($p.Edges) { $p.Edges.Keys })
+    Check "${n}: it opens from $($s.From), a control of $($s.Parent)" ($there -contains $s.From)
+    Check "${n}: it says what is highlighted once open" ([bool]$s.Arrive)
+}
+$pad = @($groups | Where-Object Input -eq 'Pad' | ForEach-Object Name)
+foreach ($n in $names) { Check "pad group for $n" ($pad -contains "pad: $n") }
+
+# --- goto, over a pretend game made from the map ---
+# It keeps a screen and a highlight, and answers the pad as the map says the game does (PAINT asks when left).
+$script:Sim = @{ Screen = 'MISSION'; Focus = '02BC'; Log = New-Object System.Collections.ArrayList; Asking = $false }
+function Sim-Log([string]$l) { [void]$script:Sim.Log.Add($l) }
+function Nav-Keys([string]$Keys) {
+    $m = Fa-Map; $s = $m[$script:Sim.Screen]
+    $k = ($Keys -replace '^pad:', '').ToLower()
+    $dir = @{ up = 'up'; down = 'down'; left = 'left'; right = 'right' }[$k]
+    if ($script:Sim.Asking) {   # (PAINT's "Apply new settings to craft?": YES 0006, NO 0007, CANCEL 0002)
+        $q = @('0006', '0007', '0002'); $i = [array]::IndexOf($q, $script:Sim.Focus)
+        if ($k -eq 'right' -and $i -lt 2) { $script:Sim.Focus = $q[$i + 1] }
+        elseif ($k -eq 'left' -and $i -gt 0) { $script:Sim.Focus = $q[$i - 1] }
+        elseif ($k -eq 'a' -and $script:Sim.Focus -eq '0007') { $script:Sim.Asking = $false; $script:Sim.Screen = $s.Parent; $script:Sim.Focus = $s.From }
+        elseif ($k -eq 'a' -or $k -eq 'b') { $script:Sim.Asking = $false; $script:Sim.Focus = (Fa-RowIds $s)[0] }
+    } elseif ($dir) {
+        $e = Fa-Edges $s
+        if ($e[$script:Sim.Focus] -and $e[$script:Sim.Focus][$dir]) { $script:Sim.Focus = $e[$script:Sim.Focus][$dir] }
+    } elseif ($k -eq 'a') {
+        $c = @($m.Values | Where-Object { $_.Parent -eq $s.Name -and $_.From -eq $script:Sim.Focus })
+        if ($c.Count) {
+            $script:Sim.Screen = $c[0].Name
+            if ($c[0].Arrive -like 'rx:*') { Sim-Log '[acfa] state: grid 0B00 selected 0,0'; $script:Sim.Focus = '0000' } else { $script:Sim.Focus = $c[0].Arrive }
+        }
+    } elseif ($k -eq 'b' -and $s.Parent) {
+        if ($s.Back -and $s.Back -match '0006') { $script:Sim.Asking = $true; $script:Sim.Focus = '0006' }
+        else { $script:Sim.Screen = $s.Parent; $script:Sim.Focus = $s.From }
+    }
+    Sim-Log "[acfa] state: dialog 00000001 focus $($script:Sim.Focus)"
+}
+function Fa-Focus { $script:Sim.Focus }
+function Fa-LogCount { $script:Sim.Log.Count }
+function Fa-LastFocusLine { for ($i = $script:Sim.Log.Count - 1; $i -ge 0; $i--) { if ($script:Sim.Log[$i] -match 'focus') { return $i } }; -1 }
+function Fa-WaitFocus([string[]]$Ids, [int]$Seconds = 20) { $Ids -contains $script:Sim.Focus }
+function Fa-WaitLog([string]$Pattern, [int]$Seconds = 30, [int]$From = -1) {
+    for ($i = [math]::Max(0, $From); $i -lt $script:Sim.Log.Count; $i++) { if ($script:Sim.Log[$i] -match $Pattern) { return $true } }
+    return $false
+}
+function Start-Sleep { }   # (the pretend game answers at once)
+$script:FaAt = 'MISSION'
+$walked = 0; $wrong = @()
+foreach ($a in $names) {
+    foreach ($b in $names) {
+        if ($a -eq $b) { continue }
+        if (-not (Fa-Goto $a) -or $script:Sim.Screen -ne $a) { $wrong += "to $a : $script:FaWhy"; continue }
+        $ok = Fa-Goto $b
+        if (-not $ok -or $script:Sim.Screen -ne $b -or $script:FaAt -ne $b) { $wrong += "$a -> $b : $(if ($ok) { "ended on $($script:Sim.Screen)" } else { $script:FaWhy })" }
+        $walked++
+    }
+}
+Check "goto finds every screen from every other ($walked ways)" ($wrong.Count -eq 0) (($wrong | Select-Object -First 5) -join '; ')
+# goto finds where the game is when it was moved by hand (the highlight tells)
+$script:FaAt = ''; [void](Fa-Goto 'MISSION'); $script:Sim.Screen = 'SYSTEM'; $script:Sim.Focus = '2402'; $script:FaAt = ''
+Check 'goto works out where the game is from the highlight' ((Fa-Goto 'ACSIS') -and $script:Sim.Screen -eq 'ACSIS')
+$script:Sim.Screen = 'VIDEO OPTIONS'; $script:Sim.Focus = '2410'; $script:FaAt = 'VIDEO OPTIONS'
+Check 'on a port page (ids shared) goto goes by the screen it was left on' ((Fa-Goto 'NETWORK') -and $script:Sim.Screen -eq 'NETWORK')
+$script:Sim.Focus = 'FFFF'; $script:FaAt = ''
+Check 'goto refuses when it cannot tell where the game is' (-not (Fa-Goto 'ACSIS'))
+Check 'goto refuses a screen not in the map' (-not (Fa-Goto 'NO SUCH SCREEN'))
+Remove-Item function:Start-Sleep
+
+# --- no copy without a pad of its own ---
+$r = ''; try { Fa-LaunchTest -Copy 'selftest' -Pad 9 | Out-Null } catch { $r = "$_" }
+Check 'Fa-LaunchTest refuses a copy without a pad of its own' ($r -match 'without a pad of its own') $r
+$r = ''; try { Fa-LaunchTest -Copy 'selftest' -Pad 0 | Out-Null } catch { $r = "$_" }
+Check 'Fa-LaunchTest refuses pad 0 (none)' ($r -match 'without a pad of its own') $r
+$r = ''; try { Nav-Launch @('--acfa_test_pad=-1') } catch { $r = "$_" }
+Check 'Nav-Launch refuses a pad given in its arguments (it gives the pad itself)' ($r -match 'given by Nav-Launch') $r
+Check 'fa_mp2 starts both copies with pads of their own, also with -Mouse' (-not (Select-String "$root\tools\fa_mp2.ps1" -Pattern '@\(-1, -1\)' -Quiet))
+
+
+# --- every script parses ---
+foreach ($f in @(Get-ChildItem "$root\tools\*.ps1", "$root\tests\*.ps1")) {
+    $errs = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errs)
+    if ($errs) { Check "$($f.Name) parses" $false ($errs[0].Message) }
+}
+Check 'every script of tools\ and tests\ parses' $true
+Check "no screen of the map has a key a hashtable already has (Values, Keys, Count)" (-not @((Fa-Map).Values | Where-Object { $_.ContainsKey('Values') -or $_.ContainsKey('Keys') -or $_.ContainsKey('Count') }).Count)
+
+# --- the master script, tools\run_tests.ps1 ---
+$rt = "$root\tools\run_tests.ps1"
+$env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"   # (never the files of a run going on)
+$env:RUN_TESTS_CHANGED = '-'   # (these checks do not depend on what this branch changes: tests\menu_scope_selftest.ps1 checks Short / Full)
+$all = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -List | Where-Object { $_ -notmatch '^menu suite:' })
+Check 'run_tests with no switch runs every test (20)' ($all.Count -eq 20) ($all -join ' | ')
+$one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -List | Where-Object { $_ -notmatch '^menu suite:' })
+Check 'run_tests -Menus runs the menu suite only, on the run''s game copy (-NoBoot -KeepRunning)' ($one.Count -eq 1 -and $one[0] -match '^menus\s+powershell -File tools\\fa_menu_suite.ps1 -NoBoot -KeepRunning\s*$') ($one -join ' | ')
+$m = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Mouse -Keyboard -Copies 2 -List | Where-Object { $_ -notmatch '^menu suite:' })
+Check 'run_tests -Mouse -Keyboard -Copies 2 hand those to the menu suite' ($m[0] -match '-Mouse -Keyboard -Copies 2') ($m -join ' | ')
+$sh = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Short -List)
+Check 'run_tests -Short plays the short suite whatever the automatic pick says' (($sh -match '^menus\s.*-Short\s*$').Count -eq 1 -and ($sh -contains 'menu suite: Short (asked for with -Short)')) ($sh -join ' | ')
+$both = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Short -Full -List 2>&1) -join ' '
+Check 'run_tests -Short -Full is refused' ($both -match 'give -Short or -Full, not both') $both
+$o = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Online -SameSave -List | Where-Object { $_ -notmatch '^menu suite:' })
+Check 'the online tests go to acmp.duckdns.org' (@($o | Where-Object { $_ -match 'online' -and $_ -match '-Server acmp\.duckdns\.org' }).Count -eq 2) ($o -join ' | ')
+$x = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -All -Only '^(tunnel|https)$' -List | Where-Object { $_ -notmatch '^menu suite:' })
+Check 'run_tests -Only picks by name' ($x.Count -eq 2) ($x -join ' | ')
+$si = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -List | Where-Object { $_ -notmatch '^menu suite:' })
+Check 'run_tests -SkipIntro checks both ways: with the option (the run''s copy) and without it (a copy of its own)' ($si.Count -eq 2 -and $si[0] -match '^skipintro\s' -and $si[1] -match '^skipintro-off\s+powershell -File tools\\fa_skip_intro_off_test.ps1') ($si -join ' | ')
+$sv = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Server -List | Where-Object { $_ -notmatch '^menu suite:' })
+Check 'run_tests -Server runs the Armored Core 4 repository''s three server tests' ($sv.Count -eq 3 -and $sv[0] -match '^server\s+python -I \.\.\\ac4_gh\\server\\test_server\.py' -and $sv[1] -match 'test_relay\.py' -and $sv[2] -match 'test_https_keeper\.py') ($sv -join ' | ')
+& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Fuzz -NoWindow | Out-Null
+$code = $LASTEXITCODE
+$res = Get-Content "$root\work\run_tests_selftest\results.txt" -ErrorAction SilentlyContinue
+Check 'a run writes its table: a skipped test is SKIP, and the exit code counts failures only' ($code -eq 0 -and ($res -match '^fuzz\s+SKIP')) "exit $code; $($res -join ' | ')"
+Check 'a run leaves its status for the window ("done")' ((Get-Content "$root\work\run_tests_selftest\status.txt" -ErrorAction SilentlyContinue)[1] -eq 'done')
+
+
+# --- the status window's progress (run_tests_status.ps1 -Once: what it shows, from made-up files) ---
+$sd = "$root\work\run_tests_selftest_status"
+Remove-Item $sd -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $sd | Out-Null
+@('Tests', 'running menus (2.0 min): x', 'passed 1   failed 1   of 4   elapsed 5:00', '',
+  'selftest         PASS     0.5 min', 'tunnel           FAIL     1.0 min  exit code 1', 'menus            running', 'https            waiting') | Set-Content "$sd\status.txt"
+# (a pretend suite with 8 cases, and its output so far: both games' ways of writing results)
+@('param([switch]$List)', '"[g1]"', '1..5 | % { "    case $_" }', '"[g2]"', '1..3 | % { "    other $_" }') | Set-Content "$sd\suite.ps1"
+@('[g1]', '    ok  case 1', '    FAIL  case 2', 'ok    [g2] other 1', 'skip  [g2] other 2') | Set-Content "$sd\menus.txt"
+'https 3.00' | Set-Content "$sd\times.txt"
+@('ok    one', 'FAIL  two', '10 checks, 2 failed') | Set-Content "$sd\tunnel.txt"   # (a test's results, read from its output by its rule)
+# (the totals, counted before the run: the window shows these and no other)
+@("selftest`t1`tstate", "tunnel`t10`tlines", "menus`t8`tsuite", "https`t3`tunittest") | Set-Content "$sd\totals.txt"
+$v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Suite "$sd\suite.ps1" -Once)
+Check 'status: the test running and "test N of M"' ($v[0] -eq 'T: test 3 of 4: menus') $v[0]
+Check 'status: the suite''s group' ($v -contains '  group: g2') ($v -join ' | ')
+Check 'status: "case n of m" and the case''s name' ($v -contains '  case 4 of 8 : other 2') ($v -join ' | ')
+Check 'status: the suite''s ok / FAIL / skip so far' ($v -contains '  cases ok 2   FAIL 1   skip 1') ($v -join ' | ')
+Check 'status: passes and failures of the tests so far' ($v -contains 'tests: passed 1   failed 1   skipped 0   of 4') ($v -join ' | ')
+Check 'status: time so far and time left (the suite at its pace, the rest from earlier runs)' ($v -contains 'time: 5:00 so far, about 5:00 left') ($v -join ' | ')
+Check 'status: the bar of the whole run counts checks: 14 of the 22 counted before the run (1 + 10 finished, 3 of 8 running)' ($v -contains 'whole 636') ($v -join ' | ')
+Check 'status: the bar of the test running (4 of 8 cases)' ($v -contains 'part 500') ($v -join ' | ')
+Check 'status: the test list has its heading row' ($v -contains ('{0,-16} {1,-8} {2,-23} {3,-8}  {4}' -f 'TEST', 'STATUS', 'PASSED / FAILED / TOTAL', 'TIME', 'NOTE')) ($v -join ' | ')
+Check 'status: PASSED / FAILED / TOTAL: every TOTAL from totals.txt (counted before the run), PASSED and FAILED by each test''s rule, a waiting test with its total from the start' ((@($v | Where-Object { $_ -match '^menus\s+running\s+2 / 1 / 8\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^tunnel\s+FAIL\s+1 / 1 / 10\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^selftest\s+PASS\s+1 / 0 / 1\s' }).Count -eq 1) -and (@($v | Where-Object { $_ -match '^https\s+waiting\s+0 / 0 / 3\s' }).Count -eq 1)) ($v -join ' | ')
+$rtText4 = Get-Content $rt -Raw; $stText4 = Get-Content "$root\tools\run_tests_status.ps1" -Raw; $tb4 = [regex]::Match($rtText4, '(?s)\$tests = @\((.*?)\r?\n\)').Groups[1].Value
+Check 'every total is counted before the run and never changed: run_tests writes totals.txt before the window opens, the window takes TOTAL from it alone, and a test whose results differ from its total fails' (($rtText4 -match '(?s)Write-Totals \$dir.*?run_tests_status\.ps1') -and ($stText4 -match 'Read-Totals \$dir') -and ($stText4 -notmatch 'Max\(\$script:caseTotal|Read-Counts|Count-Cases') -and ($rtText4 -match 'if \(\$c\.Done -ne \$script:totals\[\$name\]\.Total\)') -and ([regex]::Matches($tb4, '@\{ Name = ').Count -eq [regex]::Matches($tb4, 'Total = \{').Count) -and ([regex]::Matches($tb4, 'Total = \{').Count -gt 0))
+# (the window's rows: the tests together by their row from totals.txt, each row adding up its tests)
+$gd = "$sd\rows"; New-Item -ItemType Directory -Force $gd | Out-Null
+@("selftest`t159`tlines`tCore", "ownpad`t6`tlines`tCore", "online`t1`tstate`tMultiplayer", "lan`t1`tstate`tMultiplayer") | Set-Content "$gd\totals.txt"
+@('ok    a', 'FAIL  b') | Set-Content "$gd\ownpad.txt"
+@('Tests', 'running ownpad (0.2 min): x', 'passed 1   failed 0   of 4   elapsed 1:00', '', 'selftest         PASS     0.3 min', 'ownpad           running', 'online           PASS     1.0 min', 'lan              FAIL     1.0 min  B did not reach the lobby') | Set-Content "$gd\status.txt"
+$gv = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$gd\status.txt" -Title 'T' -Once)
+Check 'status: one row per row of totals.txt, adding up its tests (Core: selftest + ownpad running; Multiplayer: online passed + lan failed)' ((@($gv | Where-Object { $_ -match '^Core\s+running\s+1 / 1 / 165\s' }).Count -eq 1) -and (@($gv | Where-Object { $_ -match '^Multiplayer\s+FAIL\s+1 / 1 / 2\s+2 min\s+lan: B did not reach the lobby' }).Count -eq 1) -and (@($gv | Where-Object { $_ -match '^(selftest|ownpad|online|lan)\s' }).Count -eq 0)) ($gv -join ' | ')
+Check 'status: no list of the menu suite''s groups (the window stays short, no scroll bar)' (-not ($v -match 'MENU SUITE GROUP')) ($v -join ' | ')
+Check 'status: the bar of the whole run is labelled (test N of M, percent, time left)' ($v -contains 'bar: ALL TESTS: test 3 of 4 - 64% - about 5:00 left') ($v -join ' | ')
+Check 'status: the bar of the test running is labelled (group, case n of m, percent, time left)' ($v -contains "bar: CURRENT: Menu suite - group 'g2' - case 4 of 8 - 50% - about 2:00 left") ($v -join ' | ')
+# (a group played twice counts once, its last try: the cases done never outgrow the total)
+@('[g1]', '    ok  case 1', '    FAIL  case 2', '[g1]  (second try)', '    ok  case 1', '    ok  case 2', '[g2]', '    FAIL  (could not enter the screen)  state: x', 'ok    [g3] (enter)', 'ok    [g3] other 1', 'FAIL  [g3] other 1 (afterwards) : x', 'FAIL  [g3] (leave) : y', '[g4]', '    KNOWN  case k   (a written-down bug)') | Set-Content "$sd\menus.txt"
+$v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Suite "$sd\suite.ps1" -Once)
+Check 'status: what is no case never counts as one (a second try once, AC4 "could not enter", For Answer enter / leave / afterwards; an afterwards failure fails its case; a KNOWN case is done and failed): case 4 of 8, ok 2, FAIL 4' (($v -contains '  cases ok 2   FAIL 4   skip 0') -and @($v | Where-Object { $_ -match '^  case 4 of 8 : ' }).Count -eq 1) ($v -join ' | ')
+@('Tests', 'running tunnel (1.0 min): y', 'passed 0   failed 0   of 1   elapsed 1:00', '', 'tunnel           running') | Set-Content "$sd\status.txt"
+$v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Once)
+Check 'status: a test with no earlier time: its bar is its results of its own total (2 of 10), the time left is "?"-ish' (($v -contains 'part 200') -and ($v -match 'left$' | Where-Object { $_ -match '\+ left' })) ($v -join ' | ')
+@('Tests', 'done', 'passed 1   failed 0   of 1   elapsed 2:00', '', 'tunnel           PASS     2.0 min') | Set-Content "$sd\status.txt"
+$v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Once)
+Check 'status: a finished run fills the bar' (($v -contains 'whole 1000') -and $v[0] -eq 'T: finished, 1 tests') ($v -join ' | ')
+Remove-Item $sd -Recurse -Force -ErrorAction SilentlyContinue
+
+# --- one game copy for the whole run (a stand-in process for the game: RUN_TESTS_FAKE_GAME) ---
+$fd = "$root\work\run_tests_selftest_fake"
+Remove-Item $fd -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $fd | Out-Null
+$env:RUN_TESTS_DIR = $fd; $env:RUN_TESTS_FAKE_GAME = '1'
+& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -OwnPad -Menus -Only '^(skipintro|ownpad|menus)$' -NoWindow | Out-Null   # (the shared tests only: skipintro-off has a copy of its own)
+$seen = @(Get-Content "$fd\stub_seen.txt" -ErrorAction SilentlyContinue); $launched = @(Get-Content "$fd\fake_launches.txt" -ErrorAction SilentlyContinue)
+Check 'one run, one game copy: launched once for skipintro, ownpad and menus' ($launched.Count -eq 1) "launches: $($launched -join ', ')"
+Check 'every shared test was given that same copy (no relaunch between tests)' ($seen.Count -eq 2 -and @($seen | Sort-Object -Unique).Count -eq 1 -and $seen[0] -eq $launched[0]) "seen: $($seen -join ', ')"
+Check 'the results say how many launches there were' ((Get-Content "$fd\results.txt") -contains "launches of the run's game copy: 1") ((Get-Content "$fd\results.txt") -join ' | ')
+Check 'the copy is closed at the end of the run' (-not (Get-Process -Id ([int]$launched[0]) -ErrorAction SilentlyContinue))
+Remove-Item "$fd\*" -Force -ErrorAction SilentlyContinue
+$env:RUN_TESTS_FAKE_CRASH_BEFORE = 'menus'
+& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -OwnPad -Menus -Only '^(skipintro|ownpad|menus)$' -NoWindow | Out-Null   # (the shared tests only: skipintro-off has a copy of its own)
+$seen = @(Get-Content "$fd\stub_seen.txt" -ErrorAction SilentlyContinue); $launched = @(Get-Content "$fd\fake_launches.txt" -ErrorAction SilentlyContinue)
+$res = @(Get-Content "$fd\results.txt" -ErrorAction SilentlyContinue)
+Check 'after a crash the copy is started again, once, and only then' ($launched.Count -eq 2 -and $seen.Count -eq 2 -and $seen[1] -eq $launched[1]) "launches: $($launched -join ', '); seen: $($seen -join ', ')"
+Check 'the relaunch is shown in the NOTE of the test after it, and counted' (($res -match '^menus\s+PASS.*the game had closed: started again \(launch 2\)').Count -eq 1 -and ($res -contains "launches of the run's game copy: 2")) ($res -join ' | ')
+Remove-Item Env:RUN_TESTS_FAKE_CRASH_BEFORE, Env:RUN_TESTS_FAKE_GAME -ErrorAction SilentlyContinue
+$env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"
+Remove-Item $fd -Recurse -Force -ErrorAction SilentlyContinue
+
+# --- both games' tests run at the same time: For Answer's test addresses and ports are its own, never Armored Core 4's ---
+# (Armored Core 4: 127.0.0.1/.2, 10.250.0.1/.2, ONLINE port 5003; For Answer: 127.0.0.4/.5, 10.250.0.3/.4, 5013; no lock between the runs)
+$mp = Get-Content "$root\tools\fa_mp2.ps1" -Raw
+Check 'For Answer''s two copies use 127.0.0.4/.5 and, on the test LAN, 10.250.0.3/.4' ($mp -match "\`$ipA = if \(\`$Lan\) \{ '10\.250\.0\.3' \} else \{ '127\.0\.0\.4' \}; \`$ipB = if \(\`$Lan\) \{ '10\.250\.0\.4' \} else \{ '127\.0\.0\.5' \}" -and $mp -match 'acfa_net_peers=127\.0\.0\.4,127\.0\.0\.5')
+Check 'For Answer''s ONLINE test copies use port 5013' ($mp -match 'port=5013' -and $mp -notmatch 'port=5003')
+$ac4 = @(Select-String "$root\tools\*.ps1", "$root\tests\*.ps1" -Pattern "127\.0\.0\.[12]\b|10\.250\.0\.[12]\b|port=5003" | Where-Object { $_.Line -notmatch '^\s*#' -and $_.Path -notmatch 'fa_suite_selftest' })
+Check 'no test script of For Answer uses Armored Core 4''s addresses or port' ($ac4.Count -eq 0) (($ac4 | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')
+Check 'run_tests has no network lock (both games'' network tests may run at the same time)' (-not ((Get-Content "$root\tools\run_tests.ps1" -Raw) -match 'NetLock|ac_test_network\.lock'))
+# --- pads never left holding a controller slot; only test copies of the game are ever closed ---
+$kills = @(Select-String "$root\tools\*.ps1" -Pattern 'Get-Process (acfa|\$script:Game)[^|#]*\|\s*Stop-Process' | Where-Object { $_.Line -notmatch '^\s*#' })
+Check 'no tool closes every copy of the game (only test copies, started with --acfa_test_pad)' ($kills.Count -eq 0) (($kills | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')
+$nav = Get-Content "$root\tools\nav.ps1" -Raw
+Check 'Nav-PadsStart gives its pads their owner (the watchdog), and refuses a pad with no slot (255)' ($nav -match "'-Owner', \`$PID" -and $nav -match 'Where-Object \{ \$_ -lt 0 -or \$_ -gt 3 \}')
+Check 'Nav-PadConnect and hold_pad refuse a pad with no slot' ($nav -match 'the virtual pad got no controller slot' -and (Get-Content "$root\tools\hold_pad.ps1" -Raw) -match 'the pad got no controller slot')
+$wd = "$root\work\pads_selftest_watchdog"; Remove-Item $wd -Recurse -Force -ErrorAction SilentlyContinue
+$owner = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 60'
+$pp = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\tools\pads.ps1`"", '-Count', '1', '-Dir', "`"$wd`"", '-Owner', "$($owner.Id)"
+for ($i = 0; $i -lt 100 -and -not (Test-Path "$wd\slots.txt"); $i++) { Start-Sleep -Milliseconds 100 }
+$up = Test-Path "$wd\slots.txt"
+Start-Sleep -Seconds 2; $stillUp = -not $pp.HasExited
+Stop-Process -Id $owner.Id -Force
+$gone = $pp.WaitForExit(6000)
+Check 'pads.ps1 watchdog: its pad stays while its owner runs, and quits by itself once the owner is gone (no copy listening)' ($up -and $stillUp -and $gone -and -not (Test-Path "$wd\slots.txt")) "up $up, still up $stillUp, gone $gone"
+if (-not $pp.HasExited) { Stop-Process -Id $pp.Id -Force -ErrorAction SilentlyContinue }
+Remove-Item $wd -Recurse -Force -ErrorAction SilentlyContinue
+# --- windows are placed once ---
+$calls = @(Select-String "$root\tools\*.ps1" -Pattern '\bFa-PlaceTest\b' | Where-Object { $_.Line -notmatch '^\s*#|function Fa-PlaceTest' })
+Check 'a test copy''s window is placed only when it is started: by Fa-LaunchTest, and the two copies of fa_mp2 (A and B)' ($calls.Count -eq 2 -and @($calls | Where-Object { $_.Filename -eq 'fa_nav.ps1' }).Count -eq 1 -and @($calls | Where-Object { $_.Filename -eq 'fa_mp2.ps1' }).Count -eq 1)(($calls | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')
+$sb = @(Select-String "$root\tools\run_tests_status.ps1" -Pattern 'SetBounds|SetWindowPos|\.Location\s*=' | Where-Object { $_.Line -notmatch '^\s*#|Add_Shown|Add-Type' })   # (the Shown z-order step moves nothing)
+Check 'the status window is placed once, before it is shown, and never moved (no placing in its timer)' ($sb.Count -eq 2 -and -not ((Get-Content "$root\tools\run_tests_status.ps1" -Raw) -match '(?s)Add_Tick\(\{[^}]*SetBounds')) (($sb | ForEach-Object { "$($_.LineNumber): $($_.Line.Trim())" }) -join ' | ')
+
+$fg = [Drv]::GetForegroundWindow()
+$sw = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\tools\run_tests_status.ps1`"", '-StatusFile', "`"$root\work\run_tests_selftest\status.txt`""
+$h = [IntPtr]::Zero; for ($i = 0; $i -lt 40 -and $h -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 250; $h = (Get-Process -Id $sw.Id).MainWindowHandle }
+Start-Sleep -Milliseconds 500
+Check 'the status window opens' ($h -ne [IntPtr]::Zero)
+Check 'the status window does not take the focus' ([Drv]::GetForegroundWindow() -ne $h -and [Drv]::GetForegroundWindow() -eq $fg)
+Check 'the status window can be clicked to the front (no WS_EX_NOACTIVATE)' (-not ((Get-Content "$root\tools\run_tests_status.ps1" -Raw) -match '0x08000000'))
+Add-Type -AssemblyName System.Windows.Forms
+$scr = [Windows.Forms.Screen]::FromHandle($h)
+Check 'the status window is on the main screen, never on another' ($scr.Primary)
+Stop-Process -Id $sw.Id -Force -ErrorAction SilentlyContinue
+
+Remove-Item Env:RUN_TESTS_CHANGED -ErrorAction SilentlyContinue
+
+# --- Short or Full, and the short suite (tests\menu_scope_selftest.ps1, the same in both games) ---
+$ms = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tests\menu_scope_selftest.ps1")
+$ms | Where-Object { $_ -match '^(ok|FAIL|  )' }
+$script:checks += @($ms | Where-Object { $_ -match '^(ok|FAIL)' }).Count
+$script:fails += @($ms | Where-Object { $_ -match '^FAIL' }).Count
+
+""
+"$checks checks, $fails failed"
+if ($checks -ne $Declared) { "this run made $checks checks, but the script declares $Declared (`$Declared at its top): set it right"; exit ($fails + 1000) }
+exit $fails

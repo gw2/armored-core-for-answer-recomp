@@ -5,6 +5,11 @@ Version numbers follow the same scheme as the Armored Core 4 port
 
 ## About the test claims in this file (checked 2026-12-14)
 
+**Invalid (2026-12-15): every multiplayer test claim in this file before 2026-12-15 counts for nothing.** ONLINE, SYSTEM LINK and
+the damaged-data ("fuzz") and security runs were tested with two copies on one PC, by address, through a relay script or a copy of the
+server on the same PC: not as a player uses the game. From 2026-12-15 a multiplayer test counts only when it runs as a player would
+(the menus, a virtual controller) through the real server (acmp.duckdns.org over HTTPS), and each line says what it ran against.
+
 The claims below were compared with what is kept on the PC the port is made on: test logs, the test servers' databases, screenshots and
 scripts. Wrong or unproven ones were corrected in place; those lines say "Correction".
 
@@ -16,6 +21,28 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
 - Not confirmed: the frame rates measured for 0.5.12 (no log is kept), and the "Watched" lines about menus and missions in older versions.
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
+
+## Not released yet (branch system-link-broadcast)
+
+- **SYSTEM LINK finds a match by the LAN's broadcast** when a copy has its own LAN address (`acfa_net_ip`) and no list of addresses,
+  and a datagram to one address goes straight from the PC's socket: the SDK's own send failed (10051), so a join never reached the host.
+- **SYSTEM LINK shows the pilots' names.** Every member of a lobby was "Unknown" (the SDK has no gamertag); the gamertag the game
+  tells the others is now the pilot's name (15 letters at most; ONLINE keeps the full name). A pilot without a name in their data stays "Unknown".
+- The log says "match over" at the end of a SYSTEM LINK match too (what the tests wait for).
+- Tested on 2026-12-15, as a player (real menus, a virtual controller each, two copies on one PC): SYSTEM LINK over Windows' test
+  network adapter (10.250.0.1 / .2, no list of addresses): found, joined, names right on both, a fight to MATCH RESULTS; ONLINE through
+  acmp.duckdns.org: names right on both, a fight, the result counted. Both also with the same save on both copies (two "Heero").
+  Found and listed in BUGS.md, not fixed: a pilot's page by name reaches one of two same-named pilots; one ONLINE match ended at once as a draw.
+
+## 0.5.30 – 2026-12-15
+
+- **ONLINE goes through the matchmaking server only**, as in the Armored Core 4 port 0.5.42: the form asks for the SERVER (name or
+  IP), CREATE MATCH for the SERVER and the PORT and always lists the room, and nobody connects by address. A PRIVATE room is not
+  listed (open question).
+- **Every match datagram is sealed** (AES-256-GCM), with keys from a key exchange and a key the server gives both over HTTPS.
+- Tested on 2026-12-15 through acmp.duckdns.org over HTTPS, as a player: two copies on one PC, the form accepted with a virtual
+  controller, a fight, the result counted, directly and through the relay (`acfa_online_direct = false`).
+- Not tested yet: two PCs; co-op through the new path; the security tests on the server path (held).
 
 ## 0.5.29 – 2026-12-14
 

@@ -32,6 +32,7 @@ set(ACFA_SOURCES
     src/acfa_menu_patch.cpp
     src/acfa_mouse_look.cpp
     src/acfa_mouse_menu.cpp
+    src/acfa_test_input.cpp
     src/acfa_net_checks.cpp
     src/acfa_netlog.cpp
     src/acfa_perf_overlay.cpp
@@ -47,6 +48,7 @@ set(ACFA_SOURCES
     src/server_http.cpp
     src/tunnel.cpp
     src/tunnel_core.cpp
+    src/match_crypto.cpp
     src/relay_core.cpp
     src/acfa_frameprof.cpp
     src/acfa_players.cpp

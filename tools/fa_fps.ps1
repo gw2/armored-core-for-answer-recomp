@@ -1,4 +1,4 @@
-﻿# Armored Core: For Answer: the frame rate test, on its own (the menu suite
+# Armored Core: For Answer: the frame rate test, on its own (the menu suite
 # does not measure frame rates, and this runs none of the suite).
 #
 #   tools\fa_fps.ps1 [-Rates 60,90] [-NoMission] [-Seconds 8] [-GameArgs ...] [-KeepRunning]
@@ -40,7 +40,7 @@ function Report([string]$What, $r, [double]$Expect) {
 }
 foreach ($rate in $Rates) {
     $launch = @('--acfa_log_fps=true', "--acfa_frame_rate=$rate") + $GameArgs
-    Get-Process acfa -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Seconds 1
+    Nav-Stop; Start-Sleep -Seconds 1
     $r = & "$PSScriptRoot\fa_goto.ps1" -To menu -GameArgs $launch
     if ("$r" -notmatch 'at the mission menu') { "FAIL  FRAME RATE $rate : $r"; $script:bad++; continue }
     Report "FRAME RATE $rate, the mission menu" (Measure-Fps ([math]::Min($Seconds, 5)) 'menu') 60
@@ -50,5 +50,5 @@ foreach ($rate in $Rates) {
     Report "FRAME RATE $rate, in the mission" (Measure-Fps $Seconds 'mission') $rate
     Nav-Shot "fps_$rate" | Out-Null
 }
-if (-not $KeepRunning) { Get-Process acfa -ErrorAction SilentlyContinue | Stop-Process -Force }
+if (-not $KeepRunning) { Nav-Stop }
 "$script:bad failed"

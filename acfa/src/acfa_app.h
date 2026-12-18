@@ -36,6 +36,7 @@
 #include "acfa_input_menu.h"
 #include "acfa_mouse_look.h"
 #include "acfa_mouse_menu.h"
+#include "acfa_test_input.h"
 #include "acfa_menu_patch.h"
 #include "acfa_regulations.h"
 #include "acfa_relaunch.h"
@@ -536,6 +537,7 @@ class AcfaApp : public rex::ReXApp {
     // start the game again, then close this copy.
     window()->AddInputListener(&key_capture_, 1000);
     window()->AddInputListener(AcfaMouseMenuListener(), 1100);
+    AcfaTestInputStart(window(), [this](std::function<void()> f) { app_context().CallInUIThread(std::move(f)); });  // (testing, acfa_test_input: this copy's own mouse and keyboard; nothing without the setting)
     AcfaMouseMenuSetHost({[this]() -> std::pair<uint32_t, uint32_t> {
       return window() ? std::make_pair(window()->GetActualPhysicalWidth(), window()->GetActualPhysicalHeight())
                       : std::make_pair(0u, 0u);

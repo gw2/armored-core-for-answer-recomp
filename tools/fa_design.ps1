@@ -16,7 +16,7 @@ function Check([string]$Name, [bool]$Ok, [string]$Got = '') {
 }
 $data = "$env:USERPROFILE\Saved Games\Armored Core For Answer\B13EBABEBABEBABE\465307DA\00000001\ASSMBLY0000"
 $had = Test-Path $data
-Get-Process acfa -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+Nav-Stop; Start-Sleep 1
 $r = & "$PSScriptRoot\fa_goto.ps1" -To acsis -GameArgs (@('--acfa_log_users=true') + $GameArgs)
 if ("$r" -notmatch 'ACSIS') { "did not reach ACSIS: $r"; return }
 Nav-Focus | Out-Null
@@ -33,5 +33,5 @@ if ($had) {
     Check 'ASSMBLY0000 is in the save folder' (Test-Path $data)
 }
 Nav-PadDisconnect
-Get-Process acfa -ErrorAction SilentlyContinue | Stop-Process -Force
+Nav-Stop
 "$($script:pass) passed, $($script:fail) failed; schematic data was $(if ($had) { 'there before' } else { 'not there before' })"

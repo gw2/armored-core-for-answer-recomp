@@ -9,7 +9,7 @@
 # went wrong. The game is left running.
 param([string[]]$GameArgs = @(), [switch]$FromMenu)   # -FromMenu: the game is at the mission menu already
 if (-not $FromMenu) {
-    Get-Process acfa -ErrorAction SilentlyContinue | Stop-Process -Force
+    Nav-Stop
     Start-Sleep -Seconds 1
     Remove-Item "$PSScriptRoot\..\acfa\run.log" -ErrorAction SilentlyContinue
     $r = & "$PSScriptRoot\fa_goto.ps1" -To menu -GameArgs (@('--acfa_log_mouse_menu=true') + $GameArgs)

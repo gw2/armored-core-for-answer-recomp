@@ -10,6 +10,10 @@
 
 #include "acfa_hooks.h"
 
+#include <rex/cvar.h>
+
+REXCVAR_DECLARE(bool, acfa_log_state);
+
 namespace {
 
 AcfaMenuPage g_pages[kAcfaPageCount];
@@ -83,6 +87,11 @@ std::string AcfaPortMenuRequest(uint32_t request, bool* flag) {
         ignore_until = clock::now() + std::chrono::milliseconds(g_rows[row].slow ? 1000 : 250);
         g_rows[row].step(op == kAcfaMenuOpRight ? 1 : -1);
         Reload();
+        // (for the pad tests: what the row is set to now)
+        if (REXCVAR_GET(acfa_log_state)) {
+          REXLOG_INFO("[acfa] state: page '{}' row {} value {}", Page().title, row,
+                      row < g_rows.size() && g_rows[row].value ? g_rows[row].value() : std::string());
+        }
       }
       return {};
     }

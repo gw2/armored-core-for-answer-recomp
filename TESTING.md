@@ -21,7 +21,7 @@ Please include:
 
 A report that something works is just as useful as a bug report.
 
-For ONLINE, say who hosted, by address or by server, and whether a router, a VPN or only a switch was in between.
+For ONLINE, say who hosted, which server, and whether a router, a VPN or only a switch was in between.
 `acfa_log_net = true` in `acfa.toml` makes the log say the most.
 
 The log of an ONLINE match has the other player's IP address in it: look for `[tunnel]` and `online:` and
@@ -37,17 +37,14 @@ server. Do not attach files of the game.
   LAN such as ZeroTier, Tailscale or Radmin VPN. A real fight between the two,
   more than two players, and the other match types. So far it has only run
   between copies on one PC.
-- **ONLINE between two PCs.** Matches by address and through a matchmaking
-  server, co-op (PARTNERSHIP) including story missions, TRADE and the
-  LEADERBOARD. Through a server nobody forwards a port: please say what kind of
-  internet connection each player has, and what the log's `[tunnel]` lines say ("reached directly" or only "through the server"). By
-  address the host's router has to let one UDP port through (the PORT in
-  the form, 5003 by default). So far ONLINE has only run between copies on one
-  PC. The matchmaking server is the Armored Core 4 port's:
+- **ONLINE between two PCs**, through a matchmaking server (the only way ONLINE connects): matches, co-op (PARTNERSHIP)
+  including story missions, TRADE and the LEADERBOARD. Nobody forwards a port: please say what kind of internet connection
+  each player has, and what the log's `[tunnel]` lines say ("reached directly" or only "through the server"). No earlier
+  ONLINE test counts: they ran on one PC, not as players play (marked invalid on 2026-12-15). The matchmaking server is the Armored Core 4 port's:
   [how to run it](https://github.com/gw2/armored-core-4-recomp/blob/main/server/README.md).
 - **Four or more players, and team matches.** What two players who joined have
   for each other goes through the host.
-- Everybody in an ONLINE match needs the same version, 0.5.29 or later: earlier
+- Everybody in an ONLINE match needs the same version, 0.5.30 or later: earlier
   ones do not find it.
 
 ## Also wanted
@@ -79,9 +76,18 @@ server. Do not attach files of the game.
 
 ## The tests there are
 
+**All of them, or a few: `tools\run_tests.ps1`.** Switches pick the tests (`-SelfTest -OwnPad -Menus -SkipIntro -Online -Lan -SameSave -Fuzz -Tunnel -Https -Server`, `-All`, `-Only <name>`); with none, all run. The menu suite's mouse and keyboard groups run only with `-Mouse` / `-Keyboard`. A small status window (on the second screen, never made the active window) shows the test running, the results so far and the time; at the end there is one table with each test's result and time (also in `work\run_tests\results.txt`). `-List` shows what would run. Every game copy the tests start listens to a virtual pad of its own and to no other controller; the online tests go through the matchmaking server (`-ServerName`, default acmp.duckdns.org) only.
+
+**The menu suite: Short or Full.** `-Menus` plays the short suite: the cases marked `Short` in the cases file, the ends of every screen and one of each kind of control (every screen of the menu map opens by goto and closes with B; its first row, up round to its last row and down round to the first; its first value row right and back; RB and LB). `-Full` plays every case. `run_tests` picks Full by itself, and says why in its output, the status window and `results.txt`, when this branch changes menu files compared with main (committed, not committed or new: `acfa/src/*menu*`, `tests/fa_menu_*.ps1`, `tools/fa_menu_suite.ps1`, `tools/fa_suite_rules.ps1`, `tools/fa_nav.ps1`, `tools/fa_goto.ps1`, `tools/fa_mouse_menu.ps1`, `tools/menu_scope.ps1`), when no Full run has passed in the last 7 days (each Full run's date, result and commit go to `work\run_tests\full_runs.txt`), when the mouse or keyboard groups are asked for (they have no short set), or when it cannot compare with main. To run only some menu cases: `-MenuOnly <regex>` (the groups or cases whose name matches; neither Short nor Full, never recorded as a Full run). `-MenuRead` plays the reading pass instead of the cases (`tests\fa_menu_read.ps1`): it checks nothing; on each screen it presses each direction only until the game's log stops changing or comes back round, and prints what it read (rows, pages, values). The edge cases are written from it: every screen's first row and the D-pad round both ways, and each value row whose value the game logs at its lowest and highest and one step past each (the map's `Ranges`). The grids' LB / RB go round with no first or last page; CONTROL OPTIONS' rows log their value as `[acfa] state: value <row> <text>` (the label beside them) and VIBRATION as its bar's slider (233C), so they are tested too. The player's paths by pad: a real save into slot 2, its delete and a load of slot 1, checked in the copy's own save folder (`GAMEDAT0001` made, then gone; the save mounted on load), never the player's. Also an option kept after a planned restart (PERFORMANCE OVERLAY), a part changed (ASSEMBLE opens again on the new part), and a mission started (briefing, the mission on, START asking to leave it). Every game run goes through `run_tests.ps1` with its status window; a suite is never called on its own. The rules are in `tools\menu_scope.ps1` (the same in both games); their own checks, without a game: `tests\menu_scope_selftest.ps1`. Short: 95 pad cases in 28 groups; Full: 285 pad cases in 28 groups, and the mouse / keyboard groups. Not in either suite yet (the menu map does not hold what they need): LB on a screen's first page and RB on its last, each value at its lowest and highest and one step past each, and saving, loading or deleting for real, a part changed and applied, an option changed and kept, by pad.
+
 | What | How | Needs |
 |---|---|---|
 | ONLINE's protocol | `tools\test_tunnel.bat` | Visual Studio with Clang |
-| The menus | `tools\fa_menu_suite.ps1` | the game, and nobody at the mouse |
+| The menus, with the pad (the mouse and keyboard groups only with `-Mouse` / `-Keyboard`) | `tools\fa_menu_suite.ps1` | the game, and the ViGEmBus driver (a virtual pad for each copy) |
+| The menu map and the suite's own rules (no game) | `tests\fa_suite_selftest.ps1` | nothing |
+| A copy hears only its own pad | `tools\fa_own_pad_test.ps1` | the game, and the ViGEmBus driver |
+| The menus walked by pad against the menu map | `tools\fa_goto.ps1 -Crawl` | the same |
 | Two copies on one PC | `tools\fa_mp2.ps1 -Online -Join -Ready` | the game, and the [ViGEmBus](https://github.com/nefarius/ViGEmBus) driver for its virtual controllers (the mouse stays yours) |
 | Damaged data between them | `tests/tunnel/fuzz_proxy.py`, with `-JoinPort` above | the same, and Python |
+| SYSTEM LINK as two PCs on one LAN (the game's own broadcast, no list of addresses) | `tools\test_lan.ps1` of the Armored Core 4 repository once (adds Windows' test network adapter; asks for administrator rights), then `tools\fa_mp2.ps1 -Lan -Join -Ready -Fight` | the same |
+| Two identical pilots (both copies on the same save): lobby, match, results, and ONLINE's leaderboard | `tools\fa_same_save_test.ps1 -Lan` and `tools\fa_same_save_test.ps1 -Server acmp.duckdns.org` | the same |

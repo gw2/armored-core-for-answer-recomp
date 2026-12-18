@@ -133,14 +133,18 @@ function Nav-PadServerAlive {
 }
 # The pads of tools\pads.ps1, one for each copy of a multiplayer test. $env:NAV_PAD (1, 2, ...) says whose pad the presses go to. A copy started
 # with its slot (--ac4_test_pad, --acfa_test_pad) listens to no other, and needs neither the mouse nor the front window.
-$script:PadsDir = "$script:Root\work\pads"
+$script:PadsDir = if ($env:NAV_PADS_DIR) { $env:NAV_PADS_DIR } else { "$script:Root\work\pads" }   # (NAV_PADS_DIR: a test run of its own, beside another)
 function Nav-PadsStart([int]$Count = 2) {
     Nav-PadsStop
-    Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\pads.ps1`"", '-Count', $Count
+    Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\pads.ps1`"", '-Count', $Count, '-Dir', "`"$script:PadsDir`"", '-Owner', $PID
     $end = (Get-Date).AddSeconds(20)
     while (-not (Test-Path "$script:PadsDir\slots.txt") -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100 }
     $slots = @(Get-Content "$script:PadsDir\slots.txt" -ErrorAction SilentlyContinue | ForEach-Object { [int]$_ })
-    if ($slots.Count -ne $Count -or $slots -contains -1) { throw "the virtual pads did not connect (slots: $slots)" }
+    # (a pad Windows gave no controller slot says 255 (XInput has four slots, 0 to 3): a copy tied to it would hear nothing)
+    if ($slots.Count -ne $Count -or @($slots | Where-Object { $_ -lt 0 -or $_ -gt 3 }).Count) {
+        Nav-PadsStop
+        throw "the virtual pads got no controller slot (slots: $slots): Windows has four, and other pads hold them"
+    }
     return $slots
 }
 function Nav-PadsStop {
@@ -176,6 +180,10 @@ function Nav-PadHold([int]$Pad, [string]$State, [string[]]$Logs = @(), [string]$
 }
 function Nav-PadConnect {
     if ($env:NAV_PAD) { $script:Pad = 'pads'; return }
+    # (a copy started by these tools listens to its own pad only: a pad of this script's own would not be heard)
+    if (Get-Process $script:Game -ErrorAction SilentlyContinue | Where-Object { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -match '_test_pad=\d' }) {
+        throw 'the game was started with a pad of its own (tools\pads.ps1): set NAV_PAD to its number (1) to press its buttons'
+    }
     if ($script:Pad) { return }
     if (Nav-PadServerAlive) { $script:Pad = 'server'; return }
     # The game treats controller 1 (XInput slot 0) as the signed-in player; START from
@@ -188,6 +196,10 @@ function Nav-PadConnect {
     $script:PadClient = New-Object Nefarius.ViGEm.Client.ViGEmClient
     $script:Pad = $script:PadClient.CreateXbox360Controller()
     $script:Pad.Connect()
+    # (a pad Windows gave no controller slot says 255: XInput has four, 0 to 3, and other pads may hold them all)
+    $slot = -1; $end = (Get-Date).AddSeconds(5)
+    while ($slot -lt 0 -and (Get-Date) -lt $end) { try { $slot = [int]$script:Pad.UserIndex } catch { Start-Sleep -Milliseconds 100 } }
+    if ($slot -lt 0 -or $slot -gt 3) { $script:Pad.Disconnect(); $script:Pad = $null; throw "the virtual pad got no controller slot (slot $slot): Windows has four, and other pads hold them" }
     Start-Sleep -Milliseconds 800     # the game notices a new pad on its next poll
 }
 function Nav-PadDisconnect {
@@ -231,12 +243,26 @@ $script:Extended = @('up', 'down', 'left', 'right')
 # NAV_PID picks one of several running copies (two-copy multiplayer tests).
 function Nav-Game { if ($env:NAV_PID) { Get-Process -Id ([int]$env:NAV_PID) -ErrorAction SilentlyContinue } else { Get-Process $script:Game -ErrorAction SilentlyContinue | Select-Object -First 1 } }
 
-function Nav-Stop { Get-Process $script:Game -ErrorAction SilentlyContinue | Stop-Process -Force }
+# Closes the game's TEST copies only (each started with a pad of its own, --<game>_test_pad): never the player's own game, never the other game.
+function Nav-Stop { Get-CimInstance Win32_Process -Filter "Name='$($script:Game).exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match "--$($script:Game)_test_pad=\d" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
 
 function Nav-Launch([string[]]$GameArgs = @()) {
+    # Every copy a test starts listens to one virtual pad of its own (tools\pads.ps1), never to every controller: other
+    # games' tests can then run at the same time, and the player's own pad is left out. No copy is started without one.
+    if (@($GameArgs | Where-Object { $_ -match "^--$($script:Game)_test_pad" }).Count) { throw 'the pad is given by Nav-Launch, not in its arguments' }
     Nav-Stop
     Start-Sleep -Milliseconds 500
     Remove-Item "$script:Root\$script:Game\run.log" -ErrorAction SilentlyContinue
+    $slot = (Nav-PadsStart 1)[0]
+    if ($slot -lt 0) { throw 'no virtual pad: the game is not started without a pad of its own' }
+    $env:NAV_PAD = '1'
+    $GameArgs = @($GameArgs) + "--$($script:Game)_test_pad=$slot"
+    # (the copy's own mouse and keyboard: it ignores the real ones; Nav-Input writes to the folder)
+    if (-not @($GameArgs | Where-Object { $_ -like "--$($script:Game)_test_input=*" }).Count) {
+        $in = "$script:Root\work\input_launch"
+        New-Item -ItemType Directory -Force $in | Out-Null
+        $GameArgs = @($GameArgs) + "--$($script:Game)_test_input=`"$($in -replace '\\', '/')`""   # (quoted: the folder's path has a space)
+    }
     $launch = @{ FilePath = "$script:Build\$script:Game.exe"; WorkingDirectory = $script:Build }
     if ($GameArgs.Count) { $launch.ArgumentList = $GameArgs }
     $game = Start-Process @launch -PassThru
@@ -283,6 +309,8 @@ function Nav-SideBySide([int[]]$Ids) {
 function Nav-Focus {
     $p = Nav-Game
     if (-not $p) { return $false }
+    # (a copy with its own mouse and keyboard is told it has the focus: no window is brought to the front, no real click)
+    if (Nav-InputDir) { Nav-Input @('focus') | Out-Null; return $true }
     if ([Drv]::GetForegroundWindow() -ne $p.MainWindowHandle) {
         [Drv]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
         Start-Sleep -Milliseconds 200
@@ -290,33 +318,60 @@ function Nav-Focus {
     return $true
 }
 
-# The game only listens to the keyboard while Windows says it has the focus, so
-# the script takes the focus for the moment of each key press and hands it back to
-# the window the person was using (waits and polling in between leave it alone).
+# --- the copy's own mouse and keyboard (--acfa_test_input, acfa\src\acfa_test_input.cpp; as in Armored Core 4) ---
+# Every copy these tools start (Nav-Launch, Fa-LaunchTest, fa_mp2) gets a folder (work\input_<copy>) whose input.cmd the game reads as
+# its mouse and keyboard; it then ignores the real ones. The steps write there, so a test never moves the person's pointer or presses a
+# real key. A copy without the setting is refused: the mouse and keyboard steps never take the real pointer or keyboard.
+$script:InputOf = @{}
+function Nav-InputDir {
+    $g = Nav-Game
+    if (-not $g) { return '' }
+    if ($script:InputOf.ContainsKey($g.Id)) { return $script:InputOf[$g.Id] }
+    $c = (Get-CimInstance Win32_Process -Filter "ProcessId=$($g.Id)" -ErrorAction SilentlyContinue).CommandLine
+    $name = "$($script:Game)_test_input"
+    $d = if ($c -match "--$name=`"([^`"]+)`"") { $Matches[1] } elseif ($c -match "--$name=(\S+)") { $Matches[1] } else { '' }
+    $d = $d -replace '/', '\'
+    $script:InputOf[$g.Id] = $d
+    return $d
+}
+# Hands lines to the copy (the commands are in acfa\src\acfa_test_input.cpp) and waits until it has done them all.
+function Nav-Input([string[]]$Lines) {
+    $d = Nav-InputDir
+    if (-not $d) { throw "this game copy has no test input (--$($script:Game)_test_input): refusing to use the real mouse or keyboard" }
+    Set-Content "$d\input.cmd.new" $Lines
+    Move-Item "$d\input.cmd.new" "$d\input.cmd" -Force
+    $end = (Get-Date).AddSeconds(15)
+    # (the copy renames input.cmd to input.cmd.taken while its lines run, then deletes that: done when neither is there)
+    while (((Test-Path "$d\input.cmd") -or (Test-Path "$d\input.cmd.taken")) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 10 }
+    if ((Test-Path "$d\input.cmd") -or (Test-Path "$d\input.cmd.taken")) { "the game did not take its test input (work: $d)" }
+}
+# A point of the 1280x720 menu space (drawn 16:9 in the middle of the window) in the window's client area, in pixels.
+if (-not ('NavClient' -as [type])) { Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class NavClient { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rt, B; } [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out R r); }' }
+# (the client area's own size, not the window's: the title bar and borders are not the game's picture)
+function Nav-ClientPoint([double]$x, [double]$y) {
+    $g = Nav-Game
+    if (-not $g) { return @(0, 0) }
+    $c = New-Object NavClient+R
+    if (-not [NavClient]::GetClientRect($g.MainWindowHandle, [ref]$c)) { return @(0, 0) }
+    $w = $c.Rt - $c.L; $h = $c.B - $c.T
+    $s = [math]::Min($w / 1280.0, $h / 720.0)
+    return @([int](($w - 1280 * $s) / 2 + $x * $s), [int](($h - 720 * $s) / 2 + $y * $s))
+}
+# The key names of Nav-Keys' kb: items as SDL names (what the test input takes).
+$script:SdlKey = @{ enter = 'Return'; space = 'Space'; backspace = 'Backspace'; esc = 'Escape'; tab = 'Tab'; up = 'Up'; down = 'Down'; left = 'Left'; right = 'Right'; period = 'Period' }
+1..12 | ForEach-Object { $script:SdlKey["f$_"] = "F$_" }
 function Nav-Strokes([string]$Keys) {
-    $prev = [IntPtr]::Zero
+    if (-not (Nav-InputDir)) { throw "this game copy has no test input (--$($script:Game)_test_input): refusing to press real keys" }
+    $lines = @('focus')   # (the copy's own keyboard: the window need not be in front, and no real key is pressed)
     foreach ($item in $Keys.Split(',')) {
         $k = $item.Trim().ToLower()
-        $game = Nav-Game
-        if (-not $game) { "game is not running (stopped at '$item')"; break }
-        if ($k -like 'wait:*') {
-            if ($prev -ne [IntPtr]::Zero) { [Drv]::SetForegroundWindow($prev) | Out-Null; $prev = [IntPtr]::Zero }
-            Start-Sleep -Milliseconds ([int]([double]$k.Substring(5) * 1000)); continue
-        }
-        $code = if ($script:Vk.ContainsKey($k)) { $script:Vk[$k] } elseif ($k.Length -eq 1) { [int][char]$k.ToUpper() } else { $null }
-        if ($null -eq $code) { "unknown key '$item'"; continue }
-        $now = [Drv]::GetForegroundWindow()
-        if ($now -ne $game.MainWindowHandle) {
-            if ($prev -eq [IntPtr]::Zero) { $prev = $now }
-            [Drv]::SetForegroundWindow($game.MainWindowHandle) | Out-Null
-            Start-Sleep -Milliseconds 120
-        }
-        [Drv]::Press([byte]$code, ($script:Extended -contains $k), 70)
-        Start-Sleep -Milliseconds 140
+        if ($k -like 'wait:*') { $lines += "wait $([int]([double]$k.Substring(5) * 1000))"; continue }
+        $n = if ($script:SdlKey.ContainsKey($k)) { $script:SdlKey[$k] } elseif ($k.Length -eq 1) { $k.ToUpper() } else { $null }
+        if (-not $n) { "unknown key '$item'"; continue }
+        $lines += "key $n", 'wait 140'
     }
-    if ($prev -ne [IntPtr]::Zero) { [Drv]::SetForegroundWindow($prev) | Out-Null }
+    Nav-Input $lines
 }
-
 function Nav-Rect {
     $p = Nav-Game
     if (-not $p) { return $null }

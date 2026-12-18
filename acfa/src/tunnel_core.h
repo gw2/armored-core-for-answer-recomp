@@ -3,31 +3,40 @@
 //
 // Every copy of the game gets an address that only the game sees (from 100.64.0.0/10, which is never used on the internet). The
 // game's datagrams travel inside this protocol's, through one UDP port: each player who joins has a session with the host, and the
-// host passes on what two such players have for each other. Who joins by the
-// host's address needs the host's port forwarded; through the matchmaking server nobody does (relay_core.h).
+// host passes on what two such players have for each other. The players are brought together by the matchmaking server
+// (relay_core.h), so nobody forwards a port. The games let nobody connect by address alone (tunnel.cpp gives such a copy no Trust); this
+// file still can, for its tests.
 //
 // The host's port is open to the whole internet, and the game's own network code was written for a living room. So nothing is taken
 // on trust:
 //   - Nobody reaches the game, or gets more out of the host than they put in, without showing first that they receive what is sent to
 //     the address they send from: HELLO is answered with a CHALLENGE smaller than itself that the host does not remember, and only a
 //     JOIN that returns its cookie makes a session.
-//   - A session has a secret of 128 random bits, carried by everything that belongs to it. Who does not see the traffic cannot add to
-//     it, whatever address they write on their datagrams.
+//   - Everything after that is sealed (match_crypto.h: AES-256-GCM): nobody on the way reads it, and what was changed, made up or sent
+//     again is refused. JOIN and WELCOME carry the two copies' halves of a key exchange (ECDH, P-256); the keys are made of its secret
+//     and, through the matchmaking server, of a key the server gave both copies over HTTPS (Trust). Then nobody but the two copies has
+//     the keys: not who watches, not the server that passes the datagrams on, and not who sits in the middle either (that one cannot
+//     know the server's key, so WELCOME's proof fails). (Copies that found each other by address alone would have no such key: nobody
+//     who watches could read or change the match, but who was in the middle from the first datagram on could. The games refuse that.)
 //   - A player speaks for their own address only: not for another player's, nor the host's.
 //   - Datagrams reach the game's own ports only, no larger than the game's are, so many a second and so many waiting.
-// What it does not do is hide the traffic from somebody on the way between the players.
 //
 // All numbers are big-endian. Every datagram starts with the game's four letters and a type:
-//   1 HELLO      nonce 8, zeros up to kHelloSize                            player to host
-//   2 CHALLENGE  nonce 8, cookie 16                                         host to player
-//   3 JOIN       nonce 8, cookie 16, address 4                              player to host
-//   4 WELCOME    nonce 8, secret 16, the host's address 4                   host to player
-//   5 REFUSED    nonce 8, reason 1                                          host to player (to a right cookie only)
-//   6 DATA       secret 16, flags 1, from 4, to 4, from port 2, to port 2, the game's data
-//   7 NAME       secret 16, address 4, letters 1, the pilot's name (UTF-16)
-//   8 ROOM       secret 16, pilots in the host's room 1                     host to player
-//   9 ALIVE      secret 16                                                  either way, when there was nothing else to say
-//  10 BYE        secret 16                                                  either way
+//   1 HELLO      nonce 8, zeros up to kHelloSize                                      player to host
+//   2 CHALLENGE  nonce 8, cookie 16                                                   host to player
+//   3 JOIN       nonce 8, cookie 16, address 4, key share 64, zeros up to kJoinSize   player to host
+//   4 WELCOME    nonce 8, session 16, the host's address 4, key share 64, proof 16     host to player
+//   5 REFUSED    nonce 8, reason 1                                                    host to player (to a right cookie only)
+//   6 SEALED     session 16, number 8, then sealed: a type below and what it carries, and the tag 16
+// Inside SEALED (the session's 16 bytes stand for nothing there):
+//   6 DATA       flags 1, from 4, to 4, from port 2, to port 2, the game's data
+//   7 NAME       address 4, letters 1, the pilot's name (UTF-16)
+//   8 ROOM       pilots in the host's room 1                                          host to player
+//   9 ALIVE      (nothing)                                                            either way, when there was nothing else to say
+//  10 BYE        (nothing)                                                            either way
+// The proof is WELCOME's tag, sealed with the host's key as datagram 0 (the session's own datagrams count from 1). The session's keys,
+// one for each way: HKDF-SHA256 of the exchange's secret, salt: the server's key (or zeros), info: "ONLINE keys", the letters, the
+// nonce, both shares, both addresses and the session.
 
 #pragma once
 
@@ -37,8 +46,12 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <memory>
+#include <optional>
 #include <string>
 #include <vector>
+
+#include "match_crypto.h"
 
 namespace tunnel {
 
@@ -65,6 +78,7 @@ constexpr uint32_t kBroadcast = 0xFFFFFFFFu;
 constexpr uint32_t kMostData = 1200;       // of the game in one datagram (the largest seen is about 300)
 constexpr size_t kMostLetters = 31;        // of a name
 constexpr size_t kHelloSize = 64;
+constexpr size_t kJoinSize = 113;          // (no smaller than WELCOME, its answer)
 constexpr size_t kMostSessions = 64;
 constexpr size_t kMostSessionsPerIp = 8;   // (friends behind one router)
 constexpr size_t kMostWaiting = 256;       // datagrams for one game port: what the game does not fetch is dropped, as a socket would
@@ -73,6 +87,19 @@ constexpr uint64_t kQuietMs = 30000;       // without a word for this long, a se
 constexpr uint64_t kAliveMs = 5000;        // how often a session that has nothing to say says so
 constexpr uint64_t kRetryMs = 400;         // a HELLO or JOIN without an answer
 constexpr uint64_t kSearchMs = 10000;      // a host that does not answer is tried for this long after the game's last search
+// The game sends a search once (twice, 10 ms apart) and shows "No rooms found" if no answer comes: one lost, changed or replayed datagram
+// either way (refused, sealed) was enough. So a player's copy sends its latest search again to every host it has a session with that has
+// not answered since, this often, for this long.
+constexpr uint64_t kSearchAgainMs = 250, kSearchAgainForMs = 2000;
+// The game opens a connection (a join's, on its own ports) with a handshake each way and gives up 2 s later: it never sends any of
+// those datagrams again (its send code takes a datagram off its queue once it is out). One lost, changed or replayed ended the join with
+// "communication failure". So in a connection's first kSureForMs (a pair of ports with nothing heard or sent for kConnQuietMs before),
+// every game datagram goes as SURE: the other copy's tunnel answers SURE ACK with its number, and it is sent again every kSureAgainMs
+// until that comes, for kSureForMs. A SURE that comes again is answered again and not given to the game twice.
+constexpr uint64_t kSureAgainMs = 250, kSureForMs = 2000, kConnQuietMs = 5000;
+constexpr size_t kMostConns = 64;   // pairs of ports remembered for one session
+constexpr size_t kMostSure = 128;   // SUREs of one session not answered yet
+constexpr size_t kSureSeen = 128;   // numbers of SUREs taken, remembered for one session
 constexpr uint64_t kCookieMs = 10000;      // a cookie is good for one to two of these
 
 class Core {
@@ -80,6 +107,12 @@ class Core {
   using Send = std::function<void(const Endpoint&, const uint8_t*, size_t)>;
   using Random = std::function<void(uint8_t*, size_t)>;  // unpredictable bytes
   using Log = std::function<void(const std::string&)>;
+  // Who may have a session with this copy from or at an address, and the key the server gave both for it (none: found by address).
+  struct Trust {
+    bool allowed = true;
+    std::optional<crypto::Key> key;
+  };
+  using KeyFor = std::function<Trust(const Endpoint&)>;
 
   // address: this copy's, as the game sees it (RandomAddress).
   Core(Game game, bool hosting, uint32_t address, Send send, Random random, Log log);
@@ -102,6 +135,7 @@ class Core {
   void SetPartner(bool partner) { partner_ = partner; }
   void SetName(const std::u16string& name, uint64_t now);
   void SetRoom(std::function<uint32_t()> pilots) { room_ = std::move(pilots); }
+  void SetKeys(KeyFor keys) { keys_ = std::move(keys); }
   void Join(uint32_t address);  // what cannot be sent to a player directly goes through this host from now on
 
   Endpoint Where(uint32_t address) const;
@@ -109,6 +143,11 @@ class Core {
   uint32_t PilotsOf(uint32_t address) const;
   uint32_t address() const { return address_; }
   size_t sessions() const { return sessions_.size(); }
+  // Sealed datagrams of a known session that were refused: changed on the way, sent again, or made without its keys.
+  uint64_t refused() const { return refused_; }
+  // Testing: the datagram of `type` (DATA, NAME ...) and `body` that this copy would send the copy known by `address` (one whose player
+  // changed it can send anything). Empty: no session.
+  std::vector<uint8_t> SealedFor(uint32_t address, uint8_t type, const std::vector<uint8_t>& body, uint64_t now);
 
  private:
   using Secret = std::array<uint8_t, 16>;
@@ -119,11 +158,28 @@ class Core {
     Nonce nonce{};
     uint32_t address = 0;   // of the copy at the other end
     uint64_t heard = 0, told = 0, told_names = 0;
+    uint64_t data_heard = 0;                    // (a player's) the last of the game's own datagrams from this host
+    struct Conn {                               // a pair of game ports: this side's, the other's
+      uint64_t heard = 0, sent = 0, started = 0;
+    };
+    std::map<uint32_t, Conn> conns;             // by this side's port << 16 | the other side's
+    struct Sure {                               // a SURE not answered yet (kSureAgainMs)
+      std::vector<uint8_t> datagram;
+      uint64_t first = 0, again = 0;
+    };
+    uint32_t sure_number = 0;
+    std::map<uint32_t, Sure> sure;              // by its number
+    std::deque<uint32_t> sure_taken;            // the numbers of the last SUREs taken (kSureSeen)
     uint64_t second = 0;    // the second being counted, and the datagrams in it
     uint32_t count = 0;
     uint32_t pilots = 0;
     std::u16string name;
     std::map<uint32_t, std::u16string> others;  // (a player's) the names of the other players in the room, as its host told them
+    std::unique_ptr<crypto::Aead> out, in;      // the keys of the two ways
+    uint64_t sent = 0;                          // the number of the last datagram sealed
+    crypto::Replay replay;
+    crypto::Share share{};                      // (a host's) the player's half of the exchange
+    std::vector<uint8_t> welcome;               // (a host's) WELCOME, again for a JOIN whose answer was lost
   };
   // A host this copy wants to reach, until there is a session.
   struct Call {
@@ -132,12 +188,17 @@ class Core {
     bool challenged = false;
     uint64_t wanted = 0, tried = 0;
     std::vector<uint8_t> search;  // the game's latest, sent as soon as there is a session
+    std::shared_ptr<crypto::Exchange> exchange;
   };
 
   std::vector<uint8_t> Start(uint8_t type) const;
   Secret Cookie(const Endpoint& at, const Nonce& nonce, uint64_t period) const;
   bool CookieIsGood(const Endpoint& at, const Nonce& nonce, const uint8_t* cookie, uint64_t now) const;
   void Try(const Endpoint& at, Call& call, uint64_t now);
+  // The keys of a session (joiner to host, host to joiner), or nothing if the shares make no secret.
+  std::optional<std::pair<crypto::Key, crypto::Key>> Keys(const crypto::Exchange& mine, const uint8_t* theirs, const Trust& trust,
+                                                          const Nonce& nonce, const uint8_t* joiner_share, const uint8_t* host_share,
+                                                          uint32_t joiner, uint32_t host, const Secret& secret) const;
 
   void OnHello(const uint8_t* p, size_t size, const Endpoint& at, uint64_t now);
   void OnChallenge(const uint8_t* p, size_t size, const Endpoint& at, uint64_t now);
@@ -149,7 +210,8 @@ class Core {
 
   void Welcome(const Secret& secret, const Session& s);
   void Refuse(const Endpoint& at, const Nonce& nonce, uint8_t reason);
-  void Tell(const Secret& secret, Session& s, std::vector<uint8_t> datagram, uint64_t now);  // writes the secret into it
+  std::vector<uint8_t> Seal(const Secret& secret, Session& s, const std::vector<uint8_t>& datagram);  // (empty: could not)
+  void Tell(const Secret& secret, Session& s, std::vector<uint8_t> datagram, uint64_t now);  // seals it and sends it
   void TellName(const Secret& secret, Session& s, uint32_t address, const std::u16string& name, uint64_t now);
   void TellNames(const Secret& secret, Session& s, uint64_t now);
   void TellRoom(const Secret& secret, Session& s, uint64_t now);
@@ -168,12 +230,21 @@ class Core {
   bool partner_ = false;
   std::u16string name_;
   std::function<uint32_t()> room_;
+  KeyFor keys_;
+  uint64_t refused_ = 0, refused_told_ = 0, refused_at_ = 0;
   std::map<Secret, Session> sessions_;
   std::map<Endpoint, Call> calls_;
   std::vector<Endpoint> hosts_;
+  std::vector<uint8_t> search_;  // (a player's) the game's latest search, and when it was sent and last sent again
+  uint64_t search_at_ = 0, search_again_ = 0;
   Endpoint hub_{};  // the host this copy joined
   std::map<uint16_t, std::deque<Packet>> waiting_;
 };
+
+// The time since then, never less than nothing: a time stored a moment ago may come from a later reading of the clock than the one a
+// caller passes in (the tunnel's sends read the clock themselves). now - then would then wrap around to a huge number: a path or a
+// session just used looked forgotten long ago and was dropped (2026-12-17: the match's channel through the server, gone at random).
+inline uint64_t Since(uint64_t now, uint64_t then) { return now > then ? now - then : 0; }
 
 std::string Text(const Endpoint& e);
 std::string AddressText(uint32_t address);

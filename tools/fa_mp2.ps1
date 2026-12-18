@@ -1,29 +1,34 @@
 # Armored Core: For Answer: two copies of the game on one PC for SYSTEM LINK
 # tests. Both play on copies of the real player folder, so nothing of the
-# player's own is touched: A (127.0.0.2) in %USERPROFILE%\acfa_prof_a, B
-# (127.0.0.3) in %USERPROFILE%\acfa_prof_b with the next profile ID.
+# player's own is touched: A (127.0.0.4) in %USERPROFILE%\acfa_prof_a, B
+# (127.0.0.5) in %USERPROFILE%\acfa_prof_b with the next profile ID. For Answer's test addresses and ports are its own, apart from Armored
+# Core 4's (127.0.0.1/.2, 10.250.0.1/.2, ONLINE port 5003), so both games' tests can run at the same time: 127.0.0.4/.5, 10.250.0.3/.4, 5013.
 #
 #   tools\fa_mp2.ps1            launch both and bring each to the MULTI menu, with a virtual controller for each copy
 #   tools\fa_mp2.ps1 -NoDrive   launch only
+#   tools\fa_mp2.ps1 -Lan -Join as two PCs on one LAN: A 10.250.0.3, B 10.250.0.4 on the test LAN adapter (the AC Test LAN adapter of
+#                               tools\test_lan.ps1 in the Armored Core 4 repository, with these two addresses added), B finds A by the game's own broadcast (no list of addresses), same ID
 #   tools\fa_mp2.ps1 -Create    then A: SYSTEM LINK, CREATE MATCH, OK
 #   tools\fa_mp2.ps1 -Join      -Create, then B: SYSTEM LINK, ENTER MATCH (both end in the LOBBY)
 #   tools\fa_mp2.ps1 -Mouse -Join -TypeAddress
 #                               B is started without the list of addresses to search; it sets A's address on the
 #                               System menu's NETWORK page (typed on the keyboard) before ENTER MATCH
-#   tools\fa_mp2.ps1 -Online [-Create | -Join] [-Quick] [-Server 127.0.0.1:8443#<fingerprint>]  (tests\https\local_server.py in the AC4 repository)
-#                               (-Trust: without the fingerprint, and each copy answers the question about it)
-#                               the same through ONLINE, PLAYER MATCH (B by CUSTOM MATCH, or QUICK MATCH with -Quick), without the
-#                               connect form: B searches at A's port on 127.0.0.1, or at the rooms -Server lists
-#   ... -Load                   with the first saved game instead of none; -Coop: PARTNERSHIP instead (needs -Load)
+#   tools\fa_mp2.ps1 -Online -Server acmp.duckdns.org [-Create | -Join] [-Quick]
+#                               (-Trust: a server with a certificate of its own, without its fingerprint: each copy answers the question)
+#                               the same through ONLINE and the matchmaking server, the only way ONLINE connects (B by CUSTOM MATCH,
+#                               or QUICK MATCH with -Quick), without the connect form: A's room is listed, B searches the rooms listed
+#   ... -Load                   with the first saved game instead of none (-LoadOnly A or B: that copy only, so the two pilots have different names); -Coop: PARTNERSHIP instead (needs -Load)
+#   ... -ViaB 127.0.0.5:<port> B's UDP for the server through tests\tunnel\path_proxy.py (with --acfa_online_direct=false in -GameArgs)
 #   ... -Ready                  then READY on both: the match, or the mission, starts (-Fight: both pads forward and firing)
 #   ... -Mouse                  the old way, with the mouse, for tests of the mouse: do not touch it meanwhile
 #
 # Logs: A acfa\run.log, B %USERPROFILE%\acfa_prof_b\b.log. The windows are
-# 1280x720, side by side, and need not be in front. To drive one copy
+# 1152x648 (game area), A and B in the test layout's For Answer row (Fa-PlaceTest), and need not be in front. To drive one copy
 # afterwards: $env:NAV_PID / $env:NAV_LOG (printed at the end), then dot-source
 # tools\fa_nav.ps1.
-param([switch]$NoDrive, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [switch]$SameId, [switch]$Ask, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [int]$JoinWait = 30, [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
+param([switch]$NoDrive, [switch]$Lan, [switch]$PilotNames, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [string]$LoadOnly = '', [switch]$SameId, [switch]$Ask, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [int]$JoinWait = 30, [string]$ViaB = '', [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
 if ($Join) { $Create = $true }
+if ($Lan) { $SameId = $true }   # (two PCs: both profiles have the SDK's one ID)
 $root = Split-Path $PSScriptRoot -Parent
 $exe = "$root\acfa\out\build\win-amd64-relwithdebinfo\acfa.exe"
 # What both copies do alike runs for both at the same time, each copy in a PowerShell of its own (-Phase, called by this script).
@@ -108,9 +113,11 @@ if (-not (Test-Path "$profB\B13EBABEBABEBABF")) {
     Copy-Item "$saved\B13EBABEBABEBABE" "$profB\B13EBABEBABEBABF" -Recurse
 }
 Remove-Item "$root\acfa\run.log", "$profB\b.log", "$profB\acfa.toml" -ErrorAction SilentlyContinue
-$common = @('--fullscreen=false', '--window_width=1280', '--window_height=720', '--acfa_log_net=true', '--acfa_log_state=true',
+$common = @('--fullscreen=false', '--window_width=1152', '--window_height=648', '--acfa_log_net=true', '--acfa_log_state=true',
             '--acfa_log_mouse_menu=true', '--acfa_skip_intro=true') + $GameArgs
-$peers = @('--acfa_net_peers=127.0.0.2,127.0.0.3')
+$peers = if ($Lan) { @() } else { @('--acfa_net_peers=127.0.0.4,127.0.0.5') }
+$ipA = if ($Lan) { '10.250.0.3' } else { '127.0.0.4' }; $ipB = if ($Lan) { '10.250.0.4' } else { '127.0.0.5' }
+if ($Lan -and -not (Get-NetIPAddress -IPAddress 10.250.0.4 -ErrorAction SilentlyContinue)) { throw 'the test LAN adapter has no 10.250.0.3/.4 (For Answer''s addresses on it)' }
 $onlineA = @(); $onlineB = @()
 $dirA = "$env:USERPROFILE\acfa_prof_a"
 if (-not (Test-Path "$dirA\B13EBABEBABEBABE")) {
@@ -120,32 +127,36 @@ if (-not (Test-Path "$dirA\B13EBABEBABEBABE")) {
 if ($Online) {
     $peers = @()
     Remove-Item "$dirA\online.txt", "$profB\online.txt" -ErrorAction SilentlyContinue
-    "mode=$(if ($Server) { 2 } else { 0 })`naddress=127.0.0.1`nport=5003`nserver=$Server`nlist=$(if ($Server) { 1 } else { 0 })" |
-        Set-Content "$dirA\online.txt", "$profB\online.txt" -Encoding ascii
-    # -JoinPort: B searches by address at another port (tests\tunnel\fuzz_proxy.py in between)
-    if ($JoinPort -ne 5003) { "mode=0`naddress=127.0.0.1`nport=$JoinPort`nserver=`nlist=0" | Set-Content "$profB\online.txt" -Encoding ascii }
+    if (-not $Server) { throw 'ONLINE goes through a matchmaking server: give -Server' }
+    "port=5013`nserver=$Server" | Set-Content "$dirA\online.txt", "$profB\online.txt" -Encoding ascii
     $both = @("--acfa_online_ask=$(if ($Ask) { 'true' } else { 'false' })")
-    if (-not $Server) { $both += '--acfa_online_bind=127.0.0.1' }   # (through a server the two are brought together over the real network)
-    $onlineA = $both + '--acfa_online_name=PilotA'
-    $onlineB = $both + '--acfa_online_name=PilotB'
+    # (-PilotNames: no name given, so each copy is known to the server by its pilot's name, as a player is)
+    $onlineA = $both; $onlineB = $both
+    if (-not $PilotNames) { $onlineA += '--acfa_online_name=PilotA'; $onlineB += '--acfa_online_name=PilotB' }
 }
 # (--user_data_root skips the settings file, so a copy with a folder of its own gets what it needs here.)
 $alone = @('--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput', '--video_mode_width=1280', '--video_mode_height=720',
            '--render_target_path_d3d12=rov', '--readback_resolve=fast')
 # (No option twice: the game then takes none of them, and starts on the player's own folder.)
 $onlineA += $alone + "--user_data_root=$dirA" + "--log_file=`"$($root -replace '\\','/')/acfa/run.log`""
-# Each copy has a virtual pad of its own and listens to no other controller (-Mouse: the old way, for tests of the mouse).
+# Each copy has a virtual pad of its own and listens to no other controller, -Mouse too (2026-12-15: every test does so).
 . "$PSScriptRoot\nav.ps1"
-$slots = if ($Mouse) { @(-1, -1) } else { Nav-PadsStart 2 }
-$a = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList ($common + $peers + $onlineA + '--acfa_net_ip=127.0.0.2' + "--acfa_test_pad=$($slots[0])")
-$argsB = $common + $alone + @("--user_data_root=$profB", "--log_file=$($profB -replace '\\','/')/b.log", '--acfa_net_ip=127.0.0.3')
+$slots = Nav-PadsStart 2   # (also with -Mouse: every copy a test starts listens to its own pad only)
+# (each copy its own mouse and keyboard too, --acfa_test_input: it ignores the real ones; tools\nav.ps1 Nav-Input)
+foreach ($c in 'a', 'b') { New-Item -ItemType Directory -Force "$root\work\input_mp2$c" | Out-Null }
+$a = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList ($common + $peers + $onlineA + "--acfa_net_ip=$ipA" + "--acfa_test_pad=$($slots[0])" + "--acfa_test_input=`"$("$root\work\input_mp2a" -replace '\\', '/')`"")
+$argsB = $common + $alone + @("--user_data_root=$profB", "--log_file=$($profB -replace '\\','/')/b.log", "--acfa_net_ip=$ipB")
 if ($SameId) {   # (two players' PCs: both profiles have the SDK's one ID)
     if (-not (Test-Path "$profB\B13EBABEBABEBABE")) { Copy-Item "$profB\B13EBABEBABEBABF" "$profB\B13EBABEBABEBABE" -Recurse }
 } else { $argsB += '--acfa_xuid_offset=1' }
 if (-not $TypeAddress) { $argsB += $peers }
 $argsB += $onlineB
-$argsB += "--acfa_test_pad=$($slots[1])"
+$argsB += "--acfa_test_pad=$($slots[1])", "--acfa_test_input=`"$("$root\work\input_mp2b" -replace '\\', '/')`""
+# -ViaB a.b.c.d:port: B's UDP for the matchmaking server goes there instead (tests\tunnel\path_proxy.py: somebody on the way;
+# the test setting AC_TEST_SERVER_VIA, read by tunnel.cpp, for B only)
+if ($ViaB) { $env:AC_TEST_SERVER_VIA = $ViaB }
 $b = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList $argsB
+Remove-Item Env:AC_TEST_SERVER_VIA -ErrorAction SilentlyContinue
 for ($i = 0; $i -lt 60 -and -not (Select-String -LiteralPath "$root\acfa\run.log" -SimpleMatch "player data folder: $dirA" -Quiet -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
 if (-not (Select-String -LiteralPath "$root\acfa\run.log" -SimpleMatch "player data folder: $dirA" -Quiet -ErrorAction SilentlyContinue)) {
     Stop-Process -Id $a.Id, $b.Id -Force
@@ -154,7 +165,7 @@ if (-not (Select-String -LiteralPath "$root\acfa\run.log" -SimpleMatch "player d
 "A pid $($a.Id) log $root\acfa\run.log"
 "B pid $($b.Id) log $profB\b.log"
 Set-Content "$root\work\mp2_pids.txt" $a.Id, $b.Id -ErrorAction SilentlyContinue
-Nav-SideBySide $a.Id, $b.Id   # (A on the left, B on the right)
+. "$PSScriptRoot\fa_nav.ps1"; Fa-PlaceTest $a.Id 'A'; Fa-PlaceTest $b.Id 'B'   # (A on the left, B right of it: the test layout's For Answer row)
 Nav-Mute $a.Id, $b.Id
 if ($NoDrive) { return }
 function Use-Copy([string]$which) {
@@ -193,18 +204,28 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
         $run = foreach ($c in @(@('A', $a.Id), @('B', $b.Id))) {
             Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput "$root\work\fa_mp2_$($c[0]).txt" -ArgumentList (
                 @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Phase', $Name, '-Copy', $c[0], '-CopyPid', $c[1]) +
-                $(if ($Online) { '-Online' }) + $(if ($Create) { '-Create' }) + $(if ($Coop) { '-Coop' }) + $(if ($Load) { '-Load' }) + $(if ($SameId) { '-SameId' }))
+                $(if ($Online) { '-Online' }) + $(if ($Create) { '-Create' }) + $(if ($Coop) { '-Coop' }) + $(if ($Load -or $LoadOnly -eq $c[0]) { '-Load' }) + $(if ($SameId) { '-SameId' }))
         }
         $run | Wait-Process
         foreach ($c in 'A', 'B') { Get-Content "$root\work\fa_mp2_$c.txt" -ErrorAction SilentlyContinue | Write-Host }
         return -not ($run | Where-Object { $_.ExitCode -ne 0 })
+    }
+    # -Ask: the connect form comes up over the page, starting with the server given; START accepts it (a virtual pad, as a player would).
+    function Accept-Form([string]$name) {
+        Start-Sleep -Seconds 2
+        Nav-Shot "fa_mp2_form_$name" | Out-Null
+        Nav-Keys 'enter'
+        "${which}: form accepted with START (work\fa_mp2_form_$name.png)"
     }
     if (-not (Both 'boot')) { return }
     if (-not $Create) { return }
     $which = 'A'; . Use-Pad 'A'
     if ($Coop) { Go '1B77' @('1BB7') 15; Go '1BB7' @('1B8A') 30 }   # (its form starts on OK)
     elseif ($Online) {
-        if ($Trust) { Go '1B77'; Answer-Trust; if (-not (Fa-WaitFocus @('1B80', '1BB2') 20)) { throw 'A: no form after TRUST' } }
+        if ($Trust -or $Ask) {
+            Go '1B77'; if ($Ask) { Accept-Form 'host' }; if ($Trust) { Answer-Trust }
+            if (-not (Fa-WaitFocus @('1B80', '1BB2') 20)) { throw 'A: no conditions page after the form' }
+        }
         else { Go '1B77' @('1B80', '1BB2') 15 }
         Go '1BB2' @('1B8A') 30 'up'
     }
@@ -216,6 +237,7 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
         elseif ($Quick -and -not $Coop) { Go '1B7A' }
         else {
             Go '1B76'
+            if ($Ask) { Accept-Form 'search' }
             if ($Trust) { Answer-Trust }
             Start-Sleep -Seconds 5                           # the conditions
             if (-not $Coop) { Nav-Keys 'up'; Start-Sleep -Milliseconds 500 }   # (PARTNERSHIP's start on OK, CUSTOM MATCH's on the first row)
@@ -227,6 +249,7 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
         if (-not (Fa-WaitFocus @('1B8A') $JoinWait)) { Nav-Shot 'fa_mp2_stuck_B' | Out-Null; "B: not in the lobby (highlight on $(Fa-Focus), work\fa_mp2_stuck_B.png)"; return }
         "B: in the lobby"
         Start-Sleep -Seconds 3
+        Nav-Shot 'fa_mp2_lobby_b' | Out-Null; $env:NAV_PID = "$($a.Id)"; Nav-Shot 'fa_mp2_lobby_a' | Out-Null; . Use-Pad 'B'   # (both lobbies, with the names)
         if ($Ready) {
             if (-not (Both 'ready')) { return }
             $which = 'A'; . Use-Pad 'A'; Start-Sleep -Seconds 3; "both ready (A focus $(Fa-Focus))"

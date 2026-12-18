@@ -3,17 +3,18 @@
 # LOAD GAME, save slot 1, OK, OK. Needs a save in slot 1.
 #
 #   tools\fa_mouse_menu.ps1 [-To menu|acsis|assemble|system] [-GameArgs ...]
+#   ... -NoLaunch   the copy is already started (NAV_PID / NAV_LOG: Fa-LaunchTest, with its own mouse): only the clicks
 #
 # Prints "at ..." when it got there (told by the highlight the game reports),
 # else what went wrong. The game is left running.
-param([ValidateSet('menu', 'acsis', 'assemble', 'system')][string]$To = 'menu', [string[]]$GameArgs = @())
+param([ValidateSet('menu', 'acsis', 'assemble', 'system')][string]$To = 'menu', [string[]]$GameArgs = @(), [switch]$NoLaunch)
 . "$PSScriptRoot\fa_nav.ps1"
 function Wait-Focus([string]$Id, [int]$Seconds = 25) {
     $end = (Get-Date).AddSeconds($Seconds)
     while ((Get-Date) -lt $end) { if ((Fa-Focus) -eq $Id) { return $true }; Start-Sleep -Milliseconds 300 }
     return $false
 }
-if (-not (Fa-MouseTitle $GameArgs)) { "the title menu did not come up"; return }
+if (-not (Fa-MouseTitle $GameArgs -NoLaunch:$NoLaunch)) { "the title menu did not come up"; return }
 $n = Fa-LogCount
 Fa-Click 640 473                                   # LOAD GAME
 if (-not (Fa-WaitLog 'focus 23F0' 15 $n)) { "LOAD GAME did not open (highlight on $(Fa-Focus))"; return }

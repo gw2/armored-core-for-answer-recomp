@@ -42,6 +42,7 @@
 // menu, which is not on the game's lists, from the title scene.
 
 #include "acfa_mouse_menu.h"
+#include "acfa_test_input.h"
 
 #include <algorithm>
 #include <atomic>
@@ -51,6 +52,7 @@
 #include <deque>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -80,6 +82,7 @@ REXCVAR_DEFINE_BOOL(acfa_mouse_menus, true, "ACFA",
 REXCVAR_DEFINE_BOOL(acfa_log_mouse_menu, false, "ACFA", "Log what the mouse does in the menus (testing)");
 REXCVAR_DECLARE(int32_t, video_mode_width);
 REXCVAR_DECLARE(int32_t, video_mode_height);
+REXCVAR_DECLARE(bool, acfa_log_state);
 
 REX_EXTERN(sub_826454C0);  // dialog: put the highlight on a control(dialog, control)
 REX_EXTERN(sub_82643278);  // dialog: press the control with this id(dialog, id)
@@ -344,7 +347,6 @@ bool IsGridClass(uint32_t cls) {
   return cls == kGridClass || cls == kImageGridClass || cls == kPieceGridClass || cls == kSchematicsClass || cls == kSchematicTabsClass;
 }
 constexpr uint32_t kSelectorClass = 0x82068F30;
-constexpr uint32_t kSchematicFolderSelector = 0x1399;
 constexpr uint32_t kButtonClass = 0x82068E30;
 struct Axis {
   int selected = 0, shown = 1, total = 1, first = 0;
@@ -447,6 +449,7 @@ bool PromptWithoutButtons(const uint8_t* base, uint32_t dialog) {
 // The control under (x, y) in menu space: something shown, with an id, that is
 // not the dialog's whole background. The last match wins (drawn on top).
 constexpr uint32_t kChildDialogClass = 0x82068E88;  // a control that is a dialog of its own (at control + 0x50)
+constexpr uint32_t kSaveListClass = 0x820663E8;  // a save list (SAVE / LOAD / DELETE GAME): +0x34 the row selected
 constexpr uint32_t kSliderClass = 0x82068EE0;       // +0x34 least, +0x38 most, +0x3C value, +0x40 step, +0x44 the bar (four floats)
 constexpr uint32_t kChildDialogAt = 0x50;
 // (x, y: in the dialog's own space; dx, dy: where that space starts in the menu's.)
@@ -604,7 +607,10 @@ bool HitTestAt(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y
 // dialog on top, and of its panels, are set to, logged when it changes.
 // "state: grid <id> selected <across>,<down>", "state: slider <id> value <n>" and, for a panel, which of its
 // controls has its highlight: "state: panel <id> focus <id>".
-void LogValues(const uint8_t* base, uint32_t dialog, int depth, std::vector<std::pair<uint32_t, uint64_t>>& seen) {
+// The id a selector is logged under: its own, or, for one inside a panel that has no id of its own (OPTION's COCKPIT and
+// CONTROL OPTIONS rows, GAME SETTINGS' VIBRATION), the id of that panel: the row the highlight is on.
+std::unordered_map<uint32_t, uint32_t> g_owner_id;
+void LogValues(const uint8_t* base, uint32_t dialog, int depth, std::vector<std::pair<uint32_t, uint64_t>>& seen, uint32_t owner = 0) {
   const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
   if (depth > 2 || !Pointer(array) || count == 0 || count > 400) return;
   for (uint32_t i = 0; i < count; ++i) {
@@ -615,20 +621,63 @@ void LogValues(const uint8_t* base, uint32_t dialog, int depth, std::vector<std:
       // (a panel: which of its controls has its highlight)
       const uint32_t at = Load32(base, c + kChildDialogAt + 0x68);
       seen.push_back({c, Pointer(at) ? Load32(base, at + 4) : 0});
-      LogValues(base, c + kChildDialogAt, depth + 1, seen);
+      LogValues(base, c + kChildDialogAt, depth + 1, seen, Load32(base, c + 4));
     } else if (cls == kDecalLayersClass || cls == kImageLayersClass) {
       // (a list of layers: which layer is selected)
       seen.push_back({c, Load32(base, c + 0x34)});
     } else if (IsGridClass(cls)) {
       seen.push_back({c, (uint64_t(Load32(base, c + 0x44)) << 32) | Load32(base, c + 0x68)});
+    } else if (cls == kSaveListClass) {
+      // (the save lists of SAVE GAME, LOAD GAME and DELETE GAME: the row selected, which the pad's up / down move)
+      seen.push_back({c, Load32(base, c + 0x34)});
     } else if (cls == kSliderClass) {
       seen.push_back({c, Load32(base, c + 0x3C)});
-    } else if (cls == kSelectorClass && Load32(base, c + 4) == kSchematicFolderSelector) {
-      // (FILE SETTINGS' CATEGORY: which folder it is set to, 0 for USER 01)
+    } else if (cls == kSelectorClass) {
+      // (a selector: the value it is set to; FILE SETTINGS' CATEGORY: which folder, 0 for USER 01. Every selector is
+      // logged, so the pad tests can see a value row change)
       seen.push_back({c, Load32(base, c + 0x34)});
+      if (owner) g_owner_id[c] = owner;
     }
   }
 }
+// The settings rows that show their value as a label beside them, not in a selector of their own (CONTROL OPTIONS: KEY TYPE,
+// AUTO SIGHTING, AUTO BOOST, AUTO PURGE): when a label's text changes while the highlight stays on the same row, that row's
+// value has changed (left / right on it). For the menu test suite: "[acfa] state: value <row> <text>".
+constexpr uint32_t kLabelClass = 0x82065308;  // a text control: its text at +0x80, UTF-16, ending with 0
+std::string LabelText(const uint8_t* base, uint32_t c) {
+  std::string t;
+  for (uint32_t k = 0; k < 40; ++k) {
+    const uint16_t ch = uint16_t(base[c + 0x80 + 2 * k] << 8 | base[c + 0x81 + 2 * k]);
+    if (ch == 0) break;
+    if (ch < 0x20 || ch > 0x7E) return {};  // (not a value's text: the labels drawn letter by letter as a screen opens, and others)
+    t += char(ch);
+  }
+  return t;
+}
+void LogLabelValues(const uint8_t* base, uint32_t dialog) {
+  static uint32_t s_dialog = 0, s_row = 0;
+  static std::unordered_map<uint32_t, std::string> s_text;
+  const uint32_t focused = Load32(base, dialog + 0x68);
+  const uint32_t row = Pointer(focused) ? Load32(base, focused + 4) : 0;
+  const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
+  if (!Pointer(array) || count == 0 || count > 400) return;
+  const bool same = dialog == s_dialog && row == s_row;
+  for (uint32_t i = 0; i < count; ++i) {
+    const uint32_t c = Load32(base, array + i * 4);
+    if (!Pointer(c) || Load32(base, c) != kLabelClass) continue;
+    std::string t = LabelText(base, c);
+    auto it = s_text.find(c);
+    if (same && row != 0 && it != s_text.end() && !t.empty() && !it->second.empty() && t != it->second)   // (row 0: no row highlighted, a loading screen's dots)
+      REXLOG_INFO("[acfa] state: value {:04X} {}", row, t);
+    s_text[c] = std::move(t);
+  }
+  if (!same) {
+    if (dialog != s_dialog) s_text.clear();
+    s_dialog = dialog;
+    s_row = row;
+  }
+}
+
 void LogValueChanges(const uint8_t* base, uint32_t dialog) {
   static std::vector<std::pair<uint32_t, uint64_t>> last;
   std::vector<std::pair<uint32_t, uint64_t>> now;
@@ -643,13 +692,26 @@ void LogValueChanges(const uint8_t* base, uint32_t dialog) {
       REXLOG_INFO("[acfa] state: panel {:04X} focus {:04X}", Load32(base, c + 4), uint32_t(v));
     } else if (Load32(base, c) == kDecalLayersClass || Load32(base, c) == kImageLayersClass) {
       REXLOG_INFO("[acfa] state: layers {:04X} row {}", Load32(base, c + 4), uint32_t(v));
+    } else if (Load32(base, c) == kSaveListClass) {
+      REXLOG_INFO("[acfa] state: list {:04X} row {}", Load32(base, c + 4), uint32_t(v));
     } else if (Load32(base, c) == kSelectorClass) {
-      REXLOG_INFO("[acfa] state: selector {:04X} value {}", Load32(base, c + 4), uint32_t(v));
+      uint32_t id = Load32(base, c + 4);
+      if (id == 0) {
+        const auto it = g_owner_id.find(c);
+        if (it != g_owner_id.end()) id = it->second;
+      }
+      if (id == 0) {
+        // (a selector beside its row, not in it: the row the highlight is on, which the D-pad's left / right just changed)
+        const uint32_t focused = Load32(base, dialog + 0x68);
+        if (Pointer(focused)) id = Load32(base, focused + 4);
+      }
+      REXLOG_INFO("[acfa] state: selector {:04X} value {}", id, uint32_t(v));
     } else {
       REXLOG_INFO("[acfa] state: slider {:04X} value {}", Load32(base, c + 4), uint32_t(v));
     }
   }
   last = std::move(now);
+  LogLabelValues(base, dialog);
 }
 
 bool HitTest(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y, Hit& out) {
@@ -820,6 +882,28 @@ REX_HOOK_RAW(sub_826454C0) {
   __imp__sub_826454C0(ctx, base);
 }
 
+// DESIGN's folder, by any input: the scene's own handlers for Left and Right step it (a pad's Left / Right, and the clicks on a tab
+// above). For the test tools (acfa_log_state) each step is logged as "state: design folder tab <n>" (1 ALL to 9 ENEMY, as the tabs
+// are counted); nothing else is changed.
+namespace {
+void LogDesignFolder(const uint8_t* base, uint32_t scene) {
+  if (!REXCVAR_GET(acfa_log_state) || !Pointer(scene) || Load32(base, scene) != kDesignSceneClass) return;
+  const uint32_t keeper = Load32(base, scene + 0x2BC), data = Pointer(keeper) ? Load32(base, keeper + 4) : 0;
+  if (Pointer(data)) REXLOG_INFO("[acfa] state: design folder tab {}", int(Load32(base, data + 0x8380)) + 1);
+}
+}  // namespace
+REX_EXTERN(__imp__sub_82389818);
+REX_HOOK_RAW(sub_82389818) {
+  const uint32_t scene = ctx.r3.u32;
+  __imp__sub_82389818(ctx, base);
+  LogDesignFolder(base, scene);
+}
+REX_EXTERN(__imp__sub_82389870);
+REX_HOOK_RAW(sub_82389870) {
+  const uint32_t scene = ctx.r3.u32;
+  __imp__sub_82389870(ctx, base);
+  LogDesignFolder(base, scene);
+}
 bool AcfaMouseMenuApplyDecal() { return g_apply_decal.load(); }
 
 void AcfaMouseMenuSetHost(AcfaMouseMenuHost host) { g_window_size = std::move(host.window_size); }
@@ -919,7 +1003,7 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
       wheel_left -= notches * 120;
       if (notches != 0) {
 #ifdef _WIN32
-        const bool ctrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0, alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+        const bool ctrl = AcfaKeyHeld(VK_CONTROL), alt = AcfaKeyHeld(VK_MENU);   // (the test's keys with acfa_test_input)
 #else
         const bool ctrl = false, alt = false;
 #endif
@@ -1017,8 +1101,8 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
     wheel_left -= notches * 120;
     if (notches != 0) {
 #ifdef _WIN32
-      const bool shift = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0, ctrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0,
-                 alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+      const bool shift = AcfaKeyHeld(VK_SHIFT), ctrl = AcfaKeyHeld(VK_CONTROL),
+                 alt = AcfaKeyHeld(VK_MENU);   // (the test's keys with acfa_test_input)
 #else
       const bool shift = false, ctrl = false, alt = false;
 #endif

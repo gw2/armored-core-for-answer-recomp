@@ -11,6 +11,7 @@
 // its own mouse stick is switched off by setting mnk_sensitivity to 0.
 
 #include "acfa_mouse_look.h"
+#include "acfa_test_input.h"
 
 #include "acfa_mouse_menu.h"
 #ifdef _WIN32
@@ -167,7 +168,7 @@ class MouseLookDriver final : public InputDriver, public rex::ui::WindowInputLis
       REXLOG_INFO("[acfa] mouse look: moved {:.1f},{:.1f} in {:.1f} ms -> stick {},{}", dx_log, dy_log, dt * 1000.0, ox, oy);
     }
 #ifdef _WIN32
-    const bool to_left = AcfaMouseMenuApplyDecal() && (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+    const bool to_left = AcfaMouseMenuApplyDecal() && AcfaKeyHeld(VK_SHIFT);
 #else
     const bool to_left = false;
 #endif

@@ -2,18 +2,28 @@
 # returns a list of groups; a group enters a screen from the mission menu,
 # runs its cases one after the other, and leaves again.
 #
+#   Input       how the group plays: 'Pad', 'Mouse' or 'Keyboard' (tools\fa_suite_rules.ps1). The suite runs the Pad groups;
+#               the Mouse and Keyboard ones are turned off for now and run only with -Mouse, -Keyboard or -All.
+#               A step of another input in a group is refused, and the group with it.
 #   Name        the group's name                    New: $true while the group has not been in a run of the whole suite (-New runs those)
 #   Enter       steps to reach the screen from the mission menu
 #   EnterFocus  the control id that must be highlighted once there
 #   Leave       steps back to the mission menu      LeaveFocus: the highlight expected there
 #   Cases       a list of cases:
 #     Name       what is tried
-#     Steps      "hover x,y [ms]; click x,y [ms]; right [ms]; wheel n [ms]; wait ms; pad:<keys>" separated by ';'
-#                (positions in the menu's 1280x720 space; [ms] is the wait after the step)
+#     Steps      separated by ';'. Pad: "goto <SCREEN>" (the shortest way by pad, tests\fa_menu_map.ps1), "focus <id>"
+#                (D-pad to a control of the screen), "press <id>" (and A), "step <key>[=<id>|=rx:<regex>]" (one press and
+#                what it must do; keys a b x y lb rb start back up down left right), "at <SCREEN>" (the screen the
+#                game is now on), "stick L|R x y [ms]", "trigger L|R [ms]", "pause <id>", "pad:<keys>" (Nav-Keys' names).
+#                Mouse: "hover x,y [ms]; click x,y [ms]; right [ms]; wheel n [ms]; middle; side; drag x,y x,y"
+#                (positions in the menu's 1280x720 space; [ms] is the wait after the step). Keyboard: "kb:<keys>".
+#                Any: "wait ms", "waitlog <regex>".
 #     Focus      the control id that must be highlighted afterwards     NotFocus: an id that must NOT be
 #     LogRx      regular expressions that must match the game's log after the steps     NoLogRx: must not
 #     After      steps to run after the check (to put things back)     AfterFocus: the highlight expected then
 #     Shot       a screenshot name (work\fa_suite_<name>.png) to look at afterwards
+#     Short      $true: the case is in the short suite (-Short, the default of tools\run_tests.ps1 -Menus); every case is in the full one
+#   ShortOpen   (a group) $true: in the short suite the group at least opens its screen and closes it again
 # Crash or assert text in the log fails a case by itself.
 #
 # Ids: mission menu 02BC first mission, 02C6 ACSIS, 02C8 SYSTEM, 02C9 PARTNERSHIP; ACSIS 0384 ASSEMBLE, 0385 TUNE,
@@ -29,38 +39,41 @@ function Hovers([object[]]$list) {
     }
 }
 $toSystem = 'click 1050,177 3500'
-$toAcsis = 'click 1050,132 5000'
+$toAcsis = 'wait 1000; click 1050,132 5000; wait 1000'   # (the screens take no click for a moment after they open or come back: 2026-12-17)
 # A row of the port's pages and of GAME SETTINGS: its arrows are at about 0.355 and 0.87 of its width (75 to 1205).
 $leftArrow = 476; $rightArrow = 1058
 
 @(
     @{
-        Name = 'Mission menu'
+        Input = 'Mouse'; Name = 'Mission menu'
         Cases = @(Hovers @('ACSIS', '02C6', 1050, 132, 'SYSTEM', '02C8', 1050, 177, 'the first mission', '02BC', 400, 132)) + @(
-            @{ Name = 'PARTNERSHIP (greyed out): the pointer does not highlight it'; Steps = 'hover 1050,177 500; hover 1050,222 600'; Focus = '02C8'; NotFocus = '02C9' }
+            @{ Name = 'PARTNERSHIP: the pointer highlights it'; Steps = 'hover 1050,177 500; hover 1050,222 600'; Focus = '02C9' }   # (the test save, ...BF, has a partner: it is not greyed out)
+            @{ Name = 'FREE PLAY: the pointer highlights it'; Steps = 'hover 1050,267 600'; Focus = '02C7' }   # (on the test save: missions cleared)
             @{ Name = 'the wheel moves the highlight down the side buttons'; Steps = 'hover 1050,132 500; hover 640,690 300; wheel -1 700'; Focus = '02C8' }
             @{ Name = 'the wheel moves it up again'; Steps = 'wheel 1 700'; Focus = '02C6' }
         )
     }
     @{
-        Name = 'ACSIS'
+        Input = 'Mouse'; Name = 'ACSIS'
         Enter = $toAcsis; EnterFocus = '0384'
         Leave = 'right 5000'; LeaveFocus = '02C6'
         Cases = @(Hovers @('TUNE', '0385', 200, 180, 'STABILIZER', '0386', 200, 227, 'PAINT', '0387', 200, 274, 'SHOP', '0388', 200, 321,
                            'DESIGN', '0389', 200, 368, 'AC TEST', '038A', 200, 415, 'OPTION', '038C', 200, 462, 'ASSEMBLE', '0384', 200, 133)) + @(
             @{ Name = 'TUNE opens with a click and closes with a right click'; Steps = 'click 200,180 7000'; LogRx = 'press 0385'; After = 'hover 640,690 300; right 6000'; AfterFocus = '0385' }
-            @{ Name = 'STABILIZER opens and closes'; Steps = 'click 200,227 7000'; LogRx = 'press 0386'; After = 'hover 640,690 300; right 6000'; AfterFocus = '0386' }
-            @{ Name = 'SHOP opens and closes'; Steps = 'click 200,321 7000'; LogRx = 'press 0388'; After = 'hover 640,690 300; right 6000'; AfterFocus = '0388' }
-            @{ Name = 'OPTION opens and closes'; Steps = 'click 200,462 7000'; LogRx = 'press 038C'; After = 'hover 640,690 300; right 6000'; AfterFocus = '038C' }
+            @{ Name = 'STABILIZER opens and closes'; Steps = 'wait 1500; click 200,227 7000'; LogRx = 'press 0386'; After = 'hover 640,690 300; right 6000'; AfterFocus = '0386' }
+            @{ Name = 'SHOP opens and closes'; Steps = 'wait 1500; click 200,321 7000'; LogRx = 'press 0388'; After = 'hover 640,690 300; right 6000'; AfterFocus = '0388' }
+            @{ Name = 'OPTION opens and closes'; Steps = 'wait 1500; click 200,462 7000'; LogRx = 'press 038C'; After = 'hover 640,690 300; right 6000'; AfterFocus = '038C' }
         )
     }
     @{
-        Name = 'ASSEMBLE'
+        Input = 'Mouse'; Name = 'ASSEMBLE'
         Enter = "$toAcsis; click 200,133 8000; hover 640,690 500"
         Leave = 'hover 640,690 300; right 6000; right 5000'; LeaveFocus = '02C6'
         Cases = @(
-            @{ Name = 'pointing at the third part selects it (one step down from the equipped one)'; Steps = 'hover 140,350 900'; LogRx = 'grid [0-9A-F]+ by 0,1'; Shot = 'asm_part3' }
-            @{ Name = 'pointing at the second part selects it again'; Steps = 'hover 140,295 900'; LogRx = 'grid [0-9A-F]+ by 0,-1' }
+            # (the test save, ...BF: R ARM UNIT's list is long and scrolls, keeping the selection in its fourth row, at y 404, so the
+            # pointer alone selects nothing there, only a click does: acfa_mouse_menu.cpp)
+            @{ Name = 'a click on the part under the selected one selects it'; Steps = 'click 140,461 1500'; LogRx = 'grid [0-9A-F]+ by 0,1'; Shot = 'asm_part3' }
+            @{ Name = 'a click on the part above the selected one selects it'; Steps = 'click 140,404 1500'; LogRx = 'grid [0-9A-F]+ by 0,-1' }   # (the selection moved down a row with the click above)
             @{ Name = 'pointing at a slot does not change the slot'; Steps = 'hover 305,155 900'; NoLogRx = 'grid [0-9A-F]+ by' }
             @{ Name = 'a click on the third slot goes to it'; Steps = 'click 305,155 1500'; LogRx = 'grid [0-9A-F]+ by 2,0'; Shot = 'asm_slot3' }
             @{ Name = 'a click on the second slot goes on by one'; Steps = 'click 222,155 1500'; LogRx = 'grid [0-9A-F]+ by 1,0' }
@@ -73,7 +86,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'TUNE'
+        Input = 'Mouse'; Name = 'TUNE'
         Enter = "$toAcsis; click 200,180 8000; hover 640,690 500"
         Leave = 'hover 640,690 300; right 6000; right 5000'; LeaveFocus = '02C6'
         Cases = @(
@@ -86,32 +99,33 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'STABILIZER'
+        Input = 'Mouse'; Name = 'STABILIZER'
         Enter = "$toAcsis; click 200,227 8000; hover 640,690 500"
         Leave = 'hover 640,690 300; right 6000; right 5000'; LeaveFocus = '02C6'
         Cases = @(
             @{ Name = 'a click on the third place goes to it'; Steps = 'click 305,155 1500'; LogRx = 'grid [0-9A-F]+ by 2,0'; Shot = 'stab_place3' }
-            @{ Name = 'pointing at the second stabilizer selects it'; Steps = 'hover 140,295 1500'; LogRx = 'grid [0-9A-F]+ by 0,1'; Shot = 'stab_part2' }
+            @{ Name = 'a click on the second stabilizer selects it'; Steps = 'click 140,290 1500'; LogRx = 'grid [0-9A-F]+ by 0,1'; Shot = 'stab_part2' }   # (the test save's list is long and scrolls: only a click selects)
         )
     }
     @{
-        Name = 'SHOP'
+        Input = 'Mouse'; Name = 'SHOP'
         Enter = "$toAcsis; click 200,321 7000"; EnterFocus = '0450'
         Leave = 'hover 640,690 300; right 5000; right 5000'; LeaveFocus = '02C6'
         Cases = @(Hovers @('SELL', '0452', 200, 187, 'BUY', '0450', 200, 133)) + @(
             @{ Name = 'BUY opens its parts'; Steps = 'click 200,133 8000; hover 640,690 500'; LogRx = 'press 0450', 'class 82068938' }
-            @{ Name = 'BUY: pointing at the third part selects it'; Steps = 'hover 140,350 1500'; LogRx = 'grid [0-9A-F]+ by 0,2'; Shot = 'shop_part3' }
-            @{ Name = 'BUY: a click on the third slot goes to it'; Steps = 'click 305,155 1500'; LogRx = 'grid [0-9A-F]+ by 2,0' }
+            # (the test save, ...BF: BUY has nothing for R ARM UNIT, the first slot; L ARM UNIT, the second, has parts)
+            @{ Name = 'BUY: a click on the second slot goes to it'; Steps = 'click 222,155 1500'; LogRx = 'grid [0-9A-F]+ by 1,0' }
+            @{ Name = 'BUY: a click on the third part selects it'; Steps = 'click 140,347 1500'; LogRx = 'grid [0-9A-F]+ by 0,2'; Shot = 'shop_part3' }
+            @{ Name = 'BUY: a click on the fourth slot goes on by three'; Steps = 'click 388,155 1500'; LogRx = 'grid [0-9A-F]+ by 3,0' }   # (the row of slots scrolls: the selected one is always first)
             @{ Name = 'BUY closes with a right click'; Steps = 'hover 640,690 300; right 5000'; Focus = '0450' }
         )
     }
     @{
-        # SHOP for real: the spare left arm rifle of the test save (GAN02-NSS-WR, 100000 C) is sold and bought
-        # back, so the AC, the parts and the funds end as they began (and nothing is saved: the suite never
-        # saves the game). The questions' buttons are 0001 OK and 0002 CANCEL, the notices' OK is 0001.
-        # It relies on that save: one spare part in L ARM UNIT, and the same rifle first in BUY's list there.
-        Name = 'SHOP: SELL and BUY'; New = $true
-        Enter = "$toAcsis; click 200,321 7000"; EnterFocus = '0450'
+        # SHOP for real, on the test save (...BF; the copy is the run's own and nothing is saved: the suite never saves the game):
+        # the spare left arm rifle (GAN02-NSS-WR, 100000 C) is sold, then GAN01-SS-LUS1 (STABILIZER: LEGS UPPER, 2000 C) is
+        # bought with the funds. The questions' buttons are 0001 OK and 0002 CANCEL, the notices' OK is 0001.
+        Input = 'Mouse'; Name = 'SHOP: SELL and BUY'; New = $true
+        Enter = "$toAcsis; wait 1500; click 200,321 7000"; EnterFocus = '0450'
         Leave = 'hover 640,690 300; right 5000; right 5000'; LeaveFocus = '02C6'
         Cases = @(
             @{ Name = 'SELL opens its parts'; Steps = 'click 200,187 8000; hover 640,690 500'; LogRx = 'press 0452', 'opened dialog'; Shot = 'shop_sell' }
@@ -123,10 +137,13 @@ $leftArrow = 476; $rightArrow = 1058
             @{ Name = 'sell: a right click closes the question and stays in SELL'; Steps = 'click 140,235 3000; hover 640,690 300; right 2500'; NoLogRx = 'focus 0452'; Focus = '0000' }
             @{ Name = 'sell: OK sells the part'; Steps = 'click 140,235 3000; click 535,441 4000'; LogRx = 'press 0001'; Focus = '0001'; Shot = 'shop_sold' }
             @{ Name = 'sell: the notice''s OK'; Steps = 'click 640,383 2500'; LogRx = 'press 0001'; Focus = '0000'; Shot = 'shop_sold_after' }
-            @{ Name = 'SELL: with nothing left there a click says so'; Steps = 'click 140,235 3000'; LogRx = 'opened dialog'; Focus = '0001'; Shot = 'shop_sell_none'
-               After = 'click 640,383 2500'; AfterFocus = '0000' }
             @{ Name = 'SELL closes with a right click'; Steps = 'hover 640,690 300; right 5000'; Focus = '0452' }
-            @{ Name = 'BUY, and its second slot'; Steps = 'click 200,133 8000; hover 640,690 500; click 222,155 2000'; LogRx = 'press 0450', 'grid [0-9A-F]+ by 1,0'; Shot = 'shop_buy_larm' }
+            # (the test save, ...BF, has more left arm parts to sell; BUY has nothing for R ARM UNIT, the slot it opens on, so "nothing
+            # there" is checked in BUY. L ARM UNIT's parts, the second slot, are bought from.)
+            @{ Name = 'BUY opens on its first slot'; Steps = 'wait 1500; click 200,133 8000; hover 640,690 500'; LogRx = 'press 0450' }
+            @{ Name = 'BUY: where there is nothing to buy a click says so'; Steps = 'click 140,235 3000'; LogRx = 'opened dialog'; Focus = '0001'; Shot = 'shop_buy_none'
+               After = 'click 640,383 2500'; AfterFocus = '0000' }
+            @{ Name = 'BUY: its second slot'; Steps = 'click 222,155 2000'; LogRx = 'grid [0-9A-F]+ by 1,0'; Shot = 'shop_buy_larm' }
             @{ Name = 'BUY: a click on the first part asks'; Steps = 'click 140,235 3000'; LogRx = 'click on the selected part', 'opened dialog'; Focus = '0001'; Shot = 'shop_buy_ask' }
             @{ Name = 'buy: CANCEL under the pointer'; Steps = 'hover 746,441 600'; Focus = '0002' }
             @{ Name = 'buy: OK under the pointer'; Steps = 'hover 535,441 600'; Focus = '0001' }
@@ -138,7 +155,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'OPTION'
+        Input = 'Mouse'; Name = 'OPTION'
         Enter = "$toAcsis; click 200,462 7000"
         Leave = 'hover 640,695 300; right 5000; right 5000'; LeaveFocus = '02C6'
         Cases = @(Hovers @('PILOT NAME ENTRY', '2396', 200, 133, 'AC NAME ENTRY', '2397', 200, 187, 'COCKPIT', '2398', 200, 241,
@@ -170,7 +187,7 @@ $leftArrow = 476; $rightArrow = 1058
         # Since 0.5.13 PAINT makes its paint data without asking, so its menu is up at once. Leaving it asks "Apply new
         # settings to craft?" (YES 0006, NO 0007, CANCEL 0002); NO goes back to ACSIS and keeps nothing
         # (a right click there leaves ACSIS for the mission menu).
-        Name = 'PAINT'
+        Input = 'Mouse'; Name = 'PAINT'
         Enter = "$toAcsis; click 200,274 8000"; EnterFocus = '1F40'
         Leave = 'hover 640,695 300; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
         Cases = @(Hovers @('EDIT COLOR', '1F46', 200, 187, 'EMBLEM', '1F42', 200, 241, 'DECAL', '1F41', 200, 295, 'EDIT IMAGE', '1F43', 200, 349,
@@ -186,7 +203,7 @@ $leftArrow = 476; $rightArrow = 1058
         # PAINT > COLORING. Its buttons tell their dialog's script they were pressed (not the scene); the strip of
         # parts along the top is the script's own; the colour editor's bars and palette are panels inside a dialog.
         # The log lines "state: grid <id> selected x,y" and "state: slider <id> value n" are what the game holds.
-        Name = 'PAINT: COLORING'
+        Input = 'Mouse'; Name = 'PAINT: COLORING'
         Enter = "$toAcsis; click 200,274 8000; click 200,133 5000"; EnterFocus = '1FB8'
         Leave = 'hover 640,695 300; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
         Cases = @(Hovers @('PATTERN', '1FB9', 190, 273, 'MAIN', '1FBA', 190, 331, 'SUB', '1FBB', 190, 377, 'SUPPORT', '1FBC', 190, 423,
@@ -244,7 +261,7 @@ $leftArrow = 476; $rightArrow = 1058
         # panels of buttons. A click on a set chooses it; then one of its six colours is picked (the script's
         # selection: "state: colour set place n") and edited with the bars. A click on a colour edits that colour,
         # with the PALETTE button under the bars for the preset colours.
-        Name = 'PAINT: EDIT COLOR'
+        Input = 'Mouse'; Name = 'PAINT: EDIT COLOR'
         Enter = "$toAcsis; click 200,274 8000; click 200,187 5000"; EnterFocus = '200A'
         Leave = 'hover 640,695 300; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
         Cases = @(
@@ -296,7 +313,7 @@ $leftArrow = 476; $rightArrow = 1058
         # Log lines: "state: layers <id> row n" (the layer selected), "state: piece at x,y size w,h turned r colour c".
         # NOT tested: turning a piece and sizing one side of it (Shift, Ctrl or Alt with the wheel: the tests do not
         # touch the keyboard), DECAL's APPLY DECAL screen (the mouse does not work there).
-        Name = 'PAINT: EDIT IMAGE'
+        Input = 'Mouse'; Name = 'PAINT: EDIT IMAGE'
         Enter = "$toAcsis; click 200,274 8000; click 200,349 5000"; EnterFocus = '2EE0'
         Leave = 'hover 640,695 300; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
         Cases = @(
@@ -319,9 +336,9 @@ $leftArrow = 476; $rightArrow = 1058
             @{ Name = 'pieces: "<<" turns it back'; Steps = 'click 899,150 1500'; LogRx = 'previous page'; Shot = 'image_pieces_back' }
             @{ Name = 'pieces: a right click leaves them'; Steps = 'hover 640,695 300; right 2500'; Focus = '2EFE' }
             @{ Name = 'pieces: a click on one puts it on the picture'; Steps = 'click 566,266 4000; click 968,229 4000'; LogRx = 'click on list grid 2F08', 'piece at 0,0 size 32,32 turned 0 colour 0'; Shot = 'image_piece' }
-            @{ Name = 'piece: a drag moves it'; Steps = 'drag 500,300 628,364 1000'; LogRx = 'piece at 64,32 size 32,32'; Shot = 'image_piece_moved' }
-            @{ Name = 'piece: the wheel makes it smaller'; Steps = 'wheel -8 1000'; LogRx = 'piece at 64,32 size 24,24' }
-            @{ Name = 'piece: the wheel makes it bigger'; Steps = 'wheel 2 1000'; LogRx = 'piece at 64,32 size 26,26' }
+            @{ Name = 'piece: a drag moves it'; Steps = 'drag 500,300 630,370 1000'; LogRx = 'piece at 65,35 size 32,32'; Shot = 'image_piece_moved' }   # (130,70: whole pixels in the 1152x648 test window, 0.9 of the menu space)
+            @{ Name = 'piece: the wheel makes it smaller'; Steps = 'wheel -8 1000'; LogRx = 'piece at 65,35 size 24,24' }
+            @{ Name = 'piece: the wheel makes it bigger'; Steps = 'wheel 2 1000'; LogRx = 'piece at 65,35 size 26,26' }
             @{ Name = 'piece: a click on a colour takes it'; Steps = 'click 957,570 2000'; LogRx = 'colour 2 \(2 steps\)', 'size 26,26 turned 0 colour 2'; Shot = 'image_piece_red' }
             @{ Name = 'piece: a click on the last colour'; Steps = 'click 1171,570 2500'; LogRx = 'turned 0 colour 7' }
             @{ Name = 'piece: a click on the first colour'; Steps = 'click 871,570 3000'; LogRx = 'turned 0 colour 0' }
@@ -363,28 +380,36 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        # (after PAINT: EDIT IMAGE: its image is the first of the list here, REMOVE IMAGE the second)
-        Name = 'PAINT: EMBLEM'
+        # The test save, ...BF: EMBLEM's list (32C8, six across, "state: grid 32C8 selected <across>,<down>") holds the
+        # player's images in ten rows, REMOVE IMAGE third in the last (2,9); six rows show at a time. No emblem is set.
+        # The wheel goes a row at a time and round from the last row to the first. The group does not depend on any other.
+        Input = 'Mouse'; Name = 'PAINT: EMBLEM'
         Enter = "$toAcsis; click 200,274 8000; click 200,241 5000"; EnterFocus = '32C8'
         Leave = 'hover 640,695 300; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
         Cases = @(
-            @{ Name = 'pointing at REMOVE IMAGE'; Steps = 'hover 310,172 800'; LogRx = 'grid 32C8 selected 1,0' }
-            @{ Name = 'pointing at the image'; Steps = 'hover 228,172 800'; LogRx = 'grid 32C8 selected 0,0' }
-            @{ Name = 'a click on REMOVE IMAGE, with no emblem set, says so'; Steps = 'click 310,172 3000'; LogRx = 'click on list grid 32C8'; Focus = '0001'; Shot = 'emblem_none' }
+            @{ Name = 'pointing at the second image selects it'; Steps = 'hover 310,172 800'; LogRx = 'grid 32C8 selected 1,0' }
+            @{ Name = 'pointing at the first selects it'; Steps = 'hover 228,172 800'; LogRx = 'grid 32C8 selected 0,0' }
+            @{ Name = 'pointing at the first of the second row selects it'; Steps = 'hover 228,246 800'; LogRx = 'grid 32C8 selected 0,1' }
+            @{ Name = 'the wheel moves the selection down a row'; Steps = 'hover 1240,500 300; wheel -1 800'; LogRx = 'grid 32C8 selected 0,2' }
+            @{ Name = 'the wheel goes on to the last row'; Steps = 'wheel -3 800; wheel -3 800; wheel -1 800'; LogRx = 'grid 32C8 selected 0,9'; Shot = 'emblem_last_row' }
+            @{ Name = 'the wheel goes round from the last row to the first'; Steps = 'wheel -1 800'; LogRx = 'grid 32C8 selected 0,0' }
+            @{ Name = 'and round from the first back to the last'; Steps = 'wheel 1 800'; LogRx = 'grid 32C8 selected 0,9' }
+            @{ Name = 'pointing at REMOVE IMAGE selects it'; Steps = 'hover 392,542 800'; LogRx = 'grid 32C8 selected 2,9' }
+            @{ Name = 'a click on REMOVE IMAGE, with no emblem set, says so'; Steps = 'click 392,542 3000'; LogRx = 'click on list grid 32C8'; Focus = '0001'; Shot = 'emblem_none' }
             @{ Name = 'OK closes the notice'; Steps = 'click 640,383 2500'; LogRx = 'press 0001'; Focus = '32C8' }
-            @{ Name = 'a right click closes the notice too'; Steps = 'click 310,172 3000; hover 640,695 300; right 2500'; Focus = '32C8' }
-            @{ Name = 'a click on the image makes it the emblem'; Steps = 'click 228,172 5000'; LogRx = 'click on list grid 32C8'; Focus = '1F42'; Shot = 'emblem_set' }
-            @{ Name = 'EMBLEM again: a click on REMOVE IMAGE asks'; Steps = 'click 200,241 5000; click 310,172 4000'; LogRx = 'click on list grid 32C8'; Focus = '0001'; Shot = 'emblem_remove_ask' }
+            @{ Name = 'a right click closes the notice too'; Steps = 'click 392,542 3000; hover 640,695 300; right 2500'; Focus = '32C8' }
+            @{ Name = 'a click on an image makes it the emblem'; Steps = 'click 228,172 5000'; LogRx = 'click on list grid 32C8'; Focus = '1F42'; Shot = 'emblem_set' }
+            @{ Name = 'EMBLEM again opens on the emblem (the fifth row); the wheel down to the last row, and a click on REMOVE IMAGE asks'; Steps = 'click 200,241 5000; hover 1240,500 300; wheel -3 800; wheel -2 800; click 392,542 4000'; LogRx = 'grid 32C8 selected 0,4', 'grid 32C8 selected 0,9', 'grid 32C8 selected 2,9', 'click on list grid 32C8'; Focus = '0001'; Shot = 'emblem_remove_ask' }
             @{ Name = 'remove: CANCEL under the pointer'; Steps = 'hover 745,383 600'; Focus = '0002' }
             @{ Name = 'remove: CANCEL keeps the emblem'; Steps = 'click 745,383 3000'; LogRx = 'press 0002'; Focus = '32C8' }
-            @{ Name = 'remove: OK takes the emblem off'; Steps = 'click 310,172 4000; click 535,383 5000'; LogRx = 'press 0001'; Focus = '1F42'; Shot = 'emblem_removed' }
+            @{ Name = 'remove: OK takes the emblem off'; Steps = 'click 392,542 4000; click 535,383 5000'; LogRx = 'press 0001'; Focus = '1F42'; Shot = 'emblem_removed' }
         )
     }
     @{
         # DECAL: a part, a layer of it, an image for the layer, and APPLY DECAL, which has no dialog and no pointer:
         # the wheel sizes the decal ("state: decal size w,h"), the left button applies, the right one goes back.
         # NOT tested: turning and moving the part there (the mouse look's sticks).
-        Name = 'PAINT: DECAL'
+        Input = 'Mouse'; Name = 'PAINT: DECAL'
         Enter = "$toAcsis; click 200,274 8000; click 200,295 5000"; EnterFocus = '2AF8'
         Leave = 'hover 640,695 300; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
         Cases = @(Hovers @('CORE', '2AF9', 190, 187, 'R ARM', '2AFA', 190, 241, 'L ARM', '2AFB', 190, 295, 'LEGS', '2AFC', 190, 349,
@@ -431,38 +456,39 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        # DESIGN: the list of schematics (1388; the five the game comes with under ALL, four shown), the row of
-        # folders over it ("state: design folder tab N", 0 ALL to 8 ENEMY), a schematic's sheet (the SWITCH hint,
-        # the middle button), its menu (138E OVERWRITE, 1389 LOAD, 138B DELETE, 138C PROPERTY) and FILE SETTINGS
-        # (1398 AC NAME, 1399 CATEGORY "state: selector 1399 value N", 139B OK, 139C CANCEL). The group makes a
-        # schematic in USER 01, renames it, moves it to USER 02, overwrites and deletes it; the suite puts the
-        # player's schematic data back afterwards. NOT tested: LOAD answered with OK (it would change the AC).
-        Name = 'DESIGN'
+        # DESIGN: the list of schematics (1388), the row of folders over it ("state: design folder tab N", 0 ALL, 1 to 5
+        # USER 01 to 05, 6 TRADE, 7 COMPANY, 8 ENEMY), a schematic's sheet (the SWITCH hint, the middle button), its menu
+        # (138E OVERWRITE, 1389 LOAD, 138B DELETE, 138C PROPERTY) and FILE SETTINGS (1398 AC NAME, 1399 CATEGORY
+        # "state: selector 1399 value N", 0 for USER 01, 139B OK, 139C CANCEL).
+        # The test save, ...BF: DESIGN opens on USER 01, which holds the player's own schematic "Strayed" (Heero) and then
+        # NEW DESIGN; USER 02 to USER 05 hold only NEW DESIGN; TRADE is empty. The group makes a schematic in USER 02,
+        # renames it, moves it to USER 03, overwrites and deletes it; the suite puts the player's schematic data back
+        # afterwards. NOT tested: OVERWRITE, DELETE and LOAD answered with OK on the player's own schematic (they would
+        # change it or the AC); those answers are tested on the schematic the group makes.
+        Input = 'Mouse'; Name = 'DESIGN'
         Enter = "$toAcsis; click 200,368 8000"; EnterFocus = '1388'
         Leave = 'hover 640,695 300; right 6000; right 5000'; LeaveFocus = '02C6'
         Cases = @(
-            @{ Name = 'pointing at the second schematic selects it'; Steps = 'hover 640,341 800'; LogRx = 'grid 1388 selected 0,1' }
-            @{ Name = 'pointing at the third selects it'; Steps = 'hover 640,450 800'; LogRx = 'grid 1388 selected 0,2'; Shot = 'design_list' }
-            @{ Name = 'pointing at the last one shown leaves the list alone (it would scroll on)'; Steps = 'hover 640,558 800'; NoLogRx = 'list grid 1388 by' }
-            @{ Name = 'pointing at the first selects it'; Steps = 'hover 640,233 800'; LogRx = 'grid 1388 selected 0,0' }
+            @{ Name = 'pointing at NEW DESIGN (the second row of USER 01) selects it'; Steps = 'hover 640,341 800'; LogRx = 'grid 1388 selected 0,1' }
+            @{ Name = 'pointing under the last row leaves the list alone'; Steps = 'hover 640,450 800'; NoLogRx = 'grid 1388 selected', 'list grid 1388 by'; Shot = 'design_list' }
+            @{ Name = 'pointing at the first (the player''s schematic) selects it'; Steps = 'hover 640,233 800'; LogRx = 'grid 1388 selected 0,0' }
             @{ Name = 'the wheel moves the selection down a row'; Steps = 'hover 1240,400 300; wheel -1 700'; LogRx = 'wheel, list grid 1388 by 0,1', 'grid 1388 selected 0,1' }
-            @{ Name = 'the wheel goes on to the last schematic'; Steps = 'wheel -1 600; wheel -1 600; wheel -1 700'; LogRx = 'grid 1388 selected 0,4'; Shot = 'design_list_end' }
-            @{ Name = 'the wheel stops at the end of the list (the highlight does not go to the tabs)'; Steps = 'wheel -1 700'; NoLogRx = 'wheel, list grid', 'focus 0097'; Focus = '1388' }
-            @{ Name = 'the wheel goes back up to the first'; Steps = 'wheel 1 600; wheel 1 600; wheel 1 600; wheel 1 700'; LogRx = 'grid 1388 selected 0,0' }
+            @{ Name = 'the wheel stops at the end of the list (the highlight does not go to the tabs)'; Steps = 'wheel -1 700'; NoLogRx = 'wheel, list grid', 'focus 0097'; Focus = '1388'; Shot = 'design_list_end' }
+            @{ Name = 'the wheel goes back up to the first'; Steps = 'wheel 1 700'; LogRx = 'wheel, list grid 1388 by 0,-1', 'grid 1388 selected 0,0' }
             @{ Name = 'the wheel stops at the top of the list'; Steps = 'wheel 1 700'; NoLogRx = 'wheel, list grid', 'focus 0097'; Focus = '1388' }
             @{ Name = 'a click on SWITCH shows the schematic''s sheet'; Steps = 'click 1000,58 2500'; LogRx = 'click on SWITCH \(Y\)', 'key 5803 given'; Focus = '0000'; Shot = 'design_sheet' }
             @{ Name = 'a click on the sheet goes back to the list'; Steps = 'click 600,400 2500'; LogRx = "click on the schematic's sheet", 'key 5803 given'; Focus = '1388' }
             @{ Name = 'the middle button shows the sheet too'; Steps = 'hover 1240,400 300; middle 2500'; LogRx = 'key 5803 given'; Focus = '0000' }
             @{ Name = 'and the middle button goes back'; Steps = 'middle 2500'; LogRx = 'key 5803 given'; Focus = '1388' }
-            @{ Name = 'a click on a schematic opens its menu'; Steps = 'click 640,233 2500'; LogRx = 'click on list grid 1388', 'opened dialog'; Shot = 'design_menu' }
+            @{ Name = 'a click on the player''s schematic opens its menu'; Steps = 'hover 640,233 800; click 640,233 2500'; LogRx = 'click on list grid 1388', 'opened dialog'; Shot = 'design_menu' }
         ) + @(Hovers @('menu: LOAD', '1389', 640, 327, 'menu: DELETE', '138B', 640, 380, 'menu: PROPERTY', '138C', 640, 433, 'menu: OVERWRITE', '138E', 640, 274)) + @(
             @{ Name = 'menu: the wheel moves the highlight down'; Steps = 'hover 640,695 300; wheel -1 700'; Focus = '1389' }
-            @{ Name = 'menu: OVERWRITE on one of the game''s own schematics says it cannot'; Steps = 'click 640,274 2500'; LogRx = 'press 138E'; Focus = '0001'; Shot = 'design_own_overwrite'
-               After = 'click 640,383 2500'; AfterFocus = '138E' }
-            @{ Name = 'menu: DELETE on it says it cannot'; Steps = 'click 640,380 2500'; LogRx = 'press 138B'; Focus = '0001'; Shot = 'design_own_delete'
-               After = 'click 640,383 2500'; AfterFocus = '138B' }
-            @{ Name = 'menu: PROPERTY on it says it cannot'; Steps = 'click 640,433 2500'; LogRx = 'press 138C'; Focus = '0001'; Shot = 'design_own_property'
-               After = 'click 640,383 2500'; AfterFocus = '138C' }
+            @{ Name = 'menu: OVERWRITE asks'; Steps = 'click 640,274 2500'; LogRx = 'press 138E'; Focus = '0001'; Shot = 'design_own_overwrite' }
+            @{ Name = 'overwrite: CANCEL keeps the schematic'; Steps = 'click 745,383 2500'; LogRx = 'press 0002'; Focus = '138E' }
+            @{ Name = 'menu: DELETE asks'; Steps = 'click 640,380 2500'; LogRx = 'press 138B'; Focus = '0001'; Shot = 'design_own_delete' }
+            @{ Name = 'delete: a right click keeps the schematic'; Steps = 'hover 640,695 300; right 2500'; Focus = '138B' }
+            @{ Name = 'menu: PROPERTY opens FILE SETTINGS, on USER 01'; Steps = 'click 640,433 3000'; LogRx = 'press 138C', 'selector 1399 value 0'; Focus = '1399'; Shot = 'design_own_property' }
+            @{ Name = 'settings: CANCEL closes them'; Steps = 'click 745,447 2500'; LogRx = 'press 139C'; Focus = '138C' }
             @{ Name = 'menu: LOAD asks'; Steps = 'click 640,327 2500'; LogRx = 'press 1389'; Focus = '0001'; Shot = 'design_load_ask' }
             @{ Name = 'load: CANCEL under the pointer'; Steps = 'hover 745,443 600'; Focus = '0002' }
             @{ Name = 'load: OK under the pointer'; Steps = 'hover 535,443 600'; Focus = '0001' }
@@ -476,34 +502,34 @@ $leftArrow = 476; $rightArrow = 1058
             @{ Name = 'a click on USER 05 (four folders back)'; Steps = 'click 764,136 1500'; LogRx = 'click on tab 5; state: design folder tab 5' }
             @{ Name = 'a click on USER 04'; Steps = 'click 639,136 1500'; LogRx = 'click on tab 4; state: design folder tab 4' }
             @{ Name = 'a click on USER 03'; Steps = 'click 514,136 1500'; LogRx = 'click on tab 3; state: design folder tab 3' }
-            @{ Name = 'a click on USER 02'; Steps = 'click 389,136 1500'; LogRx = 'click on tab 2; state: design folder tab 2' }
-            @{ Name = 'a click on ALL'; Steps = 'click 139,136 1500'; LogRx = 'click on tab 0; state: design folder tab 0' }
+            @{ Name = 'a click on USER 01'; Steps = 'click 264,136 1500'; LogRx = 'click on tab 1; state: design folder tab 1' }
+            @{ Name = 'a click on ALL'; Steps = 'click 139,136 1500'; LogRx = 'click on tab 0; state: design folder tab 0'; Shot = 'design_all' }
             @{ Name = 'a click on the tab the list is on changes nothing'; Steps = 'click 139,136 1500'; LogRx = 'click on tab 0; state: design folder tab 0' }
-            @{ Name = 'a click on USER 01, which is empty'; Steps = 'click 264,136 1500'; LogRx = 'click on tab 1; state: design folder tab 1'; Shot = 'design_user01' }
+            @{ Name = 'a click on USER 02, which has only NEW DESIGN'; Steps = 'click 389,136 1500'; LogRx = 'click on tab 2; state: design folder tab 2'; Shot = 'design_user02' }
             @{ Name = 'SWITCH does nothing on NEW DESIGN'; Steps = 'click 1000,58 1500'; NoLogRx = 'opened dialog'; Focus = '1388' }
             @{ Name = 'a click on NEW DESIGN makes a schematic of the AC, without a menu'; Steps = 'click 640,233 3500'; LogRx = 'click on list grid 1388'; NoLogRx = 'opened dialog'; Shot = 'design_new' }
             @{ Name = 'NEW DESIGN is now the second row'; Steps = 'hover 640,341 800'; LogRx = 'grid 1388 selected 0,1'; After = 'hover 640,233 800' }
             @{ Name = 'the new schematic''s sheet'; Steps = 'click 1000,58 2500'; LogRx = 'click on SWITCH \(Y\)'; Focus = '0000'; Shot = 'design_new_sheet'; After = 'click 600,400 2500'; AfterFocus = '1388' }
-            @{ Name = 'its menu, and PROPERTY opens FILE SETTINGS'; Steps = 'click 640,233 2500; click 640,433 3000'; LogRx = 'press 138C', 'selector 1399 value 0'; Shot = 'design_settings' }
+            @{ Name = 'its menu, and PROPERTY opens FILE SETTINGS, on USER 02'; Steps = 'click 640,233 2500; click 640,433 3000'; LogRx = 'press 138C', 'selector 1399 value 1'; Shot = 'design_settings' }
         ) + @(Hovers @('settings: AC NAME', '1398', 450, 308, 'settings: OK', '139B', 534, 447, 'settings: CANCEL', '139C', 745, 447, 'settings: CATEGORY', '1399', 800, 362)) + @(
-            @{ Name = 'settings: CATEGORY''s right arrow'; Steps = 'click 880,362 800'; LogRx = 'right arrow of 1399', 'selector 1399 value 1' }
-            @{ Name = 'settings: the right arrow again'; Steps = 'click 880,362 800'; LogRx = 'right arrow of 1399', 'selector 1399 value 2' }
-            @{ Name = 'settings: the left arrow'; Steps = 'click 745,362 800'; LogRx = 'left arrow of 1399', 'selector 1399 value 1'; Shot = 'design_settings_user02' }
+            @{ Name = 'settings: CATEGORY''s right arrow'; Steps = 'click 880,362 800'; LogRx = 'right arrow of 1399', 'selector 1399 value 2' }
+            @{ Name = 'settings: the right arrow again'; Steps = 'click 880,362 800'; LogRx = 'right arrow of 1399', 'selector 1399 value 3' }
+            @{ Name = 'settings: the left arrow'; Steps = 'click 745,362 800'; LogRx = 'left arrow of 1399', 'selector 1399 value 2'; Shot = 'design_settings_user03' }
             @{ Name = 'settings: CANCEL leaves the schematic where it was'; Steps = 'click 745,447 2500'; LogRx = 'press 139C'; Focus = '138C' }
-            @{ Name = 'settings: a right click closes them too'; Steps = 'click 640,433 3000; hover 640,695 300; right 2500'; LogRx = 'selector 1399 value 0'; Focus = '138C' }
+            @{ Name = 'settings: a right click closes them too'; Steps = 'click 640,433 3000; hover 640,695 300; right 2500'; LogRx = 'selector 1399 value 1'; Focus = '138C' }
             @{ Name = 'settings: AC NAME opens the keyboard'; Steps = 'click 640,433 3000; click 450,308 3500'; LogRx = 'press 1398'; Focus = '0000'; Shot = 'design_keyboard' }
             @{ Name = 'keyboard: a letter and OK'; Steps = 'click 359,493 800; click 980,553 3000'; Focus = '1398'; Shot = 'design_renamed' }
-            @{ Name = 'settings: USER 02 and OK move the schematic'; Steps = 'click 880,362 800; click 534,447 3500'; LogRx = 'selector 1399 value 1', 'press 139B'; Focus = '1388'; Shot = 'design_moved_from' }
-            @{ Name = 'USER 01 is empty again (its only row is NEW DESIGN)'; Steps = 'hover 640,341 800'; NoLogRx = 'list grid 1388 by' }
-            @{ Name = 'USER 02 has the schematic: a click on it opens its menu'; Steps = 'click 389,136 1500; click 640,233 2500'; LogRx = 'design folder tab 2', 'opened dialog'; Shot = 'design_moved_to' }
+            @{ Name = 'settings: USER 03 and OK move the schematic'; Steps = 'click 880,362 800; click 534,447 3500'; LogRx = 'selector 1399 value 2', 'press 139B'; Focus = '1388'; Shot = 'design_moved_from' }
+            @{ Name = 'USER 02 has only NEW DESIGN again'; Steps = 'hover 640,341 800'; NoLogRx = 'list grid 1388 by' }
+            @{ Name = 'USER 03 has the schematic: a click on it opens its menu'; Steps = 'click 514,136 1500; click 640,233 2500'; LogRx = 'design folder tab 3', 'opened dialog'; Shot = 'design_moved_to' }
             @{ Name = 'menu: OVERWRITE asks'; Steps = 'click 640,274 2500'; LogRx = 'press 138E'; Focus = '0001'; Shot = 'design_overwrite_ask' }
             @{ Name = 'overwrite: CANCEL'; Steps = 'click 745,383 2500'; LogRx = 'press 0002'; Focus = '138E' }
             @{ Name = 'overwrite: OK saves the AC over it and closes the menu'; Steps = 'click 640,274 2500; click 535,383 3500'; LogRx = 'press 0001'; Focus = '1388'; Shot = 'design_overwritten' }
             @{ Name = 'menu: DELETE asks'; Steps = 'click 640,233 2500; click 640,380 2500'; LogRx = 'press 138B'; Focus = '0001'; Shot = 'design_delete_ask' }
             @{ Name = 'delete: CANCEL keeps it'; Steps = 'click 745,383 2500'; LogRx = 'press 0002'; Focus = '138B' }
             @{ Name = 'delete: OK takes it away and closes the menu'; Steps = 'click 640,380 2500; click 535,383 3500'; LogRx = 'press 0001'; Focus = '1388'; Shot = 'design_deleted' }
-            @{ Name = 'USER 02 is empty again'; Steps = 'hover 640,341 800'; NoLogRx = 'list grid 1388 by' }
-            @{ Name = 'back to ALL'; Steps = 'click 139,136 1500'; LogRx = 'design folder tab 0' }
+            @{ Name = 'USER 03 has only NEW DESIGN again'; Steps = 'hover 640,341 800'; NoLogRx = 'list grid 1388 by' }
+            @{ Name = 'back to USER 01'; Steps = 'click 264,136 1500'; LogRx = 'design folder tab 1' }
         )
     }
     @{
@@ -512,7 +538,7 @@ $leftArrow = 476; $rightArrow = 1058
         # 2783 NEXT; each asks "Change test settings?") are buttons. The menus are drawn wider over the field
         # than in the garage: the positions here are where the buttons are on the screen (question: OK 498, CANCEL 780).
         # The pause menu is opened with the pad's START ("pause 2774"). NOT tested: anything in the field itself.
-        Name = 'AC TEST'; New = $true
+        Input = 'Mouse'; Name = 'AC TEST'; New = $true
         Enter = "$toAcsis; click 200,415 12000; pause 2774"; EnterFocus = '2774'
         Leave = 'click 640,434 3000; click 498,383 10000; hover 640,690 300; right 5000'; LeaveFocus = '02C6'
         Cases = @(Hovers @('RESTART', '2775', 640, 328, 'TARGET SETTING', '2776', 640, 381, 'QUIT TEST', '2778', 640, 434, 'CONTINUE', '2774', 640, 275)) + @(
@@ -544,7 +570,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'System menu'
+        Input = 'Mouse'; Name = 'System menu'
         Enter = $toSystem; EnterFocus = '2328'
         Leave = 'right 4000'; LeaveFocus = '02C8'
         Cases = @(Hovers @('LOAD GAME', '2329', 250, 180, 'DELETE', '232A', 250, 227, 'IMPORT DATA', '2350', 250, 274, 'GAME SETTINGS', '232B', 250, 321, 'VIDEO OPTIONS', '2401', 250, 368,
@@ -557,7 +583,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'VIDEO OPTIONS'
+        Input = 'Mouse'; Name = 'VIDEO OPTIONS'
         Enter = "$toSystem; click 250,368 2500; hover 640,690 500"
         Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(Hovers @('DISPLAY MODE', '2410', 200, 129, 'RESOLUTION', '2411', 200, 170, 'ASPECT RATIO', '2412', 200, 211, 'FIELD OF VIEW', '2413', 200, 252,
@@ -570,7 +596,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'KEYBOARD / MOUSE'
+        Input = 'Mouse'; Name = 'KEYBOARD / MOUSE'
         Enter = "$toSystem; click 250,415 2500; hover 640,690 500"
         Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(Hovers @('INPUT DEVICE', '2410', 200, 129, 'MOUSE LOOK', '2411', 200, 170, 'MOUSE SPEED', '2412', 200, 211, 'VERTICAL SPEED', '2413', 200, 252,
@@ -579,7 +605,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'NETWORK'
+        Input = 'Mouse'; Name = 'NETWORK'
         Enter = "$toSystem; click 250,462 2500; hover 640,690 500"
         Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(Hovers @('FIND MATCHES', '2410', 200, 129, 'HOST ADDRESS', '2411', 200, 170, 'THIS PC', '2412', 200, 211, 'OK', '2430', 175, 607, 'DEFAULT', '2431', 385, 607)) + @(
@@ -587,14 +613,14 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'GAME SETTINGS'
+        Input = 'Mouse'; Name = 'GAME SETTINGS'
         Enter = "$toSystem; click 250,321 4000; hover 640,690 500"
         Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(Hovers @('BRIGHTNESS', '2332', 200, 148, 'MUSIC', '233D', 200, 201, 'SOUND EFFECTS', '233E', 200, 254, 'VOICE', '233F', 200, 307,
                            'VIBRATION', '2338', 200, 360, 'OK', '2339', 175, 431, 'DEFAULT', '233A', 386, 431))
     }
     @{
-        Name = 'SAVE GAME'
+        Input = 'Mouse'; Name = 'SAVE GAME'
         Enter = "$toSystem; click 250,133 4000"; EnterFocus = '23F0'
         Leave = 'hover 1240,400 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(
@@ -604,7 +630,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'DELETE GAME'
+        Input = 'Mouse'; Name = 'DELETE GAME'
         Enter = "$toSystem; click 250,227 4000"; EnterFocus = '23F0'
         Leave = 'hover 1240,400 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(
@@ -613,7 +639,7 @@ $leftArrow = 476; $rightArrow = 1058
         )
     }
     @{
-        Name = 'LOAD GAME (from the System menu)'
+        Input = 'Mouse'; Name = 'LOAD GAME (from the System menu)'
         Enter = "$toSystem; click 250,180 4000"; EnterFocus = '23F0'
         Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(
@@ -638,3 +664,142 @@ $leftArrow = 476; $rightArrow = 1058
 # the two NAME ENTRY keyboards of OPTION, OK and DEFAULT on its pages; the MULTI, SYSTEM LINK and LOBBY screens (driven by
 # tools\fa_mp2.ps1 and tools\fa_lobby.ps1 instead); the pad on each of these (tools\fa_goto.ps1 uses
 # it to boot).
+
+# --- the pad -----------------------------------------------------------------------------------------------------
+# One group for every screen of the menu map (tests\fa_menu_map.ps1), made from the map: the screen is reached by pad
+# ("goto"), every row is reached with the D-pad down and back up, up on the first row goes round to the last and down on
+# the last back to the first, each value row is changed with right and back with left, LB / RB turn its pages, and it
+# closes with B (the parent's control highlighted again) and opens again with A. The groups follow the map's order, so
+# the way from one to the next is short; nothing leaves to the mission menu.
+# The short suite (Short = $true; tools\menu_scope.ps1): the ends of each screen and one of each kind of control: the
+# first row, up round to the last row and down round to the first, the first value row's right and left, RB and LB, and
+# B (which closes the screen; PAINT's question on the way is answered). The rows between, the other value rows, the
+# D-pad's other moves and A again are the full suite's.
+# The extremes of a value row (its lowest and highest, one step past each) come from the map's Ranges, measured by the
+# reading pass (tests\fa_menu_read.ps1). NOT here: LB on a screen's first page and RB on its last (the reading pass found
+# that LB / RB move a grid's selection round, with no first or last page), and the values of rows that log no value.
+$map = @(& "$PSScriptRoot\fa_menu_map.ps1")
+$byName = @{}; foreach ($s in $map) { $byName[$s.Name] = $s }
+foreach ($s in $map) {
+    $ids = @($s.Rows | ForEach-Object { ($_ -split '\s+', 2)[0] })
+    $labels = @{}; foreach ($r in $s.Rows) { $p = $r -split '\s+', 2; $labels[$p[0]] = $p[1] }
+    $cases = @()
+    if ($ids.Count -gt 1) {
+        $first = $ids[0]; $last = $ids[-1]
+        $cases += @{ Name = "the D-pad reaches $($labels[$first]), the first row"; Steps = "focus $first"; Focus = $first; Short = $true }
+        for ($i = 1; $i -lt $ids.Count; $i++) { $cases += @{ Name = "down reaches $($labels[$ids[$i]])"; Steps = "step down=$($ids[$i])"; Focus = $ids[$i] } }
+        for ($i = $ids.Count - 2; $i -ge 0; $i--) { $cases += @{ Name = "up reaches $($labels[$ids[$i]])"; Steps = "step up=$($ids[$i])"; Focus = $ids[$i] } }
+        $cases += @{ Name = "up on the first row goes round to $($labels[$last]), the last"; Steps = "step up=$last"; Focus = $last; Short = $true }
+        $cases += @{ Name = "down on the last row goes round to $($labels[$first]), the first"; Steps = "step down=$first"; Focus = $first; Short = $true }
+    }
+    if ($s.Edges) {
+        foreach ($k in $s.Edges.Keys) {
+            foreach ($m in ($s.Edges[$k] -split '\s+')) {
+                if (-not $m) { continue }
+                $kv = $m -split '='
+                $cases += @{ Name = "from $k, $($kv[0]) reaches $($kv[1])"; Steps = "focus $k; step $($kv[0])=$($kv[1])"; Focus = $kv[1] }
+            }
+        }
+    }
+    $firstValue = $true
+    foreach ($v in @($s.ValueRows)) {
+        if (-not $v) { continue }
+        $p = $v -split '\s+', 2
+        $cases += @{ Name = "$($labels[$p[0]]): right changes its value"; Steps = "focus $($p[0]); $(if ($firstValue) { 'wait 1000; ' })step right"; LogRx = $p[1]; Focus = $p[0]; Short = $firstValue }   # (a screen just opened takes no press for a moment: 2026-12-17, REGULATIONS)
+        $cases += @{ Name = "$($labels[$p[0]]): left changes it back"; Steps = 'step left'; LogRx = $p[1]; Focus = $p[0]; Short = $firstValue }
+        $firstValue = $false
+    }
+    # The extremes of each value row whose range the reading pass found (the map's Ranges: "lowest|highest|round" or "...|stops"):
+    # left to its lowest, one more left (round: to its highest; stops: nothing changes), right to its highest, one more
+    # right. "until" presses only until the value is reached.
+    foreach ($v in @($s.ValueRows)) {
+        if (-not $v -or -not $s.Ranges) { continue }
+        $p = $v -split '\s+', 2
+        if (-not $s.Ranges[$p[0]]) { continue }
+        $lo, $hi, $how = $s.Ranges[$p[0]] -split '\|'
+        $at = { param($val) "(?:$($p[1])) $([regex]::Escape($val))\s*$" }
+        $cases += @{ Name = "$($labels[$p[0]]): left to its lowest ($lo)"; Steps = "focus $($p[0]); step right; until left 160 $(& $at $lo)"; Focus = $p[0]; Short = $true }
+        if ($how -eq 'round') { $cases += @{ Name = "$($labels[$p[0]]): one more left goes round to its highest ($hi)"; Steps = 'step left'; LogRx = "(?m)$(& $at $hi)"; Focus = $p[0]; Short = $true } }
+        else { $cases += @{ Name = "$($labels[$p[0]]): one more left changes nothing (it stays at $lo)"; Steps = 'step left'; NoLogRx = $p[1]; Focus = $p[0]; Short = $true } }
+        $cases += @{ Name = "$($labels[$p[0]]): right to its highest ($hi)"; Steps = "step left; until right 160 $(& $at $hi)"; Focus = $p[0]; Short = $true }
+        if ($how -eq 'round') { $cases += @{ Name = "$($labels[$p[0]]): one more right goes round to its lowest ($lo)"; Steps = 'step right'; LogRx = "(?m)$(& $at $lo)"; Focus = $p[0]; Short = $true } }
+        else { $cases += @{ Name = "$($labels[$p[0]]): one more right changes nothing (it stays at $hi)"; Steps = 'step right'; NoLogRx = $p[1]; Focus = $p[0]; Short = $true } }
+    }
+    if ($s.Pages) {
+        $cases += @{ Name = 'right turns to the next page'; Steps = 'wait 1000; step right'; LogRx = $s.Pages; Short = $true }   # (as above: 2026-12-17, DESIGN)
+        $cases += @{ Name = 'left turns back'; Steps = 'step left'; LogRx = $s.Pages; Short = $true }
+    }
+    if ($s.Parent) {
+        $cases += @{ Name = "B closes it ($($s.From) on $($s.Parent) highlighted again)"; Steps = "goto $($s.Parent)"; Focus = $s.From; Short = $true }
+        $cases += @{ Name = 'A opens it again'; Steps = "goto $($s.Name)"; Focus = $(if ($s.Arrive -notlike 'rx:*') { $s.Arrive }) }
+    }
+    @{
+        Input = 'Pad'; Name = "pad: $($s.Name)"; New = $true; ShortOpen = $true
+        Enter = "goto $($s.Name)"; EnterFocus = $(if ($s.Arrive -notlike 'rx:*') { $s.Arrive })
+        Cases = $cases
+    }
+}
+
+# --- the player's paths, by pad: a real save, delete and load (in the copy's own save folder, never the player's) ---
+# A save into slot 2 must make GAMEDAT0001 in the copy's save folder, deleting slot 2 must take it away again, and loading
+# slot 1 must read the save (the game mounts it) and say so. (The questions: OK 0001, CANCEL 0002; after a save or a delete a
+# notice with OK 0001 is up, and A on it goes back to the list.)
+@{
+    Input = 'Pad'; Name = 'pad: player paths: save, delete, load'; New = $true
+    Enter = 'goto SAVE GAME'; EnterFocus = '23F0'
+    Cases = @(
+        @{ Short = $true; Name = 'SAVE GAME: slot 2 asks to save there'; Steps = 'step down; until up 40 state: list 23F0 row 0\s*$; step down=rx:list.23F0.row.1; step a=0001'; Focus = '0001' }
+        @{ Short = $true; Name = 'SAVE GAME: OK saves into slot 2 (GAMEDAT0001 is written)'; Steps = 'step a'; Exists = 'GAMEDAT0001'; Focus = '0001' }
+        @{ Short = $true; Name = 'SAVE GAME: the notice afterwards closes with A'; Steps = 'step a=23F0; wait 1500'; Focus = '23F0' }
+        @{ Short = $true; Name = 'DELETE GAME: slot 2 asks to delete it'; Steps = 'goto DELETE GAME; step down; until up 40 state: list 23F0 row 0\s*$; step down=rx:list.23F0.row.1; step a=0001'; Focus = '0001' }
+        @{ Short = $true; Name = 'DELETE GAME: OK deletes slot 2 (GAMEDAT0001 is gone)'; Steps = 'step a'; Missing = 'GAMEDAT0001'; Focus = '0001' }
+        @{ Short = $true; Name = 'DELETE GAME: the notice afterwards closes with A'; Steps = 'step a=23F0; wait 1500'; Focus = '23F0' }
+        @{ Short = $true; Name = 'LOAD GAME: slot 1 asks to load it'; Steps = 'goto LOAD GAME; step down; until up 40 state: list 23F0 row 0\s*$; step a=0001'; Focus = '0001' }
+        @{ Short = $true; Name = 'LOAD GAME: OK loads it (the save is read, then a notice)'; Steps = 'step a'; LogRx = 'Registered symbolic link: con:'; Focus = '0001' }
+        @{ Short = $true; Name = 'LOAD GAME: the notice closes with A, and the game goes on'; Steps = 'step a=rx:focus.(2329|23F0|02BC); wait 1500'; NotFocus = '0001' }
+    )
+}
+
+# --- an option kept after a restart, by pad ---
+# PERFORMANCE OVERLAY set to FPS and kept with OK (the port's page saves it), the game closed and started again (a planned
+# restart, on the same copy of the save), and PERFORMANCE OVERLAY still FPS there: left turns it OFF.
+@{
+    Input = 'Pad'; Name = 'pad: player paths: an option kept after a restart'; New = $true
+    Enter = 'goto VIDEO OPTIONS'; EnterFocus = '2410'
+    Cases = @(
+        @{ Short = $true; Name = 'PERFORMANCE OVERLAY set to FPS'; Steps = "focus 241A; until right 8 state: page '[^']+' row 10 value FPS\s*$"; Focus = '241A' }
+        @{ Short = $true; Name = 'OK keeps it'; Steps = 'focus 2430; step a; wait 1500'; LogRx = 'settings kept and saved' }
+        @{ Short = $true; Name = 'the game is closed and started again (a planned restart)'; Steps = 'restart'; Focus = '02BC' }
+        @{ Short = $true; Name = 'after the restart PERFORMANCE OVERLAY is still FPS (left turns it OFF)'; Steps = "goto VIDEO OPTIONS; focus 241A; step left"; LogRx = "(?m)state: page '[^']+' row 10 value OFF\s*$" }
+    )
+}
+
+# --- a part changed, by pad ---
+# ASSEMBLE opens with its part list on the part the AC has (on the test save, ...BF: row 62 of R ARM UNIT's list, "grid 0000 selected
+# 0,62"); down and A take the next part, B leaves (no question: the change is kept), and ASSEMBLE opened again is on the new part, a
+# row further down. ACSIS takes no press for a moment after it comes back (2026-12-17: an A right away did nothing), so A waits.
+@{
+    Input = 'Pad'; Name = 'pad: player paths: a part changed'; New = $true
+    Enter = 'goto ASSEMBLE'
+    Cases = @(
+        @{ Short = $true; Name = 'ASSEMBLE opens on the part the AC has'; Steps = 'wait 1500; step b=0384; at ACSIS; wait 1500; step a; wait 2500'; LogRx = '(?m)grid 0000 selected 0,62\s*$' }
+        @{ Short = $true; Name = 'down and A take the next part'; Steps = 'step down=rx:grid.0000.selected.0,63; step a; wait 2000' }
+        @{ Short = $true; Name = 'B leaves ASSEMBLE (no question)'; Steps = 'step b=0384; at ACSIS'; Focus = '0384' }
+        @{ Short = $true; Name = 'ASSEMBLE opened again is on the new part'; Steps = 'wait 1500; step a; wait 2500'; LogRx = '(?m)grid 0000 selected 0,63\s*$'; NoLogRx = '(?m)grid 0000 selected 0,62\s*$' }
+    )
+    Leave = 'step b=0384; at ACSIS'; LeaveFocus = '0384'   # (back on ACSIS, so the next group knows where the game is)
+}
+
+# --- a mission started, by pad (last: the game is left in the mission) ---
+# The first mission: A on it plays its briefing (a movie), A on the briefing's last screen starts the mission ("picture:
+# gameplay"), and START asks whether to leave it, with CANCEL first; CANCEL goes on with the mission.
+@{
+    Input = 'Pad'; Name = 'pad: player paths: a mission started'; New = $true
+    Enter = 'goto MISSION; focus 02BC'; EnterFocus = '02BC'   # (goto MISSION from ACSIS or SYSTEM leaves that row highlighted: the missions are left of it)
+    Cases = @(
+        @{ Short = $true; Name = 'A on the first mission plays its briefing'; Steps = 'focus 02BC; step a'; LogRx = 'movie open: .*brf_' }
+        @{ Short = $true; Name = 'A skips the briefing, and A on its last screen starts the mission'; Steps = 'step a; waitlog focus 0001; wait 2500; step a; waitlog picture: gameplay'; LogRx = 'picture: gameplay' }
+        @{ Short = $true; Name = 'START asks to leave the mission (CANCEL first)'; Steps = 'wait 3000; step start=0002'; Focus = '0002' }
+        @{ Short = $true; Name = 'CANCEL goes on with the mission'; Steps = 'step a; wait 1500'; NotFocus = '0002' }
+    )
+}
