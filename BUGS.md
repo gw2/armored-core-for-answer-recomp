@@ -2,15 +2,18 @@
 
 Each one says when it was found, what was run, and what was seen. Fixed ones are removed and named in acfa/CHANGELOG.md.
 
-## SHOP > SELL: RB, then LB, crashes the game (pad only)
+## SHOP > SELL: RB, then LB, crashed the game once (pad only); not seen again
 
 - Found 2026-12-15 by the pad crawler (`tools\fa_goto.ps1 -Crawl`): one test copy with its own virtual pad, on a copy of the test
   save, through the real menus (ACSIS > SHOP > SELL), no mouse or keyboard.
-- In SELL, RB moved the selection ("state: grid 0000 selected 5,0"); the next press, LB, crashed the game. Just before, the log has
-  `game:\model\garage\parts\hand\hr0091\...` not found (hr0091_ik.xml, hr0091_obj.xml, hr0091.anc): a hand part's model that is not in
-  the game files. The crash: "Unhandled guest access violation: read of guest 0x01E10083", in sub_82736DB0 +0x1B0, called from
-  sub_8291CAE0 (log of that run kept on the test PC as work\fa_crash_shop_sell_2026-12-15.log). Not looked into yet; not tried with the mouse.
-
+- In SELL, RB moved the selection ("state: grid 0000 selected 5,0", the hand part hr0091 shown); about 6 s later, after LB, the game
+  crashed: "Unhandled guest access violation: read of guest 0x01E10083", in sub_82736DB0 +0x1B0, called from sub_8291CAE0 (log of
+  that run kept on the test PC as work\fa_crash_shop_sell_2026-12-15.log). hr0091's model is NOT missing: it is in
+  bind\model\garage\parts_hand.bnd (the "not found" lines are the loose-file probe every part gets).
+- 2026-12-18, the build of that day: not reproduced in 12 tries. 10 on the very save the crawler used (kept on the test PC in
+  %USERPROFILE%\acfa_test_goto\B13EBABEBABEBABE): SELL, RB, then LB after 0, 0.1, 0.3, 0.6, 1, 1.5, 2.5 and 4 s, and RB/LB
+  again; 2 on the current test save. hr0091 was shown each time; no crash.
+- Watched from now on: the menu suite's pad group "pad: SHOP > SELL, RB and LB through every page" (tests\fa_menu_cases.ps1).
 ## Server: a pilot's page by name shows only one of two pilots with the same name
 
 - Found 2026-12-15 (see BUGS.md of the Armored Core 4 repository, where the server is). For Answer's leaderboard (`game=acfa`) has
