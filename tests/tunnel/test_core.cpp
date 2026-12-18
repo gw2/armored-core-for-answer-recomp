@@ -607,6 +607,40 @@ void LostSearch() {
   CHECK(SearchesAt(host) == 0);
 }
 
+// The game opens a connection with one datagram and gives up after 2 s: it never sends it again. One lost on the way, and a join failed.
+// The first datagram of a new connection is sent again until the other side answers on it, and no more once it has.
+void FirstDatagramAgain() {
+  Net net;
+  Copy host(net, kHostAt, true), a(net, kAt1, false);
+  Connect(net, a);
+  a->Join(host->address());
+  Packet p;
+  while (host->Receive(6001, &p)) {}
+  bool drop = true;  // (the connection's first datagram, the first from the player after it is sent)
+  net.middle = [&](Datagram& d) {
+    if (drop && d.from == kAt1) {
+      drop = false;
+      return false;
+    }
+    return true;
+  };
+  Say(net, a, host->address(), "open");
+  net.Run(1000);
+  CHECK(!drop && Says(host, 6001, "open", a->address()));
+  net.middle = nullptr;
+  Say(net, host, a->address(), "opened");  // (the answer)
+  net.Deliver();
+  CHECK(Says(a, 6001, "opened", host->address()));
+  while (host->Receive(6001, &p)) {}
+  net.Run(3000);
+  CHECK(!Says(host, 6001, "open", a->address()));
+  Say(net, a, host->address(), "more");  // (a connection that is going: nothing of it is sent again)
+  net.Deliver();
+  CHECK(Says(host, 6001, "more", a->address()));
+  net.Run(3000);
+  CHECK(!Says(host, 6001, "more", a->address()));
+}
+
 int main() {
   const struct {
     const char* name;
@@ -615,7 +649,8 @@ int main() {
                {"strangers", Strangers}, {"another player's game", AnotherPlayersGame}, {"limits", Limits}, {"other kinds", OtherKinds},
                {"roaming", Roaming}, {"noise", Noise}, {"crypto", Crypto}, {"nothing to read", NothingToRead},
                {"tampering", Tampering}, {"forgery", Forgery}, {"man in the middle", ManInTheMiddle}, {"bad shares", BadShares},
-               {"a lost search is sent again", LostSearch}};
+               {"a lost search is sent again", LostSearch},
+               {"a connection's first datagram is sent again", FirstDatagramAgain}};
   for (const auto& t : tests) {
     const int before = g_failed;
     t.run();

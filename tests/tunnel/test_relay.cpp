@@ -410,6 +410,20 @@ void TestIds() {
 
 }  // namespace
 
+void TestLaterClock() {
+  std::printf("a send that read the clock a moment later than the tick after it: the channel stays\n");
+  // (the tunnel's sends read the clock themselves, inside work that began with an earlier reading: 2026-12-17, the match's channel
+  // through the server looked unused for ages and was dropped at random)
+  Match m(Router::kBlocked, Router::kBlocked);
+  m.Run(1500);
+  CHECK(m.host.core->sessions() == 1 && m.player.core->sessions() == 1 && m.Talks());
+  const uint8_t junk[3] = {1, 2, 3};
+  m.player.paths->Send(m.room, junk, sizeof junk, m.net.now + 5);
+  m.player.paths->Tick(m.net.now);
+  m.net.Deliver();
+  CHECK(m.Talks());
+}
+
 int main() {
   TestIds();
   TestRouters();
@@ -420,6 +434,7 @@ int main() {
   TestStrangers();
   TestServerCannotRead();
   TestWrongKey();
+  TestLaterClock();
   // (one result line for the whole program, as tools\\run_tests.ps1 counts it: test_core gives one per case)
   if (g_failed) std::printf("FAILED: the relay's cases, %d checks failed\n", g_failed); else std::printf("ok    : the relay's cases\n");
   return g_failed ? 1 : 0;

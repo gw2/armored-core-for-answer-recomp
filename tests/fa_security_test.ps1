@@ -79,6 +79,8 @@ try {
     }
 } catch { Check 'the test ran' $false "$_" }
 if ($proxy -and -not $proxy.HasExited) { Stop-Process -Id $proxy.Id -Force -ErrorAction SilentlyContinue }
+# (both copies' logs kept with the result: the next test's copies write over acfa\run.log and b.log)
+Copy-Item -LiteralPath $logA "$root\work\fa_security_${Kind}_A.log" -Force -ErrorAction SilentlyContinue; Copy-Item -LiteralPath $logB "$root\work\fa_security_${Kind}_B.log" -Force -ErrorAction SilentlyContinue
 $res + "$($res.Count) checks, $fails failed" | Set-Content $out
 "$($res.Count) checks, $fails failed"
 . "$root\tools\fa_nav.ps1"; Nav-Stop; Nav-PadsStop   # (the two test copies, each started with its own pad, and their pads)

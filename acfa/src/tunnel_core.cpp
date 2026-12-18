@@ -361,6 +361,14 @@ void Core::OnData(Session& from, const uint8_t* p, size_t size, uint64_t now) {
   if (hosting_ ? source != from.address : source == address_ || !IsAddress(source)) return;
   if (!hosting_ && source != from.address && ByAddress(source) != sessions_.end()) return;  // another host's address
   if (!hosting_) from.data_heard = now;  // (an answer: its search is not sent to it again)
+  if (to != kBroadcast) {  // (an answer on a connection: its first datagram is not sent again)
+    const uint32_t key = uint32_t(to_port) << 16 | from_port;
+    if (from.conns.contains(key) || from.conns.size() < kMostConns) {
+      Session::Conn& c = from.conns[key];
+      c.heard = now;
+      c.first.clear();
+    }
+  }
   if (to == kBroadcast) {
     if (hosting_) {  // a search
       if (((p[kBody] & kPartnerFlag) != 0) != partner_) return;  // for a room of the other kind
@@ -453,38 +461,48 @@ void Core::Arrived(const uint8_t* p, size_t size, const Endpoint& at, uint64_t n
 }
 
 void Core::Tick(uint64_t now) {
-  if (refused_ != refused_told_ && now - refused_at_ >= 10000) {
+  if (refused_ != refused_told_ && Since(now, refused_at_) >= 10000) {
     log_(std::to_string(refused_ - refused_told_) + " sealed datagrams refused (changed on the way, sent again, or without the keys), " +
          std::to_string(refused_) + " in all");
     refused_told_ = refused_;
     refused_at_ = now;
   }
   for (auto it = sessions_.begin(); it != sessions_.end();) {
-    if (now - it->second.heard > kQuietMs) {
+    if (Since(now, it->second.heard) > kQuietMs) {
       log_(AddressText(it->second.address) + " is no longer heard from");
       it = sessions_.erase(it);
       continue;
     }
-    if (now - it->second.told > kAliveMs) {
+    if (Since(now, it->second.told) > kAliveMs) {
       std::vector<uint8_t> d = Start(kAlive);
       d.resize(kBody);
       Tell(it->first, it->second, std::move(d), now);
     }
-    if (now - it->second.told_names > kAliveMs) TellNames(it->first, it->second, now);  // (a lost one is made good)
+    if (Since(now, it->second.told_names) > kAliveMs) TellNames(it->first, it->second, now);  // (a lost one is made good)
+    for (auto& [key, c] : it->second.conns) {  // (a connection's first datagram, unanswered: see kFirstAgainMs)
+      if (c.first.empty()) continue;
+      if (Since(now, c.first_at) > kFirstAgainForMs) {
+        c.first.clear();
+        continue;
+      }
+      if (Since(now, c.again_at) < kFirstAgainMs) continue;
+      c.again_at = now;
+      Tell(it->first, it->second, c.first, now);
+    }
     ++it;
   }
   // (a player's: the latest search again, to the hosts that have not answered it; see kSearchAgainMs)
-  if (!hosting_ && !search_.empty() && now - search_at_ < kSearchAgainForMs && now - search_again_ >= kSearchAgainMs) {
+  if (!hosting_ && !search_.empty() && Since(now, search_at_) < kSearchAgainForMs && Since(now, search_again_) >= kSearchAgainMs) {
     search_again_ = now;
     for (auto& [secret, s] : sessions_)
       if (s.data_heard < search_at_ && std::find(hosts_.begin(), hosts_.end(), s.at) != hosts_.end()) Tell(secret, s, search_, now);
   }
   for (auto it = calls_.begin(); it != calls_.end();) {
-    if (now - it->second.wanted > kSearchMs) {
+    if (Since(now, it->second.wanted) > kSearchMs) {
       it = calls_.erase(it);
       continue;
     }
-    if (now - it->second.tried >= kRetryMs) {
+    if (Since(now, it->second.tried) >= kRetryMs) {
       // (a cookie goes stale: after a while without an answer, start over)
       if (it->second.challenged && now / kCookieMs != (now - kRetryMs) / kCookieMs) it->second.challenged = false;
       Try(it->first, it->second, now);
@@ -567,7 +585,17 @@ void Core::SendData(uint16_t from_port, uint32_t to, uint16_t to_port, const uin
   }
   auto it = ByAddress(to);
   if (it == sessions_.end() && !hosting_) it = std::find_if(sessions_.begin(), sessions_.end(), [this](const auto& s) { return s.second.at == hub_; });
-  if (it != sessions_.end()) Tell(it->first, it->second, std::move(d), now);
+  if (it == sessions_.end()) return;
+  Session& s = it->second;
+  const uint32_t key = uint32_t(from_port) << 16 | to_port;
+  if (!s.conns.contains(key) && s.conns.size() >= kMostConns) s.conns.erase(s.conns.begin());
+  Session::Conn& c = s.conns[key];
+  if (Since(now, std::max(c.heard, c.sent)) > kConnQuietMs || (c.heard == 0 && c.sent == 0)) {  // (a new connection: see kFirstAgainMs)
+    c.first = d;
+    c.first_at = c.again_at = now;
+  }
+  c.sent = now;
+  Tell(it->first, s, std::move(d), now);
 }
 
 bool Core::Receive(uint16_t port, Packet* out) {
