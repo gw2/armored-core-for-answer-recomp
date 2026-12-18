@@ -621,6 +621,7 @@ $leftArrow = 476; $rightArrow = 1058
     }
     @{
         Input = 'Mouse'; Name = 'SAVE GAME'
+        Fresh = $true   # (starts from the fresh test data: the copy is started again first, see tools\fa_menu_suite.ps1)
         Enter = "$toSystem; click 250,133 4000"; EnterFocus = '23F0'
         Leave = 'hover 1240,400 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(
@@ -631,6 +632,7 @@ $leftArrow = 476; $rightArrow = 1058
     }
     @{
         Input = 'Mouse'; Name = 'DELETE GAME'
+        Fresh = $true   # (starts from the fresh test data: the copy is started again first, see tools\fa_menu_suite.ps1)
         Enter = "$toSystem; click 250,227 4000"; EnterFocus = '23F0'
         Leave = 'hover 1240,400 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(
@@ -640,6 +642,7 @@ $leftArrow = 476; $rightArrow = 1058
     }
     @{
         Input = 'Mouse'; Name = 'LOAD GAME (from the System menu)'
+        Fresh = $true   # (starts from the fresh test data: the copy is started again first, see tools\fa_menu_suite.ps1)
         Enter = "$toSystem; click 250,180 4000"; EnterFocus = '23F0'
         Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
         Cases = @(
@@ -746,6 +749,7 @@ foreach ($s in $map) {
 # notice with OK 0001 is up, and A on it goes back to the list.)
 @{
     Input = 'Pad'; Name = 'pad: player paths: save, delete, load'; New = $true
+    Fresh = $true   # (starts from the fresh test data: the copy is started again first, see tools\fa_menu_suite.ps1)
     Enter = 'goto SAVE GAME'; EnterFocus = '23F0'
     Cases = @(
         @{ Short = $true; Name = 'SAVE GAME: slot 2 asks to save there'; Steps = 'step down; until up 40 state: list 23F0 row 0\s*$; step down=rx:list.23F0.row.1; step a=0001'; Focus = '0001' }
@@ -765,6 +769,7 @@ foreach ($s in $map) {
 # restart, on the same copy of the save), and PERFORMANCE OVERLAY still FPS there: left turns it OFF.
 @{
     Input = 'Pad'; Name = 'pad: player paths: an option kept after a restart'; New = $true
+    Fresh = $true   # (starts from the fresh test data: the copy is started again first, see tools\fa_menu_suite.ps1)
     Enter = 'goto VIDEO OPTIONS'; EnterFocus = '2410'
     Cases = @(
         @{ Short = $true; Name = 'PERFORMANCE OVERLAY set to FPS'; Steps = "focus 241A; until right 8 state: page '[^']+' row 10 value FPS\s*$"; Focus = '241A' }
@@ -780,6 +785,7 @@ foreach ($s in $map) {
 # row further down. ACSIS takes no press for a moment after it comes back (2026-12-17: an A right away did nothing), so A waits.
 @{
     Input = 'Pad'; Name = 'pad: player paths: a part changed'; New = $true
+    Fresh = $true   # (starts from the fresh test data: the copy is started again first, see tools\fa_menu_suite.ps1)
     Enter = 'goto ASSEMBLE'
     Cases = @(
         @{ Short = $true; Name = 'ASSEMBLE opens on the part the AC has'; Steps = 'wait 1500; step b=0384; at ACSIS; wait 1500; step a; wait 2500'; LogRx = '(?m)grid 0000 selected 0,62\s*$' }
@@ -788,6 +794,44 @@ foreach ($s in $map) {
         @{ Short = $true; Name = 'ASSEMBLE opened again is on the new part'; Steps = 'wait 1500; step a; wait 2500'; LogRx = '(?m)grid 0000 selected 0,63\s*$'; NoLogRx = '(?m)grid 0000 selected 0,62\s*$' }
     )
     Leave = 'step b=0384; at ACSIS'; LeaveFocus = '0384'   # (back on ACSIS, so the next group knows where the game is)
+}
+
+# --- the title menu and the ONLINE forms, by pad (leaves the mission menu: the game is started again afterwards) ---
+# SYSTEM > QUIT TO TITLE (OK), START at PRESS START, MULTIPLAYER (NO to loading), ONLINE, PLAYER MATCH, then CREATE MATCH's host form
+# and CUSTOM MATCH's connect form. The forms, their keyboard and numpad are the port's own overlay (acfa\src\acfa_keyboard.cpp): read
+# from its "overlay: ..." line (acfa_log_state) and moved in with the pad as a player does (padovl, padkey), as in Armored Core 4's suite.
+# Buttons: 01F4 NEW GAME, 01F5 LOAD GAME, 01F6 MULTIPLAYER; MULTI 1B58 ONLINE; ONLINE 1B6C, 1B6D PLAYER MATCH; its page 1B7A QUICK MATCH,
+# 1B76 CUSTOM MATCH, 1B77 CREATE MATCH.
+@{
+    Input = 'Pad'; Name = 'pad: title menu and the ONLINE forms (leaves the mission menu: the game is started again afterwards)'; New = $true
+    Enter = 'goto SYSTEM'
+    Cases = @(
+        @{ Name = 'QUIT TO TITLE asks'; Steps = 'focus 232E; step a=0002'; Focus = '0002' }
+        @{ Name = 'OK goes to the title, START at PRESS START brings up its menu'; Steps = 'step left=0001; pad:space,wait:9; pad:enter,wait:3'; Focus = '01F4' }
+        @{ Name = 'down to MULTIPLAYER'; Steps = 'step down=01F5; step down=01F6'; Focus = '01F6' }
+        @{ Name = 'MULTIPLAYER asks whether to load the game'; Steps = 'step a=0006'; Focus = '0006' }
+        @{ Name = 'NO goes to MULTI'; Steps = 'step right=0007; step a=1B58'; Focus = '1B58' }
+        @{ Name = 'ONLINE'; Steps = 'step a=1B6C'; LogRx = 'online: on'; Focus = '1B6C' }
+        @{ Name = 'PLAYER MATCH lists QUICK / CUSTOM / CREATE MATCH'; Steps = 'step down=1B6D; step a=1B7A'; Focus = '1B7A' }
+        @{ Name = 'CREATE MATCH brings up the host form'; Steps = 'step down=1B76; step down=1B77; pad:space,wait:3.5'; LogRx = "overlay: host form, row \d col \d, server '[^']*', port \d+" }
+        @{ Name = 'host form: A on SERVER opens the keyboard'; Steps = 'padovl:w,row 0 ; pad:space,wait:2'; LogRx = 'overlay: host form, editing SERVER on the keyboard' }
+        @{ Name = 'keyboard: B closes it and leaves the host form as it was'; Steps = 'pad:backspace,wait:1.8'; LogRx = 'overlay: host form, row 0 col 0' }
+        @{ Name = 'host form: A on PORT opens the numpad'; Steps = 'padovl:s,row 1 ; pad:space,wait:2'; LogRx = "overlay: host form, editing PORT on the numpad, key \S+, text '\d+'" }
+        @{ Name = 'numpad: DELETE four times empties the port'; Steps = 'padkey:DELETE; pad:space,wait:0.4,space,wait:0.4,space,wait:0.4,space,wait:0.8'; LogRx = "editing PORT on the numpad, key DELETE, text ''" }
+        @{ Name = 'numpad: the keys 5, 0, 0, 3 type the port back'; Steps = 'padkey:5; pad:space,wait:0.4; padkey:0; pad:space,wait:0.4,space,wait:0.4; padkey:3; pad:space,wait:0.8'; LogRx = "editing PORT on the numpad, key 3, text '5003'" }
+        @{ Name = 'numpad: OK keeps the port and shows it on the form'; Steps = 'padkey:OK; pad:space,wait:2'; LogRx = "overlay: host form, row \d col \d, server '[^']*', port 5003" }
+        @{ Name = 'host form: PORT, DELETE and CANCEL leave the port as it was'; Steps = 'padovl:s,row 1 ; pad:space,wait:1.5; padkey:DELETE; pad:space,wait:0.4; padkey:CANCEL; pad:space,wait:1.5'; LogRx = @("key DELETE, text '500'", "overlay: host form, row 1 col 0, server '[^']*', port 5003") }
+        @{ Name = 'host form: CANCEL closes it'; Steps = 'padovl:s,row 2 ; padovl:d,col 1; pad:space,wait:1.8'; LogRx = 'overlay: closed \(cancelled\)' }
+        @{ Name = 'CUSTOM MATCH brings up the connect form'; Steps = 'step up=1B76; pad:space,wait:3.5'; LogRx = "overlay: connect form, row \d col \d, server '[^']*', port \d+" }
+        @{ Name = 'connect form: A on SERVER opens the keyboard'; Steps = 'padovl:w,row 0 ; pad:space,wait:2'; LogRx = 'overlay: connect form, editing SERVER on the keyboard' }
+        @{ Name = 'keyboard: a key types into the entry'; Steps = 'padkey:a; pad:space,wait:1'; LogRx = "editing SERVER on the keyboard, key a, text '[^']*a'" }
+        @{ Name = 'keyboard: DELETE removes it again'; Steps = 'padkey:DELETE; pad:space,wait:1'; LogRx = "editing SERVER on the keyboard, key DELETE, text '([^']*[^a'])?'" }
+        @{ Name = 'keyboard: B closes it and leaves the form as it was'; Steps = 'pad:backspace,wait:1.8'; LogRx = 'overlay: connect form, row 0 col 0' }
+        # (the form starts with the server it was last given: it is emptied first, on the keys, as a player would)
+        @{ Name = 'connect form: CONNECT with no server does not leave the form'; Steps = ('padovl:w,row 0 ; pad:space,wait:1.5; padkey:DELETE; pad:' + ((1..24 | ForEach-Object { 'space,wait:0.2' }) -join ',') + '; padkey:OK; pad:space,wait:1.5; padovl:s,row 1 ; padovl:a,col 0; pad:space,wait:2.5'); LogRx = "overlay: connect form, row 1 col 0, server '', port \d+, error '.+'" }
+        @{ Name = 'connect form: CANCEL closes it'; Steps = 'padovl:d,col 1; pad:space,wait:1.8'; LogRx = 'overlay: closed \(cancelled\)' }
+    )
+    Leave = 'restart'; LeaveFocus = '02BC'
 }
 
 # --- a mission started, by pad (last: the game is left in the mission) ---

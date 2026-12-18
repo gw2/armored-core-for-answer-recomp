@@ -35,6 +35,7 @@
 REXCVAR_DEFINE_BOOL(acfa_game_keyboard, true, "ACFA",
                     "Use the game-style on-screen keyboard (controller, mouse, PC keyboard) for names; false: the SDK's small text box");
 REXCVAR_DECLARE(bool, acfa_log_users);
+REXCVAR_DECLARE(bool, acfa_log_state);  // (the menu test suite: the overlay's state, see LogOverlayState)
 REXCVAR_DECLARE(bool, acfa_keyboard_only);  // INPUT DEVICE: KEYBOARD (pads ignored): no on-screen keys, the PC keyboard types
 
 namespace {
@@ -168,6 +169,7 @@ struct Session {
 std::mutex g_mutex;
 std::condition_variable g_cv;
 Session g_session;
+std::string g_overlay_state;  // (the last "overlay:" line for the menu test suite: LogOverlayState)
 std::deque<int> g_pad_events;       // from the game's pad read
 std::atomic<bool> g_active{false};  // (readable without the lock)
 std::atomic<bool> g_created{false};
@@ -344,6 +346,32 @@ void Complete(Session s) {
   if (connect_cb) connect_cb(s.accepted, s.conn);
   if (list_cb) list_cb(s.list_pick);
   if (REXCVAR_GET(acfa_log_users)) REXLOG_INFO("[acfa] keyboard: closed ({}, {} chars)", s.accepted ? "accepted" : "cancelled", s.text.size());
+  if (REXCVAR_GET(acfa_log_state)) { REXLOG_INFO("[acfa] overlay: closed ({})", s.accepted ? "accepted" : "cancelled"); g_overlay_state = "closed"; }
+}
+
+// For the menu test suite (acfa_log_state): the overlay's state, one line whenever it changes, so a test reads the forms, the on-screen keys
+// and the lists from the log, never from the screen: "overlay: <what> ..." (the connect / host form: its view, the selected row and
+// column, the field being edited and the values; the keys: the key selected and the text so far; a list: the row and button).
+// Nothing is logged for players (the setting is off). The same lines as Armored Core 4's (ac4_keyboard.cpp).
+void LogOverlayState(const Session& ses) {
+  if (!REXCVAR_GET(acfa_log_state)) return;
+  std::string st;
+  const std::vector<Key>& keys = (ses.callback || ses.is_connect) ? (ses.numeric ? g_keys_num : g_keys_ip) : g_keys;
+  const std::string key = ses.selected >= 0 && ses.selected < int(keys.size()) && keys[ses.selected].label ? keys[ses.selected].label : "-";
+  if (!ses.active) st = "closed";
+  else if (ses.is_connect && ses.view == 0)
+    st = fmt::format("{} form, row {} col {}, server '{}', port {}, error '{}'", ses.conn_host ? "host" : "connect", ses.row, ses.col, ses.conn.server,
+                     ses.conn.port, ses.conn.error);
+  else if (ses.is_connect)
+    st = fmt::format("{} form, editing {} on the {}, key {}, text '{}'", ses.conn_host ? "host" : "connect", ses.edit_field == 2 ? "PORT" : "SERVER",
+                     ses.numeric ? "numpad" : "keyboard", key, Narrow8(ses.text));
+  else if (ses.is_list || ses.is_board || ses.is_pilot || ses.is_trust)
+    st = fmt::format("{}, row {}, button {}", ses.is_trust ? "trust question" : ses.is_pilot ? "pilot page" : ses.is_board ? "leaderboard" : "match list",
+                     ses.list_sel, ses.list_button);
+  else
+    st = fmt::format("keyboard, key {}, text '{}'", key, Narrow8(ses.text));
+  if (st != g_overlay_state) REXLOG_INFO("[acfa] overlay: {}", st);
+  g_overlay_state = st;
 }
 
 class KeyboardOverlay : public rex::ui::ImGuiDialog {
@@ -373,6 +401,7 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
     // ---- input ----
     std::lock_guard<std::mutex> lock(g_mutex);
     Session& ses = g_session;
+    LogOverlayState(ses);
     // The keys on show: the name keyboard, or for an address request the numpad / the full keyboard with a switch key between them.
     auto layout = [&]() -> const std::vector<Key>& { return (ses.callback || ses.is_connect) ? (ses.numeric ? g_keys_num : g_keys_ip) : g_keys; };
     const bool form = ses.is_connect && ses.view == 0;  // the connect form (not an edit with the keyboard)

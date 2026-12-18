@@ -116,7 +116,10 @@ if ($fa) {
     $nFull = @($pad | ForEach-Object { $_.Cases }).Count; $nShort = @($short | ForEach-Object { $_.Cases }).Count
     "  For Answer pad cases: Short $nShort in $($short.Count) groups, Full $nFull in $($pad.Count) groups (and $(@($groups | Where-Object Input -ne 'Pad' | ForEach-Object { $_.Cases }).Count) mouse / keyboard cases, Full only)"
     Check 'the short suite is smaller than the full one, and not empty' ($nShort -gt 0 -and $nShort -lt $nFull)
-    Check 'every screen of the map has its group in the short suite (it opens there by goto)' ($short.Count -eq $pad.Count) "$($short.Count) of $($pad.Count)"
+    # (a group that leaves the mission menu, the title menu and the ONLINE forms, starts the game again afterwards: the full suite's only)
+    $leaves = @($pad | Where-Object { $_.Name -match 'leaves the mission menu' })
+    Check 'every screen of the map has its group in the short suite (it opens there by goto)' ($short.Count -eq ($pad.Count - $leaves.Count)) "$($short.Count) of $($pad.Count - $leaves.Count)"
+    Check 'the groups that leave the mission menu (title menu, ONLINE forms) are Full only' ($leaves.Count -ge 1 -and -not @($short | Where-Object { $_.Name -match 'leaves the mission menu' }).Count) "$($leaves.Count) such groups"
     $map = @(& "$root\tests\fa_menu_map.ps1")
     foreach ($m in $map) {
         $gf = $pad | Where-Object Name -eq "pad: $($m.Name)"; $gsh = $short | Where-Object Name -eq "pad: $($m.Name)"

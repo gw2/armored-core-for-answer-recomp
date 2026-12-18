@@ -108,6 +108,9 @@ function FocusOf($lines) {
     return ''
 }
 
+# The overlay's last state line (the ONLINE forms and the on-screen keys, acfa_keyboard.cpp: "overlay: ...").
+function Last-Overlay { $m = @(ReadLog | Where-Object { $_ -match '\[acfa\] overlay: ' }) | Select-Object -Last 1; if ($m) { return ($m -replace '^.*\[acfa\] overlay: ', '').TrimEnd() }; return '' }
+
 # Steps, separated by ';' (see the top of tests\fa_menu_cases.ps1 for each one). Every step is checked against
 # the group's input first (Test-StepInput): a step of another input is never run.
 function Run-Steps([string]$steps, [string]$kind) {
@@ -116,6 +119,33 @@ function Run-Steps([string]$steps, [string]$kind) {
         $bad = Test-StepInput $s $kind
         if ($bad) { throw $bad }
         if ($s -like 'pad:*') { Nav-Keys $s.Substring(4); Nav-PadDisconnect; continue }
+        # The port's own overlay (the ONLINE forms, the on-screen keys, the match list: acfa\src\acfa_keyboard.cpp) says its state for
+        # tests in an "overlay: ..." line (acfa_log_state). As in Armored Core 4's suite:
+        #   padovl:<key>,<regex>   the pad's <key> again and again until the overlay's line matches <regex> (how a player moves in a form)
+        #   padkey:<label>         an on-screen key reached with the pad: right along a row, down to the next, until the line says it is selected
+        if ($s -match '^padovl:(\w+),(.+)$') {
+            $k = $Matches[1]; $want = $Matches[2]
+            for ($i = 0; $i -lt 15 -and (Last-Overlay) -notmatch $want; $i++) {
+                $was = Last-Overlay; Nav-Keys $k | Out-Null
+                $e = (Get-Date).AddMilliseconds(1500); while ((Get-Date) -lt $e -and (Last-Overlay) -eq $was) { Start-Sleep -Milliseconds 30 }
+            }
+            Nav-PadDisconnect
+            if ((Last-Overlay) -notmatch $want) { throw "padovl:${k}: the overlay did not get to '$want' ($(Last-Overlay))" }
+            continue
+        }
+        if ($s -match '^padkey:(.+)$') {
+            $label = $Matches[1]; $want = "key $([regex]::Escape($label)),"
+            for ($r = 0; $r -lt 6 -and (Last-Overlay) -cnotmatch $want; $r++) {
+                for ($i = 0; $i -lt 12 -and (Last-Overlay) -cnotmatch $want; $i++) {
+                    $was = Last-Overlay; Nav-Keys 'd' | Out-Null
+                    $e = (Get-Date).AddMilliseconds(1500); while ((Get-Date) -lt $e -and (Last-Overlay) -eq $was) { Start-Sleep -Milliseconds 30 }
+                }
+                if ((Last-Overlay) -cnotmatch $want) { $was = Last-Overlay; Nav-Keys 's' | Out-Null; $e = (Get-Date).AddMilliseconds(1500); while ((Get-Date) -lt $e -and (Last-Overlay) -eq $was) { Start-Sleep -Milliseconds 30 } }
+            }
+            Nav-PadDisconnect
+            if ((Last-Overlay) -cnotmatch $want) { throw "padkey:${label}: not reached ($(Last-Overlay))" }
+            continue
+        }
         # "pause <id>": the pad's START until the highlight is <id> (a pause menu's first button). A press right
         # after a test field starts is not always taken, and a second one on an open menu would close it again.
         if ($s -like 'pause *') {
@@ -251,12 +281,32 @@ if ($padRun) {
     }
 }
 
+# A group marked Fresh (the save and part groups, whose checks are exact values the save holds) starts from the fresh test data: the
+# copy is started again on a new copy of the test save and booted to the mission menu, unless nothing has run since it was started, so
+# it never sees what an earlier group saved (with the queue, any group can come before it). As in Armored Core 4's suite.
+$script:sinceBoot = $false
+function Start-Fresh {
+    $copy = ([IO.Path]::GetFileName((Split-Path $script:FaLog -Parent)) -replace '^acfa_test_', '')
+    Fa-StopTests $copy
+    Fa-LaunchTest -Copy $copy -Pad ([int]$env:NAV_PAD) -Spot $(if ($Workers -eq 2 -and $Worker -eq 1) { 'A' } else { 'B' }) | Out-Null
+    $r = if ($padRun) { Fa-PadBoot } else { "$(& "$PSScriptRoot\fa_mouse_menu.ps1" -To menu -NoLaunch)"; . "$PSScriptRoot\fa_nav.ps1" }
+    $rtDir = if ($env:RUN_TESTS_DIR) { $env:RUN_TESTS_DIR } else { "$root\work\run_tests" }
+    if (Test-Path $rtDir) { Set-Content "$rtDir\shared_pid.txt" $env:NAV_PID }
+    $script:FaAt = 'MISSION'
+    return ("$r" -match 'at the mission menu')
+}
+
 for ($gi = 0; ; $gi++) {
     if ($script:queue) { $k = Next-Group; if ($k -lt 0) { break }; $g = $groups[$k] } else { if ($gi -ge $groups.Count) { break }; $g = $groups[$gi] }
     $gt = [Diagnostics.Stopwatch]::StartNew()
     $refused = Test-InputRule $g
     if ($refused) { Report $g.Name '(input rule)' $refused | Out-Null; continue }
     if (-not (Nav-Game)) { Report $g.Name '(group)' 'the game is not running'; break }
+    if ($g.Fresh -and $script:sinceBoot) {
+        "    (starting the game again on fresh test data for $($g.Name))"
+        if (-not (Start-Fresh)) { Report $g.Name '(enter)' 'the game did not start again on fresh test data'; break }
+    }
+    $script:sinceBoot = $true
     if ($g.Enter) {
         $why = ''
         try { Run-Steps $g.Enter $g.Input } catch { $why = "$_" }
