@@ -3,8 +3,9 @@
 # standard multiplayer tests.
 #   tools\fa_same_save_test.ps1 -Lan                       SYSTEM LINK over the test LAN adapter (tools\test_lan.ps1, AC4 repository)
 #   tools\fa_same_save_test.ps1 -Server acmp.duckdns.org   ONLINE through that matchmaking server; the leaderboard is read after
-# It waits for "match over" in both copies' logs (at most -MatchMinutes). Screenshots:
-# work\fa_same_end_<a|b>.png (and fa_mp2_a from the lobby). It ends with PASS or FAIL lines; look at the screenshots too.
+# It waits for both copies' results (at most -MatchMinutes) and judges them (tools\fa_match_check.ps1: one win and one loss, a draw
+# fails); ONLINE, the server must have counted the match. Screenshots, to look at only: work\fa_same_end_<a|b>.png. It ends with PASS
+# or FAIL lines.
 param([switch]$Lan, [string]$Server = '', [int]$MatchMinutes = 6)
 $root = Split-Path $PSScriptRoot -Parent
 if (-not $Lan -and -not $Server) { throw 'give -Lan or -Server' }
@@ -19,6 +20,9 @@ function Swap-Keys([string]$from, [string]$to) {
     }
 }
 if ($Server) { Swap-Keys 'same' 'named' }
+# (the two pilots' record on the server, both "Heero": one win and one loss more after the match)
+function Heero-Record { $h = @(Invoke-RestMethod -Uri "https://$Server/v1/leaderboard?limit=50&game=acfa" -TimeoutSec 15 | ForEach-Object { $_ } | Where-Object { $_.name -eq 'Heero' }); @{ Wins = [int]($h | Measure-Object wins -Sum).Sum; Losses = [int]($h | Measure-Object losses -Sum).Sum; Rows = $h } }
+$was = if ($Server) { try { Heero-Record } catch { $null } }
 $out = & powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\fa_mp2.ps1" @mp 2>&1
 $out | ForEach-Object { "  $_" }
 $fail = @()
@@ -29,25 +33,23 @@ $ids = Get-Content "$root\work\mp2_pids.txt"
 $logs = @("$root\acfa\run.log", "$env:USERPROFILE\acfa_prof_b\b.log")
 . "$PSScriptRoot\fa_nav.ps1"
 if (-not $fail) {
-    $deadline = (Get-Date).AddMinutes($MatchMinutes)
-    $done = $false
-    while (-not $done -and (Get-Date) -lt $deadline) {
-        Start-Sleep -Seconds 5
-        $done = @($logs | Where-Object { Select-String -Path $_ -Pattern 'match over' -Quiet -ErrorAction SilentlyContinue }).Count -eq 2
-    }
-    if (-not $done) { $fail += "no result on both copies within $MatchMinutes minutes" }
-    Start-Sleep -Seconds 8
+    . "$PSScriptRoot\fa_match_check.ps1"
+    $fail += @(Fa-MatchResult $logs[0] $logs[1] -Minutes $MatchMinutes -Pids ([int[]]$ids))
 }
 $env:NAV_PID = $ids[0]; Nav-Shot 'fa_same_end_a' | Out-Null
 $env:NAV_PID = $ids[1]; Nav-Shot 'fa_same_end_b' | Out-Null
 foreach ($l in $logs) { Select-String -Path $l -Pattern 'match over|online: result' -ErrorAction SilentlyContinue | Select-Object -Last 2 | ForEach-Object { "  $(Split-Path $l -Leaf): $($_.Line.Substring($_.Line.IndexOf('[acfa]')))" } }
 if ($Server) {
     try {
-        $board = Invoke-RestMethod -Uri "https://$Server/v1/leaderboard?limit=50&game=acfa" -TimeoutSec 15
-        $board | Where-Object { $_.name -eq 'Heero' } | ForEach-Object { "  leaderboard: rank $($_.rank) $($_.name) rating $($_.rating) wins $($_.wins) losses $($_.losses)" }
+        # (the server counts a match once both copies have reported it: up to 30 s)
+        $end = (Get-Date).AddSeconds(30)
+        do { $now = Heero-Record; $counted = $was -and $now.Wins -eq $was.Wins + 1 -and $now.Losses -eq $was.Losses + 1; if (-not $counted) { Start-Sleep -Seconds 2 } } while (-not $counted -and (Get-Date) -lt $end)
+        $now.Rows | ForEach-Object { "  leaderboard: rank $($_.rank) $($_.name) rating $($_.rating) wins $($_.wins) losses $($_.losses)" }
+        if (-not $was) { $fail += 'the leaderboard could not be read before the match' }
+        elseif (-not $fail -and -not $counted) { $fail += "the server did not count the match: wins $($was.Wins) -> $($now.Wins), losses $($was.Losses) -> $($now.Losses), one more of each expected" }
     } catch { $fail += "the leaderboard could not be read: $_" }
 }
 Stop-Process -Id $ids -Force -ErrorAction SilentlyContinue
 Nav-PadsStop   # (fa_mp2.ps1's pads, held for the match until now: let go, so they hold no controller slot after the test)
 if ($Server) { Start-Sleep -Seconds 1; Swap-Keys 'named' 'same' }
-if ($fail) { $fail | ForEach-Object { "FAIL: $_" } } else { 'PASS: both copies on the same save reached the lobby and played the match (check the end screenshots)' }
+if ($fail) { $fail | ForEach-Object { "FAIL: $_" } } else { "PASS: both copies on the same save reached the lobby and played the match to its end, with one winner$(if ($Server) { ', counted by the server' })" }

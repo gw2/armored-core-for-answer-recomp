@@ -30,8 +30,8 @@
 #                 exactly when); the output, the status window and results.txt say Short or Full and why
 #     -Short      the short menu suite, whatever the automatic pick above says (not with -Full)
 #     -Only <regex>   of the tests picked, only those whose name matches
-#     -Mouse, -Keyboard   the menu suite's mouse / keyboard groups too (off unless asked for: they move the real mouse,
-#                 press real keys)
+#     -Mouse, -Keyboard   the menu suite's mouse / keyboard groups too (off unless asked for). They use each copy's own mouse and
+#                 keyboard: the real ones are never moved or pressed
 #     -ServerName <name>  the matchmaking server for the online tests (default acmp.duckdns.org, over HTTPS)
 #     -ShowTotals each test's total, counted as a run counts it before it starts (tools\test_counts.ps1), and stop
 #     -List       what would run, and how, and stop          -NoWindow   no status window (the console only)
@@ -85,6 +85,8 @@ $bothInLobby = { param($code, $text)
     if ($text -notmatch 'A: in the lobby') { $why += 'A did not reach the lobby' }
     if ($text -notmatch 'B: in the lobby') { $why += 'B did not reach the lobby' }
     if ($text -notmatch 'both ready') { $why += 'the match was not started' }
+    # (and played: both copies in it, to MATCH RESULTS, with one winner)
+    if ($text -match '(?m)^MATCH BAD: (.*)$') { $why += $Matches[1].Trim() } elseif ($text -notmatch '(?m)^MATCH OK') { $why += 'the match has no result' }
     $why -join '; ' }
 $passLines = { param($code, $text) $f = @($text -split "`n" | Where-Object { $_ -match '^FAIL' }); if ($f.Count) { $f -join '; ' } elseif ($text -match '(?m)^PASS') { '' } else { 'no PASS line' } }
 $ac4Root = [IO.Path]::GetFullPath("$root\..\ac4_gh")
@@ -95,8 +97,9 @@ $tests = @(
     # as it runs; Row: the status window's row it is shown in. tools\test_counts.ps1, the same in both games)
     @{ Name = 'selftest'; Row = 'Core'; On = $SelfTest; File = 'tests\fa_suite_selftest.ps1'; Args = @(); Pass = $byExit; Rule = 'lines'; Total = { Count-Of 'tests\fa_suite_selftest.ps1' } }
     # (Shared: the test plays on the run's one game copy, started once (Start-Shared), never on a copy of its own)
+    # (ownpad: a copy of its own, not the run's shared one: it is the one test with controllers in Windows, kept short and first)
+    @{ Name = 'ownpad'; Row = 'Core'; On = $OwnPad; File = 'tools\fa_own_pad_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tools\fa_own_pad_test.ps1' } }
     @{ Name = 'skipintro'; Row = 'Menus'; On = $SkipIntro; File = ''; Args = @(); Pass = $byExit; Game = $true; Shared = $true; Check = { Test-SkipIntro }; Rule = 'state'; Total = { 1 } }
-    @{ Name = 'ownpad'; Row = 'Core'; On = $OwnPad; File = 'tools\fa_own_pad_test.ps1'; Args = @('-Shared'); Pass = $byExit; Game = $true; Shared = $true; Rule = 'lines'; Total = { Count-Of 'tools\fa_own_pad_test.ps1' } }
     @{ Name = 'menus'; Row = 'Menus'; On = $Menus; File = 'tools\fa_menu_suite.ps1'; Args = ($menuArgs + '-NoBoot', '-KeepRunning'); Pass = $byExit; Game = $true; Shared = $true; Rule = 'suite'
        # (the suite's own list of the cases this run plays: Short, picked or Full, and the mouse and keyboard groups when asked for)
        Total = { @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\fa_menu_suite.ps1" -List @($script:suitePick) @(if ($Mouse) { '-Mouse' }) @(if ($Keyboard) { '-Keyboard' }) | Where-Object { $_ -match '^\s{4}\S' }).Count } }
@@ -104,8 +107,8 @@ $tests = @(
     @{ Name = 'skipintro-off'; Row = 'Menus'; On = $SkipIntro; File = 'tools\fa_skip_intro_off_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tools\fa_skip_intro_off_test.ps1' } }
     # (a copy of its own: its own mouse and keyboard, --acfa_test_input, and a control copy without them)
     @{ Name = 'testinput'; Row = 'Core'; On = $TestInput; File = 'tests\fa_test_input_check.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_test_input_check.ps1' } }
-    @{ Name = 'online'; Row = 'Multiplayer'; On = $Online; File = 'tools\fa_mp2.ps1'; Args = @('-Online', '-Server', $ServerName, '-Join', '-Ready'); Pass = $bothInLobby; Game = $true; Rule = 'state'; Total = { 1 } }
-    @{ Name = 'lan'; Row = 'Multiplayer'; On = $Lan; File = 'tools\fa_mp2.ps1'; Args = @('-Lan', '-Join', '-Ready', '-Fight'); Pass = $bothInLobby; Game = $true; Rule = 'state'; Total = { 1 }
+    @{ Name = 'online'; Row = 'Multiplayer'; On = $Online; File = 'tools\fa_mp2.ps1'; Args = @('-Online', '-Server', $ServerName, '-Join', '-Ready', '-Fight', '-Result'); Pass = $bothInLobby; Game = $true; Rule = 'state'; Total = { 1 } }
+    @{ Name = 'lan'; Row = 'Multiplayer'; On = $Lan; File = 'tools\fa_mp2.ps1'; Args = @('-Lan', '-Join', '-Ready', '-Fight', '-Result'); Pass = $bothInLobby; Game = $true; Rule = 'state'; Total = { 1 }
        Skip = { if (-not (Get-NetIPAddress -IPAddress 10.250.0.4 -ErrorAction SilentlyContinue)) { 'the test LAN adapter has no 10.250.0.3/.4 (For Answer''s addresses on the AC Test LAN adapter)' } } }
     @{ Name = 'samesave-lan'; Row = 'Multiplayer'; On = $SameSave; File = 'tools\fa_same_save_test.ps1'; Args = @('-Lan'); Pass = $passLines; Game = $true; Rule = 'state'; Total = { 1 }
        Skip = { if (-not (Get-NetIPAddress -IPAddress 10.250.0.4 -ErrorAction SilentlyContinue)) { 'the test LAN adapter has no 10.250.0.3/.4' } } }
@@ -239,6 +242,10 @@ Write-Status 'starting'
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'run_tests_status\.ps1' -and $_.CommandLine.Contains("-StatusFile `"$status`"") } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 if (-not $NoWindow) { Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\run_tests_status.ps1`"", '-StatusFile', "`"$status`"", '-Title', "`"For Answer tests`"", '-Suite', "`"$PSScriptRoot\fa_menu_suite.ps1`"", '-SuiteArgs', "`"$(if ($script:menuScope) { @($script:suitePick) + @(if ($Mouse) { '-Mouse' }) + @(if ($Keyboard) { '-Keyboard' }) -join "`t" })`"", '-Row', '1', '-Game', 'acfa', '-RunPid', "$PID" | Out-Null }
 
+$script:retries = 0; $script:slow = 0
+# (a window the person clicks comes to the front also when a test window covers it: tools\raise_clicked.ps1)
+if (@($run | Where-Object { $_.Game }).Count -and -not $env:RUN_TESTS_FAKE_GAME) { Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\raise_clicked.ps1`"", '-RunPid', "$PID" | Out-Null }
+
 foreach ($t in $run) {
     $name = $t.Name
     if ($t.Skip) { $why = & $t.Skip; if ($why) { $rows[$name].State = 'SKIP'; $rows[$name].Why = $why; Write-Status "skipped $name"; "SKIP  $name : $why"; continue } }
@@ -302,7 +309,10 @@ foreach ($t in $run) {
     if ($env:RUN_TESTS_FAKE_GAME -and $t.File -eq 'tests\run_tests_stub.ps1') { $c.Done = $script:totals[$name].Total }
     if ($c.Done -ne $script:totals[$name].Total) { $why = ("$why; $($c.Done) results, $($script:totals[$name].Total) counted before the run").TrimStart('; ') }
     $rows[$name].State = if ($why) { 'FAIL' } else { 'PASS' }
-    $rows[$name].Why = ($note + $why).Trim()
+    # (what the test got past without failing: presses sent again, late answers and stalls, each a line of its own in the test's output)
+    $rt = [regex]::Matches($text, '(?m)^\s*RETRY\s').Count; $sl = [regex]::Matches($text, '(?m)^\s*SLOW\s').Count
+    $script:retries += $rt; $script:slow += $sl; $rows[$name].Notes = "$rt retries, $sl slow"
+    $rows[$name].Why = ($note + $(if ($rt + $sl) { "$rt retries, $sl slow answers. " }) + $why).Trim()
     $rows[$name].Time = "$([math]::Round($tt.Elapsed.TotalMinutes, 1)) min"
     if ($name -eq 'menus' -and $script:menuScope) {   # (which suite, and why; a Full run is recorded with its result for the 7-day rule)
         $rows[$name].Why = ("$($script:menuScope.Scope) suite ($($script:menuScope.Why)). " + $rows[$name].Why).Trim()
@@ -319,6 +329,9 @@ $table = @('', 'test             result     time  why', '---------------- ------
 foreach ($k in $rows.Keys) { $table += '{0,-16} {1,-8} {2,7}  {3}' -f $k, $rows[$k].State, $rows[$k].Time, $rows[$k].Why }
 $failed = @($rows.Values | Where-Object State -eq 'FAIL').Count
 if ($script:menuScope) { $table += '', "menu suite: $($script:menuScope.Scope) ($($script:menuScope.Why))" }
+$noted = @(foreach ($t in $run) { $f = "$dir\$($t.Name).txt"; if ($rows[$t.Name].Notes -and $rows[$t.Name].Notes -ne '0 retries, 0 slow') { "$($t.Name):"; Get-Content $f -ErrorAction SilentlyContinue | Where-Object { $_ -match '^\s*(RETRY|SLOW)\s' } } })
+$table += '', "retries: $script:retries, slow answers: $script:slow$(if ($noted.Count) { ' (each one in notes.txt)' })"
+Set-Content "$dir\notes.txt" $noted
 $table += '', "launches of the run's game copy: $script:launches", "$(@($rows.Values | Where-Object State -eq 'PASS').Count) passed, $failed failed, $(@($rows.Values | Where-Object State -eq 'SKIP').Count) skipped, $([math]::Round($clock.Elapsed.TotalMinutes, 1)) min$(if ($run | Where-Object { $_.Name -match 'online' }) { "; online tests against $ServerName" })"
 $table
 $table | Set-Content "$dir\results.txt"

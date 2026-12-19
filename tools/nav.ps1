@@ -2,7 +2,7 @@
 # menu_test.ps1, so the key-press code is compiled once per run, not once per call).
 #
 #   Nav-Launch [args]   start the game with keyboard emulation (closes a running copy)
-#   Nav-Keys "a,b,..."  press buttons on a virtual Xbox pad (ViGEmBus), so the game needs no
+#   Nav-Keys "a,b,..."  press buttons on the copy's own test controller (tools\testpad.ps1), so the game needs no
 #                       focus and the keyboard is left alone. Items: enter=Start,
 #                       space=A, backspace=B, tab=Back, up/down/left/right and w/a/s/d=D-pad,
 #                       l=X, k=Y, q=LB, e=RB, "pad:a" "pad:start" ... for any button by
@@ -108,8 +108,7 @@ public class Drv {
 }
 [Drv]::SetProcessDPIAware() | Out-Null
 
-# The virtual pad (ViGEmBus driver + client library in work\vigem).
-$script:PadDll = "$script:Root\work\vigem\lib\netstandard2.0\Nefarius.ViGEm.Client.dll"
+# The test copies' controllers (tools\testpad.ps1, tools\pads.ps1).
 $script:Pad = $null
 $script:PadMap = @{
     enter = 'Start'; space = 'A'; backspace = 'B'; tab = 'Back'
@@ -149,18 +148,22 @@ function Nav-PadsInUse([string]$Except = '') {
     }
     $n
 }
-function Nav-PadsStart([int]$Count = 2) {
+# The controllers are private (tools\testpad.ps1): numbers from 10 up, unknown to Windows. -Real: virtual Xbox controllers in Windows (slots 0 to
+# 3), for the own-pad test only, since Windows' own apps hear those too.
+function Nav-PadsStart([int]$Count = 2, [switch]$Real) {
     Nav-PadsStop
     $up = Nav-PadsInUse $script:PadsDir
     if ($up + $Count -gt $script:MostPads) { throw "the game's tests may use $($script:MostPads) virtual pads at a time: $up are up already, $Count more asked for" }
-    Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\pads.ps1`"", '-Count', $Count, '-Dir', "`"$script:PadsDir`"", '-Owner', $PID
+    $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\pads.ps1`"", '-Count', $Count, '-Dir', "`"$script:PadsDir`"", '-Owner', $PID)
+    if ($Real) { $argv += '-Real' }
+    Start-Process powershell -WindowStyle Hidden -ArgumentList $argv
     $end = (Get-Date).AddSeconds(20)
     while (-not (Test-Path "$script:PadsDir\slots.txt") -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100 }
     $slots = @(Get-Content "$script:PadsDir\slots.txt" -ErrorAction SilentlyContinue | ForEach-Object { [int]$_ })
-    # (a pad Windows gave no controller slot says 255 (XInput has four slots, 0 to 3): a copy tied to it would hear nothing)
-    if ($slots.Count -ne $Count -or @($slots | Where-Object { $_ -lt 0 -or $_ -gt 3 }).Count) {
+    # (-Real: a pad Windows gave no controller slot says 255 (XInput has four slots, 0 to 3): a copy tied to it would hear nothing)
+    if ($slots.Count -ne $Count -or @($slots | Where-Object { $_ -lt $(if ($Real) { 0 } else { 10 }) -or $_ -gt $(if ($Real) { 3 } else { 99 }) }).Count) {
         Nav-PadsStop
-        throw "the virtual pads got no controller slot (slots: $slots): Windows has four, and other pads hold them"
+        throw "the test controllers did not come up (numbers: $slots)$(if ($Real) { ': Windows has four controller slots, and other pads hold them' })"
     }
     return $slots
 }
@@ -203,25 +206,12 @@ function Nav-PadConnect {
     }
     if ($script:Pad) { return }
     if (Nav-PadServerAlive) { $script:Pad = 'server'; return }
-    # The game treats controller 1 (XInput slot 0) as the signed-in player; START from
-    # any other slot pops up a "sign in to save game data" question. A real pad in slot 0
-    # pushes the virtual one to slot 1, so refuse to run rather than mis-navigate.
-    if (Nav-PadSlotTaken 0) {
-        throw "A controller is already connected in XInput slot 0 (your real pad?). Turn it off or unplug it so the virtual pad can be player 1; otherwise the game asks to sign in."
-    }
-    Add-Type -Path $script:PadDll
-    $script:PadClient = New-Object Nefarius.ViGEm.Client.ViGEmClient
-    $script:Pad = $script:PadClient.CreateXbox360Controller()
-    $script:Pad.Connect()
-    # (a pad Windows gave no controller slot says 255: XInput has four, 0 to 3, and other pads may hold them all)
-    $slot = -1; $end = (Get-Date).AddSeconds(5)
-    while ($slot -lt 0 -and (Get-Date) -lt $end) { try { $slot = [int]$script:Pad.UserIndex } catch { Start-Sleep -Milliseconds 100 } }
-    if ($slot -lt 0 -or $slot -gt 3) { $script:Pad.Disconnect(); $script:Pad = $null; throw "the virtual pad got no controller slot (slot $slot): Windows has four, and other pads hold them" }
-    Start-Sleep -Milliseconds 800     # the game notices a new pad on its next poll
+    # (a script that made no pads of its own: one private controller, until the script ends)
+    if (-not (Test-Path "$script:PadsDir\slots.txt")) { Nav-PadsStart 1 | Out-Null }
+    $env:NAV_PAD = '1'; $script:Pad = 'pads'
 }
 function Nav-PadDisconnect {
-    if ($script:Pad -eq 'server' -or $script:Pad -eq 'pads') { $script:Pad = $null; return }
-    if ($script:Pad) { $script:Pad.Disconnect(); $script:Pad = $null }
+    $script:Pad = $null
 }
 function Nav-PadPress([string]$Name) {
     if ($script:Pad -eq 'pads') {
@@ -242,14 +232,7 @@ function Nav-PadPress([string]$Name) {
         Start-Sleep -Milliseconds 110
         return
     }
-    $btn = [Nefarius.ViGEm.Client.Targets.Xbox360.Xbox360Button]
-    $b = $null
-    foreach ($f in $btn.GetFields('Public,Static')) { if ($f.Name -ieq $Name) { $b = $f.GetValue($null) } }
-    if ($null -eq $b) { "unknown pad button '$Name'"; return }
-    $script:Pad.SetButtonState($b, $true)
-    Start-Sleep -Milliseconds 70
-    $script:Pad.SetButtonState($b, $false)
-    Start-Sleep -Milliseconds 110
+    "no test controller is connected (Nav-PadConnect)"
 }
 
 $script:Vk = @{ enter = 0x0D; space = 0x20; backspace = 0x08; esc = 0x1B; tab = 0x09
@@ -270,10 +253,11 @@ function Nav-Launch([string[]]$GameArgs = @()) {
     Nav-Stop
     Start-Sleep -Milliseconds 500
     Remove-Item "$script:Root\$script:Game\run.log" -ErrorAction SilentlyContinue
-    $slot = (Nav-PadsStart 1)[0]
-    if ($slot -lt 0) { throw 'no virtual pad: the game is not started without a pad of its own' }
+    # ($script:LaunchPads = 2, tools\fa_pad2.ps1: player 2 has one too)
+    $slots = @(Nav-PadsStart $(if ($script:LaunchPads) { $script:LaunchPads } else { 1 }))
     $env:NAV_PAD = '1'
-    $GameArgs = @($GameArgs) + "--$($script:Game)_test_pad=$slot"
+    $GameArgs = @($GameArgs) + "--$($script:Game)_test_pad=$($slots[0])"
+    if ($slots.Count -gt 1) { $GameArgs += "--$($script:Game)_test_pad2=$($slots[1])" }
     # (the copy's own mouse and keyboard: it ignores the real ones; Nav-Input writes to the folder)
     if (-not @($GameArgs | Where-Object { $_ -like "--$($script:Game)_test_input=*" }).Count) {
         $in = "$script:Root\work\input_launch"
@@ -360,7 +344,7 @@ function Nav-Input([string[]]$Lines) {
     $end = (Get-Date).AddSeconds(15)
     # (the copy renames input.cmd to input.cmd.taken while its lines run, then deletes that: done when neither is there)
     while (((Test-Path "$d\input.cmd") -or (Test-Path "$d\input.cmd.taken")) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 10 }
-    if ((Test-Path "$d\input.cmd") -or (Test-Path "$d\input.cmd.taken")) { "the game did not take its test input (work: $d)" }
+    if ((Test-Path "$d\input.cmd") -or (Test-Path "$d\input.cmd.taken")) { throw "the game did not take its test input in 15 s ($d)" }
 }
 # A point of the 1280x720 menu space (drawn 16:9 in the middle of the window) in the window's client area, in pixels.
 if (-not ('NavClient' -as [type])) { Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class NavClient { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rt, B; } [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out R r); }' }
@@ -375,18 +359,40 @@ function Nav-ClientPoint([double]$x, [double]$y) {
     return @([int](($w - 1280 * $s) / 2 + $x * $s), [int](($h - 720 * $s) / 2 + $y * $s))
 }
 # The key names of Nav-Keys' kb: items as SDL names (what the test input takes).
-$script:SdlKey = @{ enter = 'Return'; space = 'Space'; backspace = 'Backspace'; esc = 'Escape'; tab = 'Tab'; up = 'Up'; down = 'Down'; left = 'Left'; right = 'Right'; period = 'Period' }
+$script:SdlKey = @{ enter = 'Return'; space = 'Space'; backspace = 'Backspace'; esc = 'Escape'; tab = 'Tab'; up = 'Up'; down = 'Down'; left = 'Left'; right = 'Right'; period = '.' }   # (SDL's own name for that key)
 1..12 | ForEach-Object { $script:SdlKey["f$_"] = "F$_" }
+$script:SdlKey.shift = 'Left Shift'; $script:SdlKey.ctrl = 'Left Ctrl'; $script:SdlKey.alt = 'Left Alt'
+$script:MouseKey = @{ lmb = 'left'; rmb = 'right'; mmb = 'middle' }   # (the mouse buttons, which keys of the game can be bound to)
 function Nav-Strokes([string]$Keys) {
     if (-not (Nav-InputDir)) { throw "this game copy has no test input (--$($script:Game)_test_input): refusing to press real keys" }
     $lines = @('focus')   # (the copy's own keyboard: the window need not be in front, and no real key is pressed)
     foreach ($item in $Keys.Split(',')) {
         $k = $item.Trim().ToLower()
         if ($k -like 'wait:*') { $lines += "wait $([int]([double]$k.Substring(5) * 1000))"; continue }
+        if ($script:MouseKey.ContainsKey($k)) { $lines += "click $($script:MouseKey[$k])", 'wait 140'; continue }
+        if ($k -like 'type:*') {   # (text typed as a person does: for each character its key and the character it makes)
+            foreach ($ch in $item.Trim().Substring(5).ToCharArray()) {
+                $up = [char]::IsUpper($ch); $kn = ([string]$ch).ToUpper()
+                if ($up) { $lines += 'keydown Left Shift' }
+                $lines += "keydown $kn", "text $ch", 'wait 60', "keyup $kn"
+                if ($up) { $lines += 'keyup Left Shift' }
+                $lines += 'wait 100'
+            }
+            continue
+        }
+        if ($k -match '^(\w+)\+(.+)$') {   # (a key with another held: "shift+up", "w+space")
+            $with = $Matches[1]; $kk = $Matches[2]
+            $mod = if ($script:SdlKey.ContainsKey($with)) { $script:SdlKey[$with] } else { $with.ToUpper() }
+            $kn = if ($script:SdlKey.ContainsKey($kk)) { $script:SdlKey[$kk] } elseif ($kk.Length -eq 1) { $kk.ToUpper() } else { $null }
+            if (-not $kn) { "unknown key '$item'"; continue }
+            $lines += "keydown $mod", 'wait 60', "key $kn", 'wait 60', "keyup $mod", 'wait 140'; continue
+        }
         $n = if ($script:SdlKey.ContainsKey($k)) { $script:SdlKey[$k] } elseif ($k.Length -eq 1) { $k.ToUpper() } else { $null }
         if (-not $n) { "unknown key '$item'"; continue }
         $lines += "key $n", 'wait 140'
     }
+    # (the pause after the last key is only for the game to see it let go: whoever pressed it waits for the game's answer)
+    if ($lines[-1] -eq 'wait 140') { $lines[-1] = 'wait 40' }
     Nav-Input $lines
 }
 function Nav-Rect {

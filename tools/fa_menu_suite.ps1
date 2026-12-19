@@ -9,7 +9,7 @@
 # that group, and nothing of it is run.
 #
 #   powershell -File tools\fa_menu_suite.ps1               the Pad groups
-#   ... -Mouse | -Keyboard | -All   the Mouse groups, the Keyboard groups, or every group (these move the real mouse / press real keys)
+#   ... -Mouse | -Keyboard | -All   the Mouse groups, the Keyboard groups, or every group (each copy's own mouse and keyboard, never the real ones)
 #   ... -Only video        only the groups / cases whose name matches (a regular expression)
 #   ... -New               only the groups marked New = $true in the cases file
 #   ... -Short             only the short suite: the cases marked Short (tools\menu_scope.ps1 says which, and when
@@ -119,6 +119,31 @@ function Run-Steps([string]$steps, [string]$kind) {
         $bad = Test-StepInput $s $kind
         if ($bad) { throw $bad }
         if ($s -like 'pad:*') { Nav-Keys $s.Substring(4); Nav-PadDisconnect; continue }
+        # The copy's own keyboard (tools\nav.ps1, Nav-Strokes): "kb:enter,wait:0.5,shift+up,type:abc,lmb"
+        if ($s -like 'kb:*') { $said = @(Nav-Strokes $s.Substring(3)); if ($said.Count) { throw "${s}: $($said -join '; ')" }; continue }
+        #   kbto:<key>,<id>   the key again and again until <id> is highlighted, each press once the game has answered the last
+        if ($s -match '^kbto:(\w+),([0-9A-Fa-f]{4})$') {
+            $k = $Matches[1]; $want = $Matches[2].ToUpper()
+            for ($i = 0; $i -lt 16 -and (FocusOf (ReadLog)) -ne $want; $i++) {
+                $was = FocusOf (ReadLog); Nav-Strokes $k | Out-Null
+                $e = (Get-Date).AddMilliseconds(1200); while ((Get-Date) -lt $e -and (FocusOf (ReadLog)) -eq $was) { Start-Sleep -Milliseconds 30 }
+                if ((FocusOf (ReadLog)) -eq $was) { Fa-Note RETRY "key '$k' on $was did nothing in 1.2 s: pressed again" }
+            }
+            if ((FocusOf (ReadLog)) -ne $want) { throw "kbto:${k}: the highlight did not get to $want (it is on $(FocusOf (ReadLog)))" }
+            continue
+        }
+        if ($s -eq 'usekeys') { Fa-UseKeys $true; continue }
+        if ($s -eq 'usepad') { Fa-UseKeys $false; continue }
+        # "keyson": INPUT DEVICE to KEY + CON by pad and kept with OK, as a player turns the keyboard on; back at the mission menu.
+        # Once for each start of the copy: the next keyboard group finds it on.
+        if ($s -eq 'keyson') {
+            if (-not $script:KeysOn) {
+                Fa-UseKeys $false
+                Run-Steps "goto KEYBOARD / MOUSE; focus 2410; until right 8 state: page '[^']+' row 0 value KEY \+ CON\s*$; focus 2430; step a=2402; at SYSTEM; wait 500; goto MISSION" $kind
+                $script:KeysOn = $true
+            }
+            continue
+        }
         # The port's own overlay (the ONLINE forms, the on-screen keys, the match list: acfa\src\acfa_keyboard.cpp) says its state for
         # tests in an "overlay: ..." line (acfa_log_state). As in Armored Core 4's suite:
         #   padovl:<key>,<regex>   the pad's <key> again and again until the overlay's line matches <regex> (how a player moves in a form)
@@ -128,6 +153,7 @@ function Run-Steps([string]$steps, [string]$kind) {
             for ($i = 0; $i -lt 15 -and (Last-Overlay) -notmatch $want; $i++) {
                 $was = Last-Overlay; Nav-Keys $k | Out-Null
                 $e = (Get-Date).AddMilliseconds(1500); while ((Get-Date) -lt $e -and (Last-Overlay) -eq $was) { Start-Sleep -Milliseconds 30 }
+                if ((Last-Overlay) -eq $was) { Fa-Note RETRY "'$k' in the overlay did nothing in 1.5 s: pressed again" }
             }
             Nav-PadDisconnect
             if ((Last-Overlay) -notmatch $want) { throw "padovl:${k}: the overlay did not get to '$want' ($(Last-Overlay))" }
@@ -152,6 +178,7 @@ function Run-Steps([string]$steps, [string]$kind) {
             $want = ($s -split '\s+')[1]
             for ($try = 0; $try -lt 5; $try++) {
                 if ((FocusOf (ReadLog)) -eq $want) { break }
+                if ($try) { Fa-Note RETRY "START for the pause menu did nothing in 2.5 s: pressed again" }
                 Nav-Keys 'enter'; Nav-PadDisconnect
                 if (Wait-FocusIs $want 2500) { break }
             }
@@ -204,6 +231,7 @@ function Run-Steps([string]$steps, [string]$kind) {
                         Start-Sleep -Milliseconds 40; $l = @(ReadLog)
                         if ($l.Count -gt $from) { $new = @($l[$from..($l.Count - 1)]); $hit = [bool]($new -match $rx); $answered = [bool]($new -match '\[acfa\] state:') }
                     }
+                    if (-not $hit -and -not $answered) { Fa-Note RETRY "'$key' got no answer in 1.2 s: pressed again (until)" }
                 }
                 if (-not $hit) { throw "until $key ${max}: no log line matching '$rx'" }
                 $settle = 0
@@ -215,7 +243,9 @@ function Run-Steps([string]$steps, [string]$kind) {
                 $script:plannedRestarts++
                 $copy = ([IO.Path]::GetFileName((Split-Path $script:FaLog -Parent)) -replace '^acfa_test_', '')
                 Fa-StopTests $copy
-                Fa-LaunchTest -Copy $copy -Pad ([int]$env:NAV_PAD) -KeepData | Out-Null
+                # (in its own place of the layout: until 2026-12-18 copy A came back over copy B)
+                Fa-LaunchTest -Copy $copy -Pad ([int]$env:NAV_PAD) -KeepData -Spot $(if ($Workers -eq 2 -and $Worker -eq 1) { 'A' } else { 'B' }) | Out-Null
+                Fa-UseKeys ($p.Count -gt 1 -and $p[1] -eq 'keys')   # ("restart keys": from PRESS START on with the keys alone)
                 $r = Fa-PadBoot
                 $rtDir = if ($env:RUN_TESTS_DIR) { $env:RUN_TESTS_DIR } else { "$root\work\run_tests" }
                 Set-Content "$rtDir\shared_pid.txt" $env:NAV_PID
@@ -284,8 +314,12 @@ if ($padRun) {
 # A group marked Fresh (the save and part groups, whose checks are exact values the save holds) starts from the fresh test data: the
 # copy is started again on a new copy of the test save and booted to the mission menu, unless nothing has run since it was started, so
 # it never sees what an earlier group saved (with the queue, any group can come before it). As in Armored Core 4's suite.
-$script:sinceBoot = $false
+# A keyboard group changes INPUT DEVICE and the keys, which stay while the copy runs: a group of another input after it starts on a fresh
+# copy too ($script:KeysOn), and so does any group after one marked NextFresh (it leaves the game changed, or in a mission) or after a
+# keyboard group with a failure ($script:dirty).
+$script:sinceBoot = $false; $script:KeysOn = $false; $script:dirty = $false
 function Start-Fresh {
+    $script:KeysOn = $false; $script:dirty = $false; Fa-UseKeys $false
     $copy = ([IO.Path]::GetFileName((Split-Path $script:FaLog -Parent)) -replace '^acfa_test_', '')
     Fa-StopTests $copy
     Fa-LaunchTest -Copy $copy -Pad ([int]$env:NAV_PAD) -Spot $(if ($Workers -eq 2 -and $Worker -eq 1) { 'A' } else { 'B' }) | Out-Null
@@ -302,21 +336,25 @@ for ($gi = 0; ; $gi++) {
     $refused = Test-InputRule $g
     if ($refused) { Report $g.Name '(input rule)' $refused | Out-Null; continue }
     if (-not (Nav-Game)) { Report $g.Name '(group)' 'the game is not running'; break }
-    if ($g.Fresh -and $script:sinceBoot) {
+    if ($script:sinceBoot -and ($g.Fresh -or $script:dirty -or ($script:KeysOn -and $g.Input -ne 'Keyboard'))) {
         "    (starting the game again on fresh test data for $($g.Name))"
         if (-not (Start-Fresh)) { Report $g.Name '(enter)' 'the game did not start again on fresh test data'; break }
     }
-    $script:sinceBoot = $true
+    $script:sinceBoot = $true; $failsBefore = $script:fails
+    if ($g.NextFresh) { $script:dirty = $true }
     if ($g.Enter) {
         $why = ''
         try { Run-Steps $g.Enter $g.Input } catch { $why = "$_" }
+        $ew = [Diagnostics.Stopwatch]::StartNew()
         if (-not $why -and $g.EnterFocus -and -not (Wait-FocusIs $g.EnterFocus 15000)) { $why = "highlight on $(FocusOf (ReadLog)), expected $($g.EnterFocus)" }
         if ($why) {
             Report $g.Name '(enter)' $why
             Nav-Shot "fa_suite_enter_$($g.Name -replace '\W', '_')" | Out-Null
             if ($g.Leave) { try { Run-Steps $g.Leave $g.Input } catch {} }
+            if ($g.Input -eq 'Keyboard') { $script:dirty = $true }
             continue
         }
+        if ($g.EnterFocus -and $ew.Elapsed.TotalSeconds -gt $script:FaSlow) { Fa-Note SLOW "[$($g.Name)] (enter): $([math]::Round($ew.Elapsed.TotalSeconds, 1)) s after the steps until $($g.EnterFocus)" }
         if ($g.Input -ne 'Pad') { Start-Sleep -Milliseconds 800 }
     }
     foreach ($c in $g.Cases) {
@@ -325,6 +363,7 @@ for ($gi = 0; ; $gi++) {
         try { Run-Steps $c.Steps $g.Input } catch { $why = "$_" }
         Start-Sleep -Milliseconds $(if ($c.Settle) { $c.Settle } elseif ($g.Input -eq 'Pad') { 150 } else { 300 })
         if (-not $why -and -not (Nav-Game)) { $why = 'the game closed' }
+        $cw = [Diagnostics.Stopwatch]::StartNew()
         if (-not $why -and $c.Focus) { if (-not (Wait-FocusIs $c.Focus 3000)) { $why = "highlight on $(FocusOf (ReadLog)), expected $($c.Focus)" } }
         if (-not $why -and $c.NotFocus) { $f = FocusOf (ReadLog); if ($f -eq $c.NotFocus) { $why = "highlight went to $f" } }
         # (a log line the case waits for may come a moment after the steps: up to 3 s for each)
@@ -334,14 +373,28 @@ for ($gi = 0; ; $gi++) {
             while (-not $hit -and (Get-Date) -lt $end) { $logAll = @(ReadLog); $hit = ($logAll.Count -gt $before) -and (($logAll[$before..($logAll.Count - 1)] -join "`n") -match $rx); if (-not $hit) { Start-Sleep -Milliseconds 150 } }
             if (-not $hit) { $why = "no log line matching '$rx'" }
         }
+        if (-not $why -and $cw.Elapsed.TotalSeconds -gt 1) { Fa-Note SLOW "[$($g.Name)] $($c.Name): $([math]::Round($cw.Elapsed.TotalSeconds, 1)) s more than the case allows for" }
         # (Exists / Missing: what a save, load or delete really did: entries of the copy's own save folder, the test save's
         # content folder, e.g. 'GAMEDAT0001' for slot 2; up to 8 s for the game to write it)
         $saveDir = Join-Path (Split-Path $script:FaLog -Parent) 'B13EBABEBABEBABE\465307DA\00000001'
         foreach ($f in @($c.Exists)) { if ($why -or -not $f) { continue }; $end = (Get-Date).AddSeconds(8); while (-not (Test-Path (Join-Path $saveDir $f)) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 250 }; if (-not (Test-Path (Join-Path $saveDir $f))) { $why = "no $f in the save folder" } }
         foreach ($f in @($c.Missing)) { if ($why -or -not $f) { continue }; $end = (Get-Date).AddSeconds(8); while ((Test-Path (Join-Path $saveDir $f)) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 250 }; if (Test-Path (Join-Path $saveDir $f)) { $why = "$f is still in the save folder" } }
+        # (Toml: what the game wrote to the copy's own settings file, e.g. @{ keybind_left_shoulder = '"Z"' })
+        if (-not $why -and $c.Toml) {
+            $file = @(Get-Content (Join-Path (Split-Path $script:FaLog -Parent) 'acfa.toml') -ErrorAction SilentlyContinue)
+            foreach ($k in $c.Toml.Keys) {
+                $l = @($file | Where-Object { $_ -match "^\s*$([regex]::Escape($k))\s*=" }) | Select-Object -Last 1
+                $have = if ($l) { ($l -replace '^[^=]*=\s*', '').Trim() } else { '(not there)' }
+                if ($have -cne [string]$c.Toml[$k]) { $why = "acfa.toml: wanted $k = $($c.Toml[$k]), have $have" }
+            }
+        }
         $logAll = @(ReadLog)
         $text = if ($logAll.Count -gt $before) { $logAll[$before..($logAll.Count - 1)] -join "`n" } else { '' }
+        # (a case's fixed waits hide a game that stands still: the game says so itself, acfa_hooks.cpp "stall: ...")
+        foreach ($m in [regex]::Matches($text, 'stall: the game read no controller for (\d+) ms')) { Fa-Note SLOW "[$($g.Name)] $($c.Name): the game stood still for $($m.Groups[1].Value) ms" }
+        if ($env:FA_CASE_LOG) { New-Item -ItemType Directory -Force $env:FA_CASE_LOG | Out-Null; Add-Content "$env:FA_CASE_LOG\$($g.Name -replace '\W+', '_').txt" ("=== $($c.Name)`n$text") }   # (what the game said in each case, for writing its check)
         foreach ($rx in @($c.NoLogRx)) { if (-not $why -and $rx -and $text -match $rx) { $why = "a log line matches '$rx'" } }
+        if ($text -match 'test input: LOST') { $why = "the test's own input was lost on the way to the game$(if ($why) { " ($why)" })" }
         if (-not $why -and $text -match 'Guest crashed|access violation|assert') { $why = 'crash or assert text in the log' }
         if ($c.Shot -or $why) { Nav-Shot "fa_suite_$(if ($c.Shot) { $c.Shot } else { ($c.Name -replace '\W', '_') })" | Out-Null }
         Report $g.Name $c.Name $why
@@ -354,6 +407,7 @@ for ($gi = 0; ; $gi++) {
         if ($g.Input -ne 'Pad') { Start-Sleep -Milliseconds 1500 }
         $script:FaAt = ''
     }
+    if ($g.Input -eq 'Keyboard') { Fa-UseKeys $false; if ($script:fails -gt $failsBefore) { $script:dirty = $true } }
     $line = "time  [$($g.Name)] $([math]::Round($gt.Elapsed.TotalSeconds, 1)) s"
     $results += $line; $line
 }

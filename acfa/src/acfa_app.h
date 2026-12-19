@@ -37,6 +37,7 @@
 #include "acfa_mouse_look.h"
 #include "acfa_mouse_menu.h"
 #include "acfa_test_input.h"
+#include "acfa_test_pad.h"
 #include "acfa_menu_patch.h"
 #include "acfa_regulations.h"
 #include "acfa_relaunch.h"
@@ -132,6 +133,7 @@ class AcfaApp : public rex::ReXApp {
     // Our device assignment (the default, plus the keyboard-only switch).
     if (runtime()) {
       if (auto* input = static_cast<rex::input::InputSystem*>(runtime()->input_system())) {
+        AcfaInstallTestPad(input, window());
         input->SetDeviceAssignment(AcfaMakeDeviceAssignment());
         AcfaInstallMouseLook(input, window());
         AcfaSetKeyboardOnly(REXCVAR_GET(acfa_keyboard_only));
@@ -260,6 +262,11 @@ class AcfaApp : public rex::ReXApp {
       rex::cvar::SetFlagByName("gpu_plugin", "xenos");
     }
 
+    if (!REXCVAR_GET(user_data_root).empty() && !rex::cvar::GetFlagByName("acfa_test_input").empty()) {
+      // (a test copy, tools\fa_nav.ps1 Fa-LaunchTest: its settings file is in its own data folder, as in Armored Core 4. Without this the
+      // copies' OK in a settings screen wrote the file beside the executable, which every copy and every later run then read)
+      paths.config_path = std::filesystem::path(REXCVAR_GET(user_data_root)) / paths.config_path.filename();
+    }
     if (REXCVAR_GET(user_data_root).empty()) {
       if (auto user_root = AcfaUserDataRoot(); !user_root.empty()) {
         std::filesystem::create_directories(user_root, ec);

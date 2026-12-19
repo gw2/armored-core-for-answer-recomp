@@ -755,6 +755,14 @@ void DumpDialog(PPCContext& ctx, uint8_t* base, uint32_t dialog, int depth = 0) 
 
 // The title menu's dialog (NEW GAME 1F4, LOAD GAME 1F5, MULTIPLAYER 1F6): the title scene's own, at scene + 0x40, while the scene is in
 // state 8; 0 when it is not up. It is in no list of dialogs, so the state line for the test tools asks here (acfa_hooks.cpp).
+uint32_t AcfaLiveHighlight(const uint8_t* base, uint32_t dialog) {
+  if (!Live(base, dialog)) return 0;
+  const uint32_t control = Load32(base, dialog + 0x68);
+  return Pointer(control) ? control : 0;
+}
+
+bool AcfaDialogLive(const uint8_t* base, uint32_t dialog) { return Live(base, dialog); }
+
 uint32_t AcfaTitleDialog(const uint8_t* base) {
   const int64_t ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
   const uint32_t scene = g_title_scene.load();
@@ -842,6 +850,15 @@ bool AcfaMouseMenuScriptRequest(uint32_t request) {
   if (request >= kAcfaScriptEcAt && request < kAcfaScriptEcAt + 8) {
     // (for the tests: which colour of the set the script has selected after a pick)
     if (REXCVAR_GET(acfa_log_mouse_menu)) REXLOG_INFO("[acfa] state: colour set place {}", request - kAcfaScriptEcAt);
+    return false;
+  }
+  // (for the tests: ASSEMBLE's and SHOP's view after Y, and the selected part's place in the list before and after a sort)
+  if (request >= kAcfaScriptAsmView && request < kAcfaScriptAsmSortTo + 400) {
+    if (REXCVAR_GET(acfa_log_mouse_menu)) {
+      if (request < kAcfaScriptAsmSortFrom) REXLOG_INFO("[acfa] state: parts view {}", request - kAcfaScriptAsmView);
+      else if (request < kAcfaScriptAsmSortTo) REXLOG_INFO("[acfa] state: sorting, the part is at {}", request - kAcfaScriptAsmSortFrom);
+      else REXLOG_INFO("[acfa] state: sorted, the part is at {}", request - kAcfaScriptAsmSortTo);
+    }
     return false;
   }
   if (NowMs() - g_asm_ms.load() > 1000) {
@@ -1037,6 +1054,11 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
   const float picture_h = std::min(float(h), float(w) / shape), picture_w = picture_h * shape;
   const float ox = (float(w) - picture_w) * 0.5f, oy = (float(h) - picture_h) * 0.5f;
   const float mx = (float(g_x.load()) - ox) * kMenuWidth / picture_w, my = (float(g_y.load()) - oy) * kMenuHeight / picture_h;
+  if (log) {  // (for the tests: a case that says pointing changes nothing must show that the pointer was there)
+    static int at_x = -1, at_y = -1;
+    const int now_x = int(std::lround(mx)), now_y = int(std::lround(my));
+    if (now_x != at_x || now_y != at_y) REXLOG_INFO("[acfa] mouse menu: pointer at {},{}", at_x = now_x, at_y = now_y);
+  }
 
   // EDIT IMAGE's piece editor (a piece of a layer being placed): there is no
   // highlight there, the pad's sticks, d-pad and triggers work on the piece

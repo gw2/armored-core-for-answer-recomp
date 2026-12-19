@@ -25,6 +25,7 @@
 
 #include "acfa_regulations.h"
 #include "acfa_test_input.h"
+#include "acfa_test_pad.h"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -45,7 +46,10 @@ REXCVAR_DEFINE_BOOL(acfa_keyboard_only, false, "ACFA",
 
 REXCVAR_DEFINE_INT32(acfa_test_pad, -1, "ACFA",
                      "Testing: this copy of the game listens to this Xbox controller only (0 to 3), as player 1. Two copies on one PC then have "
-                     "a controller each (-1: off, every controller is a player)");
+                     "a controller each (-1: off, every controller is a player). From 10 up: a private controller that only this copy "
+                     "hears (tools\\testpad.ps1)");
+REXCVAR_DEFINE_INT32(acfa_test_pad2, -1, "ACFA",
+                     "Testing, with acfa_test_pad: the controller (0 to 3, or a private one, 10 and up) that is player 2, for split screen (-1: none)");
 
 REXCVAR_DEFINE_BOOL(acfa_auto_controller_db, true, "ACFA",
                     "Download the community controller mapping list (gamecontrollerdb.txt) at "
@@ -59,6 +63,7 @@ REXCVAR_DEFINE_STRING(
 namespace {
 
 std::atomic<bool> g_keyboard_only{false};
+thread_local bool t_keyboard_aside = false;  // (AcfaSetKeyboardAside)
 
 class AcfaDeviceAssignment final : public rex::input::DeviceAssignment {
  public:
@@ -72,10 +77,21 @@ class AcfaDeviceAssignment final : public rex::input::DeviceAssignment {
     }
   }
   void DevicesForUser(uint32_t user_index, std::vector<rex::input::DeviceId>& out) const override {
+    AllDevicesForUser(user_index, out);
+    if (t_keyboard_aside)
+      std::erase_if(out, [&](rex::input::DeviceId id) { return std::find(synthetic_.begin(), synthetic_.end(), id) != synthetic_.end(); });
+  }
+
+ private:
+  void AllDevicesForUser(uint32_t user_index, std::vector<rex::input::DeviceId>& out) const {
     if (const int32_t pad = REXCVAR_GET(acfa_test_pad); pad >= 0) {
       constexpr uint32_t kXInput = 0x58490000;  // ("XI", then the slot)
       out.clear();
-      if (user_index == 0) out.push_back(static_cast<rex::input::DeviceId>(kXInput + uint32_t(pad)));
+      // (INPUT DEVICE on KEYBOARD ignores controllers: the test's pad too)
+      const bool pads = !g_keyboard_only.load(std::memory_order_relaxed);
+      if (user_index == 0 && pads) out.push_back(pad >= kAcfaPrivatePad ? AcfaTestPadId(pad) : static_cast<rex::input::DeviceId>(kXInput + uint32_t(pad)));
+      if (const int32_t pad2 = REXCVAR_GET(acfa_test_pad2); user_index == 1 && pad2 >= 0 && pads)
+        out.push_back(pad2 >= kAcfaPrivatePad ? AcfaTestPadId(pad2) : static_cast<rex::input::DeviceId>(kXInput + uint32_t(pad2)));
       // (a copy with its own test mouse and keyboard, acfa_test_input, has the keyboard emulation as player 1 too: the real keyboard
       // never reaches it, only the test's)
       if (user_index == 0 && AcfaTestInputOn()) out.insert(out.end(), synthetic_.begin(), synthetic_.end());
@@ -89,7 +105,6 @@ class AcfaDeviceAssignment final : public rex::input::DeviceAssignment {
     if (user_index == 0) out = synthetic_;
   }
 
- private:
   rex::input::SlotAssignment slots_;
   std::vector<rex::input::DeviceId> synthetic_;  // the keyboard and mouse (and the stand-in device)
 };
@@ -115,6 +130,8 @@ bool LooksLikeMappingList(const std::filesystem::path& file) {
 }
 
 }  // namespace
+
+void AcfaSetKeyboardAside(bool aside) { t_keyboard_aside = aside; }
 
 void AcfaIgnoreVirtualControllers() {
 #ifdef _WIN32

@@ -90,6 +90,8 @@ REX_EXTERN(sub_821B3310);         // std::wstring: made of these letters (string
 REX_EXTERN(__imp__sub_826917B8);  // COOPERATION: a room a search found, made ready for the list (out, result)
 REX_EXTERN(sub_826A10A8);         // a room's member by number (out: 0x38 bytes, members, number)
 
+REXCVAR_DECLARE(bool, acfa_log_state);  // (the multiplayer tests: the result of a SYSTEM LINK match in the log)
+
 namespace {
 
 constexpr uint32_t kEmptyText = 0x82093068;         // L""
@@ -687,12 +689,16 @@ REX_HOOK_RAW(sub_823A7268) {
   constexpr uint32_t kMemberFlags = 0x36, kMemberIsLocal = 0x2000;
   const uint32_t scene = ctx.r3.u32;
   __imp__sub_823A7268(ctx, base);
-  if (!g_online.load()) {
-    REXLOG_INFO("[acfa] match over (SYSTEM LINK or split screen: nothing reported)");  // (what the tests wait for)
+  const bool online = g_online.load();
+  if (!online && !REXCVAR_GET(acfa_log_state)) {
+    REXLOG_INFO("[acfa] match over (SYSTEM LINK or split screen: nothing reported)");
     return;
   }
   const uint32_t results = Load32(base, scene + kResultsScene), pilots = Load32(base, results + kPilots);
-  if (pilots < 2 || pilots > 8) return;
+  if (pilots < 2 || pilots > 8) {
+    if (!online) REXLOG_INFO("[acfa] match over (SYSTEM LINK or split screen: nothing reported)");
+    return;
+  }
   const AcfaKeepRegisters keep(ctx);
   static uint32_t member = 0;
   if (!member) member = REX_KERNEL_MEMORY()->SystemHeapAlloc(0x40);
@@ -711,6 +717,11 @@ REX_HOOK_RAW(sub_823A7268) {
     mine.ap = Load32(base, record + kAp);
     mine.seconds = Load32(base, results + kSeconds);
     mine.players = pilots;
+    if (!online) {  // (acfa_log_state: the multiplayer tests read the result of a SYSTEM LINK match too)
+      REXLOG_INFO("[acfa] match over (SYSTEM LINK or split screen: nothing reported): pilot {} of {}: {}, AP {}, kills {}, deaths {}, {} s", i + 1,
+                  pilots, mine.outcome, mine.ap, mine.kills, mine.deaths, mine.seconds);
+      return;
+    }
     REXLOG_INFO("[acfa] online: match over: pilot {} of {}: {}, AP {}, kills {}, deaths {}, {} s", i + 1, pilots, mine.outcome, mine.ap, mine.kills,
                 mine.deaths, mine.seconds);
     AcfaServerReport(mine);

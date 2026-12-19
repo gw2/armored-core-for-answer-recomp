@@ -204,11 +204,19 @@ void Loop(std::filesystem::path dir) {
     if (std::filesystem::exists(cmd, ec)) {
       std::filesystem::rename(cmd, taken, ec);
       if (ec) { std::this_thread::sleep_for(std::chrono::milliseconds(5)); continue; }
+      // (the file can be held by another program for a moment, a virus scanner for one: read as empty it was deleted with its commands
+      // never run; seen 2026-12-19 as one click of hundreds the game never got)
       std::ifstream f(taken);
+      for (int i = 0; !f.is_open() && i < 400; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        f.clear();
+        f.open(taken);
+      }
       std::string line;
       std::deque<std::string> lines;
       while (std::getline(f, line)) { if (!line.empty() && line.back() == '\r') line.pop_back(); lines.push_back(line); }
       f.close();
+      if (lines.empty()) REXLOG_WARN("[acfa] test input: LOST, the commands could not be read");  // (the menu suite fails the case)
       for (const auto& l : lines) Run(l);
       std::filesystem::remove(taken, ec);  // (done: the script waits for this)
     }

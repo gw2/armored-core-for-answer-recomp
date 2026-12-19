@@ -35,6 +35,12 @@ AcfaMenuPage& Page() {
 void Reload() {
   g_rows = Page().rows ? Page().rows() : std::vector<AcfaMenuRow>();
   if (g_rows.size() > size_t(kAcfaMenuRowCount)) g_rows.resize(kAcfaMenuRowCount);
+  if (REXCVAR_GET(acfa_log_state)) {  // (for the keyboard tests: the page's rows as they now stand, in one line)
+    std::string shown;
+    for (const AcfaMenuRow& r : g_rows)
+      if (!r.label.empty()) shown += r.label + " = " + (r.value ? r.value() : std::string()) + "; ";
+    REXLOG_INFO("[acfa] page '{}' shows: {}", Page().title, shown);
+  }
 }
 
 void Show(int page, bool fresh) {

@@ -27,6 +27,11 @@ function Fa-FocusTo([string]$Id, [string]$Key = 's', [int]$Max = 14) {
     }
     return ((Fa-Focus) -eq $Id)
 }
+# A line of its own in a test's output, for whatever a test got past without failing: RETRY (something was pressed a second time because
+# the game did not answer the first) and SLOW (the game answered late, or stood still). tools\run_tests.ps1 counts them for each test and
+# shows them in the results. Written to the host, so a function's own result stays what it is.
+function Fa-Note([ValidateSet('RETRY', 'SLOW')][string]$Kind, [string]$What) { Write-Host ('    {0,-6} {1}' -f $Kind, $What) }
+$script:FaSlow = 3.0   # (seconds: an answer later than this is reported as SLOW)
 # Waits until the highlight is on one of $Ids.
 function Fa-WaitFocus([string[]]$Ids, [int]$Seconds = 20) {
     $end = (Get-Date).AddSeconds($Seconds)
@@ -200,34 +205,13 @@ function Fa-PadHoldFor([string]$State, [int]$Ms) {
     Set-Content "$script:PadsDir\$($env:NAV_PAD).hold" '0 0 0 0 0 0'; Start-Sleep -Milliseconds 150
 }
 function Fa-PadStick([string]$Which, [double]$x, [double]$y, [int]$Ms = 300) {
-    if ($env:NAV_PAD) {   # (a copy tied to its own pad of tools\pads.ps1: held there, the window is left alone)
-        $vx = [int][math]::Round($x * 32767); $vy = [int][math]::Round($y * 32767)
-        Fa-PadHoldFor $(if ($Which -eq 'R') { "0 0 $vx $vy 0 0" } else { "$vx $vy 0 0 0 0" }) $Ms
-        return
-    }
-    if (-not (Nav-Focus)) { return }
-    Nav-PadConnect
-    if ($script:Pad -eq 'server') { "the pad server has no sticks"; return }
-    $ax = [Nefarius.ViGEm.Client.Targets.Xbox360.Xbox360Axis]
-    $ax_x = if ($Which -eq 'R') { $ax::RightThumbX } else { $ax::LeftThumbX }
-    $ax_y = if ($Which -eq 'R') { $ax::RightThumbY } else { $ax::LeftThumbY }
-    $script:Pad.SetAxisValue($ax_x, [int16]([math]::Round($x * 32767))); $script:Pad.SetAxisValue($ax_y, [int16]([math]::Round($y * 32767)))
-    Start-Sleep -Milliseconds $Ms
-    $script:Pad.SetAxisValue($ax_x, [int16]0); $script:Pad.SetAxisValue($ax_y, [int16]0)
-    Start-Sleep -Milliseconds 150
+    Nav-PadConnect   # (held by tools\pads.ps1: the window is left alone)
+    $vx = [int][math]::Round($x * 32767); $vy = [int][math]::Round($y * 32767)
+    Fa-PadHoldFor $(if ($Which -eq 'R') { "0 0 $vx $vy 0 0" } else { "$vx $vy 0 0 0 0" }) $Ms
 }
 function Fa-PadTrigger([string]$Which, [int]$Ms = 300) {
-    if ($env:NAV_PAD) {   # (a copy tied to its own pad of tools\pads.ps1: held there, the window is left alone)
-        Fa-PadHoldFor $(if ($Which -eq 'R') { '0 0 0 0 0 255' } else { '0 0 0 0 255 0' }) $Ms
-        return
-    }
-    if (-not (Nav-Focus)) { return }
     Nav-PadConnect
-    if ($script:Pad -eq 'server') { "the pad server has no triggers"; return }
-    $sl = [Nefarius.ViGEm.Client.Targets.Xbox360.Xbox360Slider]
-    $t = if ($Which -eq 'R') { $sl::RightTrigger } else { $sl::LeftTrigger }
-    $script:Pad.SetSliderValue($t, [byte]255); Start-Sleep -Milliseconds $Ms
-    $script:Pad.SetSliderValue($t, [byte]0); Start-Sleep -Milliseconds 150
+    Fa-PadHoldFor $(if ($Which -eq 'R') { '0 0 0 0 0 255' } else { '0 0 0 0 255 0' }) $Ms
 }
 
 # --- test copies, each tied to its own virtual pad (2026-12-15: every test run does it this way) -----------------------
@@ -240,12 +224,12 @@ $script:FaSeed = "$script:Root\work\fa_pad_seed"
 function Fa-TestFolder([string]$Copy) { "$env:USERPROFILE\acfa_test_$Copy" }
 function Fa-PadSlot([int]$Pad) {
     $slots = @(Get-Content "$script:PadsDir\slots.txt" -ErrorAction SilentlyContinue | ForEach-Object { [int]$_ })
-    if ($Pad -lt 1 -or $Pad -gt $slots.Count -or $slots[$Pad - 1] -lt 0 -or $slots[$Pad - 1] -gt 3) { return -1 }   # (255: Windows gave the pad no slot)
+    if ($Pad -lt 1 -or $Pad -gt $slots.Count -or $slots[$Pad - 1] -lt 0 -or $slots[$Pad - 1] -gt 99) { return -1 }   # (255: Windows gave a real pad no slot)
     return $slots[$Pad - 1]
 }
 function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B')][string]$Spot = 'B', [string[]]$GameArgs = @(), [switch]$KeepData, [switch]$WithIntro) {   # (-KeepData: the copy's folder as the last launch left it, for a planned restart; -WithIntro: without acfa_skip_intro, the logos and the opening movie as on any start)
     $slot = Fa-PadSlot $Pad
-    if ($slot -lt 0 -or $slot -gt 3) { throw "no copy is started without a pad of its own: pad $Pad has no slot in $script:PadsDir\slots.txt (Nav-PadsStart first)" }
+    if ($slot -lt 0) { throw "no copy is started without a pad of its own: pad $Pad has no slot in $script:PadsDir\slots.txt (Nav-PadsStart first)" }
     if (@($GameArgs | Where-Object { $_ -match '^--acfa_test_pad' }).Count) { throw 'the pad is given by Fa-LaunchTest, not in -GameArgs' }
     # The copy this function started last time under this name, and no other game.
     $pidFile = "$script:Root\work\fa_test_$Copy.pid"
@@ -269,12 +253,13 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
         Copy-Item "$script:FaSeed\B13EBABEBABEBABE" "$dir\B13EBABEBABEBABE" -Recurse
     }
     Remove-Item "$dir\run.log" -ErrorAction SilentlyContinue   # (a kept folder: the boot reads a log of this launch only)
+    if (Test-Path "$dir\run.log") { throw "the last log of copy $Copy is still held by another program: $dir\run.log" }
     $log = "$dir\run.log"
     New-Item -ItemType Directory -Force "$script:Root\work\input_$Copy" | Out-Null
     # (--user_data_root skips the settings file, so what it would give is given here; no option twice, or the game takes none)
     $argv = @('--fullscreen=false', '--window_width=1152', '--window_height=648', '--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput',
               '--video_mode_width=1280', '--video_mode_height=720', '--render_target_path_d3d12=rov', '--readback_resolve=fast',
-              '--acfa_log_state=true', '--acfa_log_mouse_menu=true',
+              '--acfa_log_state=true', '--acfa_log_mouse_menu=true', '--acfa_log_pad=true',
               "--user_data_root=$dir", "--log_file=$($log -replace '\\', '/')", "--acfa_test_pad=$slot") + @(if (-not $env:NAV_NO_TEST_INPUT) { "--acfa_test_input=`"$("$script:Root\work\input_$Copy" -replace '\\', '/')`"" }) + @(if (-not $WithIntro) { '--acfa_skip_intro=true' }) + $GameArgs   # (test_input: the copy's own mouse and keyboard, tools\nav.ps1 Nav-Input; NAV_NO_TEST_INPUT: the control copy of tests\fa_test_input_check.ps1 only)
     $p = Start-Process -FilePath "$script:Build\acfa.exe" -WorkingDirectory $script:Build -PassThru -ArgumentList $argv
     Set-Content $pidFile $p.Id
@@ -319,7 +304,9 @@ function Fa-PlaceTest([int]$Id, [ValidateSet('A', 'B')][string]$Spot = 'B') {
 # Closes the test copies Fa-LaunchTest started (only those).
 function Fa-StopTests([string[]]$Copies = @()) {   # (-Copies a, b: only those; none: every one)
     Get-ChildItem "$script:Root\work\fa_test_*.pid" -ErrorAction SilentlyContinue | Where-Object { -not $Copies -or $Copies -contains ($_.BaseName -replace '^fa_test_', '') } | ForEach-Object {
-        Get-Content $_.FullName | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'acfa' | Stop-Process -Force }
+        # (until it is really gone: while it closes it still holds its log and saves, and a copy started at once then went on in the old log
+        # and took its lines for its own; 2026-12-18, a fresh start that "did not start again")
+        Get-Content $_.FullName | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'acfa' | ForEach-Object { Stop-Process -InputObject $_ -Force; [void]$_.WaitForExit(10000) } }
         Remove-Item $_.FullName
     }
 }
@@ -328,8 +315,11 @@ function Fa-StopTests([string[]]$Copies = @()) {   # (-Copies a, b: only those; 
 function Fa-PadBoot {
     if (-not (Fa-WaitLog 'movie open: .*title_nosound' 120 0)) { return 'the title did not come up' }
     $up = $false
-    for ($i = 0; $i -lt 30 -and -not $up; $i++) { Nav-Keys 'enter'; $up = Fa-WaitLog 'skipping the Xbox Live regulation check' 1 0 }
+    # (with the keys: Enter, which is START until the title is passed and A from then on, so it is given longer before it is pressed again)
+    $keys = Fa-KeysUsed
+    for ($i = 0; $i -lt 30 -and -not $up; $i++) { Nav-Keys $(if ($keys) { 'kb:enter' } else { 'enter' }); $up = Fa-WaitLog 'skipping the Xbox Live regulation check' $(if ($keys) { 4 } else { 3 }) 0 }
     if (-not $up) { return 'START did nothing on the title screen' }
+    if ($i -gt 1) { Fa-Note RETRY "START at PRESS START: pressed $i times" }
     # The title menu: 01F4 NEW GAME, 01F5 LOAD GAME, 01F6 MULTIPLAYER.
     if (-not (Fa-WaitFocus @('01F4', '01F5', '01F6') 20)) { return "the title menu did not come up (highlight on $(Fa-Focus))" }
     if (-not (Fa-MoveTo '01F5' (Fa-Edges @{ Rows = @('01F4', '01F5', '01F6') }))) { return "LOAD GAME could not be highlighted (on $(Fa-Focus))" }
@@ -338,12 +328,13 @@ function Fa-PadBoot {
     # moment (2026-12-16: A 86 and 122 ms after it opened did nothing, 190 and 445 ms worked), so A is pressed again until the question
     # comes (a new dialog on the list); once it is up no more A is pressed here, so a press never counts twice.
     $asked = $false
-    for ($i = 0; $i -lt 4 -and -not $asked; $i++) { $n = Fa-LogCount; Nav-Keys 'pad:A'; $asked = Fa-WaitLog 'state: opened dialog .* \(now 2 on it\)' 1.5 $n }
+    for ($i = 0; $i -lt 4 -and -not $asked; $i++) { $n = Fa-LogCount; Nav-Keys (Fa-KeyOf 'a'); $asked = Fa-WaitLog 'state: opened dialog .* \(now 2 on it\)' 1.5 $n }
     if (-not $asked) { return 'A on the save list did not open the question (4 presses)' }
+    if ($i -gt 1) { Fa-Note RETRY "A on the save list: pressed $i times" }
     # OK on "Load game progress.", OK on "loaded": A on each question, until the mission menu's first mission is highlighted.
     for ($i = 0; $i -lt 8; $i++) {
         if (Fa-WaitFocus @('02BC') 4) { break }
-        if ((Fa-Focus) -eq '0001') { Nav-Keys 'pad:A' }
+        if ((Fa-Focus) -eq '0001') { Nav-Keys (Fa-KeyOf 'a') }
     }
     if ((Fa-Focus) -ne '02BC') { return "the mission menu did not come up (highlight on $(Fa-Focus))" }
     $script:FaAt = 'MISSION'
@@ -361,6 +352,13 @@ $script:FaAt = ''
 $script:FaMapCache = $null
 $script:FaKeyName = @{ a = 'pad:A'; b = 'pad:B'; x = 'pad:X'; y = 'pad:Y'; start = 'pad:Start'; back = 'pad:Back'; lb = 'pad:LeftShoulder'; rb = 'pad:RightShoulder'
                        up = 'pad:Up'; down = 'pad:Down'; left = 'pad:Left'; right = 'pad:Right' }
+# The same moves with the PC keyboard (INPUT DEVICE on KEYBOARD or KEY + CON, the standard keys): Fa-UseKeys $true makes every helper below
+# (Fa-Step, Fa-MoveTo, Fa-Goto, Fa-PadBoot) press these on the copy's own keyboard instead of its pad; Fa-UseKeys $false goes back to the pad.
+$script:FaPadKeyName = $script:FaKeyName
+$script:FaKbKeyName = @{ a = 'kb:enter'; b = 'kb:backspace'; x = 'kb:lmb'; y = 'kb:x'; start = 'kb:esc'; back = 'kb:tab'; lb = 'kb:q'; rb = 'kb:e'
+                         up = 'kb:up'; down = 'kb:down'; left = 'kb:left'; right = 'kb:right' }
+function Fa-UseKeys([bool]$On) { $script:FaKeyName = if ($On) { $script:FaKbKeyName } else { $script:FaPadKeyName } }
+function Fa-KeysUsed { $script:FaKeyName -eq $script:FaKbKeyName }
 function Fa-Map {
     if (-not $script:FaMapCache) {
         $script:FaMapCache = [ordered]@{}
@@ -395,6 +393,7 @@ function Fa-Step([string]$Key, [string]$Expect = '', [int]$Seconds = 6) {
     $ok = Fa-StepWait $Expect $Seconds $n
     # A screen that has just come up does not listen yet: if nothing at all happened (no new highlight line), once more.
     if (-not $ok -and $Expect -and (Fa-LastFocusLine) -lt $n -and (Fa-Focus) -eq $before) {
+        Fa-Note RETRY "'$Key' on $before did nothing in $Seconds s: pressed again (for $Expect)"
         $n = Fa-LogCount
         Nav-Keys (Fa-KeyOf $Key)
         $ok = Fa-StepWait $Expect $Seconds $n
@@ -403,8 +402,10 @@ function Fa-Step([string]$Key, [string]$Expect = '', [int]$Seconds = 6) {
 }
 function Fa-StepWait([string]$Expect, [int]$Seconds, [int]$From) {
     if (-not $Expect) { Start-Sleep -Milliseconds 250; return $true }
-    if ($Expect -like 'rx:*') { return (Fa-WaitLog $Expect.Substring(3) $Seconds $From) }
-    return (Fa-WaitFocus @($Expect.ToUpper()) $Seconds)
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    $ok = if ($Expect -like 'rx:*') { Fa-WaitLog $Expect.Substring(3) $Seconds $From } else { Fa-WaitFocus @($Expect.ToUpper()) $Seconds }
+    if ($ok -and $t.Elapsed.TotalSeconds -gt $script:FaSlow) { Fa-Note SLOW "$([math]::Round($t.Elapsed.TotalSeconds, 1)) s until $Expect" }
+    return $ok
 }
 # Runs "key=expect; key=expect" moves; $true if every one did what it should.
 function Fa-Moves([string]$Moves) {

@@ -7,6 +7,7 @@
 // frame back to its real proportions, then restore the configured mode.
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <map>
@@ -27,6 +28,7 @@
 #include <rex/ppc.h>
 #include "acfa_keep_registers.h"
 
+#include "acfa_controllers.h"
 #include "acfa_hooks.h"
 #include "acfa_input_menu.h"
 #include "acfa_keyboard.h"
@@ -46,6 +48,9 @@ REXCVAR_DECLARE(double, video_mode_refresh_rate);
 // can press until it is where it wants to be instead of counting presses.
 REXCVAR_DEFINE_BOOL(acfa_log_state, false, "ACFA",
                     "Testing aid: log the id of the menu control the highlight moves to");
+
+REXCVAR_DEFINE_BOOL(acfa_log_pad, false, "ACFA",
+                    "Testing aid: log player 1's controller, as the game reads it, whenever it changes (keyboard tests)");
 
 REXCVAR_DEFINE_BOOL(acfa_log_commands, false, "ACFA",
                     "Developer aid: log the menu commands the game receives (id and code)");
@@ -913,6 +918,9 @@ REX_HOOK_RAW(sub_82418A18) {
 }
 
 uint32_t AcfaTitleDialog(const uint8_t* base);  // acfa_mouse_menu.cpp
+// Whether a dialog is still one (the mouse menus' own check), and its highlighted control (0: none, or the dialog is gone). Same file.
+bool AcfaDialogLive(const uint8_t* base, uint32_t dialog);
+uint32_t AcfaLiveHighlight(const uint8_t* base, uint32_t dialog);
 
 // For the test tools (acfa_log_state): which dialog is on top and which of
 // its controls has the highlight, logged when either changes. As in Armored
@@ -923,11 +931,11 @@ namespace {
 uint32_t TopDialogHighlight(const uint8_t* base, uint32_t* dialog_out = nullptr) {
   uint32_t dialog = AcfaTopDialog(base);
   if (dialog < 0x10000) dialog = AcfaTitleDialog(base);  // (the title menu is in no list of dialogs)
-  uint32_t id = 0;
-  if (dialog >= 0x10000) {
-    const uint32_t control = GuestWord(base, dialog + 0x68);
-    if (control >= 0x10000 && control < 0xF0000000u) id = GuestWord(base, control + 4);
-  }
+  // (a list can still name a dialog whose screen has just closed and whose memory holds something else by now: following its
+  // "highlight" read an address that is no memory, and the game crashed; 2026-12-18, backing out of MULTIPLAYER quickly)
+  if (!AcfaDialogLive(base, dialog)) dialog = 0;
+  const uint32_t control = AcfaLiveHighlight(base, dialog);
+  const uint32_t id = control ? GuestWord(base, control + 4) : 0;
   if (dialog_out) *dialog_out = dialog;
   return id;
 }
@@ -952,12 +960,45 @@ REX_HOOK_RAW(sub_82736DB0) {
   AcfaCrashLogInstall();
   const uint32_t state = ctx.r4.u32;
   const uint32_t user = ctx.r3.u32;
+  // While the on-screen keyboard or an ONLINE form is open it reads the PC keyboard itself: the keyboard emulation is left out of this read,
+  // or each key would act twice, typed and as its pad button (Backspace typed and B closed the keyboard). With no pad connected the
+  // game is told of an idle one, not of one pulled out.
+  const bool typing = AcfaKeyboardOpen();
+  AcfaSetKeyboardAside(typing);
   __imp__sub_82736DB0(ctx, base);
+  AcfaSetKeyboardAside(false);
+  if (typing && user == 0 && state && ctx.r3.u32 != 0) {
+    std::memset(base + state, 0, 16);
+    ctx.r3.u64 = 0;
+  }
   // (diagnostic: did the game get player 2's buttons? Split-screen's SYSTEM page has not always closed on their B)
   if (user == 1 && state && ctx.r3.u32 == 0) {
     static std::atomic<uint16_t> last_two{0};
     const uint16_t buttons = uint16_t(base[state + 4] << 8 | base[state + 5]);
     if (last_two.exchange(buttons) != buttons) REXLOG_INFO("[acfa] pad 2 buttons {:04X}", buttons);
+  }
+  // (testing, acfa_log_pad: the game reads player 1's controller every frame; a second or more without a read is a stall, a freeze or a
+  // load, which a fixed wait in a test would hide)
+  if (user == 0 && REXCVAR_GET(acfa_log_pad)) {
+    static std::atomic<int64_t> last_read{0};
+    const int64_t ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const int64_t before = last_read.exchange(ms);
+    if (before && ms - before >= 1000) REXLOG_INFO("[acfa] stall: the game read no controller for {} ms", ms - before);
+  }
+  // (testing, acfa_log_pad: what player 1's controller, the keyboard emulation included, gives the game, one line for each change; the
+  // sticks as -1, 0 or 1, the triggers as 0 or 1. As Armored Core 4's ac4_log_pad. Not a "state:" line: the pad steps of the tests take
+  // any of those as the game's answer to a press)
+  if (user == 0 && state && ctx.r3.u32 == 0 && REXCVAR_GET(acfa_log_pad)) {
+    auto axis = [&](uint32_t o) { const int16_t v = int16_t(base[state + o] << 8 | base[state + o + 1]); return v > 16000 ? 1 : v < -16000 ? -1 : 0; };
+    const std::array<int, 7> now = {base[state + 4] << 8 | base[state + 5], base[state + 6] > 100, base[state + 7] > 100,
+                                    axis(8), axis(10), axis(12), axis(14)};
+    static std::mutex pad_mutex;
+    static std::array<int, 7> last{};
+    std::lock_guard<std::mutex> lock(pad_mutex);
+    if (now != last) {
+      last = now;
+      REXLOG_INFO("[acfa] pad 1: buttons={:04X} lt={} rt={} l={},{} r={},{}", now[0], now[1], now[2], now[3], now[4], now[5], now[6]);
+    }
   }
   {
     const AcfaKeepRegisters keep(ctx);  // (the read's result is in r3)

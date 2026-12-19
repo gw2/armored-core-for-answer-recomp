@@ -6,7 +6,7 @@
 #   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
 # $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
 param([switch]$Count)
-$Declared = 308
+$Declared = 328
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -33,6 +33,24 @@ Check 'a Pad group refuses a real key' ([bool](Test-InputRule @{ Input = 'Pad'; 
 Check 'a Pad group refuses a real key inside pad:' ([bool](Test-InputRule @{ Input = 'Pad'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'pad:space,kb:f' }) }))
 Check 'a Mouse group refuses a real key' ([bool](Test-InputRule @{ Input = 'Mouse'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'click 1,1; kb:a' }) }))
 Check 'a Keyboard group refuses a click' ([bool](Test-InputRule @{ Input = 'Keyboard'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'kb:a; click 1,1' }) }))
+# --- the match results (tools\fa_match_check.ps1), with made-up results ---
+. "$root\tools\fa_match_check.ps1"
+function MatchRes([string]$o, [int]$ap, [int]$s, [int]$n = 2) { @{ Outcome = $o; Ap = $ap; Kills = 0; Deaths = 0; Seconds = $s; Pilots = $n } }
+Check 'a match with a winner is one' (-not @(Fa-JudgeResults (MatchRes 'win' 31692 142) (MatchRes 'loss' 0 142)).Count)
+Check 'B may be the winner, and the clocks a second apart' (-not @(Fa-JudgeResults (MatchRes 'loss' 0 35) (MatchRes 'win' 39016 36)).Count)
+Check 'a 0:00 draw fails' (@(Fa-JudgeResults (MatchRes 'draw' 0 0) (MatchRes 'draw' 0 0)).Count -ge 2)
+Check 'any draw fails' (@(Fa-JudgeResults (MatchRes 'draw' 100 90) (MatchRes 'draw' 100 90)).Count -eq 1)
+Check 'two winners fail' (@(Fa-JudgeResults (MatchRes 'win' 100 90) (MatchRes 'win' 100 90)).Count -eq 1)
+Check 'a winner with less AP than the loser fails' (@(Fa-JudgeResults (MatchRes 'win' 10 90) (MatchRes 'loss' 20 90)).Count -eq 1)
+Check 'a win in no time fails' (@(Fa-JudgeResults (MatchRes 'win' 100 0) (MatchRes 'loss' 0 0)).Count -eq 1)
+Check 'two different match times fail' (@(Fa-JudgeResults (MatchRes 'win' 100 90) (MatchRes 'loss' 0 40)).Count -eq 1)
+Check 'one copy without a result fails' (@(Fa-JudgeResults (MatchRes 'win' 100 90) $null).Count -eq 1)
+$mlog = "$env:TEMP\fa_match_selftest.log"; Set-Content $mlog '[x] [acfa] online: match over: pilot 1 of 2: win, AP 31692, kills 0, deaths 0, 142 s'
+$mr = Fa-ReadResult $mlog; Remove-Item $mlog
+Check 'the game''s result line is read' ($mr -and $mr.Outcome -eq 'win' -and $mr.Ap -eq 31692 -and $mr.Seconds -eq 142 -and $mr.Pilots -eq 2)
+Check 'a Keyboard group takes the keyboard steps and the pad''s' (-not (Test-InputRule @{ Input = 'Keyboard'; Name = 'x'; Enter = 'keyson; usekeys; goto SYSTEM'; Cases = @(@{ Name = 'c'; Steps = 'kb:s,wait:0.5; kbto:w,2402; step a=2410; usepad; restart keys' }) }))
+foreach ($st in 'keyson', 'usekeys', 'kbto:s,2402', 'restart keys') { Check "a Pad group refuses '$st'" ([bool](Test-InputRule @{ Input = 'Pad'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = $st }) })) }
+Check 'every pad group of a menu screen has its keyboard group, with as many cases' (& { $all = @(& "$root\tests\fa_menu_cases.ps1"); -not @((Fa-Map).Keys | Where-Object { $n = $_; $a = @($all | Where-Object Name -eq "pad: $n"); $b = @($all | Where-Object Name -eq "keys: $n"); $a.Count -ne 1 -or $b.Count -ne 1 -or $a[0].Cases.Count -ne $b[0].Cases.Count }).Count })
 Check 'a Mouse group may use the pad (pause)' (-not (Test-InputRule @{ Input = 'Mouse'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'click 1,1; pause 2774' }) }))
 Check 'a Pad group of pad steps is taken' (-not (Test-InputRule @{ Input = 'Pad'; Name = 'x'; Enter = 'goto SYSTEM'; Cases = @(@{ Name = 'c'; Steps = 'focus 2401; step a=2410; wait 100' }) }))
 Check 'a group with no Input is refused' ([bool](Test-InputRule @{ Name = 'x'; Cases = @() }))
@@ -226,18 +244,18 @@ Remove-Item $sd -Recurse -Force -ErrorAction SilentlyContinue
 $fd = "$root\work\run_tests_selftest_fake"
 Remove-Item $fd -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $fd | Out-Null
 $env:RUN_TESTS_DIR = $fd; $env:RUN_TESTS_FAKE_GAME = '1'
-& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -OwnPad -Menus -Only '^(skipintro|ownpad|menus)$' -NoWindow | Out-Null   # (the shared tests only: skipintro-off has a copy of its own)
+& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -Menus -Only '^(skipintro|menus)$' -NoWindow | Out-Null   # (the shared tests only: ownpad and skipintro-off have a copy of their own)
 $seen = @(Get-Content "$fd\stub_seen.txt" -ErrorAction SilentlyContinue); $launched = @(Get-Content "$fd\fake_launches.txt" -ErrorAction SilentlyContinue)
-Check 'one run, one game copy: launched once for skipintro, ownpad and menus' ($launched.Count -eq 1) "launches: $($launched -join ', ')"
-Check 'every shared test was given that same copy (no relaunch between tests)' ($seen.Count -eq 2 -and @($seen | Sort-Object -Unique).Count -eq 1 -and $seen[0] -eq $launched[0]) "seen: $($seen -join ', ')"
+Check 'one run, one game copy: launched once for skipintro and menus' ($launched.Count -eq 1) "launches: $($launched -join ', ')"
+Check 'every shared test was given that same copy (no relaunch between tests)' ($seen.Count -eq 1 -and $seen[0] -eq $launched[0]) "seen: $($seen -join ', ')"
 Check 'the results say how many launches there were' ((Get-Content "$fd\results.txt") -contains "launches of the run's game copy: 1") ((Get-Content "$fd\results.txt") -join ' | ')
 Check 'the copy is closed at the end of the run' (-not (Get-Process -Id ([int]$launched[0]) -ErrorAction SilentlyContinue))
 Remove-Item "$fd\*" -Force -ErrorAction SilentlyContinue
 $env:RUN_TESTS_FAKE_CRASH_BEFORE = 'menus'
-& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -OwnPad -Menus -Only '^(skipintro|ownpad|menus)$' -NoWindow | Out-Null   # (the shared tests only: skipintro-off has a copy of its own)
+& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -Menus -Only '^(skipintro|menus)$' -NoWindow | Out-Null   # (the shared tests only: ownpad and skipintro-off have a copy of their own)
 $seen = @(Get-Content "$fd\stub_seen.txt" -ErrorAction SilentlyContinue); $launched = @(Get-Content "$fd\fake_launches.txt" -ErrorAction SilentlyContinue)
 $res = @(Get-Content "$fd\results.txt" -ErrorAction SilentlyContinue)
-Check 'after a crash the copy is started again, once, and only then' ($launched.Count -eq 2 -and $seen.Count -eq 2 -and $seen[1] -eq $launched[1]) "launches: $($launched -join ', '); seen: $($seen -join ', ')"
+Check 'after a crash the copy is started again, once, and only then' ($launched.Count -eq 2 -and $seen.Count -eq 1 -and $seen[0] -eq $launched[1]) "launches: $($launched -join ', '); seen: $($seen -join ', ')"
 Check 'the relaunch is shown in the NOTE of the test after it, and counted' (($res -match '^menus\s+PASS.*the game had closed: started again \(launch 2\)').Count -eq 1 -and ($res -contains "launches of the run's game copy: 2")) ($res -join ' | ')
 Remove-Item Env:RUN_TESTS_FAKE_CRASH_BEFORE, Env:RUN_TESTS_FAKE_GAME -ErrorAction SilentlyContinue
 $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"
@@ -255,8 +273,22 @@ Check 'run_tests has no network lock (both games'' network tests may run at the 
 $kills = @(Select-String "$root\tools\*.ps1" -Pattern 'Get-Process (acfa|\$script:Game)[^|#]*\|\s*Stop-Process' | Where-Object { $_.Line -notmatch '^\s*#' })
 Check 'no tool closes every copy of the game (only test copies, started with --acfa_test_pad)' ($kills.Count -eq 0) (($kills | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')
 $nav = Get-Content "$root\tools\nav.ps1" -Raw
-Check 'Nav-PadsStart gives its pads their owner (the watchdog), and refuses a pad with no slot (255)' ($nav -match "'-Owner', \`$PID" -and $nav -match 'Where-Object \{ \$_ -lt 0 -or \$_ -gt 3 \}')
-Check 'Nav-PadConnect and hold_pad refuse a pad with no slot' ($nav -match 'the virtual pad got no controller slot' -and (Get-Content "$root\tools\hold_pad.ps1" -Raw) -match 'the pad got no controller slot')
+Check 'Nav-PadsStart gives its pads their owner (the watchdog), and refuses a pad with no slot (255)' ($nav -match "'-Owner', \`$PID" -and $nav -match '\$_ -lt \$\(if \(\$Real\) \{ 0 \} else \{ 10 \}\)')
+Check 'Nav-PadConnect makes a private controller of its own, and hold_pad refuses a pad with no number' ($nav -match '(?s)function Nav-PadConnect.*?Nav-PadsStart 1 \| Out-Null' -and (Get-Content "$root\tools\hold_pad.ps1" -Raw) -match '\$slot -lt 0')
+# (Windows lets any controller, a virtual one too, drive its own apps in front: found 2026-12-19, the presses moved about in Snipping Tool)
+$makers = @(Get-ChildItem "$root\tools\*.ps1", "$root\tests\*.ps1" | Where-Object { $_.Name -ne 'fa_suite_selftest.ps1' } | Select-String -Pattern 'CreateXbox360Controller|ViGEmClient' | Where-Object { $_.Line -notmatch '^\s*#' } | ForEach-Object { Split-Path $_.Path -Leaf } | Sort-Object -Unique)
+$real = @(Get-ChildItem "$root\tools\*.ps1", "$root\tests\*.ps1" | Where-Object { $_.Name -notin 'fa_suite_selftest.ps1', 'nav.ps1', 'pads.ps1', 'testpad.ps1' } | Select-String -Pattern 'Nav-PadsStart.*-Real|New-TestPad.*-Real|pads\.ps1.*-Real' | Where-Object { $_.Line -notmatch '^\s*#' } | ForEach-Object { Split-Path $_.Path -Leaf } | Sort-Object -Unique)
+Check 'only the own-pad test puts a controller into Windows' (($makers -join ',') -eq 'testpad.ps1' -and ($real -join ',') -eq 'fa_own_pad_test.ps1') "made in: $($makers -join ', '); asked for by: $($real -join ', ')"
+. "$root\tools\testpad.ps1"
+$tp = New-TestPad; $tp2 = New-TestPad
+$m = [IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting("Local\ac_test_pad_$($tp.Slot)"); $vw = $m.CreateViewAccessor(0, 64)
+$tp.Button('a', $true); $tp.Button('LeftShoulder', $true); $tp.Axis('LeftThumbY', -32768); $tp.Axis('RightThumbX', 6000); $tp.Slider('RightTrigger', 255)
+Check 'a private controller: two never share a number, and its memory says what is pressed (A, LB, stick down, right stick, RT)' ($tp.Slot -ge 10 -and $tp2.Slot -ge 10 -and $tp.Slot -ne $tp2.Slot -and $vw.ReadUInt16(8) -eq 0x1100 -and $vw.ReadByte(10) -eq 0 -and $vw.ReadByte(11) -eq 255 -and $vw.ReadInt16(12) -eq 0 -and $vw.ReadInt16(14) -eq -32768 -and $vw.ReadInt16(16) -eq 6000) "numbers $($tp.Slot), $($tp2.Slot); buttons $('{0:X4}' -f $vw.ReadUInt16(8))"
+$tp.Disconnect(); $tp2.Disconnect()
+Check 'and holds nothing once it is let go' ($vw.ReadUInt64(8) -eq 0 -and $vw.ReadUInt32(16) -eq 0)
+$vw.Dispose(); $m.Dispose()
+$rc = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tests\raise_clicked_check.ps1"); $rcCode = $LASTEXITCODE
+Check 'a clicked window that a test window covers comes to the front, and nothing takes the focus (tests\raise_clicked_check.ps1)' ($rcCode -eq 0) (($rc | Where-Object { $_ -match '^FAIL' }) -join '; ')
 $wd = "$root\work\pads_selftest_watchdog"; Remove-Item $wd -Recurse -Force -ErrorAction SilentlyContinue
 $owner = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 60'
 $pp = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\tools\pads.ps1`"", '-Count', '1', '-Dir', "`"$wd`"", '-Owner', "$($owner.Id)"

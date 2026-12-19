@@ -19,14 +19,15 @@
 #                               or QUICK MATCH with -Quick), without the connect form: A's room is listed, B searches the rooms listed
 #   ... -Load                   with the first saved game instead of none (-LoadOnly A or B: that copy only, so the two pilots have different names); -Coop: PARTNERSHIP instead (needs -Load)
 #   ... -ViaB 127.0.0.5:<port> B's UDP for the server through tests\tunnel\path_proxy.py (with --acfa_online_direct=false in -GameArgs)
-#   ... -Ready                  then READY on both: the match, or the mission, starts (-Fight: both pads forward and firing)
+#   ... -Ready                  then READY on both: the match, or the mission, starts (-Fight: A leaves the battlefield and loses, so the match ends soon)
+#                               -Result (with -Fight): waits for both results and says MATCH OK, or MATCH BAD and why (tools\fa_match_check.ps1)
 #   ... -Mouse                  the old way, with the mouse, for tests of the mouse: do not touch it meanwhile
 #
 # Logs: A acfa\run.log, B %USERPROFILE%\acfa_prof_b\b.log. The windows are
 # 1152x648 (game area), A and B in the test layout's For Answer row (Fa-PlaceTest), and need not be in front. To drive one copy
 # afterwards: $env:NAV_PID / $env:NAV_LOG (printed at the end), then dot-source
 # tools\fa_nav.ps1.
-param([switch]$NoDrive, [switch]$Lan, [switch]$PilotNames, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [string]$LoadOnly = '', [switch]$SameId, [switch]$Ask, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [int]$JoinWait = 30, [string]$ViaB = '', [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
+param([switch]$NoDrive, [switch]$Lan, [switch]$PilotNames, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [string]$LoadOnly = '', [switch]$SameId, [switch]$Ask, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [switch]$Result, [int]$JoinWait = 30, [string]$ViaB = '', [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
 if ($Join) { $Create = $true }
 if ($Lan) { $SameId = $true }   # (two PCs: both profiles have the SDK's one ID)
 $root = Split-Path $PSScriptRoot -Parent
@@ -50,7 +51,7 @@ if ($Phase) {
         if ($Id -and -not (Fa-FocusTo $Id $Key)) { throw "${which}: could not reach $Id (highlight on $(Fa-Focus))" }
         Nav-Keys 'space'
         # (a page that has just come up does not listen yet: press again if the highlight stays where it was)
-        if ($Id -and $Then -and -not (Fa-WaitFocus $Then 6) -and (Fa-Focus) -eq $Id) { Nav-Keys 'space' }
+        if ($Id -and $Then -and -not (Fa-WaitFocus $Then 6) -and (Fa-Focus) -eq $Id) { Fa-Note RETRY "${which}: A on $Id did nothing in 6 s: pressed again"; Nav-Keys 'space' }
         if ($Then -and -not (Fa-WaitFocus $Then $Seconds)) { Nav-Shot "fa_mp2_stuck_$which" | Out-Null; throw "${which}: after $Id the highlight is on $(Fa-Focus), not on $Then (work\fa_mp2_stuck_$which.png)" }
         Start-Sleep -Milliseconds 700
     }
@@ -68,9 +69,10 @@ if ($Phase) {
         if ($Phase -eq 'boot') {
         if (-not (Fa-WaitLog 'movie open: .*title_nosound' 90 0)) { throw "${which}: the title did not come up" }
             $up = $false
-            for ($i = 0; $i -lt 20 -and -not $up; $i++) { Start-Sleep -Milliseconds 700; Nav-Keys 'enter'; $up = Fa-WaitLog 'skipping the Xbox Live regulation check' 1 0 }
+            for ($i = 0; $i -lt 20 -and -not $up; $i++) { Start-Sleep -Milliseconds 700; Nav-Keys 'enter'; $up = Fa-WaitLog 'skipping the Xbox Live regulation check' 3 0 }
             # The title menu: the test build puts its highlight in the state line (01F4 NEW GAME, 01F5 LOAD GAME, 01F6 MULTIPLAYER). Wait for it,
             # then down to MULTIPLAYER by the highlight: nothing is pressed blind.
+            if ($i -gt 1) { Fa-Note RETRY "${which}: START at PRESS START: pressed $i times" }
             for ($i = 0; $i -lt 80 -and (Fa-Focus) -notin @('01F4', '01F5', '01F6'); $i++) { Start-Sleep -Milliseconds 250 }
             if (-not (Fa-FocusTo '01F6')) { throw "${which}: MULTIPLAYER could not be highlighted on the title menu (highlight $(Fa-Focus))" }
             Nav-Keys 'space'
@@ -114,7 +116,7 @@ if (-not (Test-Path "$profB\B13EBABEBABEBABF")) {
 }
 Remove-Item "$root\acfa\run.log", "$profB\b.log", "$profB\acfa.toml" -ErrorAction SilentlyContinue
 $common = @('--fullscreen=false', '--window_width=1152', '--window_height=648', '--acfa_log_net=true', '--acfa_log_state=true',
-            '--acfa_log_mouse_menu=true', '--acfa_skip_intro=true') + $GameArgs
+            '--acfa_log_mouse_menu=true', '--acfa_log_pad=true', '--acfa_skip_intro=true') + $GameArgs
 $peers = if ($Lan) { @() } else { @('--acfa_net_peers=127.0.0.4,127.0.0.5') }
 $ipA = if ($Lan) { '10.250.0.3' } else { '127.0.0.4' }; $ipB = if ($Lan) { '10.250.0.4' } else { '127.0.0.5' }
 if ($Lan -and -not (Get-NetIPAddress -IPAddress 10.250.0.4 -ErrorAction SilentlyContinue)) { throw 'the test LAN adapter has no 10.250.0.3/.4 (For Answer''s addresses on it)' }
@@ -184,7 +186,7 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
         if ($Id -and -not (Fa-FocusTo $Id $Key)) { throw "${which}: could not reach $Id (highlight on $(Fa-Focus))" }
         Nav-Keys 'space'
         # (a page that has just come up does not listen yet: press again if the highlight stays where it was)
-        if ($Id -and $Then -and -not (Fa-WaitFocus $Then 6) -and (Fa-Focus) -eq $Id) { Nav-Keys 'space' }
+        if ($Id -and $Then -and -not (Fa-WaitFocus $Then 6) -and (Fa-Focus) -eq $Id) { Fa-Note RETRY "${which}: A on $Id did nothing in 6 s: pressed again"; Nav-Keys 'space' }
         if ($Then -and -not (Fa-WaitFocus $Then $Seconds)) { Nav-Shot "fa_mp2_stuck_$which" | Out-Null; throw "${which}: after $Id the highlight is on $(Fa-Focus), not on $Then (work\fa_mp2_stuck_$which.png)" }
         Start-Sleep -Milliseconds 700
     }
@@ -254,8 +256,16 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
             if (-not (Both 'ready')) { return }
             $which = 'A'; . Use-Pad 'A'; Start-Sleep -Seconds 3; "both ready (A focus $(Fa-Focus))"
             if ($Fight) {   # (held from now: Nav-PadHold -InMatch starts the hold itself the moment both copies are in the match)
-                foreach ($n in 1, 2) { Nav-PadHold $n '0 32767 6000 0 255 255' @("$root\acfa\run.log", "$profB\b.log") 'online: match over' -InMatch }
-                "both pads forward and firing"
+                # (A leaves the battlefield and loses; B does nothing and wins. The triggers are boosters here, nobody shoots: with both going
+                # forward the first one over the edge lost, and both at once was a draw. A starts anywhere, also in front of a building, where it
+                # pushed the wall until the time was up, a draw again: so when 25 s have not been enough it climbs, turns, and goes on; 2026-12-19)
+                Nav-PadHold 1 '0 32767 0 0 255 255 @25; 0 0 32767 0 255 0 @2' @("$root\acfa\run.log", "$profB\b.log") 'match over' -InMatch -Seconds 330
+                "A leaves the battlefield, B stays"
+            }
+            if ($Result) {   # (the match to its end: both must have played it, with one winner; tools\fa_match_check.ps1)
+                . "$PSScriptRoot\fa_match_check.ps1"
+                $bad = @(Fa-MatchResult "$root\acfa\run.log" "$profB\b.log" -Minutes 6 -Pids $a.Id, $b.Id)
+                if ($bad.Count) { "MATCH BAD: $($bad -join '; ')" } else { 'MATCH OK: played to its end, one winner' }
             }
         }
     }

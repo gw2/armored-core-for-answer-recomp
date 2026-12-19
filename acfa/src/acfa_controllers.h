@@ -26,6 +26,9 @@ void AcfaIgnoreVirtualControllers();
 // the switch can be flipped any time.
 std::unique_ptr<rex::input::DeviceAssignment> AcfaMakeDeviceAssignment();
 void AcfaSetKeyboardOnly(bool on);
+// While true, reads of a controller on this thread leave the keyboard emulation out (the on-screen keyboard and the ONLINE forms
+// read the PC keyboard themselves: acfa_hooks.cpp, XamInputGetState).
+void AcfaSetKeyboardAside(bool aside);
 
 // True if the list should be fetched: automatic download is on and the file
 // is not there yet. Local check only.

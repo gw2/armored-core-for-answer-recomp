@@ -4,13 +4,16 @@
 # Every group of tests\fa_menu_cases.ps1 has Input = 'Pad', 'Mouse' or 'Keyboard'. A step belongs to one input:
 #   Pad       pad:<keys> (the pad's buttons, never "kb:"), padovl:, padkey: (the overlay), pause, goto, focus, press, step, at, stick, trigger, sweep, until, restart
 #   Mouse     hover, click, right, wheel, middle, side, drag
-#   Keyboard  kb:<keys> (real key presses), and pad:...kb:... (a real key press inside a pad step)
+#   Keyboard  kb:<keys> (key presses on the copy's own keyboard), pad:...kb:... (one inside a pad step), kbto:<key>,<id> (a key until <id>
+#             is highlighted), keyson (INPUT DEVICE to KEY + CON), usekeys / usepad (what goto, focus, press, step, until press from
+#             then on: the keys or the pad), restart keys (booted with the keys alone)
 #   any       wait, waitlog
 # A Pad group may hold pad steps only. A Mouse group may hold mouse and pad steps (its test field's pause menu is
 # opened with the pad's START), never keyboard ones. A Keyboard group may hold keyboard and pad steps, never mouse ones.
 
 $script:MouseSteps = @('hover', 'click', 'right', 'wheel', 'middle', 'side', 'drag')
 $script:PadSteps = @('pause', 'goto', 'focus', 'press', 'step', 'at', 'stick', 'trigger', 'sweep', 'until', 'restart')
+$script:KeyboardSteps = @('keyson', 'usekeys', 'usepad')
 $script:AnySteps = @('wait', 'waitlog')
 $script:KnownInputs = @('Pad', 'Mouse', 'Keyboard')
 
@@ -18,12 +21,13 @@ $script:KnownInputs = @('Pad', 'Mouse', 'Keyboard')
 function Get-StepInput([string]$Step) {
     $s = $Step.Trim()
     if (-not $s) { return 'Any' }
-    if ($s -match '^kb:') { return 'Keyboard' }
+    if ($s -match '^kb(to)?:' -or $s -match '^restart\s+keys$') { return 'Keyboard' }
     if ($s -match '^pad(ovl|key):') { return 'Pad' }   # (the overlay's steps: padovl:<key>,<regex> and padkey:<label>, the pad's)
     if ($s -match '^pad:') { if ($s -match '(^|,)\s*kb:') { return 'Keyboard' } else { return 'Pad' } }
     $w = ($s -split '\s+')[0]
     if ($script:MouseSteps -contains $w) { return 'Mouse' }
     if ($script:PadSteps -contains $w) { return 'Pad' }
+    if ($script:KeyboardSteps -contains $w) { return 'Keyboard' }
     if ($script:AnySteps -contains $w) { return 'Any' }
     return ''
 }
