@@ -510,6 +510,21 @@ if( AssembleScene__OnBtnAccel_SelectCategory ~= nil ) then
 		AcfaAsm_Poll();
 	end
 end
+-- For the test log: the view after Y, and where the selected part is in the
+-- list before and after a sort. The game's own functions do the work.
+if( AssembleAndShopSub__SetViewMode ~= nil and AssembleAndShopSub__OnBtnAccel_Sort ~= nil ) then
+	local AcfaAsm_GameView = AssembleAndShopSub__SetViewMode;
+	function AssembleAndShopSub__SetViewMode( Self, ViewMode )
+		AcfaAsm_GameView( Self, ViewMode );
+		AcfaAsm_Flag( $ASM_VIEW$ + ViewMode );
+	end
+	local AcfaAsm_GameSort = AssembleAndShopSub__OnBtnAccel_Sort;
+	function AssembleAndShopSub__OnBtnAccel_Sort( Self )
+		AcfaAsm_Flag( $ASM_SORT_FROM$ + math.min( 399, m_AcsisAdmin:GetCurSelPartsIndex() ) );
+		AcfaAsm_GameSort( Self );
+		AcfaAsm_Flag( $ASM_SORT_TO$ + math.min( 399, m_AcsisAdmin:GetCurSelPartsIndex() ) );
+	end
+end
 )lua";
 }  // namespace
 
@@ -541,6 +556,9 @@ bool AcfaPatchAssembleScript(std::string& script) {
   Replace(text, "$TUNE_DOWN$", std::to_string(kAcfaScriptTuneDown));
   Replace(text, "$TUNE_TAKEN$", std::to_string(kAcfaScriptTuneTaken));
   Replace(text, "$TUNE_MOST$", std::to_string(kAcfaTuneMost));
+  Replace(text, "$ASM_VIEW$", std::to_string(kAcfaScriptAsmView));
+  Replace(text, "$ASM_SORT_FROM$", std::to_string(kAcfaScriptAsmSortFrom));
+  Replace(text, "$ASM_SORT_TO$", std::to_string(kAcfaScriptAsmSortTo));
   script += text;
   return true;
 }
@@ -694,7 +712,8 @@ REX_HOOK_RAW(sub_823E14E8) {
     } else {
       AcfaAskQuitToDesktop(ctx, base);
     }
-  } else if ((request >= kAcfaScriptAsmAny && request <= kAcfaScriptTuneTaken) || (request >= kAcfaScriptTuneUp && request <= kAcfaScriptTuneDown + kAcfaTuneMost) || (request >= kAcfaScriptEcAny && request < kAcfaScriptEcAt + 8)) {
+  } else if ((request >= kAcfaScriptAsmAny && request <= kAcfaScriptTuneTaken) || (request >= kAcfaScriptTuneUp && request <= kAcfaScriptTuneDown + kAcfaTuneMost) || (request >= kAcfaScriptEcAny && request < kAcfaScriptEcAt + 8) ||
+             (request >= kAcfaScriptAsmView && request < kAcfaScriptAsmSortTo + 400)) {
     g_flag = AcfaMouseMenuScriptRequest(request) ? 1 : 0;
   } else {
     bool flag = false;

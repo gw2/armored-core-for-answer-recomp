@@ -26,6 +26,10 @@ inline constexpr uint32_t kAcfaScriptColSkip = 21006;       // COLORING: was the
 inline constexpr uint32_t kAcfaScriptTuneTaken = 21007;     // TUNE: the bar has been set as asked
 inline constexpr uint32_t kAcfaScriptTuneUp = 21100;        // TUNE, + a setting of the bar (0 to 50): should it be higher than this?
 inline constexpr uint32_t kAcfaScriptTuneDown = 21200;      // the same, lower
+// Told by the script for the test log, nothing is asked:
+inline constexpr uint32_t kAcfaScriptAsmView = 21300;      // + the view Y has changed to (0 to 2)
+inline constexpr uint32_t kAcfaScriptAsmSortFrom = 21400;  // + the selected part's place in the list, before a sort (0 to 399)
+inline constexpr uint32_t kAcfaScriptAsmSortTo = 21800;    // + the same, after it
 inline constexpr int kAcfaTuneMost = 50;
 
 // Adds VIDEO OPTIONS to the text of SystemSetting\MenuSysSelectScene.lua.

@@ -344,7 +344,7 @@ function Nav-Input([string[]]$Lines) {
     $end = (Get-Date).AddSeconds(15)
     # (the copy renames input.cmd to input.cmd.taken while its lines run, then deletes that: done when neither is there)
     while (((Test-Path "$d\input.cmd") -or (Test-Path "$d\input.cmd.taken")) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 10 }
-    if ((Test-Path "$d\input.cmd") -or (Test-Path "$d\input.cmd.taken")) { "the game did not take its test input (work: $d)" }
+    if ((Test-Path "$d\input.cmd") -or (Test-Path "$d\input.cmd.taken")) { throw "the game did not take its test input in 15 s ($d)" }
 }
 # A point of the 1280x720 menu space (drawn 16:9 in the middle of the window) in the window's client area, in pixels.
 if (-not ('NavClient' -as [type])) { Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class NavClient { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rt, B; } [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out R r); }' }

@@ -69,7 +69,7 @@ if ($Phase) {
         if ($Phase -eq 'boot') {
         if (-not (Fa-WaitLog 'movie open: .*title_nosound' 90 0)) { throw "${which}: the title did not come up" }
             $up = $false
-            for ($i = 0; $i -lt 20 -and -not $up; $i++) { Start-Sleep -Milliseconds 700; Nav-Keys 'enter'; $up = Fa-WaitLog 'skipping the Xbox Live regulation check' 1 0 }
+            for ($i = 0; $i -lt 20 -and -not $up; $i++) { Start-Sleep -Milliseconds 700; Nav-Keys 'enter'; $up = Fa-WaitLog 'skipping the Xbox Live regulation check' 3 0 }
             # The title menu: the test build puts its highlight in the state line (01F4 NEW GAME, 01F5 LOAD GAME, 01F6 MULTIPLAYER). Wait for it,
             # then down to MULTIPLAYER by the highlight: nothing is pressed blind.
             if ($i -gt 1) { Fa-Note RETRY "${which}: START at PRESS START: pressed $i times" }

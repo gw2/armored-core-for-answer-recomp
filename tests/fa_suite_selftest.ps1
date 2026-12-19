@@ -35,16 +35,16 @@ Check 'a Mouse group refuses a real key' ([bool](Test-InputRule @{ Input = 'Mous
 Check 'a Keyboard group refuses a click' ([bool](Test-InputRule @{ Input = 'Keyboard'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'kb:a; click 1,1' }) }))
 # --- the match results (tools\fa_match_check.ps1), with made-up results ---
 . "$root\tools\fa_match_check.ps1"
-function R([string]$o, [int]$ap, [int]$s, [int]$n = 2) { @{ Outcome = $o; Ap = $ap; Kills = 0; Deaths = 0; Seconds = $s; Pilots = $n } }
-Check 'a match with a winner is one' (-not @(Fa-JudgeResults (R 'win' 31692 142) (R 'loss' 0 142)).Count)
-Check 'B may be the winner, and the clocks a second apart' (-not @(Fa-JudgeResults (R 'loss' 0 35) (R 'win' 39016 36)).Count)
-Check 'a 0:00 draw fails' (@(Fa-JudgeResults (R 'draw' 0 0) (R 'draw' 0 0)).Count -ge 2)
-Check 'any draw fails' (@(Fa-JudgeResults (R 'draw' 100 90) (R 'draw' 100 90)).Count -eq 1)
-Check 'two winners fail' (@(Fa-JudgeResults (R 'win' 100 90) (R 'win' 100 90)).Count -eq 1)
-Check 'a winner with less AP than the loser fails' (@(Fa-JudgeResults (R 'win' 10 90) (R 'loss' 20 90)).Count -eq 1)
-Check 'a win in no time fails' (@(Fa-JudgeResults (R 'win' 100 0) (R 'loss' 0 0)).Count -eq 1)
-Check 'two different match times fail' (@(Fa-JudgeResults (R 'win' 100 90) (R 'loss' 0 40)).Count -eq 1)
-Check 'one copy without a result fails' (@(Fa-JudgeResults (R 'win' 100 90) $null).Count -eq 1)
+function MatchRes([string]$o, [int]$ap, [int]$s, [int]$n = 2) { @{ Outcome = $o; Ap = $ap; Kills = 0; Deaths = 0; Seconds = $s; Pilots = $n } }
+Check 'a match with a winner is one' (-not @(Fa-JudgeResults (MatchRes 'win' 31692 142) (MatchRes 'loss' 0 142)).Count)
+Check 'B may be the winner, and the clocks a second apart' (-not @(Fa-JudgeResults (MatchRes 'loss' 0 35) (MatchRes 'win' 39016 36)).Count)
+Check 'a 0:00 draw fails' (@(Fa-JudgeResults (MatchRes 'draw' 0 0) (MatchRes 'draw' 0 0)).Count -ge 2)
+Check 'any draw fails' (@(Fa-JudgeResults (MatchRes 'draw' 100 90) (MatchRes 'draw' 100 90)).Count -eq 1)
+Check 'two winners fail' (@(Fa-JudgeResults (MatchRes 'win' 100 90) (MatchRes 'win' 100 90)).Count -eq 1)
+Check 'a winner with less AP than the loser fails' (@(Fa-JudgeResults (MatchRes 'win' 10 90) (MatchRes 'loss' 20 90)).Count -eq 1)
+Check 'a win in no time fails' (@(Fa-JudgeResults (MatchRes 'win' 100 0) (MatchRes 'loss' 0 0)).Count -eq 1)
+Check 'two different match times fail' (@(Fa-JudgeResults (MatchRes 'win' 100 90) (MatchRes 'loss' 0 40)).Count -eq 1)
+Check 'one copy without a result fails' (@(Fa-JudgeResults (MatchRes 'win' 100 90) $null).Count -eq 1)
 $mlog = "$env:TEMP\fa_match_selftest.log"; Set-Content $mlog '[x] [acfa] online: match over: pilot 1 of 2: win, AP 31692, kills 0, deaths 0, 142 s'
 $mr = Fa-ReadResult $mlog; Remove-Item $mlog
 Check 'the game''s result line is read' ($mr -and $mr.Outcome -eq 'win' -and $mr.Ap -eq 31692 -and $mr.Seconds -eq 142 -and $mr.Pilots -eq 2)

@@ -19,7 +19,7 @@ function Fa-JudgeResults($A, $B, [int]$MinSeconds = 5) {
     if (-not $B) { 'B has no match result' }
     if (-not $A -or -not $B) { return }
     if ($A.Pilots -ne 2 -or $B.Pilots -ne 2) { "the match had $($A.Pilots) pilots for A and $($B.Pilots) for B, not 2" }
-    if ((@($A.Outcome, $B.Outcome) | Sort-Object) -join ' ' -ne 'loss win') { "the results are $($A.Outcome) (A) and $($B.Outcome) (B), not one win and one loss" }
+    if (((@($A.Outcome, $B.Outcome) | Sort-Object) -join ' ') -ne 'loss win') { "the results are $($A.Outcome) (A) and $($B.Outcome) (B), not one win and one loss" }
     else {
         $w, $l = if ($A.Outcome -eq 'win') { $A, $B } else { $B, $A }
         if ($w.Ap -le $l.Ap) { "the winner has AP $($w.Ap), the loser $($l.Ap)" }

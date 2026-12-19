@@ -852,6 +852,15 @@ bool AcfaMouseMenuScriptRequest(uint32_t request) {
     if (REXCVAR_GET(acfa_log_mouse_menu)) REXLOG_INFO("[acfa] state: colour set place {}", request - kAcfaScriptEcAt);
     return false;
   }
+  // (for the tests: ASSEMBLE's and SHOP's view after Y, and the selected part's place in the list before and after a sort)
+  if (request >= kAcfaScriptAsmView && request < kAcfaScriptAsmSortTo + 400) {
+    if (REXCVAR_GET(acfa_log_mouse_menu)) {
+      if (request < kAcfaScriptAsmSortFrom) REXLOG_INFO("[acfa] state: parts view {}", request - kAcfaScriptAsmView);
+      else if (request < kAcfaScriptAsmSortTo) REXLOG_INFO("[acfa] state: sorting, the part is at {}", request - kAcfaScriptAsmSortFrom);
+      else REXLOG_INFO("[acfa] state: sorted, the part is at {}", request - kAcfaScriptAsmSortTo);
+    }
+    return false;
+  }
   if (NowMs() - g_asm_ms.load() > 1000) {
     g_asm_place = 0;
     g_asm_part = 0;

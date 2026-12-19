@@ -317,7 +317,7 @@ function Fa-PadBoot {
     $up = $false
     # (with the keys: Enter, which is START until the title is passed and A from then on, so it is given longer before it is pressed again)
     $keys = Fa-KeysUsed
-    for ($i = 0; $i -lt 30 -and -not $up; $i++) { Nav-Keys $(if ($keys) { 'kb:enter' } else { 'enter' }); $up = Fa-WaitLog 'skipping the Xbox Live regulation check' $(if ($keys) { 4 } else { 1 }) 0 }
+    for ($i = 0; $i -lt 30 -and -not $up; $i++) { Nav-Keys $(if ($keys) { 'kb:enter' } else { 'enter' }); $up = Fa-WaitLog 'skipping the Xbox Live regulation check' $(if ($keys) { 4 } else { 3 }) 0 }
     if (-not $up) { return 'START did nothing on the title screen' }
     if ($i -gt 1) { Fa-Note RETRY "START at PRESS START: pressed $i times" }
     # The title menu: 01F4 NEW GAME, 01F5 LOAD GAME, 01F6 MULTIPLAYER.
