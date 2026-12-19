@@ -19,7 +19,7 @@
 #                               or QUICK MATCH with -Quick), without the connect form: A's room is listed, B searches the rooms listed
 #   ... -Load                   with the first saved game instead of none (-LoadOnly A or B: that copy only, so the two pilots have different names); -Coop: PARTNERSHIP instead (needs -Load)
 #   ... -ViaB 127.0.0.5:<port> B's UDP for the server through tests\tunnel\path_proxy.py (with --acfa_online_direct=false in -GameArgs)
-#   ... -Ready                  then READY on both: the match, or the mission, starts (-Fight: both pads forward and firing)
+#   ... -Ready                  then READY on both: the match, or the mission, starts (-Fight: A leaves the battlefield and loses, so the match ends soon)
 #                               -Result (with -Fight): waits for both results and says MATCH OK, or MATCH BAD and why (tools\fa_match_check.ps1)
 #   ... -Mouse                  the old way, with the mouse, for tests of the mouse: do not touch it meanwhile
 #
@@ -256,8 +256,11 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
             if (-not (Both 'ready')) { return }
             $which = 'A'; . Use-Pad 'A'; Start-Sleep -Seconds 3; "both ready (A focus $(Fa-Focus))"
             if ($Fight) {   # (held from now: Nav-PadHold -InMatch starts the hold itself the moment both copies are in the match)
-                foreach ($n in 1, 2) { Nav-PadHold $n '0 32767 6000 0 255 255' @("$root\acfa\run.log", "$profB\b.log") 'match over' -InMatch }
-                "both pads forward and firing"
+                # (A leaves the battlefield and loses; B does nothing and wins. The triggers are boosters here, nobody shoots: with both going
+                # forward the first one over the edge lost, and both at once was a draw. A starts anywhere, also in front of a building, where it
+                # pushed the wall until the time was up, a draw again: so when 25 s have not been enough it climbs, turns, and goes on; 2026-12-19)
+                Nav-PadHold 1 '0 32767 0 0 255 255 @25; 0 0 32767 0 255 0 @2' @("$root\acfa\run.log", "$profB\b.log") 'match over' -InMatch -Seconds 330
+                "A leaves the battlefield, B stays"
             }
             if ($Result) {   # (the match to its end: both must have played it, with one winner; tools\fa_match_check.ps1)
                 . "$PSScriptRoot\fa_match_check.ps1"
