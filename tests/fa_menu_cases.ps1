@@ -3,7 +3,7 @@
 # runs its cases one after the other, and leaves again.
 #
 #   Input       how the group plays: 'Pad', 'Mouse' or 'Keyboard' (tools\fa_suite_rules.ps1). The suite runs the Pad groups;
-#               the Mouse and Keyboard ones are turned off for now and run only with -Mouse, -Keyboard or -All.
+#               the Mouse and Keyboard ones run only with -Mouse, -Keyboard or -All.
 #               A step of another input in a group is refused, and the group with it.
 #   Name        the group's name                    New: $true while the group has not been in a run of the whole suite (-New runs those)
 #   Enter       steps to reach the screen from the mission menu
@@ -16,13 +16,18 @@
 #                what it must do; keys a b x y lb rb start back up down left right), "at <SCREEN>" (the screen the
 #                game is now on), "stick L|R x y [ms]", "trigger L|R [ms]", "pause <id>", "pad:<keys>" (Nav-Keys' names).
 #                Mouse: "hover x,y [ms]; click x,y [ms]; right [ms]; wheel n [ms]; middle; side; drag x,y x,y"
-#                (positions in the menu's 1280x720 space; [ms] is the wait after the step). Keyboard: "kb:<keys>".
+#                (positions in the menu's 1280x720 space; [ms] is the wait after the step). Keyboard: "kb:<keys>" (names as in
+#                tools\nav.ps1, Nav-Strokes: "kb:enter,wait:0.5,shift+up,type:abc,lmb"), "kbto:<key>,<id>" (the key until <id> is
+#                highlighted), "keyson" (INPUT DEVICE to KEY + CON), "usekeys" / "usepad" (what goto, focus, press, step and until
+#                press from then on: the keys or the pad; a group starts with the pad), "restart keys" (booted with the keys alone).
 #                Any: "wait ms", "waitlog <regex>".
 #     Focus      the control id that must be highlighted afterwards     NotFocus: an id that must NOT be
 #     LogRx      regular expressions that must match the game's log after the steps     NoLogRx: must not
 #     After      steps to run after the check (to put things back)     AfterFocus: the highlight expected then
 #     Shot       a screenshot name (work\fa_suite_<name>.png) to look at afterwards
 #     Short      $true: the case is in the short suite (-Short, the default of tools\run_tests.ps1 -Menus); every case is in the full one
+#     Toml       @{ key = 'value' }: what the copy's own settings file must hold afterwards
+#   Fresh       (a group) $true: it starts on a fresh copy of the test data      NextFresh: $true: so does whatever group comes after it
 #   ShortOpen   (a group) $true: in the short suite the group at least opens its screen and closes it again
 # Crash or assert text in the log fails a case by itself.
 #
@@ -741,6 +746,12 @@ foreach ($s in $map) {
         Enter = "goto $($s.Name)"; EnterFocus = $(if ($s.Arrive -notlike 'rx:*') { $s.Arrive })
         Cases = $cases
     }
+    # (the same screen, every row, value and page of it, with the arrow keys, Enter and Backspace: INPUT DEVICE on KEY + CON)
+    @{
+        Input = 'Keyboard'; Name = "keys: $($s.Name)"; New = $true
+        Enter = "keyson; usekeys; goto $($s.Name)$(if (-not $s.Parent) { "; focus $($s.Arrive)" })"; EnterFocus = $(if ($s.Arrive -notlike 'rx:*') { $s.Arrive })
+        Cases = @($cases | ForEach-Object { $k = $_.Clone(); $k.Remove('Short'); $k.Name = $k.Name -creplace 'the D-pad reaches', 'the arrow keys reach' -creplace '^B closes it', 'Backspace closes it' -creplace '^A opens it', 'Enter opens it'; $k })
+    }
 }
 
 # --- the player's paths, by pad: a real save, delete and load (in the copy's own save folder, never the player's) ---
@@ -858,5 +869,293 @@ foreach ($s in $map) {
         @{ Short = $true; Name = 'A skips the briefing, and A on its last screen starts the mission'; Steps = 'step a; waitlog focus 0001; wait 2500; step a; waitlog picture: gameplay'; LogRx = 'picture: gameplay' }
         @{ Short = $true; Name = 'START asks to leave the mission (CANCEL first)'; Steps = 'wait 3000; step start=0002'; Focus = '0002' }
         @{ Short = $true; Name = 'CANCEL goes on with the mission'; Steps = 'step a; wait 1500'; NotFocus = '0002' }
+    )
+}
+
+# --- the keyboard (Input = 'Keyboard': only with -Keyboard; the copy's own keyboard, never a real key) --------------------------------
+# Modelled on Armored Core 4's keyboard groups. Three kinds: every screen of the menu map walked with the keys (made with the pad groups
+# above), the port's own keyboard pages with what they change, and the places where the keys type or fly the AC. What a key gives the
+# game is read from "[acfa] pad 1: ..." (acfa_log_pad); what a port page shows from "[acfa] page '<title>' shows: ..." (acfa_log_state).
+function PadIs([string]$buttons, [string]$rest = 'lt=0 rt=0 l=0,0 r=0,0') { [regex]::Escape("pad 1: buttons=$buttons $rest") }
+function RowIs([int]$row, [string]$value, [string]$page = 'KEYBOARD / MOUSE') { "(?m)state: page '$([regex]::Escape($page))' row $row value $([regex]::Escape($value))\s*$" }
+function InOrder([string[]]$rx) { '(?s)' + ($rx -join '.*') }
+$anything = 'state: |pad 1:'   # (any answer of the game to a key or a button)
+@{
+    Input = 'Keyboard'; Name = 'KEYBOARD: INPUT DEVICE'; New = $true
+    Fresh = $true; NextFresh = $true   # (it starts on CONTROLLER, as a new player has it)
+    Enter = 'goto SYSTEM; focus 2402'; EnterFocus = '2402'
+    Cases = @(
+        @{ Name = 'CONTROLLER: the keys do nothing in the menus'; Steps = 'wait 500; kb:s,wait:0.4,down,wait:0.4,enter,wait:0.4,backspace,wait:1'; NoLogRx = $anything; Focus = '2402' }
+        @{ Name = 'KEY + CON, set with the pad and kept with OK'; Steps = "goto KEYBOARD / MOUSE; focus 2410; until right 8 state: page '[^']+' row 0 value KEY \+ CON\s*$; focus 2430; step a=2402; at SYSTEM; wait 500"; Focus = '2402'
+           Toml = @{ mnk_mode = 'true'; acfa_keyboard_only = 'false' } }
+        @{ Name = 'KEY + CON: S moves the highlight down'; Steps = 'kb:s,wait:0.6'; Focus = '2403' }
+        @{ Name = 'KEY + CON: W moves it up'; Steps = 'kb:w,wait:0.6'; Focus = '2402' }
+        @{ Name = 'KEY + CON: the Down arrow moves it down, one step'; Steps = 'kb:down,wait:0.6'; Focus = '2403' }
+        @{ Name = 'KEY + CON: the Up arrow moves it up, one step'; Steps = 'kb:up,wait:0.6'; Focus = '2402' }
+        @{ Name = 'KEY + CON: Enter opens the highlighted screen'; Steps = 'kb:enter,wait:1.5'; Focus = '2410' }
+        @{ Name = 'KEY + CON: Backspace leaves it'; Steps = 'kb:backspace,wait:1.5'; Focus = '2402' }
+        @{ Name = 'KEY + CON: R leaves a screen too (B has two keys)'; Steps = 'kb:enter,wait:1.5; kb:r,wait:1.5'; LogRx = 'focus 2410'; Focus = '2402' }
+        @{ Name = 'KEY + CON: the pad works beside the keyboard'; Steps = 'step down=2403; step up=2402'; Focus = '2402' }
+        @{ Name = 'KEYBOARD, set with the keys (Left arrow) and kept with OK (Enter)'; Steps = "usekeys; goto KEYBOARD / MOUSE; focus 2410; until left 8 state: page '[^']+' row 0 value KEYBOARD\s*$; focus 2430; step a=2402; at SYSTEM; wait 500"; Focus = '2402'
+           Toml = @{ mnk_mode = 'true'; acfa_keyboard_only = 'true' } }
+        @{ Name = 'KEYBOARD: the pad is ignored'; Steps = 'pad:s,wait:0.5,s,wait:0.5,space,wait:1'; NoLogRx = $anything; Focus = '2402' }
+        @{ Name = 'KEYBOARD: the keys work'; Steps = 'kb:s,wait:0.6'; Focus = '2403'; After = 'kb:w,wait:0.6'; AfterFocus = '2402' }
+        @{ Name = 'back to CONTROLLER with the keys, kept with OK'; Steps = "goto KEYBOARD / MOUSE; focus 2410; until left 8 state: page '[^']+' row 0 value CONTROLLER\s*$; focus 2430; step a=2402; at SYSTEM; wait 500"; Focus = '2402'
+           Toml = @{ mnk_mode = 'false'; acfa_keyboard_only = 'false' } }
+        @{ Name = 'CONTROLLER again: the keys do nothing'; Steps = 'kb:s,wait:0.4,down,wait:0.4,enter,wait:1'; NoLogRx = $anything; Focus = '2402' }
+        @{ Name = 'CONTROLLER again: the pad works'; Steps = 'usepad; step down=2403'; Focus = '2403' }
+    )
+}
+@{
+    Input = 'Keyboard'; Name = 'KEYBOARD: the game played from PRESS START with the keys alone'; New = $true
+    Fresh = $true; NextFresh = $true
+    Enter = 'keyson; usekeys; goto KEYBOARD / MOUSE'; EnterFocus = '2410'
+    Cases = @(
+        @{ Name = 'INPUT DEVICE to KEYBOARD, kept with OK'; Steps = "focus 2410; until left 8 state: page '[^']+' row 0 value KEYBOARD\s*$; focus 2430; step a=2402; at SYSTEM"; Toml = @{ acfa_keyboard_only = 'true' } }
+        @{ Name = 'the game started again: Enter at PRESS START, then LOAD GAME, the save and its questions with the keys, to the mission menu'; Steps = 'restart keys'; Focus = '02BC' }
+        @{ Name = 'the pad is still ignored after the restart'; Steps = 'wait 1000; pad:s,wait:0.5,d,wait:1'; NoLogRx = $anything; Focus = '02BC' }
+        @{ Name = 'the Right arrow goes to ACSIS'; Steps = 'step right=02C6'; Focus = '02C6' }
+    )
+}
+@{
+    Input = 'Keyboard'; Name = 'KEYBOARD: the letter keys in the menus'; New = $true
+    Enter = 'keyson; goto MISSION; focus 02BC'; EnterFocus = '02BC'
+    Cases = @(
+        @{ Name = 'mission menu: D goes right to the side buttons'; Steps = 'wait 500; kb:d,wait:0.6'; Focus = '02C6' }
+        @{ Name = 'mission menu: S goes down to SYSTEM, W back up to ACSIS'; Steps = 'kb:s,wait:0.6,w,wait:0.6'; LogRx = 'focus 02C8'; Focus = '02C6' }
+        @{ Name = 'mission menu: A goes left to the missions'; Steps = 'kb:a,wait:0.6'; Focus = '02BC'; After = 'kb:d,wait:0.6'; AfterFocus = '02C6' }
+        @{ Name = 'mission menu: Esc is START (it opens the game''s window), Enter closes it'; Steps = 'kb:esc,wait:1; kb:enter,wait:1'; LogRx = (InOrder (PadIs '0010'), 'state: opened dialog', 'focus 0000', (PadIs '1000')); Focus = '02C6' }
+        @{ Name = 'mission menu: Tab is BACK'; Steps = 'kb:tab,wait:1'; LogRx = (PadIs '0020'); Focus = '02C6' }
+        @{ Name = 'Enter opens ACSIS'; Steps = 'kb:enter,wait:2.5'; Focus = '0384' }
+        @{ Name = 'ASSEMBLE: Enter opens it'; Steps = 'wait 1000; kb:enter,wait:3'; LogRx = 'state: grid 0000 selected \d+,\d+' }
+        @{ Name = 'ASSEMBLE: S goes down a part, W back up'; Steps = 'kb:s,wait:0.8,w,wait:0.8'; LogRx = '(?s)state: grid 0000 selected \d+,\d+.*state: grid 0000 selected \d+,\d+' }
+        @{ Name = 'ASSEMBLE: D goes to the next kind of part, A back'; Steps = 'kb:d,wait:1,a,wait:1'; LogRx = '(?s)state: grid 0000 selected \d+,\d+.*state: grid 0000 selected \d+,\d+' }
+        @{ Name = 'ASSEMBLE: R leaves it'; Steps = 'kb:r,wait:2.5'; Focus = '0384' }
+        @{ Name = 'SHOP > SELL: E (RB) and Q (LB) each move the list, as the pad''s do, and SELL is still up'; Steps = 'at ACSIS; usekeys; goto SELL; wait 1500; kb:e,wait:1,q,wait:1'; LogRx = (InOrder (PadIs '0200'), 'grid 0000 selected', (PadIs '0100'), 'grid 0000 selected'); Focus = '0000' }
+        @{ Name = 'PAINT: Backspace asks whether to apply (YES first)'; Steps = 'goto PAINT; wait 500; kb:backspace,wait:1.5'; Focus = '0006' }
+        @{ Name = 'the question: D goes to NO, A back to YES'; Steps = 'kb:d,wait:0.6,a,wait:0.6'; LogRx = 'focus 0007'; Focus = '0006' }
+        @{ Name = 'the question: the Right arrow goes to NO, Enter takes it and leaves PAINT'; Steps = 'kb:right,wait:0.6,enter,wait:2'; LogRx = 'focus 0007'; Focus = '0387'; After = 'at ACSIS' }
+    )
+}
+
+# KEY CONFIGURATION: every group with its rows and standard keys as the page shows them. Last: the key the test gives the row.
+$keyGroups = @(
+    @{ N = 'MOVE'; R = @(
+        ,@('LEFT STICK UP', 'W', 'g')
+        ,@('LEFT STICK DOWN', 'S', 'h')
+        ,@('LEFT STICK LEFT', 'A', 'j')
+        ,@('LEFT STICK RIGHT', 'D', 'k')
+        ,@('LEFT STICK PRESS', 'F', 'l')) }
+    @{ N = 'CAMERA'; R = @(
+        ,@('RIGHT STICK UP', 'UP', 'z')
+        ,@('RIGHT STICK DOWN', 'DOWN', 'n')
+        ,@('RIGHT STICK LEFT', 'LEFT', 'm')
+        ,@('RIGHT STICK RIGHT', 'RIGHT', 'b')
+        ,@('RIGHT STICK PRESS', 'V / MMB', 't')) }
+    @{ N = 'BUTTONS'; R = @(
+        ,@('A BUTTON', 'RMB / ENTER', 'y')
+        ,@('B BUTTON', 'R / BKSP', 'u')
+        ,@('X BUTTON', 'LMB', 'i')
+        ,@('Y BUTTON', 'X', 'o')) }
+    @{ N = 'TRIGGERS'; R = @(
+        ,@('LEFT TRIGGER', 'SPACE', '1')
+        ,@('RIGHT TRIGGER', 'C', '2')
+        ,@('LEFT BUMPER', 'Q', '3')
+        ,@('RIGHT BUMPER', 'E', '4')) }
+    @{ N = 'D-PAD'; R = @(
+        ,@('D-PAD UP', 'UP', '5')
+        ,@('D-PAD DOWN', 'DOWN', '6')
+        ,@('D-PAD LEFT', 'LEFT', '7')
+        ,@('D-PAD RIGHT', 'RIGHT', '8')) }
+    @{ N = 'START'; R = @(
+        ,@('START', 'ESC / P', '9')
+        ,@('BACK', 'TAB', '0')) }
+)
+function KeysShow([string]$group, [string]$row, [string]$value) { "page 'KEY CONFIGURATION' shows: KEY GROUP = $([regex]::Escape($group)); ([^\n]*; )?$([regex]::Escape($row)) = $([regex]::Escape($value));" }
+function StandardKeys($g) { [regex]::Escape("page 'KEY CONFIGURATION' shows: KEY GROUP = $($g.N); $((@($g.R | ForEach-Object { "$($_[0]) = $($_[1])" })) -join '; ');") }
+$toKeys = 'keyson; usekeys; goto KEYBOARD / MOUSE; focus 2415; step a=2410; wait 500'
+@{
+    Input = 'Keyboard'; Name = 'KEY CONFIGURATION: the groups and their keys'; New = $true
+    Enter = $toKeys; EnterFocus = '2410'
+    Cases = @(
+        @{ Name = 'Backspace goes back to KEYBOARD / MOUSE (nothing changed: no question)'; Steps = 'kb:backspace,wait:1.5'; LogRx = "page 'KEYBOARD / MOUSE' shown again"; NoLogRx = 'focus 000[12]' }
+        @{ Name = 'it opens on KEY GROUP, with MOVE and its standard keys'; Steps = 'focus 2415; kb:enter,wait:1.5'; LogRx = (StandardKeys $keyGroups[0]); Focus = '2410' }
+        foreach ($i in 1..5) { @{ Name = "the Right arrow shows $($keyGroups[$i].N) with its standard keys"; Steps = 'kb:right,wait:0.7'; LogRx = (StandardKeys $keyGroups[$i]); Focus = '2410' } }
+        @{ Name = 'the Right arrow on the last group goes round to the first (MOVE)'; Steps = 'kb:right,wait:0.7'; LogRx = (StandardKeys $keyGroups[0]) }
+        @{ Name = 'the Left arrow on the first group goes round to the last (START)'; Steps = 'kb:left,wait:0.7'; LogRx = (StandardKeys $keyGroups[5]) }
+        @{ Name = 'START has two rows: S goes down them, then to OK'; Steps = 'kb:s,wait:0.6,s,wait:0.6,s,wait:0.6'; LogRx = (InOrder 'focus 2411', 'focus 2412', 'focus 2430'); Focus = '2430' }
+        @{ Name = 'D on OK goes to DEFAULT, A back'; Steps = 'kb:d,wait:0.6,a,wait:0.6'; LogRx = 'focus 2431'; Focus = '2430' }
+        @{ Name = 'W on OK goes up to the last row'; Steps = 'kb:w,wait:0.6'; Focus = '2412' }
+        @{ Name = 'A and D change the group too (START, D-PAD, START)'; Steps = 'kbto:w,2410; kb:a,wait:0.7,d,wait:0.7'; LogRx = (InOrder (StandardKeys $keyGroups[4]), (StandardKeys $keyGroups[5])) }
+        @{ Name = 'MOVE: S goes down its five rows'; Steps = 'kb:right,wait:0.7; kb:s,wait:0.5,s,wait:0.5,s,wait:0.5,s,wait:0.5,s,wait:0.6'; Focus = '2415' }
+    )
+    Leave = 'kb:backspace,wait:1.5; kb:backspace,wait:1.5; at SYSTEM'; LeaveFocus = '2402'
+}
+@{
+    Input = 'Keyboard'; Name = 'KEY CONFIGURATION: a key changed'; New = $true
+    Enter = "$toKeys; kbto:s,2411"; EnterFocus = '2411'
+    Cases = @(
+        @{ Name = 'Enter on a row asks for a key'; Steps = 'kb:enter,wait:0.8'; LogRx = (KeysShow 'MOVE' 'LEFT STICK UP' 'PRESS A KEY'); Focus = '2411' }
+        @{ Name = 'Esc cancels it: the key is as it was, and the page stays'; Steps = 'kb:esc,wait:1'; LogRx = (StandardKeys $keyGroups[0]); Focus = '2411' }
+        @{ Name = 'Shift alone is no key: it goes on waiting'; Steps = 'kb:enter,wait:0.8,shift,wait:1'; LogRx = (KeysShow 'MOVE' 'LEFT STICK UP' 'PRESS A KEY'); NoLogRx = "PRESS A KEY;(?s).*page 'KEY CONFIGURATION' shows" }
+        @{ Name = 'Shift and a key together are a key (SHIFT+UP)'; Steps = 'kb:shift+up,wait:1'; LogRx = (KeysShow 'MOVE' 'LEFT STICK UP' 'SHIFT+UP'); Focus = '2411' }
+        @{ Name = 'a key the menu itself uses is taken as the new key (S), and does not move the highlight'; Steps = 'kb:enter,wait:0.8,s,wait:1'; LogRx = (KeysShow 'MOVE' 'LEFT STICK UP' 'S'); NoLogRx = 'focus 2412'; Focus = '2411' }
+        @{ Name = 'Backspace is taken as the new key, and does not leave the page'; Steps = 'kb:enter,wait:0.8,backspace,wait:1.2'; LogRx = (KeysShow 'MOVE' 'LEFT STICK UP' 'BKSP'); NoLogRx = 'focus (000[12]|2402)'; Focus = '2411' }
+        @{ Name = 'Enter is taken as the new key, and does not ask again'; Steps = 'kb:enter,wait:0.8,enter,wait:1.2'; LogRx = (KeysShow 'MOVE' 'LEFT STICK UP' 'ENTER'); NoLogRx = 'ENTER;(?s).*PRESS A KEY' }
+        @{ Name = 'leaving with a changed key asks first; OK drops the change'; Steps = 'kb:backspace,wait:1.5; kbto:a,0001; kb:enter,wait:1.5'; LogRx = "page 'KEY CONFIGURATION': left without keeping changes" }
+        @{ Name = 'the key is as it was when the page is opened again'; Steps = 'focus 2415; kb:enter,wait:1.5'; LogRx = (StandardKeys $keyGroups[0]); Focus = '2410' }
+    )
+    Leave = 'kb:backspace,wait:1.5; kb:backspace,wait:1.5; at SYSTEM'; LeaveFocus = '2402'
+}
+@{
+    # every key row of every group gets a key of its own, then DEFAULT puts all of them back
+    Input = 'Keyboard'; Name = 'KEY CONFIGURATION: every key changed, and DEFAULT'; New = $true; NextFresh = $true
+    Enter = $toKeys; EnterFocus = '2410'
+    Cases = @(
+        foreach ($gi in 0..5) {
+            $kg = $keyGroups[$gi]
+            for ($n = 0; $n -lt $kg.R.Count; $n++) {
+                $row = $kg.R[$n]; $id = '{0:X}' -f (0x2411 + $n); $new = $row[2].ToUpper()
+                $go = if ($n -eq 0 -and $gi -gt 0) { 'kbto:w,2410; kb:right,wait:0.7; ' } else { '' }
+                @{ Name = "$($kg.N): $($row[0]) = $new"; Steps = "${go}kbto:s,$id; kb:enter,wait:0.6,$($row[2]),wait:0.8"; LogRx = @((KeysShow $kg.N $row[0] 'PRESS A KEY'), (KeysShow $kg.N $row[0] $new)); Focus = $id }
+            }
+        }
+        @{ Name = 'DEFAULT puts the standard keys back (START shown)'; Steps = 'kbto:s,2430; kb:d,wait:0.6,enter,wait:1.2'; LogRx = (StandardKeys $keyGroups[5]) }
+        @{ Name = 'and every key of the other groups'; Steps = 'kbto:w,2410; ' + ((@('kb:right,wait:0.7') * 5) -join '; '); LogRx = @(0..4 | ForEach-Object { StandardKeys $keyGroups[$_] }) }
+    )
+}
+@{
+    Input = 'Keyboard'; Name = 'KEY CONFIGURATION: keys kept, and used'; New = $true
+    Fresh = $true; NextFresh = $true
+    Enter = $toKeys; EnterFocus = '2410'
+    Cases = @(
+        @{ Name = 'LEFT BUMPER changed to Z and kept with OK (written to the settings)'; Steps = 'kb:right,wait:0.7,right,wait:0.7,right,wait:0.7; kbto:s,2413; kb:enter,wait:0.8,z,wait:1; kbto:s,2430; kb:enter,wait:1.5'
+           LogRx = @((KeysShow 'TRIGGERS' 'LEFT BUMPER' 'Z'), "page 'KEY CONFIGURATION': settings kept and saved"); Toml = @{ keybind_left_shoulder = '"Z"'; keybind_right_shoulder = '"E"' } }
+        @{ Name = 'Z is LB now'; Steps = 'kb:z,wait:0.8'; LogRx = (PadIs '0100') }
+        @{ Name = 'Q is nothing now'; Steps = 'kb:q,wait:0.8'; NoLogRx = 'pad 1:' }
+        @{ Name = 'MOUSE LOOK on: the right stick''s directions show MOUSE, and ask for no key'; Steps = 'focus 2411; step right; focus 2415; kb:enter,wait:1.5,right,wait:0.7; kbto:s,2411; kb:enter,wait:1'
+           LogRx = [regex]::Escape("KEY GROUP = CAMERA; RIGHT STICK UP = MOUSE; RIGHT STICK DOWN = MOUSE; RIGHT STICK LEFT = MOUSE; RIGHT STICK RIGHT = MOUSE; RIGHT STICK PRESS = V / MMB;"); NoLogRx = 'PRESS A KEY' }
+        @{ Name = 'back on KEYBOARD / MOUSE, MOUSE LOOK off again and kept with OK'; Steps = 'kb:backspace,wait:1.5; focus 2411; step right; focus 2430; step a=2402; at SYSTEM'; LogRx = (RowIs 1 'OFF'); Toml = @{ acfa_mouse_look = 'false'; mnk_mode = 'true' } }
+        @{ Name = 'the game is closed and started again (a planned restart)'; Steps = 'restart'; Focus = '02BC' }
+        @{ Name = 'after the restart Z is still LB, and Q nothing'; Steps = 'wait 1000; kb:z,wait:0.8; kb:q,wait:0.8'; LogRx = (PadIs '0100'); NoLogRx = '(?s)buttons=0100.*buttons=0100' }
+        @{ Name = 'the page shows it'; Steps = 'usekeys; goto KEYBOARD / MOUSE; focus 2415; step a=2410; wait 500; kb:right,wait:0.7,right,wait:0.7,right,wait:0.7'; LogRx = (KeysShow 'TRIGGERS' 'LEFT BUMPER' 'Z') }
+        @{ Name = 'DEFAULT and OK: the standard key is kept again'; Steps = 'kbto:s,2430; kb:d,wait:0.6,enter,wait:1.2; kbto:a,2430; kb:enter,wait:1.5'; LogRx = (StandardKeys $keyGroups[3]); Toml = @{ keybind_left_shoulder = '"Q"' } }
+        @{ Name = 'Q is LB again'; Steps = 'kb:q,wait:0.8'; LogRx = (PadIs '0100') }
+    )
+}
+# Every value of every row of KEYBOARD / MOUSE, with the keys (nothing is kept: left with B and OK on its question)
+$kmRows = @(
+    ,@(0, '2410', 'INPUT DEVICE', @('KEY + CON', 'CONTROLLER', 'KEYBOARD'))
+    ,@(1, '2411', 'MOUSE LOOK', @('OFF', 'ON'))
+    ,@(2, '2412', 'MOUSE SPEED', @('12X', '16X', '24X', '32X', '45X', '60X', 'MAX', '1X', '2X', '4X', '6X', '8X'))
+    ,@(3, '2413', 'VERTICAL SPEED', @('1X', '1.25X', '1.5X', '2X', '3X', '0.5X', '0.75X'))
+    ,@(4, '2414', 'DEAD ZONE FIX', @('MEDIUM', 'HIGH', 'OFF', 'LOW'))
+)
+@{
+    Input = 'Keyboard'; Name = 'KEYBOARD / MOUSE: every value with the keys'; New = $true
+    Enter = 'keyson; usekeys; goto KEYBOARD / MOUSE'; EnterFocus = '2410'
+    Cases = @(
+        foreach ($r in $kmRows) {
+            $v = @($r[3]); $round = @($v[1..($v.Count - 1)]) + $v[0]
+            @{ Name = "$($r[2]): D goes through all its values and round"; Steps = "kbto:s,$($r[1]); " + ((@('kb:d,wait:0.5') * $v.Count) -join '; '); LogRx = (InOrder @($round | ForEach-Object { "row $($r[0]) value $([regex]::Escape($_))\s" })); Focus = $r[1] }
+            @{ Name = "$($r[2]): A goes back one"; Steps = 'kb:a,wait:0.6'; LogRx = (RowIs $r[0] $v[-1]); Focus = $r[1]; After = 'kb:d,wait:0.6' }
+        }
+    )
+    Leave = 'usekeys; goto SYSTEM'; LeaveFocus = '2402'
+}
+# The PC keyboard types: HOST ADDRESS on NETWORK, the pilot's name, the ONLINE forms (no match is made or searched)
+$erase = (@('kb:backspace') * 26) -join '; '
+function AddressIs([string]$text) { [regex]::Escape("HOST ADDRESS = $text;") }
+@{
+    Input = 'Keyboard'; Name = 'KEYBOARD: typing HOST ADDRESS on NETWORK'; New = $true
+    Enter = 'keyson; usekeys; goto NETWORK; focus 2411'; EnterFocus = '2411'
+    Cases = @(
+        @{ Name = 'Enter starts the entry'; Steps = 'kb:enter,wait:0.8'; LogRx = (AddressIs '_') }
+        @{ Name = 'letters, digits, dot and dash are typed as they are, also the keys that are pad buttons'; Steps = 'kb:a,wait:0.2,s,wait:0.2,w,wait:0.2,x,wait:0.2,period,wait:0.2,1,wait:0.2,-,wait:0.2,q,wait:0.5'; LogRx = (AddressIs 'aswx.1-q_'); Focus = '2411' }
+        @{ Name = 'Backspace takes the last character away, and does not leave the page'; Steps = 'kb:backspace,wait:0.6'; LogRx = (AddressIs 'aswx.1-_'); Focus = '2411' }
+        @{ Name = 'Esc leaves the entry as it was (NONE)'; Steps = 'kb:esc,wait:0.8'; LogRx = (AddressIs 'NONE'); Focus = '2411' }
+        @{ Name = 'Enter keeps what is typed'; Steps = 'kb:enter,wait:0.8,1,wait:0.2,0,wait:0.2,period,wait:0.2,2,wait:0.3,enter,wait:0.8'; LogRx = (AddressIs '10.2'); NoLogRx = '10\.2;(?s).*10\.2_'; Focus = '2411' }
+        @{ Name = 'leaving asks first (OK drops the change)'; Steps = 'kb:backspace,wait:1.5; kbto:a,0001; kb:enter,wait:1.5; at SYSTEM'; LogRx = "page 'NETWORK': left without keeping changes"; Focus = '2403' }
+    )
+}
+@{
+    Input = 'Keyboard'; Name = 'KEYBOARD: typing a pilot name'; New = $true
+    Fresh = $true
+    Enter = 'keyson; usekeys; goto OPTION; focus 2396'; EnterFocus = '2396'
+    Cases = @(
+        @{ Name = 'PILOT NAME ENTRY: Enter opens the on-screen keyboard'; Steps = 'kb:enter,wait:1.5'; LogRx = "overlay: keyboard, key \S+, text '" }
+        @{ Name = 'Backspace empties the name'; Steps = $erase; LogRx = "overlay: keyboard, key \S+, text ''" }
+        @{ Name = 'letters are typed as they are, a capital with Shift, also the keys that are pad buttons'; Steps = 'kb:type:Raven7xqe,wait:0.8'; LogRx = "overlay: keyboard, key \S+, text 'Raven7xqe'"; NoLogRx = 'overlay: closed' }
+        @{ Name = 'Esc closes it and keeps nothing'; Steps = 'kb:esc,wait:1.5'; LogRx = 'overlay: closed \(cancelled\)'; Focus = '2396' }
+        @{ Name = 'opened again the name is the old one'; Steps = 'kb:enter,wait:1.5'; LogRx = "overlay: keyboard, key \S+, text '"; NoLogRx = 'Raven7xqe' }
+        @{ Name = 'a name typed and kept with Enter'; Steps = "$erase; kb:type:Keys1,wait:0.5; kb:enter,wait:1.5"; LogRx = @("text 'Keys1'", 'overlay: closed \(accepted\)') }
+        @{ Name = 'opened again it is the new name'; Steps = 'kbto:s,2396; kb:enter,wait:1.5'; LogRx = "overlay: keyboard, key \S+, text 'Keys1'"; After = 'kb:esc,wait:1.5'; AfterFocus = '2396' }
+    )
+}
+@{
+    Input = 'Keyboard'; Name = 'KEYBOARD: the title menu and the ONLINE forms'; New = $true; NextFresh = $true
+    Enter = 'keyson; usekeys; goto SYSTEM'
+    Cases = @(
+        @{ Name = 'QUIT TO TITLE asks'; Steps = 'focus 232E; step a=0002'; Focus = '0002' }
+        @{ Name = 'OK goes to the title, Esc (START) at PRESS START brings up its menu'; Steps = 'step left=0001; kb:enter,wait:9; kb:esc,wait:3'; Focus = '01F4' }
+        @{ Name = 'S goes down to MULTIPLAYER'; Steps = 'kbto:s,01F6'; Focus = '01F6' }
+        @{ Name = 'MULTIPLAYER asks whether to load the game, NO goes to MULTI'; Steps = 'step a=0006; step right=0007; step a=1B58'; Focus = '1B58' }
+        @{ Name = 'ONLINE, PLAYER MATCH lists QUICK / CUSTOM / CREATE MATCH'; Steps = 'step a=1B6C; step down=1B6D; step a=1B7A'; LogRx = 'online: on'; Focus = '1B7A' }
+        @{ Name = 'CREATE MATCH brings up the host form'; Steps = 'step down=1B76; step down=1B77; kb:enter,wait:3.5'; LogRx = "overlay: host form, row \d col \d, server '[^']*', port \d+" }
+        @{ Name = 'host form: the Up arrow goes up a row at a time, to SERVER'; Steps = 'kb:up,wait:0.5,up,wait:0.5,up,wait:0.5; kb:down,wait:0.6,up,wait:0.6'; LogRx = (InOrder 'overlay: host form, row 1 ', 'overlay: host form, row 0 '); NoLogRx = 'overlay: closed' }
+        @{ Name = 'host form: Enter on SERVER opens the keyboard'; Steps = 'kb:enter,wait:1.5'; LogRx = 'overlay: host form, editing SERVER on the keyboard' }
+        @{ Name = 'Backspace empties the entry, a character at a time'; Steps = $erase; LogRx = "editing SERVER on the keyboard, key \S+, text ''"; NoLogRx = 'overlay: (host form, row|closed)' }
+        @{ Name = 'letters, digits, dot and dash are typed as they are'; Steps = 'kb:type:test-1.example,wait:0.8'; LogRx = "editing SERVER on the keyboard, key \S+, text 'test-1\.example'" }
+        @{ Name = 'the keys that are pad buttons are only typed (R, X, Q, E, W, A, S, D)'; Steps = 'kb:type:rxqewasd,wait:0.8'; LogRx = "text 'test-1\.examplerxqewasd'"; NoLogRx = 'overlay: (host form, row|closed)' }
+        @{ Name = 'a capital with Shift'; Steps = 'kb:type:Ab,wait:0.8'; LogRx = "text 'test-1\.examplerxqewasdAb'" }
+        @{ Name = 'Esc closes the keyboard and leaves the entry as it was'; Steps = 'kb:esc,wait:1.2'; LogRx = 'overlay: host form, row 0 col 0, server '; NoLogRx = "overlay: (closed|host form, row 0 col 0, server '[^']*example)" }
+        @{ Name = 'Enter keeps what is typed'; Steps = "kb:enter,wait:1.2; $erase; kb:type:abc.example,wait:0.5; kb:enter,wait:1.2"; LogRx = "overlay: host form, row 0 col 0, server 'abc\.example'" }
+        @{ Name = 'the Down arrow goes down one row, to PORT'; Steps = 'kb:down,wait:0.8'; LogRx = 'overlay: host form, row 1 '; NoLogRx = 'overlay: host form, row 2 ' }
+        @{ Name = 'PORT: Enter opens the numpad; only digits are taken'; Steps = 'kb:enter,wait:1.2; ' + ((@('kb:backspace') * 5) -join '; ') + '; kb:type:5x0.04,wait:0.8'; LogRx = "editing PORT on the numpad, key \S+, text '5004'" }
+        @{ Name = 'PORT: Enter keeps it'; Steps = 'kb:enter,wait:1.2'; LogRx = "overlay: host form, row 1 col 0, server 'abc\.example', port 5004" }
+        @{ Name = 'Down and the Right arrow go to CANCEL, Enter closes the form'; Steps = 'kb:down,wait:0.6,right,wait:0.6,enter,wait:1.5'; LogRx = @('overlay: host form, row 2 col 1', 'overlay: closed \(cancelled\)') }
+        @{ Name = 'the connect form (CUSTOM MATCH): Esc closes it'; Steps = 'step up=1B76; kb:enter,wait:3; kb:esc,wait:1.5'; LogRx = @('overlay: connect form, row', 'overlay: closed \(cancelled\)') }
+    )
+}
+# Every key of the standard layout in a mission, with INPUT DEVICE on KEY + CON: what each gives the game ("pad 1: ...").
+$missionKeys = @(
+    ,@('W', 'w', '0000', 'lt=0 rt=0 l=0,1 r=0,0', 'left stick up')
+    ,@('S', 's', '0000', 'lt=0 rt=0 l=0,-1 r=0,0', 'left stick down')
+    ,@('A', 'a', '0000', 'lt=0 rt=0 l=-1,0 r=0,0', 'left stick left')
+    ,@('D', 'd', '0000', 'lt=0 rt=0 l=1,0 r=0,0', 'left stick right')
+    ,@('F', 'f', '0040', '', 'left stick press')
+    ,@('V', 'v', '0080', '', 'right stick press')
+    ,@('the middle button', 'mmb', '0080', '', 'right stick press')
+    ,@('the Up arrow', 'up', '0001', 'lt=0 rt=0 l=0,0 r=0,1', 'D-pad and right stick up')
+    ,@('the Down arrow', 'down', '0002', 'lt=0 rt=0 l=0,0 r=0,-1', 'D-pad and right stick down')
+    ,@('the Left arrow', 'left', '0004', 'lt=0 rt=0 l=0,0 r=-1,0', 'D-pad and right stick left')
+    ,@('the Right arrow', 'right', '0008', 'lt=0 rt=0 l=0,0 r=1,0', 'D-pad and right stick right')
+    ,@('Enter', 'enter', '1000', '', 'A')
+    ,@('the right button', 'rmb', '1000', '', 'A')
+    ,@('R', 'r', '2000', '', 'B')
+    ,@('Backspace', 'backspace', '2000', '', 'B')
+    ,@('the left button', 'lmb', '4000', '', 'X')
+    ,@('X', 'x', '8000', '', 'Y')
+    ,@('Space', 'space', '0000', 'lt=1 rt=0 l=0,0 r=0,0', 'the left trigger')
+    ,@('C', 'c', '0000', 'lt=0 rt=1 l=0,0 r=0,0', 'the right trigger')
+    ,@('Q', 'q', '0100', '', 'LB')
+    ,@('E', 'e', '0200', '', 'RB')
+    ,@('Tab', 'tab', '0020', '', 'BACK')
+)
+@{
+    Input = 'Keyboard'; Name = 'KEYBOARD: every standard key in a mission'; New = $true; NextFresh = $true   # (the game is left in the mission)
+    Enter = 'keyson; usekeys; goto MISSION; focus 02BC'; EnterFocus = '02BC'
+    Cases = @(
+        @{ Name = 'Enter on the first mission plays its briefing'; Steps = 'step a'; LogRx = 'movie open: .*brf_' }
+        @{ Name = 'Enter skips the briefing, and Enter on its last screen starts the mission'; Steps = 'step a; waitlog focus 0001; wait 2500; step a; waitlog picture: gameplay'; LogRx = 'picture: gameplay' }
+        # (the pauses come first: the mission goes on while the keys are tried, and can end)
+        @{ Name = 'Esc asks to leave the mission (CANCEL first)'; Steps = 'wait 3000; step start=0002'; LogRx = (PadIs '0010'); Focus = '0002' }
+        @{ Name = 'Enter on CANCEL goes on with the mission'; Steps = 'kb:enter,wait:1.5'; NotFocus = '0002' }
+        @{ Name = 'P asks too, Backspace goes on with the mission'; Steps = 'kb:p,wait:1.5,backspace,wait:1.5'; LogRx = (InOrder (PadIs '0010'), 'focus 0002', (PadIs '2000')); NotFocus = '0002' }
+        foreach ($mk in $missionKeys) {
+            $want = if ($mk[3]) { PadIs $mk[2] $mk[3] } else { PadIs $mk[2] }
+            @{ Name = "$($mk[0]) is $($mk[4])"; Steps = "kb:$($mk[1]),wait:0.4"; LogRx = (InOrder $want, (PadIs '0000')) }
+        }
+        @{ Name = 'W and Space together: the left stick up with the left trigger'; Steps = 'kb:w+space,wait:0.8'; LogRx = (PadIs '0000' 'lt=1 rt=0 l=0,1 r=0,0') }
     )
 }

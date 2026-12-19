@@ -30,8 +30,8 @@
 #                 exactly when); the output, the status window and results.txt say Short or Full and why
 #     -Short      the short menu suite, whatever the automatic pick above says (not with -Full)
 #     -Only <regex>   of the tests picked, only those whose name matches
-#     -Mouse, -Keyboard   the menu suite's mouse / keyboard groups too (off unless asked for: they move the real mouse,
-#                 press real keys)
+#     -Mouse, -Keyboard   the menu suite's mouse / keyboard groups too (off unless asked for). They use each copy's own mouse and
+#                 keyboard: the real ones are never moved or pressed
 #     -ServerName <name>  the matchmaking server for the online tests (default acmp.duckdns.org, over HTTPS)
 #     -ShowTotals each test's total, counted as a run counts it before it starts (tools\test_counts.ps1), and stop
 #     -List       what would run, and how, and stop          -NoWindow   no status window (the console only)

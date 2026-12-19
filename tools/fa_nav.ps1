@@ -269,12 +269,13 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
         Copy-Item "$script:FaSeed\B13EBABEBABEBABE" "$dir\B13EBABEBABEBABE" -Recurse
     }
     Remove-Item "$dir\run.log" -ErrorAction SilentlyContinue   # (a kept folder: the boot reads a log of this launch only)
+    if (Test-Path "$dir\run.log") { throw "the last log of copy $Copy is still held by another program: $dir\run.log" }
     $log = "$dir\run.log"
     New-Item -ItemType Directory -Force "$script:Root\work\input_$Copy" | Out-Null
     # (--user_data_root skips the settings file, so what it would give is given here; no option twice, or the game takes none)
     $argv = @('--fullscreen=false', '--window_width=1152', '--window_height=648', '--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput',
               '--video_mode_width=1280', '--video_mode_height=720', '--render_target_path_d3d12=rov', '--readback_resolve=fast',
-              '--acfa_log_state=true', '--acfa_log_mouse_menu=true',
+              '--acfa_log_state=true', '--acfa_log_mouse_menu=true', '--acfa_log_pad=true',
               "--user_data_root=$dir", "--log_file=$($log -replace '\\', '/')", "--acfa_test_pad=$slot") + @(if (-not $env:NAV_NO_TEST_INPUT) { "--acfa_test_input=`"$("$script:Root\work\input_$Copy" -replace '\\', '/')`"" }) + @(if (-not $WithIntro) { '--acfa_skip_intro=true' }) + $GameArgs   # (test_input: the copy's own mouse and keyboard, tools\nav.ps1 Nav-Input; NAV_NO_TEST_INPUT: the control copy of tests\fa_test_input_check.ps1 only)
     $p = Start-Process -FilePath "$script:Build\acfa.exe" -WorkingDirectory $script:Build -PassThru -ArgumentList $argv
     Set-Content $pidFile $p.Id
@@ -319,7 +320,9 @@ function Fa-PlaceTest([int]$Id, [ValidateSet('A', 'B')][string]$Spot = 'B') {
 # Closes the test copies Fa-LaunchTest started (only those).
 function Fa-StopTests([string[]]$Copies = @()) {   # (-Copies a, b: only those; none: every one)
     Get-ChildItem "$script:Root\work\fa_test_*.pid" -ErrorAction SilentlyContinue | Where-Object { -not $Copies -or $Copies -contains ($_.BaseName -replace '^fa_test_', '') } | ForEach-Object {
-        Get-Content $_.FullName | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'acfa' | Stop-Process -Force }
+        # (until it is really gone: while it closes it still holds its log and saves, and a copy started at once then went on in the old log
+        # and took its lines for its own; 2026-12-18, a fresh start that "did not start again")
+        Get-Content $_.FullName | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'acfa' | ForEach-Object { Stop-Process -InputObject $_ -Force; [void]$_.WaitForExit(10000) } }
         Remove-Item $_.FullName
     }
 }
@@ -328,7 +331,9 @@ function Fa-StopTests([string[]]$Copies = @()) {   # (-Copies a, b: only those; 
 function Fa-PadBoot {
     if (-not (Fa-WaitLog 'movie open: .*title_nosound' 120 0)) { return 'the title did not come up' }
     $up = $false
-    for ($i = 0; $i -lt 30 -and -not $up; $i++) { Nav-Keys 'enter'; $up = Fa-WaitLog 'skipping the Xbox Live regulation check' 1 0 }
+    # (with the keys: Enter, which is START until the title is passed and A from then on, so it is given longer before it is pressed again)
+    $keys = Fa-KeysUsed
+    for ($i = 0; $i -lt 30 -and -not $up; $i++) { Nav-Keys $(if ($keys) { 'kb:enter' } else { 'enter' }); $up = Fa-WaitLog 'skipping the Xbox Live regulation check' $(if ($keys) { 4 } else { 1 }) 0 }
     if (-not $up) { return 'START did nothing on the title screen' }
     # The title menu: 01F4 NEW GAME, 01F5 LOAD GAME, 01F6 MULTIPLAYER.
     if (-not (Fa-WaitFocus @('01F4', '01F5', '01F6') 20)) { return "the title menu did not come up (highlight on $(Fa-Focus))" }
@@ -338,12 +343,12 @@ function Fa-PadBoot {
     # moment (2026-12-16: A 86 and 122 ms after it opened did nothing, 190 and 445 ms worked), so A is pressed again until the question
     # comes (a new dialog on the list); once it is up no more A is pressed here, so a press never counts twice.
     $asked = $false
-    for ($i = 0; $i -lt 4 -and -not $asked; $i++) { $n = Fa-LogCount; Nav-Keys 'pad:A'; $asked = Fa-WaitLog 'state: opened dialog .* \(now 2 on it\)' 1.5 $n }
+    for ($i = 0; $i -lt 4 -and -not $asked; $i++) { $n = Fa-LogCount; Nav-Keys (Fa-KeyOf 'a'); $asked = Fa-WaitLog 'state: opened dialog .* \(now 2 on it\)' 1.5 $n }
     if (-not $asked) { return 'A on the save list did not open the question (4 presses)' }
     # OK on "Load game progress.", OK on "loaded": A on each question, until the mission menu's first mission is highlighted.
     for ($i = 0; $i -lt 8; $i++) {
         if (Fa-WaitFocus @('02BC') 4) { break }
-        if ((Fa-Focus) -eq '0001') { Nav-Keys 'pad:A' }
+        if ((Fa-Focus) -eq '0001') { Nav-Keys (Fa-KeyOf 'a') }
     }
     if ((Fa-Focus) -ne '02BC') { return "the mission menu did not come up (highlight on $(Fa-Focus))" }
     $script:FaAt = 'MISSION'
@@ -361,6 +366,13 @@ $script:FaAt = ''
 $script:FaMapCache = $null
 $script:FaKeyName = @{ a = 'pad:A'; b = 'pad:B'; x = 'pad:X'; y = 'pad:Y'; start = 'pad:Start'; back = 'pad:Back'; lb = 'pad:LeftShoulder'; rb = 'pad:RightShoulder'
                        up = 'pad:Up'; down = 'pad:Down'; left = 'pad:Left'; right = 'pad:Right' }
+# The same moves with the PC keyboard (INPUT DEVICE on KEYBOARD or KEY + CON, the standard keys): Fa-UseKeys $true makes every helper below
+# (Fa-Step, Fa-MoveTo, Fa-Goto, Fa-PadBoot) press these on the copy's own keyboard instead of its pad; Fa-UseKeys $false goes back to the pad.
+$script:FaPadKeyName = $script:FaKeyName
+$script:FaKbKeyName = @{ a = 'kb:enter'; b = 'kb:backspace'; x = 'kb:lmb'; y = 'kb:x'; start = 'kb:esc'; back = 'kb:tab'; lb = 'kb:q'; rb = 'kb:e'
+                         up = 'kb:up'; down = 'kb:down'; left = 'kb:left'; right = 'kb:right' }
+function Fa-UseKeys([bool]$On) { $script:FaKeyName = if ($On) { $script:FaKbKeyName } else { $script:FaPadKeyName } }
+function Fa-KeysUsed { $script:FaKeyName -eq $script:FaKbKeyName }
 function Fa-Map {
     if (-not $script:FaMapCache) {
         $script:FaMapCache = [ordered]@{}

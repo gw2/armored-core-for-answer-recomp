@@ -375,18 +375,40 @@ function Nav-ClientPoint([double]$x, [double]$y) {
     return @([int](($w - 1280 * $s) / 2 + $x * $s), [int](($h - 720 * $s) / 2 + $y * $s))
 }
 # The key names of Nav-Keys' kb: items as SDL names (what the test input takes).
-$script:SdlKey = @{ enter = 'Return'; space = 'Space'; backspace = 'Backspace'; esc = 'Escape'; tab = 'Tab'; up = 'Up'; down = 'Down'; left = 'Left'; right = 'Right'; period = 'Period' }
+$script:SdlKey = @{ enter = 'Return'; space = 'Space'; backspace = 'Backspace'; esc = 'Escape'; tab = 'Tab'; up = 'Up'; down = 'Down'; left = 'Left'; right = 'Right'; period = '.' }   # (SDL's own name for that key)
 1..12 | ForEach-Object { $script:SdlKey["f$_"] = "F$_" }
+$script:SdlKey.shift = 'Left Shift'; $script:SdlKey.ctrl = 'Left Ctrl'; $script:SdlKey.alt = 'Left Alt'
+$script:MouseKey = @{ lmb = 'left'; rmb = 'right'; mmb = 'middle' }   # (the mouse buttons, which keys of the game can be bound to)
 function Nav-Strokes([string]$Keys) {
     if (-not (Nav-InputDir)) { throw "this game copy has no test input (--$($script:Game)_test_input): refusing to press real keys" }
     $lines = @('focus')   # (the copy's own keyboard: the window need not be in front, and no real key is pressed)
     foreach ($item in $Keys.Split(',')) {
         $k = $item.Trim().ToLower()
         if ($k -like 'wait:*') { $lines += "wait $([int]([double]$k.Substring(5) * 1000))"; continue }
+        if ($script:MouseKey.ContainsKey($k)) { $lines += "click $($script:MouseKey[$k])", 'wait 140'; continue }
+        if ($k -like 'type:*') {   # (text typed as a person does: for each character its key and the character it makes)
+            foreach ($ch in $item.Trim().Substring(5).ToCharArray()) {
+                $up = [char]::IsUpper($ch); $kn = ([string]$ch).ToUpper()
+                if ($up) { $lines += 'keydown Left Shift' }
+                $lines += "keydown $kn", "text $ch", 'wait 60', "keyup $kn"
+                if ($up) { $lines += 'keyup Left Shift' }
+                $lines += 'wait 100'
+            }
+            continue
+        }
+        if ($k -match '^(\w+)\+(.+)$') {   # (a key with another held: "shift+up", "w+space")
+            $with = $Matches[1]; $kk = $Matches[2]
+            $mod = if ($script:SdlKey.ContainsKey($with)) { $script:SdlKey[$with] } else { $with.ToUpper() }
+            $kn = if ($script:SdlKey.ContainsKey($kk)) { $script:SdlKey[$kk] } elseif ($kk.Length -eq 1) { $kk.ToUpper() } else { $null }
+            if (-not $kn) { "unknown key '$item'"; continue }
+            $lines += "keydown $mod", 'wait 60', "key $kn", 'wait 60', "keyup $mod", 'wait 140'; continue
+        }
         $n = if ($script:SdlKey.ContainsKey($k)) { $script:SdlKey[$k] } elseif ($k.Length -eq 1) { $k.ToUpper() } else { $null }
         if (-not $n) { "unknown key '$item'"; continue }
         $lines += "key $n", 'wait 140'
     }
+    # (the pause after the last key is only for the game to see it let go: whoever pressed it waits for the game's answer)
+    if ($lines[-1] -eq 'wait 140') { $lines[-1] = 'wait 40' }
     Nav-Input $lines
 }
 function Nav-Rect {

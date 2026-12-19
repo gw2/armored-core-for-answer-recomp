@@ -6,7 +6,7 @@
 #   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
 # $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
 param([switch]$Count)
-$Declared = 308
+$Declared = 314
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -33,6 +33,9 @@ Check 'a Pad group refuses a real key' ([bool](Test-InputRule @{ Input = 'Pad'; 
 Check 'a Pad group refuses a real key inside pad:' ([bool](Test-InputRule @{ Input = 'Pad'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'pad:space,kb:f' }) }))
 Check 'a Mouse group refuses a real key' ([bool](Test-InputRule @{ Input = 'Mouse'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'click 1,1; kb:a' }) }))
 Check 'a Keyboard group refuses a click' ([bool](Test-InputRule @{ Input = 'Keyboard'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'kb:a; click 1,1' }) }))
+Check 'a Keyboard group takes the keyboard steps and the pad''s' (-not (Test-InputRule @{ Input = 'Keyboard'; Name = 'x'; Enter = 'keyson; usekeys; goto SYSTEM'; Cases = @(@{ Name = 'c'; Steps = 'kb:s,wait:0.5; kbto:w,2402; step a=2410; usepad; restart keys' }) }))
+foreach ($st in 'keyson', 'usekeys', 'kbto:s,2402', 'restart keys') { Check "a Pad group refuses '$st'" ([bool](Test-InputRule @{ Input = 'Pad'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = $st }) })) }
+Check 'every pad group of a menu screen has its keyboard group, with as many cases' (& { $all = @(& "$root\tests\fa_menu_cases.ps1"); -not @((Fa-Map).Keys | Where-Object { $n = $_; $a = @($all | Where-Object Name -eq "pad: $n"); $b = @($all | Where-Object Name -eq "keys: $n"); $a.Count -ne 1 -or $b.Count -ne 1 -or $a[0].Cases.Count -ne $b[0].Cases.Count }).Count })
 Check 'a Mouse group may use the pad (pause)' (-not (Test-InputRule @{ Input = 'Mouse'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'click 1,1; pause 2774' }) }))
 Check 'a Pad group of pad steps is taken' (-not (Test-InputRule @{ Input = 'Pad'; Name = 'x'; Enter = 'goto SYSTEM'; Cases = @(@{ Name = 'c'; Steps = 'focus 2401; step a=2410; wait 100' }) }))
 Check 'a group with no Input is refused' ([bool](Test-InputRule @{ Name = 'x'; Cases = @() }))

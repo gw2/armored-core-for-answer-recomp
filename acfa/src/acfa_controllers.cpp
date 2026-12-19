@@ -75,7 +75,9 @@ class AcfaDeviceAssignment final : public rex::input::DeviceAssignment {
     if (const int32_t pad = REXCVAR_GET(acfa_test_pad); pad >= 0) {
       constexpr uint32_t kXInput = 0x58490000;  // ("XI", then the slot)
       out.clear();
-      if (user_index == 0) out.push_back(static_cast<rex::input::DeviceId>(kXInput + uint32_t(pad)));
+      // (INPUT DEVICE on KEYBOARD ignores controllers: the test's pad too)
+      if (user_index == 0 && !g_keyboard_only.load(std::memory_order_relaxed))
+        out.push_back(static_cast<rex::input::DeviceId>(kXInput + uint32_t(pad)));
       // (a copy with its own test mouse and keyboard, acfa_test_input, has the keyboard emulation as player 1 too: the real keyboard
       // never reaches it, only the test's)
       if (user_index == 0 && AcfaTestInputOn()) out.insert(out.end(), synthetic_.begin(), synthetic_.end());

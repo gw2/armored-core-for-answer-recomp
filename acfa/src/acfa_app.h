@@ -260,6 +260,11 @@ class AcfaApp : public rex::ReXApp {
       rex::cvar::SetFlagByName("gpu_plugin", "xenos");
     }
 
+    if (!REXCVAR_GET(user_data_root).empty() && !rex::cvar::GetFlagByName("acfa_test_input").empty()) {
+      // (a test copy, tools\fa_nav.ps1 Fa-LaunchTest: its settings file is in its own data folder, as in Armored Core 4. Without this the
+      // copies' OK in a settings screen wrote the file beside the executable, which every copy and every later run then read)
+      paths.config_path = std::filesystem::path(REXCVAR_GET(user_data_root)) / paths.config_path.filename();
+    }
     if (REXCVAR_GET(user_data_root).empty()) {
       if (auto user_root = AcfaUserDataRoot(); !user_root.empty()) {
         std::filesystem::create_directories(user_root, ec);
