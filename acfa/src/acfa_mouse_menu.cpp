@@ -1045,6 +1045,11 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
   const float picture_h = std::min(float(h), float(w) / shape), picture_w = picture_h * shape;
   const float ox = (float(w) - picture_w) * 0.5f, oy = (float(h) - picture_h) * 0.5f;
   const float mx = (float(g_x.load()) - ox) * kMenuWidth / picture_w, my = (float(g_y.load()) - oy) * kMenuHeight / picture_h;
+  if (log) {  // (for the tests: a case that says pointing changes nothing must show that the pointer was there)
+    static int at_x = -1, at_y = -1;
+    const int now_x = int(std::lround(mx)), now_y = int(std::lround(my));
+    if (now_x != at_x || now_y != at_y) REXLOG_INFO("[acfa] mouse menu: pointer at {},{}", at_x = now_x, at_y = now_y);
+  }
 
   // EDIT IMAGE's piece editor (a piece of a layer being placed): there is no
   // highlight there, the pad's sticks, d-pad and triggers work on the piece

@@ -27,6 +27,11 @@ function Fa-FocusTo([string]$Id, [string]$Key = 's', [int]$Max = 14) {
     }
     return ((Fa-Focus) -eq $Id)
 }
+# A line of its own in a test's output, for whatever a test got past without failing: RETRY (something was pressed a second time because
+# the game did not answer the first) and SLOW (the game answered late, or stood still). tools\run_tests.ps1 counts them for each test and
+# shows them in the results. Written to the host, so a function's own result stays what it is.
+function Fa-Note([ValidateSet('RETRY', 'SLOW')][string]$Kind, [string]$What) { Write-Host ('    {0,-6} {1}' -f $Kind, $What) }
+$script:FaSlow = 3.0   # (seconds: an answer later than this is reported as SLOW)
 # Waits until the highlight is on one of $Ids.
 function Fa-WaitFocus([string[]]$Ids, [int]$Seconds = 20) {
     $end = (Get-Date).AddSeconds($Seconds)
@@ -335,6 +340,7 @@ function Fa-PadBoot {
     $keys = Fa-KeysUsed
     for ($i = 0; $i -lt 30 -and -not $up; $i++) { Nav-Keys $(if ($keys) { 'kb:enter' } else { 'enter' }); $up = Fa-WaitLog 'skipping the Xbox Live regulation check' $(if ($keys) { 4 } else { 1 }) 0 }
     if (-not $up) { return 'START did nothing on the title screen' }
+    if ($i -gt 1) { Fa-Note RETRY "START at PRESS START: pressed $i times" }
     # The title menu: 01F4 NEW GAME, 01F5 LOAD GAME, 01F6 MULTIPLAYER.
     if (-not (Fa-WaitFocus @('01F4', '01F5', '01F6') 20)) { return "the title menu did not come up (highlight on $(Fa-Focus))" }
     if (-not (Fa-MoveTo '01F5' (Fa-Edges @{ Rows = @('01F4', '01F5', '01F6') }))) { return "LOAD GAME could not be highlighted (on $(Fa-Focus))" }
@@ -345,6 +351,7 @@ function Fa-PadBoot {
     $asked = $false
     for ($i = 0; $i -lt 4 -and -not $asked; $i++) { $n = Fa-LogCount; Nav-Keys (Fa-KeyOf 'a'); $asked = Fa-WaitLog 'state: opened dialog .* \(now 2 on it\)' 1.5 $n }
     if (-not $asked) { return 'A on the save list did not open the question (4 presses)' }
+    if ($i -gt 1) { Fa-Note RETRY "A on the save list: pressed $i times" }
     # OK on "Load game progress.", OK on "loaded": A on each question, until the mission menu's first mission is highlighted.
     for ($i = 0; $i -lt 8; $i++) {
         if (Fa-WaitFocus @('02BC') 4) { break }
@@ -407,6 +414,7 @@ function Fa-Step([string]$Key, [string]$Expect = '', [int]$Seconds = 6) {
     $ok = Fa-StepWait $Expect $Seconds $n
     # A screen that has just come up does not listen yet: if nothing at all happened (no new highlight line), once more.
     if (-not $ok -and $Expect -and (Fa-LastFocusLine) -lt $n -and (Fa-Focus) -eq $before) {
+        Fa-Note RETRY "'$Key' on $before did nothing in $Seconds s: pressed again (for $Expect)"
         $n = Fa-LogCount
         Nav-Keys (Fa-KeyOf $Key)
         $ok = Fa-StepWait $Expect $Seconds $n
@@ -415,8 +423,10 @@ function Fa-Step([string]$Key, [string]$Expect = '', [int]$Seconds = 6) {
 }
 function Fa-StepWait([string]$Expect, [int]$Seconds, [int]$From) {
     if (-not $Expect) { Start-Sleep -Milliseconds 250; return $true }
-    if ($Expect -like 'rx:*') { return (Fa-WaitLog $Expect.Substring(3) $Seconds $From) }
-    return (Fa-WaitFocus @($Expect.ToUpper()) $Seconds)
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    $ok = if ($Expect -like 'rx:*') { Fa-WaitLog $Expect.Substring(3) $Seconds $From } else { Fa-WaitFocus @($Expect.ToUpper()) $Seconds }
+    if ($ok -and $t.Elapsed.TotalSeconds -gt $script:FaSlow) { Fa-Note SLOW "$([math]::Round($t.Elapsed.TotalSeconds, 1)) s until $Expect" }
+    return $ok
 }
 # Runs "key=expect; key=expect" moves; $true if every one did what it should.
 function Fa-Moves([string]$Moves) {

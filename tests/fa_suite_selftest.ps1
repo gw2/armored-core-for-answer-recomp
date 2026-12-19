@@ -6,7 +6,7 @@
 #   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
 # $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
 param([switch]$Count)
-$Declared = 314
+$Declared = 324
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -33,6 +33,21 @@ Check 'a Pad group refuses a real key' ([bool](Test-InputRule @{ Input = 'Pad'; 
 Check 'a Pad group refuses a real key inside pad:' ([bool](Test-InputRule @{ Input = 'Pad'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'pad:space,kb:f' }) }))
 Check 'a Mouse group refuses a real key' ([bool](Test-InputRule @{ Input = 'Mouse'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'click 1,1; kb:a' }) }))
 Check 'a Keyboard group refuses a click' ([bool](Test-InputRule @{ Input = 'Keyboard'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = 'kb:a; click 1,1' }) }))
+# --- the match results (tools\fa_match_check.ps1), with made-up results ---
+. "$root\tools\fa_match_check.ps1"
+function R([string]$o, [int]$ap, [int]$s, [int]$n = 2) { @{ Outcome = $o; Ap = $ap; Kills = 0; Deaths = 0; Seconds = $s; Pilots = $n } }
+Check 'a match with a winner is one' (-not @(Fa-JudgeResults (R 'win' 31692 142) (R 'loss' 0 142)).Count)
+Check 'B may be the winner, and the clocks a second apart' (-not @(Fa-JudgeResults (R 'loss' 0 35) (R 'win' 39016 36)).Count)
+Check 'a 0:00 draw fails' (@(Fa-JudgeResults (R 'draw' 0 0) (R 'draw' 0 0)).Count -ge 2)
+Check 'any draw fails' (@(Fa-JudgeResults (R 'draw' 100 90) (R 'draw' 100 90)).Count -eq 1)
+Check 'two winners fail' (@(Fa-JudgeResults (R 'win' 100 90) (R 'win' 100 90)).Count -eq 1)
+Check 'a winner with less AP than the loser fails' (@(Fa-JudgeResults (R 'win' 10 90) (R 'loss' 20 90)).Count -eq 1)
+Check 'a win in no time fails' (@(Fa-JudgeResults (R 'win' 100 0) (R 'loss' 0 0)).Count -eq 1)
+Check 'two different match times fail' (@(Fa-JudgeResults (R 'win' 100 90) (R 'loss' 0 40)).Count -eq 1)
+Check 'one copy without a result fails' (@(Fa-JudgeResults (R 'win' 100 90) $null).Count -eq 1)
+$mlog = "$env:TEMP\fa_match_selftest.log"; Set-Content $mlog '[x] [acfa] online: match over: pilot 1 of 2: win, AP 31692, kills 0, deaths 0, 142 s'
+$mr = Fa-ReadResult $mlog; Remove-Item $mlog
+Check 'the game''s result line is read' ($mr -and $mr.Outcome -eq 'win' -and $mr.Ap -eq 31692 -and $mr.Seconds -eq 142 -and $mr.Pilots -eq 2)
 Check 'a Keyboard group takes the keyboard steps and the pad''s' (-not (Test-InputRule @{ Input = 'Keyboard'; Name = 'x'; Enter = 'keyson; usekeys; goto SYSTEM'; Cases = @(@{ Name = 'c'; Steps = 'kb:s,wait:0.5; kbto:w,2402; step a=2410; usepad; restart keys' }) }))
 foreach ($st in 'keyson', 'usekeys', 'kbto:s,2402', 'restart keys') { Check "a Pad group refuses '$st'" ([bool](Test-InputRule @{ Input = 'Pad'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = $st }) })) }
 Check 'every pad group of a menu screen has its keyboard group, with as many cases' (& { $all = @(& "$root\tests\fa_menu_cases.ps1"); -not @((Fa-Map).Keys | Where-Object { $n = $_; $a = @($all | Where-Object Name -eq "pad: $n"); $b = @($all | Where-Object Name -eq "keys: $n"); $a.Count -ne 1 -or $b.Count -ne 1 -or $a[0].Cases.Count -ne $b[0].Cases.Count }).Count })

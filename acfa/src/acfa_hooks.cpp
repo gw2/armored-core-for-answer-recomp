@@ -977,6 +977,14 @@ REX_HOOK_RAW(sub_82736DB0) {
     const uint16_t buttons = uint16_t(base[state + 4] << 8 | base[state + 5]);
     if (last_two.exchange(buttons) != buttons) REXLOG_INFO("[acfa] pad 2 buttons {:04X}", buttons);
   }
+  // (testing, acfa_log_pad: the game reads player 1's controller every frame; a second or more without a read is a stall, a freeze or a
+  // load, which a fixed wait in a test would hide)
+  if (user == 0 && REXCVAR_GET(acfa_log_pad)) {
+    static std::atomic<int64_t> last_read{0};
+    const int64_t ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const int64_t before = last_read.exchange(ms);
+    if (before && ms - before >= 1000) REXLOG_INFO("[acfa] stall: the game read no controller for {} ms", ms - before);
+  }
   // (testing, acfa_log_pad: what player 1's controller, the keyboard emulation included, gives the game, one line for each change; the
   // sticks as -1, 0 or 1, the triggers as 0 or 1. As Armored Core 4's ac4_log_pad. Not a "state:" line: the pad steps of the tests take
   // any of those as the game's answer to a press)

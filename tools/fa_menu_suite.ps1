@@ -127,6 +127,7 @@ function Run-Steps([string]$steps, [string]$kind) {
             for ($i = 0; $i -lt 16 -and (FocusOf (ReadLog)) -ne $want; $i++) {
                 $was = FocusOf (ReadLog); Nav-Strokes $k | Out-Null
                 $e = (Get-Date).AddMilliseconds(1200); while ((Get-Date) -lt $e -and (FocusOf (ReadLog)) -eq $was) { Start-Sleep -Milliseconds 30 }
+                if ((FocusOf (ReadLog)) -eq $was) { Fa-Note RETRY "key '$k' on $was did nothing in 1.2 s: pressed again" }
             }
             if ((FocusOf (ReadLog)) -ne $want) { throw "kbto:${k}: the highlight did not get to $want (it is on $(FocusOf (ReadLog)))" }
             continue
@@ -152,6 +153,7 @@ function Run-Steps([string]$steps, [string]$kind) {
             for ($i = 0; $i -lt 15 -and (Last-Overlay) -notmatch $want; $i++) {
                 $was = Last-Overlay; Nav-Keys $k | Out-Null
                 $e = (Get-Date).AddMilliseconds(1500); while ((Get-Date) -lt $e -and (Last-Overlay) -eq $was) { Start-Sleep -Milliseconds 30 }
+                if ((Last-Overlay) -eq $was) { Fa-Note RETRY "'$k' in the overlay did nothing in 1.5 s: pressed again" }
             }
             Nav-PadDisconnect
             if ((Last-Overlay) -notmatch $want) { throw "padovl:${k}: the overlay did not get to '$want' ($(Last-Overlay))" }
@@ -176,6 +178,7 @@ function Run-Steps([string]$steps, [string]$kind) {
             $want = ($s -split '\s+')[1]
             for ($try = 0; $try -lt 5; $try++) {
                 if ((FocusOf (ReadLog)) -eq $want) { break }
+                if ($try) { Fa-Note RETRY "START for the pause menu did nothing in 2.5 s: pressed again" }
                 Nav-Keys 'enter'; Nav-PadDisconnect
                 if (Wait-FocusIs $want 2500) { break }
             }
@@ -228,6 +231,7 @@ function Run-Steps([string]$steps, [string]$kind) {
                         Start-Sleep -Milliseconds 40; $l = @(ReadLog)
                         if ($l.Count -gt $from) { $new = @($l[$from..($l.Count - 1)]); $hit = [bool]($new -match $rx); $answered = [bool]($new -match '\[acfa\] state:') }
                     }
+                    if (-not $hit -and -not $answered) { Fa-Note RETRY "'$key' got no answer in 1.2 s: pressed again (until)" }
                 }
                 if (-not $hit) { throw "until $key ${max}: no log line matching '$rx'" }
                 $settle = 0
@@ -341,6 +345,7 @@ for ($gi = 0; ; $gi++) {
     if ($g.Enter) {
         $why = ''
         try { Run-Steps $g.Enter $g.Input } catch { $why = "$_" }
+        $ew = [Diagnostics.Stopwatch]::StartNew()
         if (-not $why -and $g.EnterFocus -and -not (Wait-FocusIs $g.EnterFocus 15000)) { $why = "highlight on $(FocusOf (ReadLog)), expected $($g.EnterFocus)" }
         if ($why) {
             Report $g.Name '(enter)' $why
@@ -349,6 +354,7 @@ for ($gi = 0; ; $gi++) {
             if ($g.Input -eq 'Keyboard') { $script:dirty = $true }
             continue
         }
+        if ($g.EnterFocus -and $ew.Elapsed.TotalSeconds -gt $script:FaSlow) { Fa-Note SLOW "[$($g.Name)] (enter): $([math]::Round($ew.Elapsed.TotalSeconds, 1)) s after the steps until $($g.EnterFocus)" }
         if ($g.Input -ne 'Pad') { Start-Sleep -Milliseconds 800 }
     }
     foreach ($c in $g.Cases) {
@@ -357,6 +363,7 @@ for ($gi = 0; ; $gi++) {
         try { Run-Steps $c.Steps $g.Input } catch { $why = "$_" }
         Start-Sleep -Milliseconds $(if ($c.Settle) { $c.Settle } elseif ($g.Input -eq 'Pad') { 150 } else { 300 })
         if (-not $why -and -not (Nav-Game)) { $why = 'the game closed' }
+        $cw = [Diagnostics.Stopwatch]::StartNew()
         if (-not $why -and $c.Focus) { if (-not (Wait-FocusIs $c.Focus 3000)) { $why = "highlight on $(FocusOf (ReadLog)), expected $($c.Focus)" } }
         if (-not $why -and $c.NotFocus) { $f = FocusOf (ReadLog); if ($f -eq $c.NotFocus) { $why = "highlight went to $f" } }
         # (a log line the case waits for may come a moment after the steps: up to 3 s for each)
@@ -366,6 +373,7 @@ for ($gi = 0; ; $gi++) {
             while (-not $hit -and (Get-Date) -lt $end) { $logAll = @(ReadLog); $hit = ($logAll.Count -gt $before) -and (($logAll[$before..($logAll.Count - 1)] -join "`n") -match $rx); if (-not $hit) { Start-Sleep -Milliseconds 150 } }
             if (-not $hit) { $why = "no log line matching '$rx'" }
         }
+        if (-not $why -and $cw.Elapsed.TotalSeconds -gt 1) { Fa-Note SLOW "[$($g.Name)] $($c.Name): $([math]::Round($cw.Elapsed.TotalSeconds, 1)) s more than the case allows for" }
         # (Exists / Missing: what a save, load or delete really did: entries of the copy's own save folder, the test save's
         # content folder, e.g. 'GAMEDAT0001' for slot 2; up to 8 s for the game to write it)
         $saveDir = Join-Path (Split-Path $script:FaLog -Parent) 'B13EBABEBABEBABE\465307DA\00000001'
@@ -382,6 +390,9 @@ for ($gi = 0; ; $gi++) {
         }
         $logAll = @(ReadLog)
         $text = if ($logAll.Count -gt $before) { $logAll[$before..($logAll.Count - 1)] -join "`n" } else { '' }
+        # (a case's fixed waits hide a game that stands still: the game says so itself, acfa_hooks.cpp "stall: ...")
+        foreach ($m in [regex]::Matches($text, 'stall: the game read no controller for (\d+) ms')) { Fa-Note SLOW "[$($g.Name)] $($c.Name): the game stood still for $($m.Groups[1].Value) ms" }
+        if ($env:FA_CASE_LOG) { New-Item -ItemType Directory -Force $env:FA_CASE_LOG | Out-Null; Add-Content "$env:FA_CASE_LOG\$($g.Name -replace '\W+', '_').txt" ("=== $($c.Name)`n$text") }   # (what the game said in each case, for writing its check)
         foreach ($rx in @($c.NoLogRx)) { if (-not $why -and $rx -and $text -match $rx) { $why = "a log line matches '$rx'" } }
         if (-not $why -and $text -match 'Guest crashed|access violation|assert') { $why = 'crash or assert text in the log' }
         if ($c.Shot -or $why) { Nav-Shot "fa_suite_$(if ($c.Shot) { $c.Shot } else { ($c.Name -replace '\W', '_') })" | Out-Null }
