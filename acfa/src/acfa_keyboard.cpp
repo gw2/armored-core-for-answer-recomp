@@ -142,6 +142,7 @@ struct Session {
   int selected = 0;
   // The connect form (ONLINE): rows MODE / ADDRESS / PORT and CONNECT / CANCEL; the keyboard is only a way to edit a row.
   bool is_connect = false;
+  int keys_clear = 0;    // frames in a row without a key held since it opened (the key that opened it must not press anything in it)
   int view = 0;          // 0: the form, 1: editing a field with the keyboard
   int edit_field = 0;    // 1: address, 2: port
   bool port_edit = false;
@@ -598,24 +599,41 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
       ImGui::InvisibleButton("##acfa_kb_area", io.DisplaySize);  // (so the mouse is over an ImGui item)
     }
     ImGui::End();
-    if (ses.is_trust) {
-      if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false)) ses.list_button = 0;
-      if (ImGui::IsKeyPressed(ImGuiKey_RightArrow, false)) ses.list_button = 1;
-      if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) list_pick(ses.list_button == 0 ? 0 : -1);
-      if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) list_pick(-1);
+    // (Where nothing is typed, W A S D move like the arrows, and Backspace and R go back like Esc, as these keys do in the game's menus.)
+    const bool k_up = ImGui::IsKeyPressed(ImGuiKey_UpArrow, true) || ImGui::IsKeyPressed(ImGuiKey_W, true);
+    const bool k_down = ImGui::IsKeyPressed(ImGuiKey_DownArrow, true) || ImGui::IsKeyPressed(ImGuiKey_S, true);
+    const bool k_left = ImGui::IsKeyPressed(ImGuiKey_LeftArrow, true) || ImGui::IsKeyPressed(ImGuiKey_A, true);
+    const bool k_right = ImGui::IsKeyPressed(ImGuiKey_RightArrow, true) || ImGui::IsKeyPressed(ImGuiKey_D, true);
+    const bool k_enter = ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
+    const bool k_back = ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false) || ImGui::IsKeyPressed(ImGuiKey_R, false);
+    // The key that opened this (Enter on the game's button) is often still down in the first frames and would press a second time, here:
+    // CONNECT on the form, or OK on a name. Nothing is taken from the PC keyboard until two frames have had none of these keys down.
+    if (ses.keys_clear < 2) {
+      bool down = false;
+      for (ImGuiKey k : {ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Escape, ImGuiKey_Backspace, ImGuiKey_R, ImGuiKey_UpArrow, ImGuiKey_DownArrow,
+                         ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_W, ImGuiKey_A, ImGuiKey_S, ImGuiKey_D, ImGuiKey_F5})
+        down = down || ImGui::IsKeyDown(k);
+      ses.keys_clear = down ? 0 : ses.keys_clear + 1;
+    } else if (ses.is_trust) {
+      if (k_left) ses.list_button = 0;
+      if (k_right) ses.list_button = 1;
+      if (k_enter) list_pick(ses.list_button == 0 ? 0 : -1);
+      if (k_back) list_pick(-1);
     } else if (ses.is_list) {
-      if (ImGui::IsKeyPressed(ImGuiKey_UpArrow, true)) list_step(-1);
-      if (ImGui::IsKeyPressed(ImGuiKey_DownArrow, true)) list_step(1);
-      if ((ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) && !ses.matches.empty()) list_pick(ses.list_sel);
-      if (ImGui::IsKeyPressed(ImGuiKey_F5, false)) list_pick(-2);
-      if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) list_pick(-1);
+      if (k_up) list_step(-1);
+      if (k_down) list_step(1);
+      // (a pilot's page has nothing to choose: Enter closes it, as the pad's A does)
+      if (k_enter && ses.is_pilot) list_pick(-1);
+      else if (k_enter && ses.rows()) list_pick(ses.list_sel);
+      if (ImGui::IsKeyPressed(ImGuiKey_F5, false) && !ses.is_pilot) list_pick(-2);
+      if (k_back) list_pick(-1);
     } else if (form) {
-      if (ImGui::IsKeyPressed(ImGuiKey_UpArrow, true)) form_move(0, -1);
-      if (ImGui::IsKeyPressed(ImGuiKey_DownArrow, true)) form_move(0, 1);
-      if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, true)) form_move(-1, 0);
-      if (ImGui::IsKeyPressed(ImGuiKey_RightArrow, true)) form_move(1, 0);
-      if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) activate(ses.row, ses.col);
-      if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) { ses.accepted = false; ses.done = true; }
+      if (k_up) form_move(0, -1);
+      if (k_down) form_move(0, 1);
+      if (k_left) form_move(-1, 0);
+      if (k_right) form_move(1, 0);
+      if (k_enter) activate(ses.row, ses.col);
+      if (k_back) { ses.accepted = false; ses.done = true; }
     } else {
       if (ImGui::IsKeyPressed(ImGuiKey_Backspace, true) && !ses.text.empty()) ses.text.pop_back();
       if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) {
@@ -961,6 +979,8 @@ void AcfaCreateKeyboardOverlay(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateD
   new KeyboardOverlay(drawer);
   g_created = true;
 }
+
+bool AcfaKeyboardOpen() { return g_active.load(); }
 
 bool AcfaKeyboardActive() { return g_active.load() || g_wait_release.load(); }
 

@@ -59,6 +59,7 @@ REXCVAR_DEFINE_STRING(
 namespace {
 
 std::atomic<bool> g_keyboard_only{false};
+thread_local bool t_keyboard_aside = false;  // (AcfaSetKeyboardAside)
 
 class AcfaDeviceAssignment final : public rex::input::DeviceAssignment {
  public:
@@ -72,6 +73,13 @@ class AcfaDeviceAssignment final : public rex::input::DeviceAssignment {
     }
   }
   void DevicesForUser(uint32_t user_index, std::vector<rex::input::DeviceId>& out) const override {
+    AllDevicesForUser(user_index, out);
+    if (t_keyboard_aside)
+      std::erase_if(out, [&](rex::input::DeviceId id) { return std::find(synthetic_.begin(), synthetic_.end(), id) != synthetic_.end(); });
+  }
+
+ private:
+  void AllDevicesForUser(uint32_t user_index, std::vector<rex::input::DeviceId>& out) const {
     if (const int32_t pad = REXCVAR_GET(acfa_test_pad); pad >= 0) {
       constexpr uint32_t kXInput = 0x58490000;  // ("XI", then the slot)
       out.clear();
@@ -91,7 +99,6 @@ class AcfaDeviceAssignment final : public rex::input::DeviceAssignment {
     if (user_index == 0) out = synthetic_;
   }
 
- private:
   rex::input::SlotAssignment slots_;
   std::vector<rex::input::DeviceId> synthetic_;  // the keyboard and mouse (and the stand-in device)
 };
@@ -117,6 +124,8 @@ bool LooksLikeMappingList(const std::filesystem::path& file) {
 }
 
 }  // namespace
+
+void AcfaSetKeyboardAside(bool aside) { t_keyboard_aside = aside; }
 
 void AcfaIgnoreVirtualControllers() {
 #ifdef _WIN32

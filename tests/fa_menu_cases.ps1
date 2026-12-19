@@ -1102,19 +1102,28 @@ function AddressIs([string]$text) { [regex]::Escape("HOST ADDRESS = $text;") }
         @{ Name = 'MULTIPLAYER asks whether to load the game, NO goes to MULTI'; Steps = 'step a=0006; step right=0007; step a=1B58'; Focus = '1B58' }
         @{ Name = 'ONLINE, PLAYER MATCH lists QUICK / CUSTOM / CREATE MATCH'; Steps = 'step a=1B6C; step down=1B6D; step a=1B7A'; LogRx = 'online: on'; Focus = '1B7A' }
         @{ Name = 'CREATE MATCH brings up the host form'; Steps = 'step down=1B76; step down=1B77; kb:enter,wait:3.5'; LogRx = "overlay: host form, row \d col \d, server '[^']*', port \d+" }
-        @{ Name = 'host form: the Up arrow goes up a row at a time, to SERVER'; Steps = 'kb:up,wait:0.5,up,wait:0.5,up,wait:0.5; kb:down,wait:0.6,up,wait:0.6'; LogRx = (InOrder 'overlay: host form, row 1 ', 'overlay: host form, row 0 '); NoLogRx = 'overlay: closed' }
+        @{ Name = 'host form: it opens on HOST; the Up arrow goes up one row, to PORT'; Steps = 'kb:up,wait:0.8'; LogRx = 'overlay: host form, row 1 '; NoLogRx = 'overlay: host form, row 0 ' }
+        @{ Name = 'host form: S goes down one row, W up one'; Steps = 'kb:s,wait:0.6,w,wait:0.6'; LogRx = (InOrder 'overlay: host form, row 2 ', 'overlay: host form, row 1 '); NoLogRx = 'overlay: host form, row 0 ' }
+        @{ Name = 'host form: the pad still moves in it (up, to SERVER)'; Steps = 'pad:w,wait:0.8'; LogRx = 'overlay: host form, row 0 ' }
         @{ Name = 'host form: Enter on SERVER opens the keyboard'; Steps = 'kb:enter,wait:1.5'; LogRx = 'overlay: host form, editing SERVER on the keyboard' }
-        @{ Name = 'Backspace empties the entry, a character at a time'; Steps = $erase; LogRx = "editing SERVER on the keyboard, key \S+, text ''"; NoLogRx = 'overlay: (host form, row|closed)' }
+        @{ Name = 'Backspace empties the entry, a character at a time'; Steps = "kb:type:abc; $erase"; LogRx = "editing SERVER on the keyboard, key \S+, text ''"; NoLogRx = 'overlay: (host form, row|closed)' }
         @{ Name = 'letters, digits, dot and dash are typed as they are'; Steps = 'kb:type:test-1.example,wait:0.8'; LogRx = "editing SERVER on the keyboard, key \S+, text 'test-1\.example'" }
         @{ Name = 'the keys that are pad buttons are only typed (R, X, Q, E, W, A, S, D)'; Steps = 'kb:type:rxqewasd,wait:0.8'; LogRx = "text 'test-1\.examplerxqewasd'"; NoLogRx = 'overlay: (host form, row|closed)' }
         @{ Name = 'a capital with Shift'; Steps = 'kb:type:Ab,wait:0.8'; LogRx = "text 'test-1\.examplerxqewasdAb'" }
         @{ Name = 'Esc closes the keyboard and leaves the entry as it was'; Steps = 'kb:esc,wait:1.2'; LogRx = 'overlay: host form, row 0 col 0, server '; NoLogRx = "overlay: (closed|host form, row 0 col 0, server '[^']*example)" }
         @{ Name = 'Enter keeps what is typed'; Steps = "kb:enter,wait:1.2; $erase; kb:type:abc.example,wait:0.5; kb:enter,wait:1.2"; LogRx = "overlay: host form, row 0 col 0, server 'abc\.example'" }
+        @{ Name = 'the keyboard and the pad type in the same entry'; Steps = 'kb:enter,wait:1.2; kb:type:q,wait:0.6; padkey:a; pad:space,wait:0.8'; LogRx = "editing SERVER on the keyboard, key a, text 'abc\.exampleqa'" }
+        @{ Name = 'the pad''s B closes the on-screen keyboard and drops that'; Steps = 'pad:backspace,wait:1.2'; LogRx = "overlay: host form, row 0 col 0, server 'abc\.example'" }
         @{ Name = 'the Down arrow goes down one row, to PORT'; Steps = 'kb:down,wait:0.8'; LogRx = 'overlay: host form, row 1 '; NoLogRx = 'overlay: host form, row 2 ' }
         @{ Name = 'PORT: Enter opens the numpad; only digits are taken'; Steps = 'kb:enter,wait:1.2; ' + ((@('kb:backspace') * 5) -join '; ') + '; kb:type:5x0.04,wait:0.8'; LogRx = "editing PORT on the numpad, key \S+, text '5004'" }
         @{ Name = 'PORT: Enter keeps it'; Steps = 'kb:enter,wait:1.2'; LogRx = "overlay: host form, row 1 col 0, server 'abc\.example', port 5004" }
         @{ Name = 'Down and the Right arrow go to CANCEL, Enter closes the form'; Steps = 'kb:down,wait:0.6,right,wait:0.6,enter,wait:1.5'; LogRx = @('overlay: host form, row 2 col 1', 'overlay: closed \(cancelled\)') }
-        @{ Name = 'the connect form (CUSTOM MATCH): Esc closes it'; Steps = 'step up=1B76; kb:enter,wait:3; kb:esc,wait:1.5'; LogRx = @('overlay: connect form, row', 'overlay: closed \(cancelled\)') }
+        @{ Name = 'the host form again: Esc closes it, and does not host'; Steps = 'kb:enter,wait:3; kb:esc,wait:1.5'; LogRx = @('overlay: host form, row', 'overlay: closed \(cancelled\)'); NoLogRx = 'overlay: closed \(accepted\)'; Focus = '1B77' }
+        @{ Name = 'the connect form (CUSTOM MATCH): Backspace closes it, and the page stays'; Steps = 'step up=1B76; kb:enter,wait:3; kb:backspace,wait:1.5'; LogRx = @('overlay: connect form, row', 'overlay: closed \(cancelled\)'); Focus = '1B76' }
+        @{ Name = 'the connect form: Esc closes it'; Steps = 'kb:enter,wait:3; kb:esc,wait:1.5'; LogRx = @('overlay: connect form, row', 'overlay: closed \(cancelled\)') }
+        @{ Name = 'the connect form opened six times: the Enter that opens it never presses CONNECT too'; Steps = ((@('kb:enter,wait:1.8,esc,wait:1.2') * 6) -join '; '); LogRx = (InOrder (@('overlay: connect form, row') * 6)); NoLogRx = "(error '[^']|overlay: closed \(accepted\))"; Focus = '1B76' }
+        # (2026-12-18: the game crashed here once, on a press while a menu was closing)
+        @{ Name = 'out of the menus as fast as the keys go (Backspace, twelve times), and the game still runs'; Steps = ((@('kb:backspace') * 12) -join '; ') + '; wait 3000; kb:esc,wait:2'; NoLogRx = 'crash:|access violation' }
     )
 }
 # Every key of the standard layout in a mission, with INPUT DEVICE on KEY + CON: what each gives the game ("pad 1: ...").

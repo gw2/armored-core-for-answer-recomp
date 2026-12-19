@@ -19,6 +19,10 @@ void AcfaCreateKeyboardOverlay(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateD
 // True while the keyboard is up. The menus' mouse handling and pad injection stand down meanwhile.
 bool AcfaKeyboardActive();
 
+// True only while it is open (not for the moment after, until the closing button is let go). The overlay then reads the PC keyboard
+// and mouse itself, so their emulation of the pad must not press buttons in it as well.
+bool AcfaKeyboardOpen();
+
 // Called from the pad read (XamInputGetState): while the keyboard is up, the pad's buttons go to it and the game sees none.
 // `state` is the guest XINPUT_STATE (wButtons at +4, big-endian).
 void AcfaKeyboardFilterPad(uint8_t* base, uint32_t user, uint32_t state);

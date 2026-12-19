@@ -755,6 +755,14 @@ void DumpDialog(PPCContext& ctx, uint8_t* base, uint32_t dialog, int depth = 0) 
 
 // The title menu's dialog (NEW GAME 1F4, LOAD GAME 1F5, MULTIPLAYER 1F6): the title scene's own, at scene + 0x40, while the scene is in
 // state 8; 0 when it is not up. It is in no list of dialogs, so the state line for the test tools asks here (acfa_hooks.cpp).
+uint32_t AcfaLiveHighlight(const uint8_t* base, uint32_t dialog) {
+  if (!Live(base, dialog)) return 0;
+  const uint32_t control = Load32(base, dialog + 0x68);
+  return Pointer(control) ? control : 0;
+}
+
+bool AcfaDialogLive(const uint8_t* base, uint32_t dialog) { return Live(base, dialog); }
+
 uint32_t AcfaTitleDialog(const uint8_t* base) {
   const int64_t ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
   const uint32_t scene = g_title_scene.load();

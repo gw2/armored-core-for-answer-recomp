@@ -28,6 +28,7 @@
 #include <rex/ppc.h>
 #include "acfa_keep_registers.h"
 
+#include "acfa_controllers.h"
 #include "acfa_hooks.h"
 #include "acfa_input_menu.h"
 #include "acfa_keyboard.h"
@@ -917,6 +918,9 @@ REX_HOOK_RAW(sub_82418A18) {
 }
 
 uint32_t AcfaTitleDialog(const uint8_t* base);  // acfa_mouse_menu.cpp
+// Whether a dialog is still one (the mouse menus' own check), and its highlighted control (0: none, or the dialog is gone). Same file.
+bool AcfaDialogLive(const uint8_t* base, uint32_t dialog);
+uint32_t AcfaLiveHighlight(const uint8_t* base, uint32_t dialog);
 
 // For the test tools (acfa_log_state): which dialog is on top and which of
 // its controls has the highlight, logged when either changes. As in Armored
@@ -927,11 +931,11 @@ namespace {
 uint32_t TopDialogHighlight(const uint8_t* base, uint32_t* dialog_out = nullptr) {
   uint32_t dialog = AcfaTopDialog(base);
   if (dialog < 0x10000) dialog = AcfaTitleDialog(base);  // (the title menu is in no list of dialogs)
-  uint32_t id = 0;
-  if (dialog >= 0x10000) {
-    const uint32_t control = GuestWord(base, dialog + 0x68);
-    if (control >= 0x10000 && control < 0xF0000000u) id = GuestWord(base, control + 4);
-  }
+  // (a list can still name a dialog whose screen has just closed and whose memory holds something else by now: following its
+  // "highlight" read an address that is no memory, and the game crashed; 2026-12-18, backing out of MULTIPLAYER quickly)
+  if (!AcfaDialogLive(base, dialog)) dialog = 0;
+  const uint32_t control = AcfaLiveHighlight(base, dialog);
+  const uint32_t id = control ? GuestWord(base, control + 4) : 0;
   if (dialog_out) *dialog_out = dialog;
   return id;
 }
@@ -956,7 +960,17 @@ REX_HOOK_RAW(sub_82736DB0) {
   AcfaCrashLogInstall();
   const uint32_t state = ctx.r4.u32;
   const uint32_t user = ctx.r3.u32;
+  // While the on-screen keyboard or an ONLINE form is open it reads the PC keyboard itself: the keyboard emulation is left out of this read,
+  // or each key would act twice, typed and as its pad button (Backspace typed and B closed the keyboard). With no pad connected the
+  // game is told of an idle one, not of one pulled out.
+  const bool typing = AcfaKeyboardOpen();
+  AcfaSetKeyboardAside(typing);
   __imp__sub_82736DB0(ctx, base);
+  AcfaSetKeyboardAside(false);
+  if (typing && user == 0 && state && ctx.r3.u32 != 0) {
+    std::memset(base + state, 0, 16);
+    ctx.r3.u64 = 0;
+  }
   // (diagnostic: did the game get player 2's buttons? Split-screen's SYSTEM page has not always closed on their B)
   if (user == 1 && state && ctx.r3.u32 == 0) {
     static std::atomic<uint16_t> last_two{0};
