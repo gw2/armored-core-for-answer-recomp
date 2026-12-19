@@ -50,6 +50,8 @@ function ArrowPair([string]$id, [string]$value) { "(?s)right arrow of $id\b.*?$v
 function PointerAt([int]$x, [int]$y) { "pointer at ($(($x - 1)..($x + 1) -join '|')),($(($y - 1)..($y + 1) -join '|'))\b" }
 # A question opened (its button highlighted), was closed with the right button (key 5800), and the highlight is back on $back.
 function AskedAndBack([string]$back) { "(?s)state: opened dialog.*focus 000[1267]\b.*key 5800 given.*focus $back\b" }
+# LEADERBOARDS got rows from the server; and the game stood still (it read no controller for a second or more, acfa_hooks.cpp).
+$boardCame = 'ranking: [1-9]\d* rows given to the game'; $stoodStill = 'stall: the game read no controller for \d+ ms'
 $toSystem = 'click 1050,177 3500'
 $toAcsis = 'wait 1000; click 1050,132 5000; wait 1000'   # (the screens take no click for a moment after they open or come back: 2026-12-17)
 # A row of the port's pages and of GAME SETTINGS: its arrows are at about 0.355 and 0.87 of its width (75 to 1205).
@@ -829,6 +831,22 @@ foreach ($s in $map) {
         @{ Short = $true; Name = 'RB then LB at once, four times, and SELL is still up'; Steps = (((1..4 | ForEach-Object { 'pad:pad:RightShoulder; pad:pad:LeftShoulder; wait 900' }) -join '; ')); LogRx = ('(?s)' + ((@('buttons=0200', 'buttons=0100') * 4) -join '.*') + '.*grid 0000 selected'); Focus = '0000' }
     )
     Leave = 'step b=0452; at SHOP'; LeaveFocus = '0452'
+}
+
+# --- LEADERBOARDS, by pad (leaves the mission menu: the game is started again afterwards) ---
+# Armored Core 4 stood still for 3 s each time its ranking opened (2026-12-19). The game says so when it reads no controller for a second
+# or more ("stall: ..."), and the list must really have come from acmp.duckdns.org (Fa-LaunchTest), so that one that never came does not
+# pass for a quick one.
+@{
+    Input = 'Pad'; Name = 'pad: LEADERBOARDS (leaves the mission menu: the game is started again afterwards)'; New = $true
+    Enter = 'goto SYSTEM'
+    Cases = @(
+        @{ Name = 'to the ONLINE menu'; Steps = 'focus 232E; step a=0002; step left=0001; pad:space,wait:9; pad:enter,wait:3; step down=01F5; step down=01F6; step a=0006; step right=0007; step a=1B58; step a=1B6C'; LogRx = 'online: on'; Focus = '1B6C' }
+        @{ Name = 'LEADERBOARDS opens the server''s ranking, and the game does not stand still'; Steps = 'wait 1500; step down=1B6D; step down=1B71; step down=1B6F; pad:space,wait:5'; LogRx = $boardCame; NoLogRx = $stoodStill }
+        @{ Name = 'B, and OK, leave it for the ONLINE menu, and the game does not stand still'; Steps = 'step b=0001; step a=1B6F'; Focus = '1B6F'; NoLogRx = $stoodStill }
+        @{ Name = 'opened a second time it does not stand still either'; Steps = 'wait 1500; pad:space,wait:5'; LogRx = $boardCame; NoLogRx = $stoodStill }
+    )
+    Leave = 'restart'; LeaveFocus = '02BC'
 }
 
 # --- the title menu and the ONLINE forms, by pad (leaves the mission menu: the game is started again afterwards) ---
