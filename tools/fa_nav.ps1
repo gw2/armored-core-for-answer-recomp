@@ -41,7 +41,7 @@ function Fa-WaitFocus([string[]]$Ids, [int]$Seconds = 20) {
 # Waits for a log line matching $Pattern: one written after this call, or with
 # -From (a count from Fa-LogCount, taken before the action) after that point.
 function Fa-LogCount { @(Get-Content $script:FaLog -ErrorAction SilentlyContinue).Count }
-function Fa-WaitLog([string]$Pattern, [int]$Seconds = 30, [int]$From = -1) {
+function Fa-WaitLog([string]$Pattern, [double]$Seconds = 30, [int]$From = -1) {
     $end = (Get-Date).AddSeconds($Seconds)
     $from = if ($From -ge 0) { $From } else { Fa-LogCount }
     while ((Get-Date) -lt $end) {

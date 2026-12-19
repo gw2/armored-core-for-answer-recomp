@@ -26,6 +26,8 @@
 
 #include <atomic>
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -679,6 +681,56 @@ REX_HOOK_RAW(sub_829BB9E8) {
     const std::string error = AcfaServerPilot(server, name, &stats);
     AcfaPilotRequest(std::move(stats), error, [](int) {});
   }).detach();
+}
+
+// The versus match's judge (its object; every frame of the battle), for the multiplayer tests (acfa_log_state): the pilots' objects are at
+// +0x0C on, their number at +0x5C, and a pilot's virtual method +0x5C answers the AP left (what the game itself asks for the results:
+// sub_826C9F08, sub_826CA028). Every change is told, at most twice a second and always the last: "state: match AP <pilot 0> <pilot 1>", as
+// in Armored Core 4. The tests see by it that shots decided the match, on both copies. Only read, and only with the setting.
+// And five times a second, with two pilots, what tools\pad_duel.ps1 flies by: "sight: <metres> <degrees>", where the other pilot is for this
+// copy's own (the first): a pilot's axes are at +0x10 (left), +0x20 (up) and +0x30 (backward), the place at +0x40.
+REX_EXTERN(__imp__sub_826CADD0);
+REX_HOOK_RAW(sub_826CADD0) {
+  const uint32_t judge = ctx.r3.u32;
+  __imp__sub_826CADD0(ctx, base);
+  if (!REXCVAR_GET(acfa_log_state)) return;
+  const AcfaKeepRegisters keep(ctx);
+  const uint32_t pilots = Load32(base, judge + 0x5C);
+  std::string line;
+  bool down = false;
+  if (pilots >= 2 && pilots <= 8) {
+    for (uint32_t i = 0; i < pilots; ++i) {
+      const uint32_t pilot = Load32(base, judge + 0x0C + 4 * i);
+      if (pilot < 0x40000000u || pilot >= 0xE0000000u) break;
+      const uint32_t table = Load32(base, pilot);
+      if (table < 0x82000000u || table >= 0x83000000u) break;
+      const uint32_t method = Load32(base, table + 0x5C);
+      PPCFunc* const ap_left = method >= 0x82000000u && method < 0x83000000u ? REX_KERNEL_STATE()->function_dispatcher()->GetFunction(method) : nullptr;
+      if (!ap_left) break;
+      ctx.r3.u64 = pilot;
+      ap_left(ctx, base);
+      const int32_t ap = ctx.r3.s32;
+      down = down || ap <= 0;
+      line += fmt::format(" {}", ap);
+    }
+  }
+  ctx = keep.saved;
+  static std::chrono::steady_clock::time_point s_sight{};
+  if (pilots == 2 && !line.empty() && std::chrono::steady_clock::now() - s_sight >= std::chrono::milliseconds(200)) {
+    s_sight = std::chrono::steady_clock::now();
+    const uint32_t me = Load32(base, judge + 0x0C), other = Load32(base, judge + 0x10);
+    auto number = [&](uint32_t a) { const uint32_t w = Load32(base, a); float f; std::memcpy(&f, &w, 4); return f; };
+    const float dx = number(other + 0x40) - number(me + 0x40), dz = number(other + 0x48) - number(me + 0x48);
+    const float right = -(dx * number(me + 0x10) + dz * number(me + 0x18)), ahead = -(dx * number(me + 0x30) + dz * number(me + 0x38));
+    REXLOG_INFO("[acfa] sight: {:.0f} {:.0f}", std::sqrt(dx * dx + dz * dz), std::atan2(right, ahead) * 57.29578f);
+  }
+  static std::string s_last;
+  static std::chrono::steady_clock::time_point s_told{};
+  const auto now = std::chrono::steady_clock::now();
+  if (line.empty() || line == s_last || (!down && now - s_told < std::chrono::milliseconds(500))) return;
+  s_last = line;
+  s_told = now;
+  REXLOG_INFO("[acfa] state: match AP{}", line);
 }
 
 // What the MATCH RESULTS screen (scene +0x409E4) shows: the number of pilots, the match's time, and a record for each.
