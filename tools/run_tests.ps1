@@ -97,8 +97,9 @@ $tests = @(
     # as it runs; Row: the status window's row it is shown in. tools\test_counts.ps1, the same in both games)
     @{ Name = 'selftest'; Row = 'Core'; On = $SelfTest; File = 'tests\fa_suite_selftest.ps1'; Args = @(); Pass = $byExit; Rule = 'lines'; Total = { Count-Of 'tests\fa_suite_selftest.ps1' } }
     # (Shared: the test plays on the run's one game copy, started once (Start-Shared), never on a copy of its own)
+    # (ownpad: a copy of its own, not the run's shared one: it is the one test with controllers in Windows, kept short and first)
+    @{ Name = 'ownpad'; Row = 'Core'; On = $OwnPad; File = 'tools\fa_own_pad_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tools\fa_own_pad_test.ps1' } }
     @{ Name = 'skipintro'; Row = 'Menus'; On = $SkipIntro; File = ''; Args = @(); Pass = $byExit; Game = $true; Shared = $true; Check = { Test-SkipIntro }; Rule = 'state'; Total = { 1 } }
-    @{ Name = 'ownpad'; Row = 'Core'; On = $OwnPad; File = 'tools\fa_own_pad_test.ps1'; Args = @('-Shared'); Pass = $byExit; Game = $true; Shared = $true; Rule = 'lines'; Total = { Count-Of 'tools\fa_own_pad_test.ps1' } }
     @{ Name = 'menus'; Row = 'Menus'; On = $Menus; File = 'tools\fa_menu_suite.ps1'; Args = ($menuArgs + '-NoBoot', '-KeepRunning'); Pass = $byExit; Game = $true; Shared = $true; Rule = 'suite'
        # (the suite's own list of the cases this run plays: Short, picked or Full, and the mouse and keyboard groups when asked for)
        Total = { @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\fa_menu_suite.ps1" -List @($script:suitePick) @(if ($Mouse) { '-Mouse' }) @(if ($Keyboard) { '-Keyboard' }) | Where-Object { $_ -match '^\s{4}\S' }).Count } }
@@ -242,6 +243,9 @@ Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction Silen
 if (-not $NoWindow) { Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\run_tests_status.ps1`"", '-StatusFile', "`"$status`"", '-Title', "`"For Answer tests`"", '-Suite', "`"$PSScriptRoot\fa_menu_suite.ps1`"", '-SuiteArgs', "`"$(if ($script:menuScope) { @($script:suitePick) + @(if ($Mouse) { '-Mouse' }) + @(if ($Keyboard) { '-Keyboard' }) -join "`t" })`"", '-Row', '1', '-Game', 'acfa', '-RunPid', "$PID" | Out-Null }
 
 $script:retries = 0; $script:slow = 0
+# (a window the person clicks comes to the front also when a test window covers it: tools\raise_clicked.ps1)
+if (@($run | Where-Object { $_.Game }).Count -and -not $env:RUN_TESTS_FAKE_GAME) { Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\raise_clicked.ps1`"", '-RunPid', "$PID" | Out-Null }
+
 foreach ($t in $run) {
     $name = $t.Name
     if ($t.Skip) { $why = & $t.Skip; if ($why) { $rows[$name].State = 'SKIP'; $rows[$name].Why = $why; Write-Status "skipped $name"; "SKIP  $name : $why"; continue } }

@@ -205,34 +205,13 @@ function Fa-PadHoldFor([string]$State, [int]$Ms) {
     Set-Content "$script:PadsDir\$($env:NAV_PAD).hold" '0 0 0 0 0 0'; Start-Sleep -Milliseconds 150
 }
 function Fa-PadStick([string]$Which, [double]$x, [double]$y, [int]$Ms = 300) {
-    if ($env:NAV_PAD) {   # (a copy tied to its own pad of tools\pads.ps1: held there, the window is left alone)
-        $vx = [int][math]::Round($x * 32767); $vy = [int][math]::Round($y * 32767)
-        Fa-PadHoldFor $(if ($Which -eq 'R') { "0 0 $vx $vy 0 0" } else { "$vx $vy 0 0 0 0" }) $Ms
-        return
-    }
-    if (-not (Nav-Focus)) { return }
-    Nav-PadConnect
-    if ($script:Pad -eq 'server') { "the pad server has no sticks"; return }
-    $ax = [Nefarius.ViGEm.Client.Targets.Xbox360.Xbox360Axis]
-    $ax_x = if ($Which -eq 'R') { $ax::RightThumbX } else { $ax::LeftThumbX }
-    $ax_y = if ($Which -eq 'R') { $ax::RightThumbY } else { $ax::LeftThumbY }
-    $script:Pad.SetAxisValue($ax_x, [int16]([math]::Round($x * 32767))); $script:Pad.SetAxisValue($ax_y, [int16]([math]::Round($y * 32767)))
-    Start-Sleep -Milliseconds $Ms
-    $script:Pad.SetAxisValue($ax_x, [int16]0); $script:Pad.SetAxisValue($ax_y, [int16]0)
-    Start-Sleep -Milliseconds 150
+    Nav-PadConnect   # (held by tools\pads.ps1: the window is left alone)
+    $vx = [int][math]::Round($x * 32767); $vy = [int][math]::Round($y * 32767)
+    Fa-PadHoldFor $(if ($Which -eq 'R') { "0 0 $vx $vy 0 0" } else { "$vx $vy 0 0 0 0" }) $Ms
 }
 function Fa-PadTrigger([string]$Which, [int]$Ms = 300) {
-    if ($env:NAV_PAD) {   # (a copy tied to its own pad of tools\pads.ps1: held there, the window is left alone)
-        Fa-PadHoldFor $(if ($Which -eq 'R') { '0 0 0 0 0 255' } else { '0 0 0 0 255 0' }) $Ms
-        return
-    }
-    if (-not (Nav-Focus)) { return }
     Nav-PadConnect
-    if ($script:Pad -eq 'server') { "the pad server has no triggers"; return }
-    $sl = [Nefarius.ViGEm.Client.Targets.Xbox360.Xbox360Slider]
-    $t = if ($Which -eq 'R') { $sl::RightTrigger } else { $sl::LeftTrigger }
-    $script:Pad.SetSliderValue($t, [byte]255); Start-Sleep -Milliseconds $Ms
-    $script:Pad.SetSliderValue($t, [byte]0); Start-Sleep -Milliseconds 150
+    Fa-PadHoldFor $(if ($Which -eq 'R') { '0 0 0 0 0 255' } else { '0 0 0 0 255 0' }) $Ms
 }
 
 # --- test copies, each tied to its own virtual pad (2026-12-15: every test run does it this way) -----------------------
@@ -245,12 +224,12 @@ $script:FaSeed = "$script:Root\work\fa_pad_seed"
 function Fa-TestFolder([string]$Copy) { "$env:USERPROFILE\acfa_test_$Copy" }
 function Fa-PadSlot([int]$Pad) {
     $slots = @(Get-Content "$script:PadsDir\slots.txt" -ErrorAction SilentlyContinue | ForEach-Object { [int]$_ })
-    if ($Pad -lt 1 -or $Pad -gt $slots.Count -or $slots[$Pad - 1] -lt 0 -or $slots[$Pad - 1] -gt 3) { return -1 }   # (255: Windows gave the pad no slot)
+    if ($Pad -lt 1 -or $Pad -gt $slots.Count -or $slots[$Pad - 1] -lt 0 -or $slots[$Pad - 1] -gt 99) { return -1 }   # (255: Windows gave a real pad no slot)
     return $slots[$Pad - 1]
 }
 function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B')][string]$Spot = 'B', [string[]]$GameArgs = @(), [switch]$KeepData, [switch]$WithIntro) {   # (-KeepData: the copy's folder as the last launch left it, for a planned restart; -WithIntro: without acfa_skip_intro, the logos and the opening movie as on any start)
     $slot = Fa-PadSlot $Pad
-    if ($slot -lt 0 -or $slot -gt 3) { throw "no copy is started without a pad of its own: pad $Pad has no slot in $script:PadsDir\slots.txt (Nav-PadsStart first)" }
+    if ($slot -lt 0) { throw "no copy is started without a pad of its own: pad $Pad has no slot in $script:PadsDir\slots.txt (Nav-PadsStart first)" }
     if (@($GameArgs | Where-Object { $_ -match '^--acfa_test_pad' }).Count) { throw 'the pad is given by Fa-LaunchTest, not in -GameArgs' }
     # The copy this function started last time under this name, and no other game.
     $pidFile = "$script:Root\work\fa_test_$Copy.pid"

@@ -22,7 +22,7 @@ try {
         Check "the run's two pads are there (slots $($slots -join ', '))" ($slots.Count -eq 2 -and $slots[0] -ge 0 -and $slots[1] -ge 0)
         $r = if (Fa-Goto 'MISSION') { 'at the mission menu' } else { "goto MISSION: $script:FaWhy" }
     } else {
-        $slots = Nav-PadsStart 2
+        $slots = Nav-PadsStart 2 -Real   # (the one test with controllers in Windows: it shows that the game reads one)
         Check "two pads connected (slots $($slots -join ', '))" ($slots.Count -eq 2 -and $slots[0] -ge 0 -and $slots[1] -ge 0)
         Fa-LaunchTest -Copy 'ownpad' -Pad 1 | Out-Null
         $r = Fa-PadBoot

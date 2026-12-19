@@ -37,6 +37,7 @@
 #include "acfa_mouse_look.h"
 #include "acfa_mouse_menu.h"
 #include "acfa_test_input.h"
+#include "acfa_test_pad.h"
 #include "acfa_menu_patch.h"
 #include "acfa_regulations.h"
 #include "acfa_relaunch.h"
@@ -132,6 +133,7 @@ class AcfaApp : public rex::ReXApp {
     // Our device assignment (the default, plus the keyboard-only switch).
     if (runtime()) {
       if (auto* input = static_cast<rex::input::InputSystem*>(runtime()->input_system())) {
+        AcfaInstallTestPad(input, window());
         input->SetDeviceAssignment(AcfaMakeDeviceAssignment());
         AcfaInstallMouseLook(input, window());
         AcfaSetKeyboardOnly(REXCVAR_GET(acfa_keyboard_only));
