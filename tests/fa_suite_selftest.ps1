@@ -6,7 +6,7 @@
 #   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
 # $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
 param([switch]$Count)
-$Declared = 328
+$Declared = 337
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -47,6 +47,19 @@ Check 'two different match times fail' (@(Fa-JudgeResults (MatchRes 'win' 100 90
 Check 'one copy without a result fails' (@(Fa-JudgeResults (MatchRes 'win' 100 90) $null).Count -eq 1)
 $mlog = "$env:TEMP\fa_match_selftest.log"; Set-Content $mlog '[x] [acfa] online: match over: pilot 1 of 2: win, AP 31692, kills 0, deaths 0, 142 s'
 $mr = Fa-ReadResult $mlog; Remove-Item $mlog
+function Won([int]$kills) { $r = MatchRes 'win' 38317 36; $r.Kills = $kills; $r }
+$apA = @{ Own = 39016, 39016, 38317, 38317; Other = 39016, 30000, 12000, 0 }; $apB = @{ Own = 39016, 30000, 12000, 0; Other = 39016, 39016, 38317, 38317 }
+Check 'a fight where both are hit and one is shot down counts' (-not @(Fa-JudgeFight $apA $apB (Won 1) (MatchRes 'loss' 0 36)).Count)
+Check 'a winner without a kill (the other left the battlefield) fails' (@(Fa-JudgeFight $apA $apB (Won 0) (MatchRes 'loss' 0 36)).Count -eq 1)
+$un = @{ Own = 39016, 39016; Other = 39016, 0 }; $lost = @{ Own = 39016, 0; Other = 39016, 39016 }
+Check 'a winner nobody hit fails, by both logs' (@(Fa-JudgeFight $un $lost (Won 1) (MatchRes 'loss' 0 36)).Count -eq 2)
+Check 'and counts with -OneSided' (-not @(Fa-JudgeFight $un $lost (Won 1) (MatchRes 'loss' 0 36) -OneSided).Count)
+Check 'a hit only one copy saw fails' (@(Fa-JudgeFight $apA @{ Own = $apB.Own; Other = 39016, 39016, 39016, 39016 } (Won 1) (MatchRes 'loss' 0 36)).Count -ge 1)
+Check 'two logs that end differently fail' (@(Fa-JudgeFight $apA @{ Own = $apB.Own; Other = 39016, 39016, 20000, 20000 } (Won 1) (MatchRes 'loss' 0 36)).Count -eq 1)
+Check 'a match without one lost point fails' (@(Fa-JudgeFight @{ Own = @(39016); Other = @(39016) } @{ Own = @(39016); Other = @(39016) } (Won 1) (MatchRes 'loss' 0 36)).Count -eq 1)
+. "$root\tools\pad_duel.ps1" -Library
+Check 'the duel turns to the side the other pilot is on, and not when straight ahead' ((Duel-Turn 40) -gt 0 -and (Duel-Turn -40) -lt 0 -and (Duel-Turn 1) -eq 0)
+Check 'and no further than the stick goes' ((Duel-Turn 180) -eq 32767 -and (Duel-Turn -180) -eq -32767)
 Check 'the game''s result line is read' ($mr -and $mr.Outcome -eq 'win' -and $mr.Ap -eq 31692 -and $mr.Seconds -eq 142 -and $mr.Pilots -eq 2)
 Check 'a Keyboard group takes the keyboard steps and the pad''s' (-not (Test-InputRule @{ Input = 'Keyboard'; Name = 'x'; Enter = 'keyson; usekeys; goto SYSTEM'; Cases = @(@{ Name = 'c'; Steps = 'kb:s,wait:0.5; kbto:w,2402; step a=2410; usepad; restart keys' }) }))
 foreach ($st in 'keyson', 'usekeys', 'kbto:s,2402', 'restart keys') { Check "a Pad group refuses '$st'" ([bool](Test-InputRule @{ Input = 'Pad'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = $st }) })) }

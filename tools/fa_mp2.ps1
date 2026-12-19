@@ -19,7 +19,7 @@
 #                               or QUICK MATCH with -Quick), without the connect form: A's room is listed, B searches the rooms listed
 #   ... -Load                   with the first saved game instead of none (-LoadOnly A or B: that copy only, so the two pilots have different names); -Coop: PARTNERSHIP instead (needs -Load)
 #   ... -ViaB 127.0.0.5:<port> B's UDP for the server through tests\tunnel\path_proxy.py (with --acfa_online_direct=false in -GameArgs)
-#   ... -Ready                  then READY on both: the match, or the mission, starts (-Fight: A leaves the battlefield and loses, so the match ends soon)
+#   ... -Ready                  then READY on both: the match, or the mission, starts (-Fight: the two fight, tools\pad_duel.ps1, on DESERT with unlimited bullets)
 #                               -Result (with -Fight): waits for both results and says MATCH OK, or MATCH BAD and why (tools\fa_match_check.ps1)
 #   ... -Mouse                  the old way, with the mouse, for tests of the mouse: do not touch it meanwhile
 #
@@ -252,19 +252,44 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
         "B: in the lobby"
         Start-Sleep -Seconds 3
         Nav-Shot 'fa_mp2_lobby_b' | Out-Null; $env:NAV_PID = "$($a.Id)"; Nav-Shot 'fa_mp2_lobby_a' | Out-Null; . Use-Pad 'B'   # (both lobbies, with the names)
+        if ($Ready -and $Fight) {   # (an open map, DESERT, and unlimited bullets: the host picks them in the lobby's RULES)
+            $which = 'A'; . Use-Pad 'A'
+            Go '1B95' @('1B81') 15
+            if (-not (Fa-FocusTo '1B7E')) { throw "A: BULLETS could not be reached in RULES (highlight on $(Fa-Focus))" }
+            $n = Fa-LogCount; Nav-Keys 'right'
+            if (-not (Fa-WaitLog 'state: value 1B7E UNLIMITED' 3 $n)) { throw 'A: BULLETS did not go to UNLIMITED in RULES' }
+            if (-not (Fa-FocusTo '1B85')) { throw "A: MAP could not be reached in RULES (highlight on $(Fa-Focus))" }
+            $n = Fa-LogCount
+            for ($i = 0; $i -lt 18 -and -not (Fa-WaitLog 'state: value 1B85 DESERT' 0.3 $n); $i++) { Nav-Keys 'right'; Start-Sleep -Milliseconds 500 }
+            if (-not (Fa-WaitLog 'state: value 1B85 DESERT' 1 $n)) { throw 'A: the map DESERT did not come up in RULES' }
+            if (-not (Fa-FocusTo '1BB4')) { throw "A: RULES' OK could not be reached (highlight on $(Fa-Focus))" }
+            Nav-Keys 'space'
+            foreach ($which in 'A', 'B') {   # ("the rules have been changed": OK on both)
+                . Use-Pad $which
+                if (-not (Fa-WaitFocus @('0001') 15)) { throw "${which}: no message about the new rules (highlight on $(Fa-Focus))" }
+                Start-Sleep -Milliseconds 700
+                Go '0001' @('1B8A', '1B95') 15
+            }
+            "map: DESERT"
+        }
         if ($Ready) {
             if (-not (Both 'ready')) { return }
             $which = 'A'; . Use-Pad 'A'; Start-Sleep -Seconds 3; "both ready (A focus $(Fa-Focus))"
-            if ($Fight) {   # (held from now: Nav-PadHold -InMatch starts the hold itself the moment both copies are in the match)
-                # (A leaves the battlefield and loses; B does nothing and wins. The triggers are boosters here, nobody shoots: with both going
-                # forward the first one over the edge lost, and both at once was a draw. A starts anywhere, also in front of a building, where it
-                # pushed the wall until the time was up, a draw again: so when 25 s have not been enough it climbs, turns, and goes on; 2026-12-19)
-                Nav-PadHold 1 '0 32767 0 0 255 255 @25; 0 0 32767 0 255 0 @2' @("$root\acfa\run.log", "$profB\b.log") 'match over' -InMatch -Seconds 330
-                "A leaves the battlefield, B stays"
+            if ($Fight) {   # (from now tools\pad_duel.ps1 flies each copy: it turns to the other pilot, goes near and fires, until the match is over)
+                # (the buttons that fire: the standard KEY TYPE's A and X, the left shoulder weapon chosen first (the left hand is empty). Both are
+                # hit, then A wins: -Finish. The test save's pilot, -Load, has REGULAR-B, with a heavy gun on each shoulder button, and one shot of
+                # it destroys a whole AC: there only one fires, A over SYSTEM LINK and B over ONLINE, so that each way is seen; the other stands)
+                foreach ($n in $(if (-not $Load) { 1, 2 } elseif ($Online) { 2 } else { 1 })) {
+                    $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\pad_duel.ps1`"", '-Pad', "$n", '-PadsDir', "`"$script:PadsDir`"",
+                              '-Log', "`"$(if ($n -eq 1) { "$root\acfa\run.log" } else { "$profB\b.log" })`"") +
+                            $(if ($Load) { '-Fire', 'RightShoulder', '-Every', '2.5', '-Boost', '-Alone', '-Near', '22', '-Far', '45' } else { '-Fire', 'A,X', '-First', 'LeftShoulder' }) + $(if ($n -eq 1) { '-Finish' })
+                    Start-Process powershell -WindowStyle Hidden -ArgumentList $argv | Out-Null
+                }
+                "both pilots fight"
             }
             if ($Result) {   # (the match to its end: both must have played it, with one winner; tools\fa_match_check.ps1)
                 . "$PSScriptRoot\fa_match_check.ps1"
-                $bad = @(Fa-MatchResult "$root\acfa\run.log" "$profB\b.log" -Minutes 6 -Pids $a.Id, $b.Id)
+                $bad = @(Fa-MatchResult "$root\acfa\run.log" "$profB\b.log" -Minutes 6 -Pids $a.Id, $b.Id -OneSided:$Load)
                 if ($bad.Count) { "MATCH BAD: $($bad -join '; ')" } else { 'MATCH OK: played to its end, one winner' }
             }
         }

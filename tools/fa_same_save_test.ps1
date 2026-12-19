@@ -34,7 +34,7 @@ $logs = @("$root\acfa\run.log", "$env:USERPROFILE\acfa_prof_b\b.log")
 . "$PSScriptRoot\fa_nav.ps1"
 if (-not $fail) {
     . "$PSScriptRoot\fa_match_check.ps1"
-    $fail += @(Fa-MatchResult $logs[0] $logs[1] -Minutes $MatchMinutes -Pids ([int[]]$ids))
+    $fail += @(Fa-MatchResult $logs[0] $logs[1] -Minutes $MatchMinutes -Pids ([int[]]$ids) -OneSided)   # (one shot of this pilot's gun destroys an AC: A fires over SYSTEM LINK, B over ONLINE)
 }
 $env:NAV_PID = $ids[0]; Nav-Shot 'fa_same_end_a' | Out-Null
 $env:NAV_PID = $ids[1]; Nav-Shot 'fa_same_end_b' | Out-Null
