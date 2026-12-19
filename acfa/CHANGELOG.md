@@ -22,6 +22,16 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch fa-keyboard-tests)
+
+- **On the on-screen keyboard and the ONLINE forms a key acts once.** With INPUT DEVICE on KEYBOARD or KEY + CON each key was typed and
+  was its pad button as well: Backspace closed the keyboard, Up moved two rows, and the Enter that opened a form could press CONNECT on
+  it. W A S D, Backspace and R still move and go back where nothing is typed; a pad works there as before.
+- **A crash when a menu had just closed** (seen once, backing out of MULTIPLAYER quickly): the highlighted button was read from a menu
+  that was gone.
+- Tested on 2026-12-18 and 19 on one PC, with each copy's own virtual keyboard: the keyboard groups of the menu suite (`-Keyboard`,
+  new) and the short controller suite. No match was played.
+
 ## Not released yet (branch system-link-broadcast)
 
 - **SYSTEM LINK finds a match by the LAN's broadcast** when a copy has its own LAN address (`acfa_net_ip`) and no list of addresses,

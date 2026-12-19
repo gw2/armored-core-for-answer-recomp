@@ -22,7 +22,6 @@ function Post-Click([IntPtr]$h) {   # (the real mouse's way in: WM_MOUSEMOVE 0x2
     $lp = [IntPtr](300 * 65536 + 600)
     foreach ($m in 0x200, 0x201, 0x202) { [Drv]::PostMessage($h, $m, [IntPtr]$(if ($m -eq 0x201) { 1 } else { 0 }), $lp) | Out-Null; Start-Sleep -Milliseconds 120 }
 }
-$cursor = [Windows.Forms.Cursor]::Position
 try {
     $slots = @(Nav-PadsStart 1)
     # The control: a copy WITHOUT test input does take those posted messages (so "nothing happens" below means something).
@@ -51,7 +50,10 @@ try {
     Check 'a real mouse click and key do nothing (still at PRESS START)' ((Since $n 'PRESS START taken|skipping the Xbox Live regulation check').Count -eq 0) ((Since $n 'mouse menu|PRESS START') -join ' / ')
     # The test input: a click passes PRESS START
     $n = @(Lines).Count
-    Fa-Click 640 400
+    $c = Nav-ClientPoint 640 400
+    Fa-MouseTo 640 400
+    $at = [Windows.Forms.Cursor]::Position; $rc = Nav-Rect   # (the real pointer, right after the test's own went there)
+    Fa-Click
     $end = (Get-Date).AddSeconds(8); while (-not (Since $n 'PRESS START taken|skipping the Xbox Live regulation check').Count -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 200 }
     Check 'the test input''s moves and click reach the game' ((Since $n 'test input: click left').Count -gt 0)
     Check 'the test input''s click passes PRESS START' ((Since $n 'PRESS START taken|skipping the Xbox Live regulation check').Count -gt 0)
@@ -63,8 +65,10 @@ try {
     Nav-Strokes 's' | Out-Null   # (S: the left stick down, the keyboard emulation's default)
     $end = (Get-Date).AddSeconds(4); while ((Fa-Focus) -eq $was -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 150 }
     Check 'the test input''s key (S, the left stick down) moves the title menu''s highlight' ((Fa-Focus) -and (Fa-Focus) -ne $was) "was $was, now $(Fa-Focus)"
-    $now = [Windows.Forms.Cursor]::Position
-    Check 'the person''s pointer was never moved' ($now.X -eq $cursor.X -and $now.Y -eq $cursor.Y) "before $cursor, after $now"
+    # (the person may be using their mouse meanwhile: the real pointer must not be where the test's went, not that it stood still. The
+    # title bar and borders lie between the window's corner and the client area's: anywhere within them counts as there)
+    $dx = $at.X - ($rc.L + $c[0]); $dy = $at.Y - ($rc.T + $c[1])
+    Check 'the person''s pointer was not moved to where the test''s went' ($dx -lt -2 -or $dx -gt 12 -or $dy -lt -2 -or $dy -gt 48) "the pointer is at $at, the test's went to $($c -join ',') in the window at $($rc.L),$($rc.T)"
 } catch { Check 'the check ran' $false "$_" }
 finally { Fa-StopTests 'inputcheck'; Nav-PadsStop }
 ""

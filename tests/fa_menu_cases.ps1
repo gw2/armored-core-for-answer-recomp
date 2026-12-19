@@ -896,7 +896,7 @@ $anything = 'state: |pad 1:'   # (any answer of the game to a key or a button)
         @{ Name = 'KEY + CON: Backspace leaves it'; Steps = 'kb:backspace,wait:1.5'; Focus = '2402' }
         @{ Name = 'KEY + CON: R leaves a screen too (B has two keys)'; Steps = 'kb:enter,wait:1.5; kb:r,wait:1.5'; LogRx = 'focus 2410'; Focus = '2402' }
         @{ Name = 'KEY + CON: the pad works beside the keyboard'; Steps = 'step down=2403; step up=2402'; Focus = '2402' }
-        @{ Name = 'KEYBOARD, set with the keys (Left arrow) and kept with OK (Enter)'; Steps = "usekeys; goto KEYBOARD / MOUSE; focus 2410; until left 8 state: page '[^']+' row 0 value KEYBOARD\s*$; focus 2430; step a=2402; at SYSTEM; wait 500"; Focus = '2402'
+        @{ Name = 'KEYBOARD, set with the Left arrow and kept with Enter on OK'; Steps = "usekeys; goto KEYBOARD / MOUSE; focus 2410; until left 8 state: page '[^']+' row 0 value KEYBOARD\s*$; focus 2430; step a=2402; at SYSTEM; wait 500"; Focus = '2402'
            Toml = @{ mnk_mode = 'true'; acfa_keyboard_only = 'true' } }
         @{ Name = 'KEYBOARD: the pad is ignored'; Steps = 'pad:s,wait:0.5,s,wait:0.5,space,wait:1'; NoLogRx = $anything; Focus = '2402' }
         @{ Name = 'KEYBOARD: the keys work'; Steps = 'kb:s,wait:0.6'; Focus = '2403'; After = 'kb:w,wait:0.6'; AfterFocus = '2402' }
