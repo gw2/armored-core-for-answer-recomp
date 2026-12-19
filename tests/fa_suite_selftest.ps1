@@ -6,7 +6,7 @@
 #   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
 # $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
 param([switch]$Count)
-$Declared = 337
+$Declared = 335
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -184,9 +184,9 @@ $env:RUN_TESTS_CHANGED = '-'   # (these checks do not depend on what this branch
 $all = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests with no switch runs every test (20)' ($all.Count -eq 20) ($all -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -List | Where-Object { $_ -notmatch '^menu suite:' })
-Check 'run_tests -Menus runs the menu suite only, on the run''s game copy (-NoBoot -KeepRunning)' ($one.Count -eq 1 -and $one[0] -match '^menus\s+powershell -File tools\\fa_menu_suite.ps1 -NoBoot -KeepRunning\s*$') ($one -join ' | ')
+Check 'run_tests -Menus runs the menu suite only, on copies of the shared queue''s (no -NoBoot)' ($one.Count -eq 1 -and $one[0] -match '^menus\s+powershell -File tools\\fa_menu_suite.ps1 \s*$') ($one -join ' | ')
 $m = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Mouse -Keyboard -Copies 2 -List | Where-Object { $_ -notmatch '^menu suite:' })
-Check 'run_tests -Mouse -Keyboard -Copies 2 hand those to the menu suite' ($m[0] -match '-Mouse -Keyboard -Copies 2') ($m -join ' | ')
+Check 'run_tests -Mouse -Keyboard hand those to the menu suite; -Copies is the shared queue''s' ($m[0] -match '-Mouse -Keyboard\s*$') ($m -join ' | ')
 $sh = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Short -List)
 Check 'run_tests -Short plays the short suite whatever the automatic pick says' (($sh -match '^menus\s.*-Short\s*$').Count -eq 1 -and ($sh -contains 'menu suite: Short (asked for with -Short)')) ($sh -join ' | ')
 $both = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Short -Full -List 2>&1) -join ' '
@@ -253,26 +253,15 @@ $v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_te
 Check 'status: a finished run fills the bar' (($v -contains 'whole 1000') -and $v[0] -eq 'T: finished, 1 tests') ($v -join ' | ')
 Remove-Item $sd -Recurse -Force -ErrorAction SilentlyContinue
 
-# --- one game copy for the whole run (a stand-in process for the game: RUN_TESTS_FAKE_GAME) ---
-$fd = "$root\work\run_tests_selftest_fake"
-Remove-Item $fd -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $fd | Out-Null
-$env:RUN_TESTS_DIR = $fd; $env:RUN_TESTS_FAKE_GAME = '1'
-& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -Menus -Only '^(skipintro|menus)$' -NoWindow | Out-Null   # (the shared tests only: ownpad and skipintro-off have a copy of their own)
-$seen = @(Get-Content "$fd\stub_seen.txt" -ErrorAction SilentlyContinue); $launched = @(Get-Content "$fd\fake_launches.txt" -ErrorAction SilentlyContinue)
-Check 'one run, one game copy: launched once for skipintro and menus' ($launched.Count -eq 1) "launches: $($launched -join ', ')"
-Check 'every shared test was given that same copy (no relaunch between tests)' ($seen.Count -eq 1 -and $seen[0] -eq $launched[0]) "seen: $($seen -join ', ')"
-Check 'the results say how many launches there were' ((Get-Content "$fd\results.txt") -contains "launches of the run's game copy: 1") ((Get-Content "$fd\results.txt") -join ' | ')
-Check 'the copy is closed at the end of the run' (-not (Get-Process -Id ([int]$launched[0]) -ErrorAction SilentlyContinue))
-Remove-Item "$fd\*" -Force -ErrorAction SilentlyContinue
-$env:RUN_TESTS_FAKE_CRASH_BEFORE = 'menus'
-& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -Menus -Only '^(skipintro|menus)$' -NoWindow | Out-Null   # (the shared tests only: ownpad and skipintro-off have a copy of their own)
-$seen = @(Get-Content "$fd\stub_seen.txt" -ErrorAction SilentlyContinue); $launched = @(Get-Content "$fd\fake_launches.txt" -ErrorAction SilentlyContinue)
-$res = @(Get-Content "$fd\results.txt" -ErrorAction SilentlyContinue)
-Check 'after a crash the copy is started again, once, and only then' ($launched.Count -eq 2 -and $seen.Count -eq 1 -and $seen[0] -eq $launched[1]) "launches: $($launched -join ', '); seen: $($seen -join ', ')"
-Check 'the relaunch is shown in the NOTE of the test after it, and counted' (($res -match '^menus\s+PASS.*the game had closed: started again \(launch 2\)').Count -eq 1 -and ($res -contains "launches of the run's game copy: 2")) ($res -join ' | ')
-Remove-Item Env:RUN_TESTS_FAKE_CRASH_BEFORE, Env:RUN_TESTS_FAKE_GAME -ErrorAction SilentlyContinue
+# --- every test goes through the shared queue (its own tests: X360 decomp\tests\test_master_selftest.ps1, with pretend tests). ---
+$rtq = Get-Content $rt -Raw
+Check 'run_tests starts no test and closes no game or pad itself: that is the test master''s, for all of a test and nothing else' ($rtq -match 'Submit-Job' -and $rtq -match 'Wait-Jobs' -and $rtq -notmatch 'Stop-TestPads|Start-Shared|acfa\.exe''')
+Check 'every test has its own pads (NAV_PADS_DIR), the menu suite''s copies by their spot' ($rtq -match 'NAV_PADS_DIR = if \(\$order\.Count\) \{ "\$root\\work\\pads_w\{n\}" \} else \{ "\$root\\work\\pads_\$\(\$name')
+$sio = Get-Content "$root\tools\fa_skip_intro_on_test.ps1" -Raw
+Check 'skipintro: a copy of its own with the option, its own pad, closed at its end' ($sio -match "Fa-LaunchTest -Copy 'introon' -Pad 1 \|" -and $sio -match "finally \{ Fa-StopTests 'introon'; Nav-PadsStop \}")
+$no = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -NoWindow) -join ' '
+Check 'a self-test''s run with a game test in it, and no stand-in for the game, is refused: it opens nothing' ($LASTEXITCODE -eq 1 -and $no -match '^refused: ') $no
 $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"
-Remove-Item $fd -Recurse -Force -ErrorAction SilentlyContinue
 
 # --- both games' tests run at the same time: For Answer's test addresses and ports are its own, never Armored Core 4's ---
 # (Armored Core 4: 127.0.0.1/.2, 10.250.0.1/.2, ONLINE port 5003; For Answer: 127.0.0.4/.5, 10.250.0.3/.4, 5013; no lock between the runs)
@@ -316,14 +305,14 @@ Remove-Item $wd -Recurse -Force -ErrorAction SilentlyContinue
 # (at most two virtual pads at a time for one game's tests: a stand-in that looks like two pads up in another folder, and a third asked for)
 $fakeDir = "$root\work\pads_selftest_fake"; $capDir = "$root\work\pads_selftest_cap"
 $base = [int](& powershell -NoProfile -ExecutionPolicy Bypass -Command ". '$root\tools\nav.ps1'; Nav-PadsInUse '$capDir'")   # (pads of this game up already, e.g. left by an earlier step)
-$fake = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 30; #', "`"$root\tools\pads.ps1`"", '-Count', '2', '-Dir', "`"$fakeDir`""
+$fake = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 30; #', "`"$root\tools\pads.ps1`"", '-Count', '2', '-Dir', "`"$fakeDir`"", '-Real'
 Start-Sleep -Milliseconds 800
 $env:NAV_PADS_DIR = $capDir
-$said = & powershell -NoProfile -ExecutionPolicy Bypass -Command ". '$root\tools\nav.ps1'; try { Nav-PadsStart 1 | Out-Null; 'started'; Nav-PadsStop } catch { 'refused: ' + `$_ }"
+$said = & powershell -NoProfile -ExecutionPolicy Bypass -Command ". '$root\tools\nav.ps1'; try { Nav-PadsStart 1 -Real | Out-Null; 'started'; Nav-PadsStop } catch { 'refused: ' + `$_ }"
 Remove-Item Env:NAV_PADS_DIR
 Stop-Process -Id $fake.Id -Force -ErrorAction SilentlyContinue
 Remove-Item $capDir -Recurse -Force -ErrorAction SilentlyContinue
-Check 'a third virtual pad for one game is refused (two at a time: both games fit in the four controller slots)' ("$said" -match "refused: .*may use 2 virtual pads at a time: $($base + 2) are up already") "$said ($base up before the stand-in)"
+Check 'a third real controller for one game is refused, private ones are not counted (two at a time: both games fit in the four controller slots)' ("$said" -match "refused: .*may use 2 virtual pads at a time: $($base + 2) are up already") "$said ($base up before the stand-in)"
 # --- windows are placed once ---
 $calls = @(Select-String "$root\tools\*.ps1" -Pattern '\bFa-PlaceTest\b' | Where-Object { $_.Line -notmatch '^\s*#|function Fa-PlaceTest' })
 Check 'a test copy''s window is placed only when it is started: by Fa-LaunchTest, and the two copies of fa_mp2 (A and B)' ($calls.Count -eq 2 -and @($calls | Where-Object { $_.Filename -eq 'fa_nav.ps1' }).Count -eq 1 -and @($calls | Where-Object { $_.Filename -eq 'fa_mp2.ps1' }).Count -eq 1)(($calls | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')

@@ -7,6 +7,7 @@
 #   - the time so far and about how long is left: the suite from its pace so far, the other tests from their times in earlier
 #     runs (work\run_tests\times.txt, written by run_tests.ps1)
 #   - every test's state and time
+#   - what each game copy of this game is doing (up to four at once), a line for each
 # It reads the files every second, opens on a screen other than the main one when there is one (the game windows are on the
 # main one), and never takes the focus by itself: it opens without it, and comes to the front only when it is clicked. After the run it stays up 60 s,
 # counting down, and then closes itself.
@@ -33,13 +34,19 @@ function Get-View {
     $rows = @(); foreach ($l in $st[4..($st.Count - 1)]) { if ($l -match '^(\S+)\s+(\S+)\s*(\d+(?:\.\d+)? min)?\s*(.*)$') { $rows += @{ Name = $Matches[1]; State = $Matches[2]; Time = $Matches[3]; Why = $Matches[4] } } }
     $elapsed = 0.0; if ($st[2] -match 'elapsed (\d+):(\d+)') { $elapsed = [int]$Matches[1] + [int]$Matches[2] / 60 }
     $m = $rows.Count; $finished = @($rows | Where-Object { $_.State -in 'PASS', 'FAIL', 'SKIP' }).Count
-    $running = @($rows | Where-Object { $_.State -eq 'running' }) | Select-Object -First 1
+    # (several tests may run at once, on up to four copies: the bar of the running test is the menu suite's when it is one of them, else the first's)
+    $now = @($rows | Where-Object { $_.State -eq 'running' })
+    $running = @(@($now | Where-Object { $_.Name -eq 'menus' }) + $now) | Select-Object -First 1
+    # (what each copy is doing, copies.txt: "<spot><TAB><test><TAB><text>", from tools\run_tests.ps1; a match's two copies on one line)
+    $copies = [ordered]@{}
+    if ($now.Count) { foreach ($l in @(Get-Content "$dir\copies.txt" -Encoding UTF8 -ErrorAction SilentlyContinue)) { $p = $l -split "`t", 3; if ($p.Count -lt 3) { continue }; $k = if ($p[1] -eq 'menus') { $p[0] } else { $p[1] }; if ($copies.Contains($k)) { $copies[$k].At += " and $($p[0])" } else { $copies[$k] = @{ At = $p[0]; Test = $p[1]; Text = $p[2] } } } }
+    $copies = @($copies.Values | ForEach-Object { "copy $($_.At): $($_.Test) $($_.Text)" })
     $times = Read-Times
     $totals = Read-Totals $dir   # (counted before the run began: never changed during it)
     $lines = @(); $part = -1; $frac = 0.0; $left = 0.0; $known = $true
-    $n = if ($running) { [array]::IndexOf(@($rows | ForEach-Object Name), $running.Name) + 1 } else { $finished }
+    $n = $finished + $now.Count
     if ($st[1] -eq 'done') { $lines += "${Title}: finished, $m tests" }
-    elseif ($running) { $lines += "${Title}: test $n of ${m}: $($running.Name)" } else { $lines += "${Title}: $($st[1])" }
+    elseif ($running) { $lines += "${Title}: test $n of ${m}: $(@($now | ForEach-Object Name) -join ', ')" } else { $lines += "${Title}: $($st[1])" }
     if ($running -and $running.Name -eq 'menus') {
         $s = Read-Suite "$dir\menus.txt"
         $tot = if ($totals['menus']) { $totals['menus'].Total } else { 0 }
@@ -55,10 +62,12 @@ function Get-View {
         $since = if ($st[1] -match '\((\d+(?:\.\d+)?) min\)') { [double]$Matches[1] } else { 0 }
         if ($times[$running.Name]) { $left += [math]::Max(0, $times[$running.Name] - $since) } else { $known = $false }
     }
-    foreach ($r in $rows | Where-Object { $_.State -eq 'waiting' }) { if ($times[$r.Name]) { $left += $times[$r.Name] } else { $known = $false } }
+    $rest = 0.0; foreach ($r in $rows | Where-Object { $_.State -eq 'waiting' -or ($_.State -eq 'running' -and $_ -ne $running) }) { if ($times[$r.Name]) { $rest += $times[$r.Name] } else { $known = $false } }
+    $left = if ($now.Count -gt 1) { [math]::Max($left, $rest) } else { $left + $rest }   # (side by side, the longer of the two counts)
     $p = @($rows | Where-Object State -eq 'PASS').Count; $f = @($rows | Where-Object State -eq 'FAIL').Count; $k = @($rows | Where-Object State -eq 'SKIP').Count
     $lines += "tests: passed $p   failed $f   skipped $k   of $m"
     $lines += "time: $(Fmt $elapsed) so far$(if ($st[1] -ne 'done') { ", about $(Fmt $left)$(if (-not $known) { '+' }) left" })"
+    foreach ($c in $copies) { $lines += "  $c" }
     $lines += ''
     # The list's PASSED / FAILED / TOTAL: TOTAL as counted before the run (totals.txt, from each test itself; "?" if it was not), from
     # the start of the run to its end; PASSED and FAILED read from the test's output by its rule (tools\test_counts.ps1).
@@ -124,7 +133,7 @@ function Get-View {
         elseif ($part -ge 0) { "CURRENT: $($running.Name) - $([int]($part / 10))% of its checks - $(if ($times[$running.Name]) { "about $(Fmt ([math]::Max(0, $times[$running.Name] - $since))) left" } else { "$(Fmt $since) so far" })" }
         else { "CURRENT: $($running.Name) - $(Fmt $since) so far (no total counted for it)" }
     $lines += "bar: $allLabel"; $lines += "bar: $curLabel"
-    return @{ Lines = $lines; Whole = $whole; Part = $part; AllLabel = $allLabel; CurLabel = $curLabel; Rows = $shown; Head = $lines[0]
+    return @{ Lines = $lines; Whole = $whole; Part = $part; AllLabel = $allLabel; Copies = $copies; CurLabel = $curLabel; Rows = $shown; Head = $lines[0]
               Pass = $p; Fail = $f; Skip = $k; Count = $m; Time = "time: $(Fmt $elapsed) so far"; Cases = $(if ($s) { $s } else { $null }); Running = $running }
 }
 
@@ -231,8 +240,9 @@ $timer.Add_Tick({
                 Add-Text 'menu suite cases: ' $cText; Add-Text "ok $($v.Cases.Ok)" $cPass; Add-Text '   '  $cText
                 Add-Text "FAIL $($v.Cases.Fail)" $(if ($v.Cases.Fail) { $cFail } else { $cText }) $(if ($v.Cases.Fail) { $monoBold } else { $mono }); Add-Text '   ' $cText
                 Add-Text "skip $($v.Cases.Skip)`n" $cSkip
-                Add-Text "last case: $($v.Cases.Last)`n" $cWait
+                if (-not $v.Copies.Count) { Add-Text "last case: $($v.Cases.Last)`n" $cWait }
             }
+            foreach ($c in $v.Copies) { Add-Text "$(if ($c.Length -gt 96) { $c.Substring(0, 96) + '...' } else { $c })`n" $cRun }   # (one line for each copy, never wrapped)
             Add-Text "$($v.Time)`n`n" $cText
             Add-Text ($script:TableHead + "`n") $cText $monoBold
             foreach ($r in $v.Rows) {

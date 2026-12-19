@@ -14,8 +14,9 @@
 #   ... -New               only the groups marked New = $true in the cases file
 #   ... -Short             only the short suite: the cases marked Short (tools\menu_scope.ps1 says which, and when
 #                          tools\run_tests.ps1 plays it); without -Short, every case
-#   ... -Copies 2          two copies of the game, each with a pad of its own, side by side, take the groups from one queue: whichever
-#                          copy is free takes the next group, until none is left (a group's cases stay together and in order)
+#   ... -Worker n          one of the copies a run plays the suite on (1 to 4: its window spot), started by the test master (X360
+#                          decomp\tools\test_master.ps1): it takes group after group from the run's queue until none is left or the
+#                          master wants its spot (a group's cases stay together and in order)
 #   ... -NoBoot            use a game that is already at the mission menu (started by these tools, with its pad)
 #   ... -List              print the groups (with their input) and the cases, and stop
 #   ... -KeepRunning       leave the game up afterwards
@@ -32,8 +33,8 @@
 # for a log line, with a limit. Results, with each group's time, go to work\fa_menu_suite.txt; the exit code is the
 # number of failures.
 param([string]$Only = '', [switch]$New, [switch]$NoBoot, [switch]$List, [switch]$KeepRunning,
-      [switch]$Mouse, [switch]$Keyboard, [switch]$All, [switch]$Short, [ValidateRange(1, 2)][int]$Copies = 1,
-      [int]$Worker = 0, [int]$Workers = 1, [string]$CasesFile = '')
+      [switch]$Mouse, [switch]$Keyboard, [switch]$All, [switch]$Short, 
+      [ValidateRange(0, 4)][int]$Worker = 0, [string]$CasesFile = '')
 $root = Split-Path $PSScriptRoot -Parent
 . "$PSScriptRoot\fa_nav.ps1"
 . "$PSScriptRoot\fa_suite_rules.ps1"
@@ -48,49 +49,9 @@ if ($Short) { $groups = @(Select-ShortGroups $groups) }
 if (-not $groups.Count) { 'no group to run'; return }
 if ($List) { foreach ($g in $groups) { "[$($g.Name)] ($($g.Input))$(if (Test-InputRule $g) { '  REFUSED: ' + (Test-InputRule $g) })"; foreach ($c in $g.Cases) { "    $($c.Name)" } }; return }
 
-# --- two copies: two workers, each its own copy and pad, taking the groups from one queue, the results put together ---
-if ($Copies -eq 2 -and -not $Worker) {
-    # (the mouse and keyboard groups too: each copy has its own mouse and keyboard, --acfa_test_input, 2026-12-17)
-    $slots = Nav-PadsStart 2
-    $pass = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Workers', '2')
-    if ($Only) { $pass += '-Only', "`"$Only`"" }; if ($New) { $pass += '-New' }; if ($Short) { $pass += '-Short' }; if ($KeepRunning) { $pass += '-KeepRunning' }; if ($Mouse) { $pass += '-Mouse' }; if ($Keyboard) { $pass += '-Keyboard' }; if ($All) { $pass += '-All' }
-    # (the queue: the groups' numbers in the map's order, one a line; a worker takes the first under a lock, work\fa_menu_queue.lock)
-    Set-Content "$root\work\fa_menu_queue.txt" @(0..($groups.Count - 1)) -Encoding ascii
-    $w = @(); $seen = @{}
-    foreach ($n in 1, 2) {
-        Remove-Item "$root\work\fa_menu_suite_w$n.out", "$root\work\fa_menu_suite_w$n.txt" -ErrorAction SilentlyContinue
-        $w += Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput "$root\work\fa_menu_suite_w$n.out" -RedirectStandardError "$root\work\fa_menu_suite_w$n.err" -ArgumentList ($pass + '-Worker', "$n")
-        $seen[$n] = 0
-    }
-    $w | ForEach-Object { $null = $_.Handle }
-    # (the workers' lines as they come, each marked with its copy: tools\run_tests.ps1's status window counts the cases from them, live)
-    $echo = { foreach ($n in 1, 2) { $l = @(Get-Content "$root\work\fa_menu_suite_w$n.out" -ErrorAction SilentlyContinue); for ($i = $seen[$n]; $i -lt $l.Count; $i++) { if ($l[$i] -match '^\[') { $l[$i] } else { "$($l[$i])  (copy $n)" } }; $seen[$n] = $l.Count } }
-    while (@($w | Where-Object { -not $_.HasExited }).Count) { & $echo; Start-Sleep -Seconds 1 }
-    & $echo
-    $merged = @(); foreach ($n in 1, 2) { $merged += @(Get-Content "$root\work\fa_menu_suite_w$n.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch '^\d+ checks' }) }
-    $fails = @($merged | Where-Object { $_ -like 'FAIL*' }).Count
-    $checks = @($merged | Where-Object { $_ -match '^(ok|FAIL)' }).Count
-    $merged + "$checks checks, $fails failed (two copies)" | Set-Content $out
-    "$checks checks, $fails failed (two copies)"   # (only the total: each case was shown as it came)
-    # (the two copies the workers started are closed whatever -KeepRunning says: they are the workers' own, not a copy the caller gave;
-    # 2026-12-16 one was left running after a run_tests run)
-    Fa-StopTests 'a', 'b'
-    Nav-PadsStop
-    exit $fails
-}
-# A worker of -Copies 2 takes its groups one at a time from the queue (Next-Group: the number of the next group, -1 when none is left).
-$script:queue = if ($Worker -and $Workers -gt 1) { "$root\work\fa_menu_queue.txt" } else { '' }
-function Next-Group {
-    $end = (Get-Date).AddSeconds(30); $lock = $null
-    while (-not $lock -and (Get-Date) -lt $end) { try { $lock = [IO.File]::Open("$root\work\fa_menu_queue.lock", 'OpenOrCreate', 'ReadWrite', 'None') } catch { Start-Sleep -Milliseconds 50 } }
-    if (-not $lock) { return -1 }
-    try {
-        $left = @(Get-Content $script:queue -ErrorAction SilentlyContinue | Where-Object { $_ -match '^\d+$' })
-        if (-not $left.Count) { return -1 }
-        Set-Content $script:queue @($left | Select-Object -Skip 1) -Encoding ascii
-        return [int]$left[0]
-    } finally { $lock.Dispose() }
-}
+# (a copy of a run: its groups come from the run's queue, shared with the other copies; its name, its folder's, goes by its spot: a to d)
+if ($Worker) { . "$(Split-Path (Split-Path $root -Parent) -Parent)\tools\test_queue.ps1" }
+$copyName = [string][char](96 + [math]::Max(1, $Worker))
 
 function ReadLog {
     try {
@@ -238,17 +199,14 @@ function Run-Steps([string]$steps, [string]$kind) {
             }
             # "restart" (a case that checks something is kept, an option after a restart): the copy is closed and started again
             # with the same pad, on its save folder as it was left, and booted to the mission menu. A planned restart, counted
-            # apart from a crash; the run's master script is told the new copy (shared_pid.txt).
+            # apart from a crash.
             'restart' {
                 $script:plannedRestarts++
                 $copy = ([IO.Path]::GetFileName((Split-Path $script:FaLog -Parent)) -replace '^acfa_test_', '')
                 Fa-StopTests $copy
-                # (in its own place of the layout: until 2026-12-18 copy A came back over copy B)
-                Fa-LaunchTest -Copy $copy -Pad ([int]$env:NAV_PAD) -KeepData -Spot $(if ($Workers -eq 2 -and $Worker -eq 1) { 'A' } else { 'B' }) | Out-Null
+                        Fa-LaunchTest -Copy $copy -Pad ([int]$env:NAV_PAD) -KeepData | Out-Null
                 Fa-UseKeys ($p.Count -gt 1 -and $p[1] -eq 'keys')   # ("restart keys": from PRESS START on with the keys alone)
                 $r = Fa-PadBoot
-                $rtDir = if ($env:RUN_TESTS_DIR) { $env:RUN_TESTS_DIR } else { "$root\work\run_tests" }
-                Set-Content "$rtDir\shared_pid.txt" $env:NAV_PID
                 if ($r -ne 'at the mission menu') { throw "the planned restart did not reach the mission menu: $r" }
                 $script:FaAt = 'MISSION'; $settle = 0
             }
@@ -287,9 +245,9 @@ $clock = [Diagnostics.Stopwatch]::StartNew()
 if ($padRun) {
     # The Pad groups: a copy of their own, with its own pad and a copy of the test save (the player's saves are never used).
     if (-not $NoBoot) {
-        if (-not $Worker) { Nav-PadsStart 1 | Out-Null; $Worker = 1 }
-        $copy = [char](96 + $Worker)
-        try { Fa-LaunchTest -Copy $copy -Pad $Worker -Spot $(if ($Workers -eq 2 -and $Worker -eq 1) { 'A' } else { 'B' }) | Out-Null } catch { Report 'Boot' 'a copy with a pad of its own' "$_" | Out-Null; $results | Set-Content $out; exit 1 }
+        Nav-PadsStart 1 | Out-Null
+        $copy = $copyName
+        try { Fa-LaunchTest -Copy $copy -Pad 1 | Out-Null } catch { Report 'Boot' 'a copy with a pad of its own' "$_" | Out-Null; $results | Set-Content $out; exit 1 }
         $t = [Diagnostics.Stopwatch]::StartNew()
         $r = Fa-PadBoot
         if ($r -ne 'at the mission menu') { Report 'Boot' 'pad: PRESS START, LOAD GAME, the save, OK, OK' $r | Out-Null; Nav-Shot "fa_suite_boot_$copy" | Out-Null; $results | Set-Content $out; if (-not $KeepRunning) { Fa-StopTests $copy }; exit 1 }
@@ -300,9 +258,9 @@ if ($padRun) {
     # its own pad, and its own mouse and keyboard, --acfa_test_input), never the player's saves, the real pointer or real keys. It is
     # booted with the copy's own mouse (tools\fa_mouse_menu.ps1 -NoLaunch).
     if (-not $NoBoot) {
-        if (-not $Worker) { Nav-PadsStart 1 | Out-Null; $Worker = 1 }
-        $copy = [char](96 + $Worker)
-        try { Fa-LaunchTest -Copy $copy -Pad $Worker -Spot $(if ($Workers -eq 2 -and $Worker -eq 1) { 'A' } else { 'B' }) | Out-Null } catch { Report 'Boot' 'a copy with its own pad, mouse and keyboard' "$_" | Out-Null; $results | Set-Content $out; exit 1 }
+        Nav-PadsStart 1 | Out-Null
+        $copy = $copyName
+        try { Fa-LaunchTest -Copy $copy -Pad 1 | Out-Null } catch { Report 'Boot' 'a copy with its own pad, mouse and keyboard' "$_" | Out-Null; $results | Set-Content $out; exit 1 }
         $r = & "$PSScriptRoot\fa_mouse_menu.ps1" -To menu -NoLaunch
         . "$PSScriptRoot\fa_nav.ps1"
         if ("$r" -notmatch 'at the mission menu') { Report 'Boot' 'mouse only: movie, PRESS START, LOAD GAME, slot 1, OK, OK' "$r" | Out-Null; $results | Set-Content $out; $results; exit 1 }
@@ -322,16 +280,14 @@ function Start-Fresh {
     $script:KeysOn = $false; $script:dirty = $false; Fa-UseKeys $false
     $copy = ([IO.Path]::GetFileName((Split-Path $script:FaLog -Parent)) -replace '^acfa_test_', '')
     Fa-StopTests $copy
-    Fa-LaunchTest -Copy $copy -Pad ([int]$env:NAV_PAD) -Spot $(if ($Workers -eq 2 -and $Worker -eq 1) { 'A' } else { 'B' }) | Out-Null
+    Fa-LaunchTest -Copy $copy -Pad ([int]$env:NAV_PAD) | Out-Null
     $r = if ($padRun) { Fa-PadBoot } else { "$(& "$PSScriptRoot\fa_mouse_menu.ps1" -To menu -NoLaunch)"; . "$PSScriptRoot\fa_nav.ps1" }
-    $rtDir = if ($env:RUN_TESTS_DIR) { $env:RUN_TESTS_DIR } else { "$root\work\run_tests" }
-    if (Test-Path $rtDir) { Set-Content "$rtDir\shared_pid.txt" $env:NAV_PID }
     $script:FaAt = 'MISSION'
     return ("$r" -match 'at the mission menu')
 }
 
 for ($gi = 0; ; $gi++) {
-    if ($script:queue) { $k = Next-Group; if ($k -lt 0) { break }; $g = $groups[$k] } else { if ($gi -ge $groups.Count) { break }; $g = $groups[$gi] }
+    if ($Worker) { $k = Take-QueueGroup; if ($k -lt 0) { break }; $g = $groups[$k] } else { if ($gi -ge $groups.Count) { break }; $g = $groups[$gi] }
     $gt = [Diagnostics.Stopwatch]::StartNew()
     $refused = Test-InputRule $g
     if ($refused) { Report $g.Name '(input rule)' $refused | Out-Null; continue }
@@ -411,12 +367,12 @@ for ($gi = 0; ; $gi++) {
     $line = "time  [$($g.Name)] $([math]::Round($gt.Elapsed.TotalSeconds, 1)) s"
     $results += $line; $line
 }
+if ($Worker -and $script:QueueEnd) { "copy ended: $script:QueueEnd" }   # (ended in any other way, it stopped too early: the master says so)
 $checks = @($results | Where-Object { $_ -match '^(ok|FAIL)' }).Count
 if ($script:plannedRestarts) { "planned restarts in the cases: $script:plannedRestarts (not crashes)" }
 "" ; "$checks checks, $fails failed, $([math]::Round($clock.Elapsed.TotalMinutes, 1)) min"
 $results + "$checks checks, $fails failed, $([math]::Round($clock.Elapsed.TotalMinutes, 1)) min" | Set-Content $out
 if (-not $KeepRunning) {
-    if ($padRun) { Fa-StopTests ([string][char](96 + [math]::Max(1, $Worker))); if (-not $Workers -or $Workers -eq 1) { Nav-PadsStop } }
-    else { Fa-StopTests ([string][char](96 + [math]::Max(1, $Worker))); if (-not $Workers -or $Workers -eq 1) { Nav-PadsStop } }   # (the copy's own test save: nothing of the player's to put back)
+    Fa-StopTests $copyName; Nav-PadsStop   # (the copy's own test save: nothing of the player's to put back)
 }
 exit $fails
