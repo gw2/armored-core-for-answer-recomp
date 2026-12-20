@@ -294,7 +294,11 @@ function Fa-PlaceTest([int]$Id, [ValidateSet('A', 'B')][string]$Spot = 'B') {
     $w = New-Object FaNative.FaFrame+R; [void][FaNative.FaFrame]::GetWindowRect($h, [ref]$w)
     $v = New-Object FaNative.FaFrame+R
     if ([FaNative.FaFrame]::DwmGetWindowAttribute($h, 9, [ref]$v, 16) -ne 0) { $v = $w }   # (9: the visible frame)
-    $x = $main.X + $script:FaSpotLeft[$Spot] - ($v.L - $w.L); $y = $main.Y + $script:FaRowTop - ($v.T - $w.T)
+    # (TEST_PLACES: the spots the test master gave this test, "x,y;x,y", A's and B's, or the one copy's; X360 decomp\tools\test_master.ps1)
+    $at = @($main.X + $script:FaSpotLeft[$Spot]; $main.Y + $script:FaRowTop)
+    $given = @("$env:TEST_PLACES" -split ';' | Where-Object { $_ })
+    if ($given.Count) { $at = @($given[$(if ($Spot -eq 'A') { 0 } else { $given.Count - 1 })] -split ',' | ForEach-Object { [int]$_ }) }
+    $x = $at[0] - ($v.L - $w.L); $y = $at[1] - ($v.T - $w.T)
     [void][FaNative.FaFrame]::SetWindowPos($h, [IntPtr]::Zero, $x, $y, 0, 0, 0x15)   # (place only: no size, no z-order, not activated)
     # (in front of the other windows as it opens, without the focus, as in Armored Core 4: put above all windows and back among the
     # ordinary ones, so it is on top until the person puts something over it, and the person keeps the window they are typing in)
