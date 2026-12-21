@@ -12,6 +12,18 @@
   "approach": "PowerPC code statically recompiled to C++ with the ReXGlue SDK",
   "started": "2026-12-06",
   "maintainers": [{ "name": "gw2", "link": "https://github.com/gw2" }],
+  "help": [
+    "Testing ONLINE between two PCs over the internet",
+    "Testing SYSTEM LINK between two PCs",
+    "Testing rooms with four or more players, and team matches",
+    "Testing the campaign through to the ending",
+    "Testing controllers other than Xbox pads",
+    "Testing different displays, and AMD or Intel graphics cards",
+    "Testing data imported from Armored Core 4",
+    "Testing FRAME RATE above 60",
+    "Testing regulations 1.30 and 1.40 in single-player missions",
+    "Checking the French and Spanish text"
+  ],
   "links": [
     { "label": "How to play", "url": "https://github.com/gw2/armored-core-for-answer-recomp/blob/main/acfa/PLAYING.md" },
     { "label": "Changelog", "url": "https://github.com/gw2/armored-core-for-answer-recomp/blob/main/acfa/CHANGELOG.md" }
