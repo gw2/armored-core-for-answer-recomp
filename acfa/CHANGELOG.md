@@ -22,6 +22,16 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch fa-fuzz-test)
+
+- Tests: damaged online data is a real test now (`tools\run_tests.ps1 -Fuzz`, `tests\fa_fuzz_test.ps1`; it was only listed as skipped). Two copies
+  play through ONLINE and the matchmaking server while one damages what it receives, after it was unsealed; neither may crash. It plays a build
+  of its own (`tools\fuzz_build.ps1`, `acfa\out\build\fuzz`); the build for playing has none of it. 2026-12-20, through acmp.duckdns.org over HTTPS:
+  15 of 15 checks (74, 59 and 296 messages damaged; two matches played to their end, the third still going after 4 minutes).
+- Tests: with two copies the mute helper quit at once; they were silent only as long as Windows remembered the mute of the same program file.
+- Tests: the buttons a test holds for a match are let go when its controllers are gone; after a match that never began they went on into the
+  menus of the next copies.
+
 ## Not released yet (branch fa-press-repeat)
 
 - Fixed: in a mission with FRAME RATE above 60 a held button repeated sooner and faster (at 144: after 0.12 s instead of a quarter of a

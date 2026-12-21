@@ -21,17 +21,18 @@
 #   ... -ViaB 127.0.0.5:<port> B's UDP for the server through tests\tunnel\path_proxy.py (with --acfa_online_direct=false in -GameArgs)
 #   ... -Ready                  then READY on both: the match, or the mission, starts (-Fight: the two fight, tools\pad_duel.ps1, on DESERT with unlimited bullets)
 #                               -Result (with -Fight): waits for both results and says MATCH OK, or MATCH BAD and why (tools\fa_match_check.ps1)
+#   ... -Exe <acfa.exe> [-GameArgsB <options>]   another build of the game for both copies, and options for B alone (the damaged-data test)
 #   ... -Mouse                  the old way, with the mouse, for tests of the mouse: do not touch it meanwhile
 #
 # Logs: A acfa\run.log, B %USERPROFILE%\acfa_prof_b\b.log. The windows are
 # 1152x648 (game area), A and B in the test layout's For Answer row (Fa-PlaceTest), and need not be in front. To drive one copy
 # afterwards: $env:NAV_PID / $env:NAV_LOG (printed at the end), then dot-source
 # tools\fa_nav.ps1.
-param([switch]$NoDrive, [switch]$Lan, [switch]$PilotNames, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [string]$LoadOnly = '', [switch]$SameId, [switch]$Ask, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [switch]$Result, [int]$JoinWait = 30, [string]$ViaB = '', [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
+param([switch]$NoDrive, [switch]$Lan, [switch]$PilotNames, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [string]$LoadOnly = '', [switch]$SameId, [switch]$Ask, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [switch]$Result, [int]$JoinWait = 30, [string]$ViaB = '', [string]$Exe = '', [string[]]$GameArgsB = @(), [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
 if ($Join) { $Create = $true }
 if ($Lan) { $SameId = $true }   # (two PCs: both profiles have the SDK's one ID)
 $root = Split-Path $PSScriptRoot -Parent
-$exe = "$root\acfa\out\build\win-amd64-relwithdebinfo\acfa.exe"
+if (-not $Exe) { $Exe = "$root\acfa\out\build\win-amd64-relwithdebinfo\acfa.exe" }   # (-Exe: another build of the game, the damaged-data test's, tools\fuzz_build.ps1; -GameArgsB: options for copy B only. $exe is the same variable: PowerShell does not tell capitals apart)
 # What both copies do alike runs for both at the same time, each copy in a PowerShell of its own (-Phase, called by this script).
 if ($Phase) {
     $profB = "$env:USERPROFILE\acfa_prof_b"; $dirA = "$env:USERPROFILE\acfa_prof_a"
@@ -153,6 +154,7 @@ if ($SameId) {   # (two players' PCs: both profiles have the SDK's one ID)
 } else { $argsB += '--acfa_xuid_offset=1' }
 if (-not $TypeAddress) { $argsB += $peers }
 $argsB += $onlineB
+$argsB += $GameArgsB
 $argsB += "--acfa_test_pad=$($slots[1])", "--acfa_test_input=`"$("$root\work\input_mp2b" -replace '\\', '/')`""
 # -ViaB a.b.c.d:port: B's UDP for the matchmaking server goes there instead (tests\tunnel\path_proxy.py: somebody on the way;
 # the test setting AC_TEST_SERVER_VIA, read by tunnel.cpp, for B only)

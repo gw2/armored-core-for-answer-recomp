@@ -6,7 +6,7 @@
 #   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
 # $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
 param([switch]$Count)
-$Declared = 335
+$Declared = 337
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -199,7 +199,9 @@ $si = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -Li
 Check 'run_tests -SkipIntro checks both ways: with the option (the run''s copy) and without it (a copy of its own)' ($si.Count -eq 2 -and $si[0] -match '^skipintro\s' -and $si[1] -match '^skipintro-off\s+powershell -File tools\\fa_skip_intro_off_test.ps1') ($si -join ' | ')
 $sv = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Server -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Server runs the Armored Core 4 repository''s three server tests' ($sv.Count -eq 3 -and $sv[0] -match '^server\s+python -I \.\.\\ac4_gh\\server\\test_server\.py' -and $sv[1] -match 'test_relay\.py' -and $sv[2] -match 'test_https_keeper\.py') ($sv -join ' | ')
+$env:RUN_TESTS_SKIP = 'fuzz'   # (the fuzz test opens games: listed as skipped, nothing of it runs)
 & powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Fuzz -NoWindow | Out-Null
+Remove-Item Env:RUN_TESTS_SKIP
 $code = $LASTEXITCODE
 $res = Get-Content "$root\work\run_tests_selftest\results.txt" -ErrorAction SilentlyContinue
 Check 'a run writes its table: a skipped test is SKIP, and the exit code counts failures only' ($code -eq 0 -and ($res -match '^fuzz\s+SKIP')) "exit $code; $($res -join ' | ')"
@@ -338,6 +340,19 @@ $ms = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tests\menu_
 $ms | Where-Object { $_ -match '^(ok|FAIL|  )' }
 $script:checks += @($ms | Where-Object { $_ -match '^(ok|FAIL)' }).Count
 $script:fails += @($ms | Where-Object { $_ -match '^FAIL' }).Count
+
+
+# --- muting: the helper of a test with two copies takes both and stays while they run (2026-12-14 to 20 it quit at once: two copies were never muted) ---
+$muteFor = @(1..2 | ForEach-Object { Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 60' })
+& { . "$root\tools\nav.ps1"; Nav-Mute @($muteFor | ForEach-Object { $_.Id }) }
+$muteRx = "mute\.ps1.*-Ids $($muteFor[0].Id),$($muteFor[1].Id)\b"
+function Mute-Helper { @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match $muteRx }).Count }
+Start-Sleep -Seconds 4
+$muteUp = Mute-Helper
+$muteFor | Stop-Process -Force -ErrorAction SilentlyContinue
+$muteEnd = (Get-Date).AddSeconds(10); while ((Mute-Helper) -and (Get-Date) -lt $muteEnd) { Start-Sleep -Milliseconds 300 }
+Check 'the mute helper takes two copies and stays while they run' ($muteUp -eq 1) "$muteUp helpers running after 4 s"
+Check 'and it ends once both are gone' ((Mute-Helper) -eq 0) 'it still runs'
 
 ""
 "$checks checks, $fails failed"

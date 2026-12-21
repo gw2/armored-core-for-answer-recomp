@@ -1,6 +1,9 @@
 # Mutes the sound of game copies started by a test: only theirs, in Windows' own mixer (each program has its own volume there), never the
 # PC's volume or any other program. A program has a mixer entry only once it plays sound, so this keeps looking while the copies run. Started by Nav-Mute (nav.ps1) for every copy a test starts.
-param([int[]]$Ids)
+# (-Ids 123,456 comes from powershell -File as one text, never as a list: as [int[]] it was refused, the helper quit at once, and no test with
+# two copies was muted until 2026-12-20)
+param([string[]]$Ids)
+[int[]]$Ids = @($Ids -split ',' | Where-Object { $_.Trim() } | ForEach-Object { [int]$_ })
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;

@@ -88,6 +88,7 @@ server. Do not attach files of the game.
 | A copy hears only its own pad | `tools\fa_own_pad_test.ps1` | the game, and the ViGEmBus driver |
 | The menus walked by pad against the menu map | `tools\fa_goto.ps1 -Crawl` | the same |
 | Two copies on one PC | `tools\fa_mp2.ps1 -Online -Join -Ready` | the game, and the [ViGEmBus](https://github.com/nefarius/ViGEmBus) driver for its virtual controllers (the mouse stays yours) |
+| Damaged data in the game itself | `tools\run_tests.ps1 -Fuzz`: 3 matches through the server, one copy damages what it receives | the same, Visual Studio and the SDK (it makes its own build) |
 | Damaged data between them | `tests/tunnel/fuzz_proxy.py`, with `-JoinPort` above | the same, and Python |
 | SYSTEM LINK as two PCs on one LAN (the game's own broadcast, no list of addresses) | `tools\test_lan.ps1` of the Armored Core 4 repository once (adds Windows' test network adapter; asks for administrator rights), then `tools\fa_mp2.ps1 -Lan -Join -Ready -Fight` | the same |
 | Two identical pilots (both copies on the same save): lobby, match, results, and ONLINE's leaderboard | `tools\fa_same_save_test.ps1 -Lan` and `tools\fa_same_save_test.ps1 -Server acmp.duckdns.org` | the same |
