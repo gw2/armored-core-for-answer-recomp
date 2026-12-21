@@ -1,0 +1,17 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Armored Core: For Answer",
+  "wikidata": "Q773771",
+  "system": "Xbox 360",
+  "type": "recomp",
+  "original": { "region": "USA" },
+  "project": "Armored Core: For Answer – Windows recompilation",
+  "targets": ["Windows"],
+  "toolchain": "Rexglue",
+  "approach": "PowerPC code statically recompiled to C++ with the ReXGlue SDK",
+  "started": "2026-12-06",
+  "links": [
+    { "label": "How to play", "url": "https://github.com/gw2/armored-core-for-answer-recomp/blob/main/acfa/PLAYING.md" },
+    { "label": "Changelog", "url": "https://github.com/gw2/armored-core-for-answer-recomp/blob/main/acfa/CHANGELOG.md" }
+  ]
+}
