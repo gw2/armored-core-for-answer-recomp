@@ -157,13 +157,16 @@ $script:FaKeyRows = '1234567890', 'qwertyuiop', 'asdfghjkl-', "zxcvbnm,.'"
 function Fa-KeyPlace([string]$Label) { for ($r = 0; $r -lt 4; $r++) { if ($Label.Length -eq 1) { $c = $script:FaKeyRows[$r].IndexOf($Label.ToLower()); if ($c -ge 0) { return @($r, $c) } } }; return $null }
 function Fa-OverlayKey([string]$Label) {
     $want = "key $([regex]::Escape($Label)),"
-    $to = Fa-KeyPlace $Label
+    $to = Fa-KeyPlace $Label; $seen = @()
     for ($i = 0; $i -lt 40 -and (Fa-Overlay) -cnotmatch $want; $i++) {
         $at = if ((Fa-Overlay) -notmatch 'on the numpad' -and (Fa-Overlay) -match 'key (\S),') { Fa-KeyPlace $Matches[1] } else { $null }
         $key = if ($at -and $to) {
             if ($at[0] -ne $to[0]) { if ($at[0] -lt $to[0]) { 's' } else { 'w' } }
             elseif ((($to[1] - $at[1] + 10) % 10) -le 5) { 'd' } else { 'a' }
-        } elseif ($at) { 's' } elseif ($to -and (Fa-Overlay) -notmatch 'on the numpad') { 'w' } elseif ($i % 12 -eq 11) { 's' } else { 'd' }
+        } elseif ($at) { 's' } elseif ($to -and (Fa-Overlay) -notmatch 'on the numpad') { 'w' } else {   # (the numpad, and the last row's words: right along the row, and down once it has gone round)
+            $k = if ((Fa-Overlay) -match 'key (\S+),') { $Matches[1] } else { '' }
+            if ($seen -contains $k) { $seen = @(); 's' } else { $seen += $k; 'd' }
+        }
         [void](Fa-OverlayPress $key)
     }
     if ((Fa-Overlay) -cnotmatch $want) { return "the key $Label was not reached ($(Fa-Overlay))" }

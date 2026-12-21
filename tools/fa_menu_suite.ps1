@@ -198,7 +198,8 @@ function Run-Steps([string]$steps, [string]$kind) {
                 $script:plannedRestarts++
                 $copy = ([IO.Path]::GetFileName((Split-Path $script:FaLog -Parent)) -replace '^acfa_test_', '')
                 Fa-StopTests $copy
-                        Fa-LaunchTest -Copy $copy -Pad ([int]$env:NAV_PAD) -KeepData | Out-Null
+                Move-Item $script:FaLog "$(Split-Path $script:FaLog -Parent)\before_restart.log" -Force -ErrorAction SilentlyContinue   # (the last start's log, to look at)
+                Fa-LaunchTest -Copy $copy -Pad ([int]$env:NAV_PAD) -KeepData | Out-Null
                 Fa-UseKeys ($p.Count -gt 1 -and $p[1] -eq 'keys')   # ("restart keys": from PRESS START on with the keys alone)
                 $r = Fa-PadBoot
                 if ($r -ne 'at the mission menu') { throw "the planned restart did not reach the mission menu: $r" }

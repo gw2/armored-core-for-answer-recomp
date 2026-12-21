@@ -235,6 +235,8 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
     }
     else { Go '1B79' @('1B88') 15; Nav-Keys 'up'; Start-Sleep -Milliseconds 500; Go '' @('1B8A') 30 }   # (SYSTEM LINK's form: up from its first row is OK)
     "A: in the lobby"
+    # (the server takes only so many new rooms a minute from one address, and both games' tests share this one: the game says 429 and lists the room 20 s later)
+    if ($Online -and -not $Trust -and -not (Fa-WaitLog 'server: room listed as' 60 0)) { throw 'A: the room was not listed on the server in 60 s' }
     if ($Join) {
         $which = 'B'; . Use-Pad 'B'
         if (-not $Online) { Start-Sleep -Seconds 2; Go '1B78' @('1B8A') 45 }   # ENTER MATCH

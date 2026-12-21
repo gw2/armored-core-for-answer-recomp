@@ -74,7 +74,7 @@ try {
     Go '1B77'; Fa-Form 'host' $Server
     if (-not (Fa-WaitFocus @('1B80', '1BB2') 20)) { throw "no conditions page after the form (highlight on $(Fa-Focus))" }
     $said = ''   # (PLAYERS is the third row: STATUS, AREA, PLAYERS; right on it says "<n> PLAYERS")
-    Nav-Keys 'down'; Start-Sleep -Milliseconds 500; Nav-Keys 'down'; Start-Sleep -Milliseconds 500
+    Start-Sleep -Seconds 1; for ($i = 0; $i -lt 8 -and (Fa-Focus) -in '1BB2', '1B80', '1B83'; $i++) { Nav-Keys 'down'; Start-Sleep -Milliseconds 600 }   # (a page just up does not hear every press)
     for ($i = 0; $i -lt 8 -and $said -notmatch "^$Room PLAYERS"; $i++) {
         $from = Fa-LogCount; Nav-Keys 'right'; Start-Sleep -Milliseconds 700
         $said = "$(@(Get-Content (Log-Of 1) | Select-Object -Skip $from) -match 'state: value ' | Select-Object -First 1)" -replace '^.*state: value \w+ ', ''; "  row $(Fa-Focus): '$said'"
@@ -82,7 +82,7 @@ try {
     }
     Result "the host sets PLAYERS to $Room" ($said -match "^$Room PLAYERS") "it says '$said'"
     Go '1BB2' @('1B8A') 30 'up'
-    $null = Fa-WaitLog 'server: room listed as' 20 0; $on = Wait-List 1
+    $null = Fa-WaitLog 'server: room listed as' 60 0; $on = Wait-List 1
     Result "the room is on the server's list for $Room players" ($on -and $on.max_players -eq $Room -and $on.players -eq 1) (Json $on)
     # --- the others enter; the last one leaves and comes back ---
     $in = @(); foreach ($n in $all | Select-Object -Skip 1) { try { Enter-Room $n; $in += $n; "  copy ${n}: in the lobby"; if ($n -lt $Players) { $on = Wait-List $n } } catch { "  $_" } }

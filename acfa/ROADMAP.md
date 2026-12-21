@@ -200,7 +200,7 @@ Mouse in the menus (tested only when a feature that depends on the mouse is test
 - [ ] PAINT's COLORING: its buttons, the strip of parts, the colour editor's bars (click, drag, arrows) and palette, the save grids, the stabilizer question. Test: `menus: PAINT: COLORING`
 - [ ] PAINT's EDIT COLOR: both grids, the six colours of a set, the bars, palette and preset colours. Test: `menus: PAINT: EDIT COLOR`
 - [ ] PAINT's EMBLEM, DECAL and EDIT IMAGE, the screens they open with (the port finds these scenes' own dialogs). Test: `menus: PAINT: EMBLEM`, `menus: PAINT: DECAL`, `menus: PAINT: EDIT IMAGE`
-- [x] PAINT to the end: the layers, the pieces and the piece editor of EDIT IMAGE, EMBLEM with an image, DECAL's layers, images and APPLY DECAL; the three suite groups make an image, set it as the emblem and apply it as a decal. Test: the same three groups
+- [ ] PAINT to the end: the layers, the pieces and the piece editor of EDIT IMAGE, EMBLEM with an image, DECAL's layers, images and APPLY DECAL; the three suite groups make an image, set it as the emblem and apply it as a decal. Test: the same three groups
 - [ ] DESIGN: the list of schematics, the folders' tabs, a schematic's sheet, its menu, FILE SETTINGS. Test: `menus: DESIGN`
 - [ ] AC TEST: needed nothing new (the click on it starts the test field; its pause menu, TARGET SETTING and their questions are buttons the port knew). Over a mission the menus are drawn about 1.32 times wider than in the garage, about the middle of the screen: a test's positions there are the screen's, not the garage's. Test: `menus: AC TEST`
 - [ ] SHOP's SELL and the buy / sell questions: needed nothing new (a spare part of the test save is sold and bought back). Test: `menus: SHOP: SELL and BUY`
