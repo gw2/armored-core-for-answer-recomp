@@ -139,22 +139,9 @@ std::string AcfaDownload(const std::string& url, const std::filesystem::path& de
     InternetSetOptionW(session.h, option, &step_ms, sizeof(step_ms));
   }
 
-  // RELOAD / NO_CACHE_WRITE: never satisfy this from the system cache, where
-  // a stale or partial copy would fail verification on every launch.
-  InternetHandle request;
-  request.h = InternetOpenUrlW(session.h, wide_url.c_str(), nullptr, 0,
-                               INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE |
-                                   INTERNET_FLAG_NO_UI | INTERNET_FLAG_NO_COOKIES,
-                               0);
-  if (!request.h) {
-    const DWORD err = GetLastError();
-    return err == ERROR_INTERNET_TIMEOUT ? std::string("timed out") : fmt::format("error {}", err);
-  }
-
-  // The per-step timeouts above restart every time a byte arrives, so a
-  // server that trickles data would never trip them. This watchdog enforces
-  // the overall deadline: closing the handles from another thread makes any
-  // blocked WinINet call on them fail immediately.
+  // The per-step timeouts above restart every time a byte arrives, and WinINet may try a step again, so neither a server that never answers
+  // nor one that trickles data would be held to the limit by them. This watchdog enforces the deadline for all of it, from before the first
+  // connection on: closing the session from another thread also closes the request, and any blocked WinINet call on them fails at once.
   struct Watchdog {
     std::mutex mutex;
     std::condition_variable wake;
@@ -172,11 +159,11 @@ std::string AcfaDownload(const std::string& url, const std::filesystem::path& de
       }
     }
   } watchdog;
-  watchdog.thread = std::thread([&watchdog, &request, &session, deadline] {
+  InternetHandle request;
+  watchdog.thread = std::thread([&watchdog, &session, deadline] {
     std::unique_lock lock(watchdog.mutex);
     if (!watchdog.wake.wait_until(lock, deadline, [&watchdog] { return watchdog.finished; })) {
       watchdog.fired = true;
-      InternetCloseHandle(request.h);
       InternetCloseHandle(session.h);
     }
   });
@@ -198,6 +185,17 @@ std::string AcfaDownload(const std::string& url, const std::filesystem::path& de
       }
     }
   } release{watchdog, request, session};
+
+  // RELOAD / NO_CACHE_WRITE: never satisfy this from the system cache, where
+  // a stale or partial copy would fail verification on every launch.
+  request.h = InternetOpenUrlW(session.h, wide_url.c_str(), nullptr, 0,
+                               INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE |
+                                   INTERNET_FLAG_NO_UI | INTERNET_FLAG_NO_COOKIES,
+                               0);
+  if (!request.h) {
+    const DWORD err = GetLastError();
+    return timed_out() || err == ERROR_INTERNET_TIMEOUT ? std::string("timed out") : fmt::format("error {}", err);
+  }
 
   DWORD status = 0, status_size = sizeof(status);
   if (HttpQueryInfoW(request.h, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER, &status,

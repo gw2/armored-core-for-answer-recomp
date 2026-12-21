@@ -22,6 +22,13 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch download-limit)
+
+- Fixed: with a network that never answers, the download of the controllers' mapping list was given up after 8 seconds, not the 5 it is limited to:
+  the limit was watched only once the server had begun to answer. It holds from the first connection on now. (The game never waited for it.)
+- Tests: `tools\run_tests.ps1 -Startup` (`tests\fa_startup_test.ps1`): two starts with a bad network, one server silent, one sending a byte now and
+  then. The start is not held up, each download is given up after 5 seconds, and nothing half downloaded is kept.
+
 ## Not released yet (branch fa-fuzz-test)
 
 - Tests: damaged online data is a real test now (`tools\run_tests.ps1 -Fuzz`, `tests\fa_fuzz_test.ps1`; it was only listed as skipped). Two copies
