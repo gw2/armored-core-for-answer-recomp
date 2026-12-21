@@ -254,6 +254,11 @@ in MULTIPLAYER's ONLINE.
 - [ ] Hide the F-key overlays
 - [ ] Decide the default of the logo skip (`acfa_skip_intro`) for the release
 
+### Graphics (added 2026-12-21)
+
+- [ ] Anti-aliasing options beyond FXAA (what it takes: the prebuilt SDK only has FXAA and the game's MSAA; FidelityFX CAS/FSR is compiled out, and a custom pass would mean patching the presenter)
+- [ ] Better upscaling of the 720p movies (what it takes: small gain, and the scaler is inside the prebuilt SDK)
+
 ### Shared code (added 2026-12-14)
 
 - [ ] Both ports: one shared core (input, performance overlay, relaunch, user data, crash log and notices), with a module of its own
