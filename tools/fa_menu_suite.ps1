@@ -224,6 +224,7 @@ function Run-Steps([string]$steps, [string]$kind) {
             }
             'waitlog' { if (-not (Fa-WaitLog ($s.Substring(8).Trim()) 15 $script:CaseFrom)) { throw "no log line matching '$($s.Substring(8).Trim())'" }; $settle = 0 }
             # --- the mouse ---
+            'look' { $xy = $p[1] -split ','; Nav-Input (@('focus') + @(1..25 | ForEach-Object { "rel $($xy[0]) $($xy[1])"; 'wait 16' }) + 'wait 300') }   # (mouse look: the mouse moved on for 0.4 s)
             'hover' { $xy = $p[1] -split ','; if ($p.Count -gt 2) { $settle = [int]$p[2] }; Fa-MouseTo ([double]$xy[0]) ([double]$xy[1]) }
             'click' { $xy = $p[1] -split ','; if ($p.Count -gt 2) { $settle = [int]$p[2] }; Fa-Click ([double]$xy[0]) ([double]$xy[1]) }
             'right' { if ($p.Count -gt 1) { $settle = [int]$p[1] }; Fa-RightClick }

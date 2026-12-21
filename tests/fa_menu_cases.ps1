@@ -1286,6 +1286,17 @@ $missionKeys = @(
     ,@('Tab', 'tab', '0020', '', 'BACK')
 )
 @{
+    Input = 'Keyboard'; Name = 'KEYBOARD: the mouse turns the view in a mission (MOUSE LOOK)'; New = $true; NextFresh = $true   # (the game is left in the mission)
+    Enter = "keyson; usekeys; goto KEYBOARD / MOUSE; focus 2411; until right 3 state: page '[^']+' row 1 value ON\s*$; focus 2430; step a=2402; goto MISSION; focus 02BC"; EnterFocus = '02BC'
+    Cases = @(
+        @{ Name = 'the first mission starts'; Steps = 'step a; waitlog movie open: .*brf_; wait 1000; step a; waitlog focus 0001; wait 2500; step a; waitlog picture: gameplay; wait 3000'; LogRx = 'picture: gameplay' }
+        @{ Name = 'the mouse moved to the right is the right stick to the right, and back in the middle when it stops'; Steps = 'look 12,0'; LogRx = (InOrder (PadIs '0000' 'lt=0 rt=0 l=0,0 r=1,0'), (PadIs '0000')) }
+        @{ Name = 'to the left'; Steps = 'look -12,0'; LogRx = (InOrder (PadIs '0000' 'lt=0 rt=0 l=0,0 r=-1,0'), (PadIs '0000')) }
+        @{ Name = 'down'; Steps = 'look 0,12'; LogRx = (InOrder (PadIs '0000' 'lt=0 rt=0 l=0,0 r=0,-1'), (PadIs '0000')) }
+        @{ Name = 'up'; Steps = 'look 0,-12'; LogRx = (InOrder (PadIs '0000' 'lt=0 rt=0 l=0,0 r=0,1'), (PadIs '0000')) }
+    )
+}
+@{
     Input = 'Keyboard'; Name = 'KEYBOARD: every standard key in a mission'; New = $true; NextFresh = $true   # (the game is left in the mission)
     Enter = 'keyson; usekeys; goto MISSION; focus 02BC'; EnterFocus = '02BC'
     Cases = @(

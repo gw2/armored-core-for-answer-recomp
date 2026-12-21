@@ -22,6 +22,15 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch roadmap-real-path)
+
+- Fixed: on a busy PC, Enter on the on-screen keyboard's name could open the keyboard again at once: the game heard the same press a moment later as
+  its own A button. The game now gets no button until a few reads in a row, over 60 ms, had none.
+- Tests: every game test goes the way a player does: the logos and the opening movie, START, the connect form with the server's address, and back
+  to the lobby after a match. New: QUIT TO DESKTOP and the two QUIT rows' help lines, the restart VIDEO OPTIONS asks for, abandon / retry / give
+  up in a mission, a pilot's name typed with the pad and with clicks, the mouse turning the view in a mission, and regulations 1.30 and 1.40 from a
+  console's save (`tools\run_tests.ps1 -Regulation`). Every roadmap tick was taken back and given again only on such a test.
+
 ## Not released yet (branch download-limit)
 
 - Fixed: with a network that never answers, the download of the controllers' mapping list was given up after 8 seconds, not the 5 it is limited to:

@@ -73,24 +73,24 @@ server (acmp.duckdns.org over HTTPS).
 
 ### Testing owed
 
-- [ ] Security through the NAS, as a player: strangers at a host's port, damaged and replayed match datagrams on the way to the server,
+- [x] Security through the NAS, as a player: strangers at a host's port, damaged and replayed match datagrams on the way to the server,
       a match through the server only. Test: `security-strangers`, `security-damage`, `security-replay`, `security-relay`
 - [ ] A hostile client against the server (`tests/https/hostile.py`), through the NAS: not in the suite
-- [ ] Damaged data inside a match (the "fuzz" test), two copies through the server. Test: `fuzz` (2026-12-20, 15 of 15 in each game)
+- [x] Damaged data inside a match (the "fuzz" test), two copies through the server. Test: `fuzz` (2026-12-21, 15 of 15 in each game)
 - [x] The server refuses damaged and impossible data: a report may say no more than its game allows (AC4: 1 destroyed, 53,660 AP;
       For Answer: 99, 59,178 AP), and a pilot's name must be text. Test: `server-baddata` (2026-12-20, 15 of 15, on the NAS)
 - [ ] ONLINE between two PCs on two internet connections, through the server; nobody forwards a port or uses a VPN
 - [ ] SYSTEM LINK between two real PCs on one LAN (the real broadcast), a full match
-- [ ] Three or more players
+- [x] Three and four players ONLINE, through the server. Test: `online-3`, `online-4`
 - [ ] The whole test list again on the versions to be released (every feature, every menu option)
 - [ ] Automated test runs on the PC the ports are made on
 - [ ] Testing with controllers other than Xbox pads, and with AMD or Intel graphics
 
 ### Merged to main (2026-12-17 and 2026-12-18)
 
-- [ ] Encrypted matches and ONLINE through the server only (was branch `online-server-only`): directly and passed on by the server.
+- [x] Encrypted matches and ONLINE through the server only (was branch `online-server-only`): directly and passed on by the server.
       Test: `online`, `security-relay`, `security-damage`, `security-replay`, `tunnel`
-- [ ] SYSTEM LINK as two PCs on one LAN, same-save tests (was branch `system-link-broadcast`). Test: `lan`, `samesave-lan`,
+- [x] SYSTEM LINK as two PCs on one LAN, same-save tests (was branch `system-link-broadcast`). Test: `lan`, `samesave-lan`,
       `samesave-online`
 - [ ] Pilots' names in SYSTEM LINK lobbies (same branch; built in For Answer, no test in the suite)
 
@@ -166,44 +166,45 @@ together. The modding framework is 0.7.
 
 ## Done
 
-- [ ] Recompiles and boots (`acfa_functions.toml`: 682 entry points); the release build boots too (no test for that one). Test: `skipintro-off`
+- [x] Recompiles and boots (`acfa_functions.toml`: 682 entry points). Test: `skipintro-off`
+- [ ] The release build boots too (built, no test)
 - [ ] Opening movie, title, NEW GAME (game settings, control options, tutorial, pilot name, client select, chapter movie), mission menu (built; the movie, the title and the mission menu have a test, `skipintro-off` and `menus: pad: MISSION`; NEW GAME has none)
-- [ ] SAVE GAME, LOAD GAME (slot 1 used by the test tools). Test: `menus: pad: player paths: save, delete, load`
-- [ ] First mission starts and plays (briefing video, sortie, HUD, weapons fire, pause menu, abandon / retry / give up). Test: `menus: pad: player paths: a mission started` (up to the pause menu)
-- [ ] Garage: ACSIS, ASSEMBLE, TUNE, STABILIZER, SHOP, OPTION, REGULATIONS screens open and draw. Test: `menus: pad: ACSIS` and the group of each screen
+- [x] SAVE GAME, LOAD GAME (slot 1 used by the test tools). Test: `menus: pad: player paths: save, delete, load`
+- [x] First mission starts and plays (briefing video, sortie, HUD, weapons fire, pause menu, abandon / retry / give up). Test: `menus: pad: player paths: a mission started`; weapons fire: `online`, `lan`
+- [x] Garage: ACSIS, ASSEMBLE, TUNE, STABILIZER, SHOP, OPTION, REGULATIONS screens open and draw. Test: `menus: pad: ACSIS` and the group of each screen
 - [ ] Movies in 16:9 with side bars; menus 16:9; missions fill an ultrawide display (built, no test)
-- [ ] The two notices after START (storage device, Xbox Live regulation check) are skipped. Test: `menus: Boot`
+- [x] The two notices after START (storage device, Xbox Live regulation check) are skipped. Test: `menus: Boot`
 - [ ] Player data in `Saved Games\Armored Core For Answer`; the game folder is only read (built, no test)
-- [ ] QUIT TO DESKTOP and QUIT TO TITLE in the System menu, with their own help-line texts. Test: `menus: System menu`
-- [ ] VIDEO OPTIONS (saved to `acfa.toml`, restart offered when needed). Test: `menus: pad: VIDEO OPTIONS`, `menus: pad: player paths: an option kept after a restart`
-- [ ] On-screen keyboard for name entry, in the game's font; it takes clicks. Test: `menus: KEYBOARD: typing a pilot name`
+- [x] QUIT TO DESKTOP and QUIT TO TITLE in the System menu, with their own help-line texts. Test: `menus: pad: player paths: QUIT TO DESKTOP`, `menus: pad: title menu and the ONLINE forms` (QUIT TO TITLE)
+- [x] VIDEO OPTIONS (saved to `acfa.toml`, restart offered when needed). Test: `menus: pad: VIDEO OPTIONS`, `menus: pad: player paths: VIDEO OPTIONS, a change that needs a restart`, `menus: pad: player paths: an option kept after a restart`
+- [x] On-screen keyboard for name entry, in the game's font; it takes clicks. Test: `menus: KEYBOARD: typing a pilot name`, `menus: pad: typing a pilot name`, `menus: OPTION: typing a pilot name with clicks`
 - [ ] The mission AC's textures (`readback_resolve`) and the ACSIS menu (`render_target_path_d3d12`) (built, no test)
-- [ ] Regulations 1.30 / 1.40 from a console's regulation save (`tools\fa_regulation.py`); 1.40 can be chosen in OPTION and was used in the SYSTEM LINK matches. Test: `menus: pad: REGULATIONS` (choosing; not the tool)
-- [ ] KEYBOARD / MOUSE (INPUT DEVICE, MOUSE LOOK and its speeds) and KEY CONFIGURATION in the System menu; mouse look watched in a mission. Test: `menus: pad: KEYBOARD / MOUSE`, `menus: KEYBOARD / MOUSE: every value with the keys`, `menus: KEY CONFIGURATION: every key changed, and DEFAULT`
-- [ ] The keyboard's keys in a mission. Test: `menus: KEYBOARD: every standard key in a mission`
+- [x] Regulations 1.30 / 1.40 from a console's regulation save (`tools\fa_regulation.py`); 1.40 can be chosen in OPTION and was used in the SYSTEM LINK matches. Test: `regulation` (the tool, the choice, kept by a save, a mission started), `menus: pad: REGULATIONS`
+- [x] KEYBOARD / MOUSE (INPUT DEVICE, MOUSE LOOK and its speeds) and KEY CONFIGURATION in the System menu; mouse look in a mission. Test: `menus: pad: KEYBOARD / MOUSE`, `menus: KEYBOARD / MOUSE: every value with the keys`, `menus: KEY CONFIGURATION: every key changed, and DEFAULT`, `menus: KEYBOARD: the mouse turns the view in a mission`
+- [x] The keyboard's keys in a mission. Test: `menus: KEYBOARD: every standard key in a mission`
 - [ ] SYSTEM LINK's search sent to a typed address (NETWORK in the System menu) (built; the page has a test, `menus: pad: NETWORK`, the search has none)
-- [ ] SYSTEM LINK between two copies: CREATE MATCH, ENTER MATCH, lobby, READY, the match on both, a fight, MATCH RESULTS, back to the lobby. Test: `lan` (up to MATCH RESULTS)
+- [x] SYSTEM LINK between two copies: CREATE MATCH, ENTER MATCH, lobby, READY, the match on both, a fight, MATCH RESULTS, back to the lobby. Test: `lan`
 - [ ] SPLIT-SCREEN with two controllers: works as the game is; each controller is its own player (built, no test in the suite)
 - [ ] The console's storage device choices are gone: the save lists' and REGULATIONS' CHANGE STORAGE hints, GAME SETTINGS' two buttons, the third button of PAINT's and DESIGN's question, the wording of PAINT's and DESIGN's "no data" messages (English) (built, no test)
 - [ ] SPLIT-SCREEN: each player's own saves (player 2's folder is `B13EBABEBABEBABF`); "Load P2 data?" and DESIGN for PLAYER 02 read them; `tools\fa_console_save.py` puts a console's saves in (built; its test `tools\fa_split_saves.ps1` is not in the suite)
 - [ ] PAINT makes its paint data without asking (built; its test `tools\fa_paint.ps1` is not in the suite)
 - [ ] DESIGN makes its schematic data without asking (built; its test `tools\fa_design.ps1` is not in the suite)
 - [ ] FRAME RATE above 60 in missions (`acfa_frame_rate`) (built; its frame rate test `tools\fa_fps.ps1` is not in the suite; that a press stays one step at 144 has one, `menus: pad: FRAME RATE 144 or more, one press is one step in a mission`)
-- [ ] A menu test suite, `tools\fa_menu_suite.ps1`, run through `tools\run_tests.ps1 -Menus`. Test: `menus` (last run whole, mouse and keyboard included, on 2026-12-19)
+- [x] A menu test suite, `tools\fa_menu_suite.ps1`, run through `tools\run_tests.ps1 -Menus`. Test: `menus` (last run whole, mouse and keyboard included, on 2026-12-21)
 - [ ] A lobby test, `tools\fa_lobby.ps1` (10 checks), and player instructions ([PLAYING.md](PLAYING.md)) (built; not in the suite)
 - [ ] Builds from a clean clone by the README's steps (code generation 89 s, build 137 s on this PC), and that build runs (done, no test)
 
 Mouse in the menus (tested only when a feature that depends on the mouse is tested):
 
-- [ ] Buttons, questions, the save lists, the mission menu, ACSIS, the System menu and the port's pages, GAME SETTINGS, ASSEMBLE, SHOP, STABILIZER, TUNE, OPTION (COCKPIT, CONTROL OPTIONS, KEY ASSIGN, REGULATIONS), the sort list. Test: `menus` with `-Mouse`, the group of each screen
+- [x] Buttons, questions, the save lists, the mission menu, ACSIS, the System menu and the port's pages, GAME SETTINGS, ASSEMBLE, SHOP, STABILIZER, TUNE, OPTION (COCKPIT, CONTROL OPTIONS, KEY ASSIGN, REGULATIONS), the sort list. Test: `menus` with `-Mouse`, the group of each screen
 - [ ] The title menu, NEW GAME's screens, the pause questions in a mission, the CREATE MATCH form, the lobby's buttons, its RULES form and its MEMBERS list (built, no test with the mouse in the suite)
-- [ ] PAINT's COLORING: its buttons, the strip of parts, the colour editor's bars (click, drag, arrows) and palette, the save grids, the stabilizer question. Test: `menus: PAINT: COLORING`
-- [ ] PAINT's EDIT COLOR: both grids, the six colours of a set, the bars, palette and preset colours. Test: `menus: PAINT: EDIT COLOR`
-- [ ] PAINT's EMBLEM, DECAL and EDIT IMAGE, the screens they open with (the port finds these scenes' own dialogs). Test: `menus: PAINT: EMBLEM`, `menus: PAINT: DECAL`, `menus: PAINT: EDIT IMAGE`
-- [ ] PAINT to the end: the layers, the pieces and the piece editor of EDIT IMAGE, EMBLEM with an image, DECAL's layers, images and APPLY DECAL; the three suite groups make an image, set it as the emblem and apply it as a decal. Test: the same three groups
-- [ ] DESIGN: the list of schematics, the folders' tabs, a schematic's sheet, its menu, FILE SETTINGS. Test: `menus: DESIGN`
-- [ ] AC TEST: needed nothing new (the click on it starts the test field; its pause menu, TARGET SETTING and their questions are buttons the port knew). Over a mission the menus are drawn about 1.32 times wider than in the garage, about the middle of the screen: a test's positions there are the screen's, not the garage's. Test: `menus: AC TEST`
-- [ ] SHOP's SELL and the buy / sell questions: needed nothing new (a spare part of the test save is sold and bought back). Test: `menus: SHOP: SELL and BUY`
+- [x] PAINT's COLORING: its buttons, the strip of parts, the colour editor's bars (click, drag, arrows) and palette, the save grids, the stabilizer question. Test: `menus: PAINT: COLORING`
+- [x] PAINT's EDIT COLOR: both grids, the six colours of a set, the bars, palette and preset colours. Test: `menus: PAINT: EDIT COLOR`
+- [x] PAINT's EMBLEM, DECAL and EDIT IMAGE, the screens they open with (the port finds these scenes' own dialogs). Test: `menus: PAINT: EMBLEM`, `menus: PAINT: DECAL`, `menus: PAINT: EDIT IMAGE`
+- [x] PAINT to the end: the layers, the pieces and the piece editor of EDIT IMAGE, EMBLEM with an image, DECAL's layers, images and APPLY DECAL; the three suite groups make an image, set it as the emblem and apply it as a decal. Test: the same three groups
+- [x] DESIGN: the list of schematics, the folders' tabs, a schematic's sheet, its menu, FILE SETTINGS. Test: `menus: DESIGN`
+- [x] AC TEST: needed nothing new (the click on it starts the test field; its pause menu, TARGET SETTING and their questions are buttons the port knew). Over a mission the menus are drawn about 1.32 times wider than in the garage, about the middle of the screen: a test's positions there are the screen's, not the garage's. Test: `menus: AC TEST`
+- [x] SHOP's SELL and the buy / sell questions: needed nothing new (a spare part of the test save is sold and bought back). Test: `menus: SHOP: SELL and BUY`
 - [ ] MATCH RESULTS (its OK) (built; its test `tools\fa_match_results.ps1`, 6 checks, a whole split-screen match, is not in the suite)
 - [ ] The Mission Report (built, no test). For a screen whose dialog is on none of the lists the port reads: with `--acfa_log_state=true` the game's log names the dialog and its scene when the dialog is given its highlight ("not a scene the port takes dialogs from"); the scene's class goes into `SceneWithOwnDialog` (`acfa_hooks.cpp`), and the port then finds where the scene keeps the dialog.
 
@@ -213,17 +214,18 @@ Finding and joining matches over the internet without typing a player's
 address. The server is shared with the Armored Core 4 port (`server/` in its
 repository).
 
-- [x] The server keeps a list of rooms, a ranking and pilot pages for each game, and counts results over several matches in one room. Test: `server`
-- [ ] Hosting lists the room, CUSTOM MATCH searches the rooms listed, results are reported. Test: `online`, `samesave-online`
+- [x] The server keeps a list of rooms, a ranking and pilot pages for each game, and counts results over several matches in one room. Test: `server` (on this PC), `online-3`, `online-4`, `samesave-online` (on the NAS)
+- [x] Hosting lists the room, CUSTOM MATCH searches the rooms listed, results are reported. Test: `online`, `samesave-online`
 - [ ] Two copies on one PC through a server: QUICK MATCH, CUSTOM MATCH with its conditions and room list, a full room off the list, a counted result, a rematch counted (built; in the game only CUSTOM MATCH and a counted result have a test, `samesave-online`; a full room and a rematch have one on the server's side, `server`)
-- [ ] The game's own LEADERBOARD fed by the server, as in the Armored Core 4 port. Test: `menus: pad: LEADERBOARDS`
+- [x] The game's own LEADERBOARD fed by the server, as in the Armored Core 4 port. Test: `menus: pad: LEADERBOARDS`
 - [ ] A pilot's page, as in the Armored Core 4 port (built, no test in the game)
-- [ ] Three players in one room, the two who joined reaching each other through the host (built, tried before 2026-12-15 only; no test)
-- [ ] Four players and more, a team match
+- [x] Three players in one room, the two who joined reaching each other through the host. Test: `online-3`
+- [x] Four players in one room. Test: `online-4`
+- [ ] More than four players, a team match
 - [ ] The server updated on the NAS (2026-12-12; its database backed up first) (done, nothing to test)
-- [ ] The server over HTTPS (0.5.29): a whole match between two copies on one PC through a server on the NAS, the result counted. Test: `online`, `samesave-online`, `https`
-- [ ] Hosting without forwarding a port: the server introduces the two players to each other, and passes the match on where that does not work (0.5.29). Test: `online`, `security-relay`, `tunnel`
-- [ ] ONLINE no longer connects directly by a host's IP address or DNS name, through the server only (0.5.30). Test: `tunnel`, `security-strangers`
+- [x] The server over HTTPS (0.5.29): a whole match between two copies on one PC through a server on the NAS, the result counted. Test: `online`, `samesave-online`, `https`
+- [x] Hosting without forwarding a port: the server introduces the two players to each other, and passes the match on where that does not work (0.5.29). Test: `online`, `security-relay`, `tunnel`
+- [x] ONLINE no longer connects directly by a host's IP address or DNS name, through the server only (0.5.30). Test: `tunnel`, `security-strangers`
 
 ## Co-op
 

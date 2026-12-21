@@ -6,14 +6,14 @@
 #   Mouse     hover, click, right, wheel, middle, side, drag
 #   Keyboard  kb:<keys> (key presses on the copy's own keyboard), pad:...kb:... (one inside a pad step), kbto:<key>,<id> (a key until <id>
 #             is highlighted), keyson (INPUT DEVICE to KEY + CON), usekeys / usepad (what goto, focus, press, step, until press from
-#             then on: the keys or the pad), restart keys (booted with the keys alone)
+#             then on: the keys or the pad), restart keys (booted with the keys alone), look (the mouse moved on, for MOUSE LOOK, which is on with the keyboard only)
 #   any       wait, waitlog
 # A Pad group may hold pad steps only. A Mouse group may hold mouse and pad steps (its test field's pause menu is
 # opened with the pad's START), never keyboard ones. A Keyboard group may hold keyboard and pad steps, never mouse ones.
 
 $script:MouseSteps = @('hover', 'click', 'right', 'wheel', 'middle', 'side', 'drag')
 $script:PadSteps = @('pause', 'goto', 'focus', 'press', 'step', 'at', 'stick', 'trigger', 'sweep', 'until', 'restart', 'relaunched')
-$script:KeyboardSteps = @('keyson', 'usekeys', 'usepad')
+$script:KeyboardSteps = @('keyson', 'usekeys', 'usepad', 'look')
 $script:AnySteps = @('wait', 'waitlog')
 $script:KnownInputs = @('Pad', 'Mouse', 'Keyboard')
 
