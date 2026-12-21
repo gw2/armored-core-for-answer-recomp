@@ -27,3 +27,10 @@ Each one says when it was found, what was run, and what was seen. Fixed ones are
 - In that run the host's log says "player 2 is not reached directly any more: through the server again" 18 seconds after the two
   connected, as the match was starting; MATCH RESULTS then showed DRAW on both copies, MATCH TIME 0:00, AP 0 / 0, and the draw was
   reported to the server. Not looked into yet; not seen in Armored Core 4 so far.
+
+## ONLINE: messages still say that others can join by address
+
+- Found 2026-12-21 by reading the code. Since 0.5.30 ONLINE connects through the matchmaking server only, and the network code refuses
+  a copy that comes by address, but texts still offer it: "Others can still join by address." when a room could not be listed
+  (acfa/src/acfa_match_server.cpp:273) and the lines for a host's friends (acfa/src/acfa_online.cpp:650 to 652). acfa/PLAYING.md
+  still explains it too ("By address or name").
