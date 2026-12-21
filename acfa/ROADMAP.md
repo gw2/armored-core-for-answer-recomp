@@ -63,6 +63,7 @@ and owed", of this roadmap or the other game's; this section says when it is don
    whole test list on the release versions, as a player, and **both games 0.6.0 together** (then every release bumps both alike).
 7. **Last:** the flow chart of every menu in both games; after it, 0.7 modding framework; far future: the leaderboard
    name from Steam.
+8. **The very last thing before 1.0:** hide the F-key developer overlays by default, in both games.
 
 ## Planned and owed (checked 2026-12-21)
 
@@ -151,7 +152,7 @@ Both, so that the two stay alike from then on:
 - [ ] An idea, not a required step: one shared core for both ports (input, performance overlay, relaunch, user data, crash log
       and notices), with a module of its own in each game for that game's differences. Most of it is shared already, except where the
       games differ: the network code is the same files in both, the rest separate copies
-- [ ] Hide the F-key developer overlays by default (left over from 0.3)
+- [ ] The very last thing before 1.0: hide the F-key developer overlays by default (left over from 0.3)
 - [ ] Decide the defaults of the logo and intro skips for the release (`ac4_skip_logos` / `acfa_skip_logos`, on for now while testing;
       `ac4_skip_intro` / `acfa_skip_intro`, off). The logos are part of the original games, so a release should play them unless the
       player turns the skip on
