@@ -1027,6 +1027,48 @@ REX_HOOK_RAW(sub_82736E88) {
   }
 }
 
+// sub_821D3338(pad, seconds): once a frame for each of the four pads (Armored Core 4's sub_821F8790). +4 the buttons held, +8 those pressed
+// in this frame, +0xC those that act now: pressed, or held so long that they repeat. A count for each of the 26 buttons (+0x2C) starts at 15
+// and goes down by one a FRAME; below 0 the button acts again, every second frame from then on. That is a quarter of a second, then 30 times
+// a second, at the console's 60 frames. Faster frames (VSYNC off, FRAME RATE above 60) made a held button repeat sooner and faster, and an
+// ordinary press act more than once (as in Armored Core 4 with VSYNC off, found 2026-12-20). The count goes down with the clock now, at
+// most once in a sixtieth of a second: the same at any frame rate, and as before at 60 and below.
+REX_EXTERN(__imp__sub_821D3338);
+REX_HOOK_RAW(sub_821D3338) {
+  using clock = std::chrono::steady_clock;
+  constexpr uint32_t kButtons = 26, kHeld = 0x4, kPressed = 0x8, kActs = 0xC, kCounts = 0x2C;
+  constexpr auto kStep = std::chrono::microseconds(16667), kEarly = std::chrono::microseconds(1500);  // (a 60 Hz frame can come a little early)
+  auto Load32 = [base](uint32_t a) { return uint32_t(base[a]) << 24 | uint32_t(base[a + 1]) << 16 | uint32_t(base[a + 2]) << 8 | base[a + 3]; };
+  auto Store32 = [base](uint32_t a, uint32_t v) { for (int i = 0; i < 4; ++i) base[a + i] = uint8_t(v >> (24 - 8 * i)); };
+  const uint32_t pad = ctx.r3.u32;
+  std::array<uint32_t, kButtons> before;
+  for (uint32_t i = 0; i < kButtons; ++i) before[i] = Load32(pad + kCounts + 4 * i);
+  __imp__sub_821D3338(ctx, base);
+
+  static std::mutex mutex;
+  static std::map<uint32_t, clock::time_point> next;
+  bool counts = false;
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    const auto now = clock::now();
+    auto& due = next[pad];
+    if (now + kEarly >= due) {
+      counts = true;
+      due = std::max(due + kStep, now);  // (after a stall it goes on from now: the time lost is not made up)
+    }
+  }
+  if (counts) return;
+  const uint32_t held = Load32(pad + kHeld), pressed = Load32(pad + kPressed);
+  uint32_t acts = Load32(pad + kActs);
+  for (uint32_t i = 0; i < kButtons; ++i) {
+    const uint32_t bit = 1u << i;
+    if (!(held & bit) || (pressed & bit)) continue;
+    Store32(pad + kCounts + 4 * i, before[i]);
+    acts &= ~bit;
+  }
+  Store32(pad + kActs, acts);
+}
+
 // sub_823F5620(application, pad state): once a frame, a message to the game for each button newly pressed. The mouse's menu keys follow them.
 REX_EXTERN(__imp__sub_823F5620);
 REX_HOOK_RAW(sub_823F5620) {

@@ -213,10 +213,10 @@ function Nav-PadConnect {
 function Nav-PadDisconnect {
     $script:Pad = $null
 }
-function Nav-PadPress([string]$Name) {
+function Nav-PadPress([string]$Name, [int]$Ms = 80) {
     if ($script:Pad -eq 'pads') {
         $f = "$script:PadsDir\$($env:NAV_PAD).press"
-        Set-Content "$f.new" "$Name 80"; Move-Item "$f.new" $f -Force
+        Set-Content "$f.new" "$Name $Ms"; Move-Item "$f.new" $f -Force
         $end = (Get-Date).AddSeconds(5)
         while ((Test-Path $f -ErrorAction SilentlyContinue) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 15 }
         if (Test-Path $f -ErrorAction SilentlyContinue) { "the virtual pads do not answer (tools\pads.ps1)"; return }
@@ -458,6 +458,7 @@ function Nav-Keys([string]$Keys) {
         if ($k -like 'wait:*') { Start-Sleep -Milliseconds ([int]([double]$k.Substring(5) * 1000)); continue }
         if ($k -like 'kb:*') { Nav-Strokes $k.Substring(3); continue }
         if ($k -like 'pad:*') { Nav-PadPress $k.Substring(4); continue }
+        if ($k -match '^hold:(\w+):(\d{2,4})$' -and $script:PadMap.ContainsKey($Matches[1])) { Nav-PadPress $script:PadMap[$Matches[1]] ([math]::Min(1500, [int]$Matches[2])); continue }   # (held so many ms, 1.5 s at most: the pad counts as idle after 2 s with no word from its script)
         if ($script:PadMap.ContainsKey($k)) { Nav-PadPress $script:PadMap[$k]; continue }
         "unknown key '$item'"
     }

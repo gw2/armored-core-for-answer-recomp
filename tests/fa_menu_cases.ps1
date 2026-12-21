@@ -23,6 +23,7 @@
 #                Any: "wait ms", "waitlog <regex>".
 #     Focus      the control id that must be highlighted afterwards     NotFocus: an id that must NOT be
 #     LogRx      regular expressions that must match the game's log after the steps     NoLogRx: must not
+#     LogCount   @(regex, least, most): how many lines of the game's log after the steps must match it
 #     After      steps to run after the check (to put things back)     AfterFocus: the highlight expected then
 #     Shot       a screenshot name (work\fa_suite_<name>.png) to look at afterwards
 #     Short      $true: the case is in the short suite (-Short, the default of tools\run_tests.ps1 -Menus); every case is in the full one
@@ -800,6 +801,46 @@ foreach ($s in $map) {
         @{ Short = $true; Name = 'OK keeps it'; Steps = 'focus 2430; step a; wait 1500'; LogRx = 'settings kept and saved' }
         @{ Short = $true; Name = 'the game is closed and started again (a planned restart)'; Steps = 'restart'; Focus = '02BC' }
         @{ Short = $true; Name = 'after the restart PERFORMANCE OVERLAY is still FPS (left turns it OFF)'; Steps = "goto VIDEO OPTIONS; focus 241A; step left"; LogRx = "(?m)state: page '[^']+' row 10 value OFF\s*$" }
+    )
+}
+
+# --- one press is one step with VSYNC off, by pad ---
+# The game counts how long a button is held in frames, meant for 60 a second: a quarter of a second (15 frames) until a held one
+# acts again, then every second frame. In Armored Core 4 the menus ran at hundreds of frames a second with VSYNC off, and one press
+# of a direction acted up to 13 times (2026-12-20). VSYNC is turned OFF on VIDEO OPTIONS (it takes effect at once), then one press
+# of Down and of Up must move the highlight one row ("state: dialog <id> focus <id>" once), and Down held for a second must go on
+# at the console's pace: 22 rows or so (12 to 30). VSYNC is put back ON before the group leaves (no change is left).
+$focusLine = 'state: dialog [0-9A-F]+ focus [0-9A-F]+'
+@{
+    Input = 'Pad'; Name = 'pad: VSYNC off, one press is one step'; New = $true
+    Enter = 'goto VIDEO OPTIONS'; EnterFocus = '2410'
+    Cases = @(
+        @{ Short = $true; Name = 'VSYNC set to OFF'; Steps = "wait 1000; focus 2417; until right 2 state: page '[^']+' row 7 value OFF\s*$"; Focus = '2417' }
+        @{ Short = $true; Name = 'VSYNC off: one press of Down is one step'; Steps = 'pad:s,wait:0.6'; Focus = '2418'; LogCount = @($focusLine, 1, 1) }
+        @{ Short = $true; Name = 'VSYNC off: one press of Up is one step back'; Steps = 'pad:w,wait:0.6'; Focus = '2417'; LogCount = @($focusLine, 1, 1) }
+        @{ Short = $true; Name = 'VSYNC off: Down held for a second goes on at its usual pace (12 to 30 rows)'; Steps = 'pad:hold:s:1000,wait:0.8'
+           LogCount = @($focusLine, 12, 30) }
+    )
+    Leave = "focus 2417; until left 2 state: page '[^']+' row 7 value ON\s*$; goto MISSION"; LeaveFocus = '02C8'
+}
+# The menus stay at 60 frames a second whatever VSYNC is (the game holds them there), but a mission runs at FRAME RATE, up to the display's
+# fastest: there the same count went faster. FRAME RATE is set to 144 or more and kept with OK, the first mission is started, and on the
+# question START brings up (CANCEL 0002 first) one press of Left and of Right must move the highlight once, and Left held for a second
+# must go on at the console's pace.
+@{
+    Input = 'Pad'; Name = 'pad: FRAME RATE 144 or more, one press is one step in a mission'; New = $true
+    NextFresh = $true   # (it keeps a FRAME RATE and leaves the game in the mission)
+    Enter = 'goto VIDEO OPTIONS'; EnterFocus = '2410'
+    Cases = @(
+        @{ Short = $true; Name = 'FRAME RATE set to 144 or more, and kept with OK'; Steps = "wait 1000; focus 2418; until right 12 state: page '[^']+' row 8 value (?:1[4-9]\d|2\d\d)\s*$; focus 2430; step a; wait 1500"; LogRx = 'settings kept and saved' }
+        @{ Short = $true; Name = 'the first mission started'; Steps = 'goto MISSION; focus 02BC; step a; waitlog movie open: .*brf_; step a; waitlog focus 0001; wait 2500; step a; waitlog picture: gameplay; wait 3000'; LogRx = 'picture: gameplay' }
+        @{ Short = $true; Name = 'START asks to leave the mission (CANCEL first)'; Steps = 'step start=0002'; Focus = '0002' }
+        @{ Short = $true; Name = 'in the mission: one press of Left is one step'; Steps = 'pad:a,wait:0.6'; LogCount = @($focusLine, 1, 1) }
+        @{ Short = $true; Name = 'in the mission: one press of Right is one step'; Steps = 'pad:d,wait:0.6'; LogCount = @($focusLine, 1, 1) }
+        # (a press of 0.15 s: under the quarter of a second before a held button acts again, but longer than 15 frames at 144 a second)
+        @{ Short = $true; Name = 'in the mission: a slower press of Left (0.15 s) is one step too'; Steps = 'pad:hold:a:150,wait:0.6'; LogCount = @($focusLine, 1, 1) }
+        @{ Short = $true; Name = 'in the mission: Left held for a second goes on at its usual pace (12 to 30 steps)'; Steps = 'pad:hold:a:1000,wait:0.8'
+           LogCount = @($focusLine, 12, 30) }
     )
 }
 

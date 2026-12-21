@@ -22,6 +22,16 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch fa-press-repeat)
+
+- Fixed: in a mission with FRAME RATE above 60 a held button repeated sooner and faster (at 144: after 0.12 s instead of a quarter of a
+  second, then 60 times a second instead of 30), and a slow press could act twice. The game counts how long a button is held in frames,
+  meant for 60 a second; it counts by the clock now, the same at any frame rate (as Armored Core 4's fix of 2026-12-20). The menus were
+  not affected: the game keeps them at 60 frames a second whatever VSYNC is.
+- Tests: a check of the menu suite that goes over the log without end fails after 10 s and says so (one kept a run open for 2.5 hours).
+- Tests: two pad groups, VSYNC off in VIDEO OPTIONS and FRAME RATE 144 or more in a mission: one press is one step, a held one goes on at
+  the console's pace.
+
 ## Not released yet (branch fa-keyboard-tests)
 
 - **On the on-screen keyboard and the ONLINE forms a key acts once.** With INPUT DEVICE on KEYBOARD or KEY + CON each key was typed and
