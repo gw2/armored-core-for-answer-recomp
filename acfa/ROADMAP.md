@@ -75,7 +75,8 @@ server (acmp.duckdns.org over HTTPS).
 
 - [x] Security through the NAS, as a player: strangers at a host's port, damaged and replayed match datagrams on the way to the server,
       a match through the server only. Test: `security-strangers`, `security-damage`, `security-replay`, `security-relay`
-- [ ] A hostile client against the server (`tests/https/hostile.py`), through the NAS: not in the suite
+- [x] A hostile client against the server, through the NAS: old TLS and plain HTTP, other pilots' matches, malformed requests, floods, mass
+      sign-ups. Test: `server-hostile` (2026-12-21, 36 of 36; in the Armored Core 4 repository, the server is the same)
 - [x] Damaged data inside a match (the "fuzz" test), two copies through the server. Test: `fuzz` (2026-12-21, 15 of 15 in each game)
 - [x] The server refuses damaged and impossible data: a report may say no more than its game allows (AC4: 1 destroyed, 53,660 AP;
       For Answer: 99, 59,178 AP), and a pilot's name must be text. Test: `server-baddata` (2026-12-20, 15 of 15, on the NAS)
