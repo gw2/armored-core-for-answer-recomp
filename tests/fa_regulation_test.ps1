@@ -7,7 +7,7 @@
 #   powershell -File tools\run_tests.ps1 -Regulation        (this file is run by it)
 #   ... -Count   prints how many checks it makes, and runs nothing
 param([switch]$Count)
-$Declared = 8
+$Declared = 9
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 if (-not $env:NAV_PADS_DIR) { $env:NAV_PADS_DIR = "$root\work\pads_regulation" }
@@ -18,7 +18,8 @@ function Check([string]$name, [bool]$ok, [string]$why = '') { $script:checks++; 
 function Since([int]$n, [string]$rx) { @(Get-Content $script:FaLog | Select-Object -Skip $n | Where-Object { $_ -match $rx } | ForEach-Object { $_ -replace '^.*?\[acfa\] ', '' }) }
 # The version REGULATIONS is on now ("state: selector 23AA value N"), after $Key; '' if it said nothing.
 function Version-After([string]$Key) { $n = Fa-LogCount; Nav-Keys (Fa-KeyOf $Key); Start-Sleep -Milliseconds 900; $v = Since $n 'state: (selector|value) 23AA'; "      ${Key}: $($v -join ' | ')" | Write-Host; if ("$v" -match 'selector 23AA value (\d+)') { return [int]$Matches[1] }; return -1 }
-$p = $null
+# The version on the screen is taken with the OK button under it (B leaves the old one).
+function Take-It { for ($i = 0; $i -lt 5 -and (Fa-Focus) -ne '23AB'; $i++) { Nav-Keys (Fa-KeyOf 'down'); Start-Sleep -Milliseconds 800 }; if ((Fa-Focus) -ne '23AB') { throw "OK not reached (highlight on $(Fa-Focus))" }; Nav-Keys 'space'; if (-not (Fa-WaitFocus @('239A') 10)) { throw "OK did not close REGULATIONS (highlight on $(Fa-Focus))" } }
 try {
     Nav-PadsStart 1 | Out-Null
     $dir = Fa-TestFolder 'regulation'
@@ -39,6 +40,9 @@ try {
     $want = $top - 1
     for ($i = 0; $i -lt 9 -and $v -ne $want; $i++) { $v = Version-After 'right' }
     Check "version $want is chosen" ($v -eq $want) "it is on $v"
+    Take-It
+    if (-not (Fa-Goto 'SYSTEM') -or -not (Fa-Goto 'REGULATIONS')) { throw "REGULATIONS again: $script:FaWhy" }; Start-Sleep -Milliseconds 1200
+    $v = Version-After 'right'; Check "opened again it is still on version $want (right goes on to $top)" ($v -eq $top) "right went to $v"
     if (-not (Fa-Goto 'SAVE GAME')) { throw "SAVE GAME: $script:FaWhy" }
     Start-Sleep -Seconds 1
     $dat = "$dir\B13EBABEBABEBABE\465307DA\00000001\GAMEDAT0000"
@@ -56,6 +60,7 @@ try {
     Start-Sleep -Milliseconds 1200
     $v = Version-After 'right'
     Check "after a restart version $want is still the one in use (right goes on to $top)" ($v -eq $top) "right went to $v"
+    Take-It
     if (-not (Fa-Goto 'MISSION')) { throw "MISSION: $script:FaWhy" }
     $n = Fa-LogCount
     if (-not (Fa-MoveTo '02BC')) { throw "the first mission: $script:FaWhy" }
