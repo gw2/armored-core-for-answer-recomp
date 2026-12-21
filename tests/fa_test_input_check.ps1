@@ -26,7 +26,7 @@ try {
     $slots = @(Nav-PadsStart 1)
     # The control: a copy WITHOUT test input does take those posted messages (so "nothing happens" below means something).
     $env:NAV_NO_TEST_INPUT = '1'
-    Fa-LaunchTest -Copy 'inputcheck' -Pad 1 | Out-Null
+    Fa-LaunchTest -Copy 'inputcheck' -Pad 1 -GameArgs @('--acfa_skip_intro=true') | Out-Null   # (a test of the test's own mouse and keyboard: the short start will do)
     Remove-Item Env:NAV_NO_TEST_INPUT
     Check 'control: the copy reaches the title' (Fa-WaitLog 'movie open: .*title_nosound' 90 0)
     Start-Sleep -Seconds 3
@@ -37,7 +37,7 @@ try {
     Fa-StopTests 'inputcheck'; Start-Sleep -Seconds 1
     $script:InputOf = @{}
     # The copy with its own test input (mnk_mode: the keyboard emulation of the pad, so a key moves the title menu).
-    Fa-LaunchTest -Copy 'inputcheck' -Pad 1 -GameArgs @('--mnk_mode=true') | Out-Null
+    Fa-LaunchTest -Copy 'inputcheck' -Pad 1 -GameArgs @('--mnk_mode=true', '--acfa_skip_intro=true') | Out-Null
     Check 'the copy was started with its own test input' ([bool](Nav-InputDir)) "dir: $(Nav-InputDir)"
     Check 'the copy reaches the title' (Fa-WaitLog 'movie open: .*title_nosound' 90 0)
     Check 'the copy says the real mouse and keyboard are ignored' ((Since 0 'test input: on, from').Count -gt 0)

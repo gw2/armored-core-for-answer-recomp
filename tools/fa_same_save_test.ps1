@@ -9,7 +9,7 @@
 param([switch]$Lan, [string]$Server = '', [int]$MatchMinutes = 6)
 $root = Split-Path $PSScriptRoot -Parent
 if (-not $Lan -and -not $Server) { throw 'give -Lan or -Server' }
-$mp = @('-Load', '-SameId', '-Join', '-Ready', '-Fight') + $(if ($Lan) { @('-Lan') } else { @('-Online', '-Server', $Server, '-Ask', '-PilotNames') })
+$mp = @('-Load', '-SameId', '-Join', '-Ready', '-Fight') + $(if ($Lan) { @('-Lan') } else { @('-Online', '-Server', $Server, '-PilotNames') })
 # ONLINE: both are known to the server by the pilot's name (Heero), with registrations of their own: each copy's online_key.txt is
 # swapped for online_key.same.txt while the test runs (PilotA's and PilotB's registrations stay as they are).
 $profs = @("$env:USERPROFILE\acfa_prof_a", "$env:USERPROFILE\acfa_prof_b")

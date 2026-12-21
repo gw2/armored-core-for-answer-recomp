@@ -6,7 +6,7 @@
 #   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
 # $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
 param([switch]$Count)
-$Declared = 337
+$Declared = 338
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -166,6 +166,8 @@ $r = ''; try { Fa-LaunchTest -Copy 'selftest' -Pad 0 | Out-Null } catch { $r = "
 Check 'Fa-LaunchTest refuses pad 0 (none)' ($r -match 'without a pad of its own') $r
 $r = ''; try { Nav-Launch @('--acfa_test_pad=-1') } catch { $r = "$_" }
 Check 'Nav-Launch refuses a pad given in its arguments (it gives the pad itself)' ($r -match 'given by Nav-Launch') $r
+$short = @(Select-String "$root\tools\*.ps1", "$root\tests\*.ps1" -Pattern 'skip_intro=true|online_ask=|acfa_online_server=' | Where-Object { $_.Line -notmatch '^\s*#' -and $_.Filename -notin 'fa_suite_selftest.ps1', 'fa_skip_intro_on_test.ps1', 'fa_own_pad_test.ps1', 'fa_test_input_check.ps1' })
+Check 'no test of the game takes a way a player has not: none starts at the title, skips the connect form or is given the server by an option' (-not $short.Count) (($short | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')
 Check 'fa_mp2 starts both copies with pads of their own, also with -Mouse' (-not (Select-String "$root\tools\fa_mp2.ps1" -Pattern '@\(-1, -1\)' -Quiet))
 
 
@@ -260,7 +262,7 @@ $rtq = Get-Content $rt -Raw
 Check 'run_tests starts no test and closes no game or pad itself: that is the test master''s, for all of a test and nothing else' ($rtq -match 'Submit-Job' -and $rtq -match 'Wait-Jobs' -and $rtq -notmatch 'Stop-TestPads|Start-Shared|acfa\.exe''')
 Check 'every test has its own pads (NAV_PADS_DIR), the menu suite''s copies by their spot' ($rtq -match 'NAV_PADS_DIR = if \(\$order\.Count\) \{ "\$root\\work\\pads_w\{n\}" \} else \{ "\$root\\work\\pads_\$\(\$name')
 $sio = Get-Content "$root\tools\fa_skip_intro_on_test.ps1" -Raw
-Check 'skipintro: a copy of its own with the option, its own pad, closed at its end' ($sio -match "Fa-LaunchTest -Copy 'introon' -Pad 1 \|" -and $sio -match "finally \{ Fa-StopTests 'introon'; Nav-PadsStop \}")
+Check 'skipintro: a copy of its own with the option, its own pad, closed at its end' ($sio -match "Fa-LaunchTest -Copy 'introon' -Pad 1 -GameArgs '--acfa_skip_intro=true' \|" -and $sio -match "finally \{ Fa-StopTests 'introon'; Nav-PadsStop \}")
 $no = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -NoWindow) -join ' '
 Check 'a self-test''s run with a game test in it, and no stand-in for the game, is refused: it opens nothing' ($LASTEXITCODE -eq 1 -and $no -match '^refused: ') $no
 $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"

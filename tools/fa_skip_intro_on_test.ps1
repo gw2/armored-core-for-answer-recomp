@@ -13,7 +13,7 @@ function Test-SkipIntro([string]$boot) {
 }
 try {
     Nav-PadsStart 1 | Out-Null
-    Fa-LaunchTest -Copy 'introon' -Pad 1 | Out-Null
+    Fa-LaunchTest -Copy 'introon' -Pad 1 -GameArgs '--acfa_skip_intro=true' | Out-Null
     $why = Test-SkipIntro (Fa-PadBoot)
 } catch { $why = "$_" } finally { Fa-StopTests 'introon'; Nav-PadsStop }
 if ($why) { "FAIL  ON: the title comes with no movie before it : $why"; exit 1 }

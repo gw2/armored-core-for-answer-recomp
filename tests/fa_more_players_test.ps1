@@ -24,8 +24,7 @@ if ($Worker) {   # --- one copy's way to ONLINE's PLAYER MATCH, all copies at th
     $env:NAV_PID = "$CopyPid"; $env:NAV_PAD = "$Worker"; $env:NAV_LOG = Log-Of $Worker
     . "$root\tools\fa_nav.ps1"; Use-Copy $Worker $CopyPid; Nav-PadConnect
     try {
-        if (-not (Fa-WaitLog 'movie open: .*title_nosound' 90 0)) { throw 'the title did not come up' }
-        $up = $false; for ($i = 0; $i -lt 20 -and -not $up; $i++) { Start-Sleep -Milliseconds 700; Nav-Keys 'enter'; $up = Fa-WaitLog 'skipping the Xbox Live regulation check' 3 0 }
+        $why = Fa-PassTitle { Nav-Keys 'enter' }; if ($why) { throw $why }   # (past the logos, the opening movie and PRESS START)
         if (-not (Fa-WaitFocus @('01F4', '01F5', '01F6') 20)) { throw "no title menu (highlight on $(Fa-Focus))" }
         if (-not (Fa-FocusTo '01F6')) { throw "MULTIPLAYER could not be highlighted (highlight on $(Fa-Focus))" }
         Nav-Keys 'space'; Start-Sleep -Seconds 6                                                    # "Load game progress?" NO
@@ -50,7 +49,7 @@ function Wait-List([int]$want) { $end = (Get-Date).AddSeconds(12); do { $o = On-
 function Json($o) { "the list has: $($o | ConvertTo-Json -Compress)" }
 # CUSTOM MATCH, OK on the conditions, the first room of the list.
 function Enter-Room([int]$n) {
-    Use-Copy $n $id[$n]; Go '1B76'; Start-Sleep -Seconds 5
+    Use-Copy $n $id[$n]; Go '1B76'; Fa-Form 'connect' $Server | Write-Host; Start-Sleep -Seconds 5
     Nav-Keys 'up'; Start-Sleep -Milliseconds 500; Go '' @('1BA8') 20; Go ''
     if (-not (Fa-WaitFocus @('1B8A') 45)) { throw "copy ${n}: not in the lobby (highlight on $(Fa-Focus))" }
 }
@@ -62,7 +61,7 @@ try {
         # (a pilot belongs to the server, not to a game: the same four serve both games' tests)
         $k = "$(Fa-TestFolder "team$n")\online_key.txt"; $kept = "$env:USERPROFILE\ac4_team_online\$n\online_key.txt"
         if (-not (Test-Path $k) -and (Test-Path $kept)) { New-Item -ItemType Directory -Force (Split-Path $k) | Out-Null; Copy-Item $kept $k }
-        $p = Fa-LaunchTest -Copy "team$n" -Pad $n -KeepData -GameArgs '--acfa_online_ask=false', "--acfa_online_name=Team$n", '--acfa_log_net=true', "--acfa_net_ip=127.0.0.$(3 + $n)"
+        $p = Fa-LaunchTest -Copy "team$n" -Pad $n -KeepData -GameArgs "--acfa_online_name=Team$n", '--acfa_log_net=true', "--acfa_net_ip=127.0.0.$(3 + $n)"
         $id[$n] = $p.Id
         $at = @("$env:TEST_PLACES" -split ';' | Where-Object { $_ }); if ($at.Count -ge $n) { $keep = $env:TEST_PLACES; $env:TEST_PLACES = $at[$n - 1]; Fa-PlaceTest $p.Id 'B'; $env:TEST_PLACES = $keep }
     }
@@ -72,7 +71,8 @@ try {
     Result "all $Players copies reach ONLINE, PLAYER MATCH" (-not @($run | Where-Object { -not $_.HasExited -or $_.ExitCode }).Count)
     # --- the host: CREATE MATCH, PLAYERS, OK ---
     Use-Copy 1 $id[1]
-    Go '1B77' @('1B80', '1BB2') 15
+    Go '1B77'; Fa-Form 'host' $Server
+    if (-not (Fa-WaitFocus @('1B80', '1BB2') 20)) { throw "no conditions page after the form (highlight on $(Fa-Focus))" }
     $said = ''   # (PLAYERS is the third row: STATUS, AREA, PLAYERS; right on it says "<n> PLAYERS")
     Nav-Keys 'down'; Start-Sleep -Milliseconds 500; Nav-Keys 'down'; Start-Sleep -Milliseconds 500
     for ($i = 0; $i -lt 8 -and $said -notmatch "^$Room PLAYERS"; $i++) {

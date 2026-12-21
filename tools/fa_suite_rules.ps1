@@ -2,7 +2,7 @@
 # tests\fa_suite_selftest.ps1, which needs no game).
 #
 # Every group of tests\fa_menu_cases.ps1 has Input = 'Pad', 'Mouse' or 'Keyboard'. A step belongs to one input:
-#   Pad       pad:<keys> (the pad's buttons, never "kb:"), padovl:, padkey: (the overlay), pause, goto, focus, press, step, at, stick, trigger, sweep, until, restart
+#   Pad       pad:<keys> (the pad's buttons, never "kb:"), padovl:, padkey: (the overlay), pause, goto, focus, press, step, at, stick, trigger, sweep, until, restart, relaunched
 #   Mouse     hover, click, right, wheel, middle, side, drag
 #   Keyboard  kb:<keys> (key presses on the copy's own keyboard), pad:...kb:... (one inside a pad step), kbto:<key>,<id> (a key until <id>
 #             is highlighted), keyson (INPUT DEVICE to KEY + CON), usekeys / usepad (what goto, focus, press, step, until press from
@@ -12,7 +12,7 @@
 # opened with the pad's START), never keyboard ones. A Keyboard group may hold keyboard and pad steps, never mouse ones.
 
 $script:MouseSteps = @('hover', 'click', 'right', 'wheel', 'middle', 'side', 'drag')
-$script:PadSteps = @('pause', 'goto', 'focus', 'press', 'step', 'at', 'stick', 'trigger', 'sweep', 'until', 'restart')
+$script:PadSteps = @('pause', 'goto', 'focus', 'press', 'step', 'at', 'stick', 'trigger', 'sweep', 'until', 'restart', 'relaunched')
 $script:KeyboardSteps = @('keyson', 'usekeys', 'usepad')
 $script:AnySteps = @('wait', 'waitlog')
 $script:KnownInputs = @('Pad', 'Mouse', 'Keyboard')
