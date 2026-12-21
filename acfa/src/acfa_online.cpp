@@ -687,8 +687,8 @@ REX_HOOK_RAW(sub_829BB9E8) {
 // +0x0C on, their number at +0x5C, and a pilot's virtual method +0x5C answers the AP left (what the game itself asks for the results:
 // sub_826C9F08, sub_826CA028). Every change is told, at most twice a second and always the last: "state: match AP <pilot 0> <pilot 1>", as
 // in Armored Core 4. The tests see by it that shots decided the match, on both copies. Only read, and only with the setting.
-// And five times a second, with two pilots, what tools\pad_duel.ps1 flies by: "sight: <metres> <degrees>", where the other pilot is for this
-// copy's own (the first): a pilot's axes are at +0x10 (left), +0x20 (up) and +0x30 (backward), the place at +0x40.
+// And five times a second what tools\pad_duel.ps1 flies by: "sight: <metres> <degrees>", where the other pilot (of several, the nearest still flying)
+// is for this copy's own (the first): a pilot's axes are at +0x10 (left), +0x20 (up) and +0x30 (backward), the place at +0x40.
 REX_EXTERN(__imp__sub_826CADD0);
 REX_HOOK_RAW(sub_826CADD0) {
   const uint32_t judge = ctx.r3.u32;
@@ -698,6 +698,7 @@ REX_HOOK_RAW(sub_826CADD0) {
   const uint32_t pilots = Load32(base, judge + 0x5C);
   std::string line;
   bool down = false;
+  std::vector<int32_t> left;
   if (pilots >= 2 && pilots <= 8) {
     for (uint32_t i = 0; i < pilots; ++i) {
       const uint32_t pilot = Load32(base, judge + 0x0C + 4 * i);
@@ -711,18 +712,29 @@ REX_HOOK_RAW(sub_826CADD0) {
       ap_left(ctx, base);
       const int32_t ap = ctx.r3.s32;
       down = down || ap <= 0;
+      left.push_back(ap);
       line += fmt::format(" {}", ap);
     }
   }
   ctx = keep.saved;
   static std::chrono::steady_clock::time_point s_sight{};
-  if (pilots == 2 && !line.empty() && std::chrono::steady_clock::now() - s_sight >= std::chrono::milliseconds(200)) {
-    s_sight = std::chrono::steady_clock::now();
-    const uint32_t me = Load32(base, judge + 0x0C), other = Load32(base, judge + 0x10);
+  if (left.size() == pilots && left[0] > 0 && std::chrono::steady_clock::now() - s_sight >= std::chrono::milliseconds(200)) {
     auto number = [&](uint32_t a) { const uint32_t w = Load32(base, a); float f; std::memcpy(&f, &w, 4); return f; };
+    const uint32_t me = Load32(base, judge + 0x0C);
+    uint32_t other = pilots == 2 ? Load32(base, judge + 0x10) : 0;
+    float nearest = 0.0f;
+    for (uint32_t i = 1; pilots > 2 && i < pilots; ++i) {
+      if (left[i] <= 0) continue;
+      const uint32_t p = Load32(base, judge + 0x0C + 4 * i);
+      const float x = number(p + 0x40) - number(me + 0x40), z = number(p + 0x48) - number(me + 0x48), away = x * x + z * z;
+      if (!other || away < nearest) other = p, nearest = away;
+    }
+    s_sight = std::chrono::steady_clock::now();
+    if (other) {  // (none: this copy's pilot is the last)
     const float dx = number(other + 0x40) - number(me + 0x40), dz = number(other + 0x48) - number(me + 0x48);
     const float right = -(dx * number(me + 0x10) + dz * number(me + 0x18)), ahead = -(dx * number(me + 0x30) + dz * number(me + 0x38));
     REXLOG_INFO("[acfa] sight: {:.0f} {:.0f}", std::sqrt(dx * dx + dz * dz), std::atan2(right, ahead) * 57.29578f);
+    }
   }
   static std::string s_last;
   static std::chrono::steady_clock::time_point s_told{};
