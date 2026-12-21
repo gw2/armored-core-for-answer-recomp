@@ -4,12 +4,14 @@
   "wikidata": "Q773771",
   "system": "Xbox 360",
   "type": "recomp",
-  "original": { "region": "USA" },
+  "original": { "region": "USA", "sha1": "937c042bf8a1cc30a521ac45171d1b644aef4f31" },
   "project": "Armored Core: For Answer – Windows recompilation",
+  "status": "playable",
   "targets": ["Windows"],
   "toolchain": "Rexglue",
   "approach": "PowerPC code statically recompiled to C++ with the ReXGlue SDK",
   "started": "2026-12-06",
+  "maintainers": [{ "name": "gw2", "link": "https://github.com/gw2" }],
   "links": [
     { "label": "How to play", "url": "https://github.com/gw2/armored-core-for-answer-recomp/blob/main/acfa/PLAYING.md" },
     { "label": "Changelog", "url": "https://github.com/gw2/armored-core-for-answer-recomp/blob/main/acfa/CHANGELOG.md" }
