@@ -16,7 +16,8 @@
 #     -TestInput  a copy's own mouse and keyboard (--acfa_test_input): it ignores the real ones and takes its own (tests\fa_test_input_check.ps1)
 #     -SkipIntro  the game starts at the title with acfa_skip_intro (tools\fa_skip_intro_on_test.ps1), and with the opening movie without it
 #                 (tools\fa_skip_intro_off_test.ps1)
-#     -Fuzz       damaged online data (no script in the repository yet: listed as skipped)
+#     -Fuzz       damaged online data, from the inside: two copies of the test's own build (tools\fuzz_build.ps1, never the one for
+#                 playing) through ONLINE and the matchmaking server, B damaging what it receives, 3 matches (tests\fa_fuzz_test.ps1)
 #     -Tunnel     ONLINE's protocol (tools\test_tunnel.bat)
 #     -Https      the HTTPS client (tools\test_https.bat)
 #     -Server     the matchmaking server's own tests, from the Armored Core 4 repository beside this one (the server's code is there):
@@ -116,7 +117,8 @@ $tests = @(
     @{ Name = 'security-damage'; Row = 'Multiplayer'; On = $Security; File = 'tests\fa_security_test.ps1'; Args = @('-Kind', 'damage', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_security_test.ps1' @('-Kind', 'damage') } }
     @{ Name = 'security-replay'; Row = 'Multiplayer'; On = $Security; File = 'tests\fa_security_test.ps1'; Args = @('-Kind', 'replay', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_security_test.ps1' @('-Kind', 'replay') } }
     @{ Name = 'security-relay'; Row = 'Multiplayer'; On = $Security; File = 'tests\fa_security_test.ps1'; Args = @('-Kind', 'relay', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_security_test.ps1' @('-Kind', 'relay') } }
-    @{ Name = 'fuzz'; Row = 'Network code'; On = $Fuzz; File = ''; Args = @(); Pass = $byExit; Rule = 'state'; Total = { 0 }; Skip = { 'no fuzz script in the repository yet (the old runs, work\fa_fuzz_loop.ps1, went by address, which no longer counts)' } }
+    # (two copies of the test's own build, tools\fuzz_build.ps1, made or brought up to date first; B damages what it receives)
+    @{ Name = 'fuzz'; Row = 'Network code'; On = $Fuzz; File = 'tests\fa_fuzz_test.ps1'; Args = @('-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_fuzz_test.ps1' } }
     @{ Name = 'tunnel'; Row = 'Network code'; On = $Tunnel; File = 'tools\test_tunnel.bat'; Args = @(); Pass = $byExit; Rule = 'lines'; Total = { Count-Of 'tools\test_tunnel.bat' } }
     @{ Name = 'https'; Row = 'Network code'; On = $Https; File = 'tools\test_https.bat'; Args = @(); Pass = $byExit; Rule = 'unittest'; Total = { Count-Of 'tools\test_https.bat' } }
     # (the server's code and tests are in the Armored Core 4 repository, work\ac4_gh beside this one: run there, as its own run_tests.ps1 runs them)
@@ -156,6 +158,9 @@ if (-not $run.Count) { 'no test picked'; exit 0 }
 # (a self-test's run, RUN_TESTS_DIR, never opens a game: its game tests are stand-ins, RUN_TESTS_FAKE_GAME, in a queue of its own, or it is
 # refused. 2026-12-19 a self-test's run opened four real copies, with no status window)
 $pretend = [bool]$env:RUN_TESTS_FAKE_GAME
+# (RUN_TESTS_SKIP, a self-test's run only: the tests whose names match it are listed as skipped and nothing of theirs runs; the self-tests
+# check with it how a run shows a skipped test)
+if ($env:RUN_TESTS_DIR -and $env:RUN_TESTS_SKIP) { foreach ($t in $run) { if ($t.Name -match "^(?:$env:RUN_TESTS_SKIP)$") { $t.Skip = { 'skipped for the self-test (RUN_TESTS_SKIP)' }; $t.Game = $false } } }
 if ($env:RUN_TESTS_DIR -and -not $pretend -and -not $ShowTotals -and @($run | Where-Object { $_.Game }).Count) { 'refused: a self-test''s run (RUN_TESTS_DIR) with a game test in it, and no stand-in for the game (RUN_TESTS_FAKE_GAME)'; exit 1 }
 if ($pretend -and -not $env:TEST_QUEUE_DIR) { $env:TEST_QUEUE_DIR = "$dir\queue" }
 

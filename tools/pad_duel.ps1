@@ -33,7 +33,11 @@ $script:held = ''; $pos = 0L; $dist = -1.0; $deg = 0.0; $rate = 0.0; $at = 0.0; 
 $begun = $null; $inRange = $null; $closing = $true; $pressed = $false; $aside = $null; $side = 1
 $full = $null; $shotAt = [datetime]::MinValue; $mark = $null; $markDist = 0.0; $hitAp = -1; $hitAt = $null; $firstLeft = [bool]$First
 Say "watching $Log, fires $Fire$(if ($Every) { " every $Every s" })$(if ($Finish) { ', to win' })"
+# It ends too when the pads it was started for are gone (their slots.txt is another one or none): a match that never began left it holding, and it
+# pressed through the menus of the next copies on a pad with the same number (2026-12-20).
+$pads = Join-Path $PadsDir 'slots.txt'; $padsAt = (Get-Item $pads -ErrorAction SilentlyContinue).LastWriteTimeUtc
 for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over; Start-Sleep -Milliseconds 100) {
+    if ((Get-Item $pads -ErrorAction SilentlyContinue).LastWriteTimeUtc -ne $padsAt) { exit }
     # the new whole lines of the log
     try {
         $s = [IO.File]::Open($Log, 'Open', 'Read', 'ReadWrite,Delete')

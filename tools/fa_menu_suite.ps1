@@ -63,6 +63,14 @@ function ReadLog {
         return $a
     } catch { return @() }
 }
+# Does a case's regex match the text? As -match, but it gives up after 10 s and the case fails, saying so: one that goes back over the
+# text again and again would keep the whole run open without end (2026-12-20: two copies stood for 2.5 hours).
+$script:RxWhy = ''
+function Rx-In([string]$Text, [string]$Rx) {
+    if ($script:RxWhy) { return $false }
+    try { return (New-Object regex $Rx, ([Text.RegularExpressions.RegexOptions]::IgnoreCase), ([timespan]::FromSeconds(10))).IsMatch($Text) }
+    catch { $script:RxWhy = "the check itself failed on '$Rx': $($_.Exception.GetBaseException().Message)"; return $false }
+}
 # The id last reported as highlighted, read from the lines given.
 function FocusOf($lines) {
     for ($i = $lines.Count - 1; $i -ge 0; $i--) { if ($lines[$i] -match 'state: dialog [0-9A-F]+ focus ([0-9A-F]+)') { return $Matches[1] } }
@@ -314,6 +322,7 @@ for ($gi = 0; ; $gi++) {
         if ($g.Input -ne 'Pad') { Start-Sleep -Milliseconds 800 }
     }
     foreach ($c in $g.Cases) {
+        $script:RxWhy = ''
         $before = @(ReadLog).Count; $script:CaseFrom = $before
         $why = ''
         try { Run-Steps $c.Steps $g.Input } catch { $why = "$_" }
@@ -326,7 +335,7 @@ for ($gi = 0; ; $gi++) {
         foreach ($rx in @($c.LogRx)) {
             if ($why -or -not $rx) { continue }
             $end = (Get-Date).AddSeconds(3); $hit = $false
-            while (-not $hit -and (Get-Date) -lt $end) { $logAll = @(ReadLog); $hit = ($logAll.Count -gt $before) -and (($logAll[$before..($logAll.Count - 1)] -join "`n") -match $rx); if (-not $hit) { Start-Sleep -Milliseconds 150 } }
+            while (-not $hit -and (Get-Date) -lt $end) { $logAll = @(ReadLog); $hit = ($logAll.Count -gt $before) -and (Rx-In ($logAll[$before..($logAll.Count - 1)] -join "`n") $rx); if (-not $hit) { Start-Sleep -Milliseconds 150 } }
             if (-not $hit) { $why = "no log line matching '$rx'" }
         }
         if (-not $why -and $cw.Elapsed.TotalSeconds -gt 1) { Fa-Note SLOW "[$($g.Name)] $($c.Name): $([math]::Round($cw.Elapsed.TotalSeconds, 1)) s more than the case allows for" }
@@ -349,7 +358,9 @@ for ($gi = 0; ; $gi++) {
         # (a case's fixed waits hide a game that stands still: the game says so itself, acfa_hooks.cpp "stall: ...")
         foreach ($m in [regex]::Matches($text, 'stall: the game read no controller for (\d+) ms')) { Fa-Note SLOW "[$($g.Name)] $($c.Name): the game stood still for $($m.Groups[1].Value) ms" }
         if ($env:FA_CASE_LOG) { New-Item -ItemType Directory -Force $env:FA_CASE_LOG | Out-Null; Add-Content "$env:FA_CASE_LOG\$($g.Name -replace '\W+', '_').txt" ("=== $($c.Name)`n$text") }   # (what the game said in each case, for writing its check)
-        foreach ($rx in @($c.NoLogRx)) { if (-not $why -and $rx -and $text -match $rx) { $why = "a log line matches '$rx'" } }
+        foreach ($rx in @($c.NoLogRx)) { if (-not $why -and $rx -and (Rx-In $text $rx)) { $why = "a log line matches '$rx'" } }
+        if (-not $why -and $c.LogCount) { $n = @(($text -split "`n") -match $c.LogCount[0]).Count; if ($n -lt $c.LogCount[1] -or $n -gt $c.LogCount[2]) { $why = "$n log lines match '$($c.LogCount[0])', expected $($c.LogCount[1]) to $($c.LogCount[2])" } }
+        if ($script:RxWhy) { $why = $script:RxWhy }
         if ($text -match 'test input: LOST') { $why = "the test's own input was lost on the way to the game$(if ($why) { " ($why)" })" }
         if (-not $why -and $text -match 'Guest crashed|access violation|assert') { $why = 'crash or assert text in the log' }
         if ($c.Shot -or $why) { Nav-Shot "fa_suite_$(if ($c.Shot) { $c.Shot } else { ($c.Name -replace '\W', '_') })" | Out-Null }

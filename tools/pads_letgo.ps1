@@ -51,7 +51,11 @@ $since = @{}; foreach ($l in $logFiles) { $since[$l] = (Get-Item $l -ErrorAction
 $start = (Get-Item $file -ErrorAction SilentlyContinue).LastWriteTimeUtc
 $holding = -not $InMatch
 Add-Content (Join-Path $PadsDir 'letgo.log') "$(Get-Date -Format HH:mm:ss.fff) pad $Pad watching (in match: [$InMatch], over: [$Pattern], logs: $($logFiles.Count))" -ErrorAction SilentlyContinue
+# It ends too when the pads it was started for are gone (their slots.txt is another one or none): a match that never began left it holding, and it
+# pressed through the menus of the next copies on a pad with the same number (2026-12-20).
+$pads = Join-Path $PadsDir 'slots.txt'; $padsAt = (Get-Item $pads -ErrorAction SilentlyContinue).LastWriteTimeUtc
 for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end; Start-Sleep -Milliseconds 200) {
+    if ((Get-Item $pads -ErrorAction SilentlyContinue).LastWriteTimeUtc -ne $padsAt) { exit }
     if (-not $InMatch -and (Get-Item $file -ErrorAction SilentlyContinue).LastWriteTimeUtc -ne $start) { exit }   # (held anew since: not ours)
     if ($Pattern -and $logFiles -and (Select-String -Path $logFiles -Pattern $Pattern -Quiet -ErrorAction SilentlyContinue)) { break }
     if ($InMatch) {
