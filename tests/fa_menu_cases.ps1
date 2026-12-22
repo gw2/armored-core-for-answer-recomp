@@ -901,6 +901,8 @@ $focusLine = 'state: dialog [0-9A-F]+ focus [0-9A-F]+'
         @{ Name = 'LEADERBOARDS asks which of the two rankings'; Steps = 'wait 1500; step down=1B6D; step down=1B71; step down=1B6F; pad:space,wait:2'; LogRx = "overlay: LEADERBOARDS, row 0, button -?\d+, of 2: '1 VS 1'"; NoLogRx = $stoodStill }
         @{ Name = 'down goes to MORE THAN 2 PILOTS, up back to 1 VS 1'; Steps = 'padovl:s,row 1 ; padovl:w,row 0 '; LogRx = "overlay: LEADERBOARDS, row 1, button -?\d+, of 2: 'MORE THAN 2 PILOTS'" }
         @{ Name = '1 VS 1 opens the server''s ranking, and the game does not stand still'; Steps = 'pad:space,wait:5'; LogRx = $boardCame; NoLogRx = $stoodStill }
+        @{ Name = 'A on the first pilot opens the pilot''s page, X its statistics: shots, parts, schematics; X again the matches, B closes it'; Steps = 'wait 1000; pad:space,wait:4; padovl:l,statistics; padovl:l,pilot page; pad:backspace,wait:1.5'
+           LogRx = @("overlay: pilot page, row \d+, button -?\d+, '[^']+'", "overlay: pilot statistics, .*, '[^']+', shots [1-9]\d*, average AP \d+, parts '[^']+' x[1-9].*, schematics '[^']+' x[1-9]", 'overlay: closed') }
         @{ Name = 'B, and OK, leave it for the ONLINE menu, and the game does not stand still'; Steps = 'step b=0001; step a=1B6F'; Focus = '1B6F'; NoLogRx = $stoodStill }
         @{ Name = 'opened a second time it does not stand still either'; Steps = 'wait 1500; pad:space,wait:2; pad:space,wait:5'; LogRx = $boardCame; NoLogRx = $stoodStill }
     )
