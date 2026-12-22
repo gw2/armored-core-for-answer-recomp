@@ -8,7 +8,7 @@
 #     -SelfTest   the suite's own tests, no game (tests\fa_suite_selftest.ps1)
 #     -OwnPad     a copy hears its own virtual pad and no other (tools\fa_own_pad_test.ps1)
 #     -Menus      the menu suite with the pad (tools\fa_menu_suite.ps1); its groups are shared by as many copies as there are free spots
-#     -Online     two copies through ONLINE and the matchmaking server (tools\fa_mp2.ps1 -Online -Join -Ready)
+#     -Online     two copies through ONLINE and the matchmaking server (tools\fa_mp2.ps1 -Online -Join -Ready; once by CUSTOM MATCH and once by QUICK MATCH)
 #     -Lan        two copies through SYSTEM LINK on the test LAN adapter (tools\fa_mp2.ps1 -Lan -Join -Ready -Fight)
 #     -SameSave   two identical pilots, over SYSTEM LINK and over ONLINE (tools\fa_same_save_test.ps1)
 #     -Security   the sealed ONLINE match against others, in the real game through the server (tests\fa_security_test.ps1):
@@ -116,6 +116,7 @@ $tests = @(
     @{ Name = 'regulation'; Row = 'Core'; On = $Regulation; File = 'tests\fa_regulation_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_regulation_test.ps1' }
        Skip = { if (-not (Test-Path "$(Split-Path (Split-Path $root -Parent) -Parent)\downloads\fa_reg\REGULAT0000")) { 'no regulation save off a console (downloads\fa_reg\REGULAT0000)' } } }
     @{ Name = 'online'; Row = 'Multiplayer'; On = $Online; File = 'tools\fa_mp2.ps1'; Args = @('-Online', '-Server', $ServerName, '-Type', '-Join', '-Ready', '-Fight', '-Result'); Pass = $bothInLobby; Game = $true; Copies = 2; Rule = 'state'; Total = { 1 } }
+    @{ Name = 'quick'; Row = 'Multiplayer'; On = $Online; File = 'tools\fa_mp2.ps1'; Args = @('-Online', '-Quick', '-Server', $ServerName, '-Join', '-Ready', '-Fight', '-Result'); Pass = $bothInLobby; Game = $true; Copies = 2; Rule = 'state'; Total = { 1 } }
     @{ Name = 'online-3'; Row = 'Multiplayer'; On = $MorePlayers; File = 'tests\fa_more_players_test.ps1'; Args = @('-Players', '3', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Total = { Count-Of 'tests\fa_more_players_test.ps1' } }
     @{ Name = 'online-4'; Row = 'Multiplayer'; On = $MorePlayers; File = 'tests\fa_more_players_test.ps1'; Args = @('-Players', '4', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Total = { Count-Of 'tests\fa_more_players_test.ps1' } }
     @{ Name = 'ranked'; Row = 'Multiplayer'; On = $Ranked; File = 'tests\fa_ranked_test.ps1'; Args = @('-Kind', 'duel', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_ranked_test.ps1' @('-Kind', 'duel') } }
