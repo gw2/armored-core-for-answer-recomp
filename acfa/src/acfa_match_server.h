@@ -76,6 +76,9 @@ void AcfaServerLeaveRoom();
 struct AcfaMatchResult {
   std::string outcome;  // "win", "loss", "draw"
   uint32_t kills = 0, deaths = 0, seconds = 0, ap = 0, players = 2;
+  uint32_t shots = 0;                // for the statistics: rounds fired, and what was flown
+  std::vector<std::string> parts;
+  std::string schematic;
 };
 // Sends this copy's result, if its room is one the server knows.
 void AcfaServerReport(const AcfaMatchResult& result);

@@ -496,11 +496,22 @@ void AcfaServerReport(const AcfaMatchResult& result) {
     REXLOG_INFO("[acfa] server: {}: not a listed room, nothing reported", result.outcome);
     return;
   }
-  std::thread([room, result] {
+  // (names: letters the server takes, and nothing that would end the text)
+  auto quoted = [](const std::string& s) {
+    std::string out = "\"";
+    for (char c : s.substr(0, 32)) out.push_back(c >= 32 && c < 127 && c != '"' && c != '\\' ? c : '?');
+    return out + "\"";
+  };
+  std::string flown = ", \"shots\": " + std::to_string(std::min<uint32_t>(result.shots, 100000));
+  if (!result.schematic.empty()) flown += ", \"schematic\": " + quoted(result.schematic);
+  flown += ", \"parts\": [";
+  for (size_t i = 0; i < result.parts.size() && i < 40; ++i) flown += (i ? ", " : "") + quoted(result.parts[i]);
+  flown += "]";
+  std::thread([room, result, flown] {
     const Reply r = Http("POST", room.server, "/v1/matches/" + room.id + "/result", room.key,
                          "{\"outcome\": \"" + result.outcome + "\", \"kills\": " + std::to_string(result.kills) +
                              ", \"deaths\": " + std::to_string(result.deaths) + ", \"seconds\": " + std::to_string(result.seconds) +
-                             ", \"ap\": " + std::to_string(result.ap) + ", \"players\": " + std::to_string(result.players) + "}");
+                             ", \"ap\": " + std::to_string(result.ap) + ", \"players\": " + std::to_string(result.players) + flown + "}");
     REXLOG_INFO("[acfa] server: {} reported for room {}: {} {}", result.outcome, room.id, r.status, r.body);
   }).detach();
 }

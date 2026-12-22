@@ -29,6 +29,7 @@
 
 #include <atomic>
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -575,6 +576,17 @@ void ShowBoard(int select, bool multi) {
     if (!up) REXLOG_INFO("[acfa] online: the leaderboards are busy");
   }).detach();
 }
+
+// The rounds this copy's pilot has fired in the match (see sub_824771F8).
+struct ShotsFired {
+  struct Weapon {
+    bool known = false;
+    int32_t left = 0, most = 0;
+  };
+  std::array<Weapon, 32> weapons{};
+  uint32_t on_show = 0, own = 0, fired = 0;
+};
+ShotsFired g_shots;
 
 // LEADERBOARDS: which of the two. (scene: of the button)
 void OpenBoard(PPCContext& ctx, uint8_t* base) { __imp__sub_823A8748(ctx, base); }
@@ -1134,6 +1146,15 @@ REX_HOOK_RAW(sub_829BB9E8) {
 REX_EXTERN(__imp__sub_826CADD0);
 REX_HOOK_RAW(sub_826CADD0) {
   const uint32_t judge = ctx.r3.u32;
+  {
+    // (+4: the match's time. It runs back when another match begins)
+    static float s_time = 0.0f;
+    const uint32_t w = Load32(base, judge + 4);
+    float now;
+    std::memcpy(&now, &w, 4);
+    if (now < s_time) g_shots = {};
+    s_time = now;
+  }
   __imp__sub_826CADD0(ctx, base);
   if (!REXCVAR_GET(acfa_log_state)) return;
   const AcfaKeepRegisters keep(ctx);
@@ -1187,13 +1208,72 @@ REX_HOOK_RAW(sub_826CADD0) {
   REXLOG_INFO("[acfa] state: match AP{}", line);
 }
 
+// SHOTS: the game's display is given each weapon of the AC on show every frame (sub_822752F0: the AC; sub_824771F8: a weapon, its place at
+// +0x69, its rounds left at +0x14 and the most it holds at +0x1C). A round less is a round fired. After its own AC is down the display can
+// show another pilot's, which does not count; nor does a weapon that takes the place of one thrown away.
+REX_EXTERN(__imp__sub_822752F0);
+REX_HOOK_RAW(sub_822752F0) {
+  g_shots.on_show = ctx.r3.u32;
+  __imp__sub_822752F0(ctx, base);
+}
+REX_EXTERN(__imp__sub_824771F8);
+REX_HOOK_RAW(sub_824771F8) {
+  const uint32_t weapon = ctx.r4.u32;
+  if (!g_shots.own) g_shots.own = g_shots.on_show;
+  if (g_shots.own == g_shots.on_show) {
+    ShotsFired::Weapon& w = g_shots.weapons[base[weapon + 0x69] & 31];
+    const int32_t left = int32_t(Load32(base, weapon + 0x14)), most = int32_t(Load32(base, weapon + 0x1C));
+    if (w.known && w.most == most && left < w.left) g_shots.fired += uint32_t(w.left - left);
+    w = {true, left, most};
+  }
+  __imp__sub_824771F8(ctx, base);
+}
+
+// PARTS and SCHEMATIC: the match has a record for each pilot (sub_826C8078 reads it): the AC's name at +0x40 and the AC at +0xA0, from which
+// the game puts one together. Each kind of part then has its place in it (sub_82486258), with the part's name at +0x10.
+REX_EXTERN(sub_82486BB0);
+REX_EXTERN(sub_82489288);
+REX_EXTERN(sub_82486258);
+void WhatWasFlown(PPCContext& ctx, uint8_t* base, uint32_t match, uint32_t pilot, AcfaMatchResult* out) {
+  constexpr uint32_t kPilots = 0x24C, kPilotSize = 0x1EC8, kAcName = 0x40, kNoAc = 0x80, kAc = 0xA0;
+  constexpr uint32_t kKinds = 0x82CD2210, kKindCount = 0x27, kParts = 0x28;
+  const uint32_t record = match + kPilots + pilot * kPilotSize;
+  if (base[record + kNoAc]) return;
+  for (uint32_t i = 0; i < 23; ++i) {
+    const uint16_t c = Load16(base, record + kAcName + 2 * i);
+    if (!c) break;
+    out->schematic.push_back(c >= 32 && c < 127 ? char(c) : '?');
+  }
+  static uint32_t ac = 0;
+  if (!ac) ac = REX_KERNEL_MEMORY()->SystemHeapAlloc(0x800);
+  const AcfaKeepRegisters keep(ctx);
+  ctx.r3.u64 = ac;
+  sub_82486BB0(ctx, base);
+  ctx = keep.saved;
+  ctx.r3.u64 = ac;
+  ctx.r4.u64 = record + kAc;
+  sub_82489288(ctx, base);
+  for (uint32_t i = 0; i < kKindCount; ++i) {
+    ctx = keep.saved;
+    ctx.r3.u64 = ac + kParts;
+    ctx.r4.u64 = base[kKinds + i];
+    sub_82486258(ctx, base);
+    const uint32_t part = Load32(base, ctx.r3.u32 + 4);
+    if (!part) continue;
+    std::string name;
+    for (uint32_t n = 0; n < 32 && base[part + 0x10 + n]; ++n) name.push_back(char(base[part + 0x10 + n]));
+    // (one of a kind on both sides is one part used, in this match)
+    if (!name.empty() && std::find(out->parts.begin(), out->parts.end(), name) == out->parts.end()) out->parts.push_back(std::move(name));
+  }
+}
+
 // What the MATCH RESULTS screen (scene +0x409E4) shows: the number of pilots, the match's time, and a record for each.
 REX_HOOK_RAW(sub_823A7268) {
   constexpr uint32_t kResultsScene = 0x409E4, kPilots = 0x720, kSeconds = 0x724, kRecords = 0x780, kRecordSize = 0x1D8;
   constexpr uint32_t kOutcome = 0x04, kAp = 0x68, kDeaths = 0x178, kKills = 0x17C;
   constexpr uint32_t kMembers = 0x58 + 0x424;                          // in the scene: its session object's members
   constexpr uint32_t kMemberFlags = 0x36, kMemberIsLocal = 0x2000;
-  const uint32_t scene = ctx.r3.u32;
+  const uint32_t scene = ctx.r3.u32, match = ctx.r5.u32;
   __imp__sub_823A7268(ctx, base);
   const bool online = g_online.load();
   if (!online && !REXCVAR_GET(acfa_log_state)) {
@@ -1223,6 +1303,12 @@ REX_HOOK_RAW(sub_823A7268) {
     mine.ap = Load32(base, record + kAp);
     mine.seconds = Load32(base, results + kSeconds);
     mine.players = pilots;
+    mine.shots = g_shots.fired;
+    ctx = keep.saved;
+    WhatWasFlown(ctx, base, match, i, &mine);
+    std::string parts;
+    for (const std::string& p : mine.parts) parts += (parts.empty() ? "" : ", ") + p;
+    REXLOG_INFO("[acfa] match over: flown '{}', {} shots, {} parts: {}", mine.schematic, mine.shots, mine.parts.size(), parts);
     if (!online) {  // (acfa_log_state: the multiplayer tests read the result of a SYSTEM LINK match too)
       REXLOG_INFO("[acfa] match over (SYSTEM LINK or split screen: nothing reported): pilot {} of {}: {}, AP {}, kills {}, deaths {}, {} s", i + 1,
                   pilots, mine.outcome, mine.ap, mine.kills, mine.deaths, mine.seconds);
