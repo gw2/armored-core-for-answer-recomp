@@ -325,12 +325,13 @@ Check 'a test copy''s window is placed only when it is started: by Fa-LaunchTest
 $sb = @(Select-String "$root\tools\run_tests_status.ps1" -Pattern 'SetBounds|SetWindowPos|\.Location\s*=' | Where-Object { $_.Line -notmatch '^\s*#|Add_Shown|Add-Type' })   # (the Shown z-order step moves nothing)
 Check 'the status window is placed once, before it is shown, and never moved (no placing in its timer)' ($sb.Count -eq 2 -and -not ((Get-Content "$root\tools\run_tests_status.ps1" -Raw) -match '(?s)Add_Tick\(\{[^}]*SetBounds')) (($sb | ForEach-Object { "$($_.LineNumber): $($_.Line.Trim())" }) -join ' | ')
 
-$fg = [Drv]::GetForegroundWindow()
+# (every window in front from before it opens until a second after: it must never be this one. Another test's game may come to the front meanwhile)
+$fronts = @()
 $sw = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\tools\run_tests_status.ps1`"", '-StatusFile', "`"$root\work\run_tests_selftest\status.txt`""
-$h = [IntPtr]::Zero; for ($i = 0; $i -lt 40 -and $h -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 250; $h = (Get-Process -Id $sw.Id).MainWindowHandle }
-Start-Sleep -Milliseconds 500
+$h = [IntPtr]::Zero; for ($i = 0; $i -lt 200 -and $h -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 50; $fronts += [Drv]::GetForegroundWindow(); $h = (Get-Process -Id $sw.Id).MainWindowHandle }
+for ($i = 0; $i -lt 20; $i++) { Start-Sleep -Milliseconds 50; $fronts += [Drv]::GetForegroundWindow() }
 Check 'the status window opens' ($h -ne [IntPtr]::Zero)
-Check 'the status window does not take the focus' ([Drv]::GetForegroundWindow() -ne $h -and [Drv]::GetForegroundWindow() -eq $fg)
+Check 'the status window does not take the focus' ($h -ne [IntPtr]::Zero -and $fronts -notcontains $h)
 Check 'the status window can be clicked to the front (no WS_EX_NOACTIVATE)' (-not ((Get-Content "$root\tools\run_tests_status.ps1" -Raw) -match '0x08000000'))
 Add-Type -AssemblyName System.Windows.Forms
 $scr = [Windows.Forms.Screen]::FromHandle($h)
