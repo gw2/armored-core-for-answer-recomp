@@ -898,9 +898,11 @@ $focusLine = 'state: dialog [0-9A-F]+ focus [0-9A-F]+'
     Enter = 'goto SYSTEM'
     Cases = @(
         @{ Name = 'to the ONLINE menu'; Steps = 'focus 232E; step a=0002; step left=0001; pad:space,wait:9; pad:enter,wait:3; step down=01F5; step down=01F6; step a=0006; step right=0007; step a=1B58; step a=1B6C'; LogRx = 'online: on'; Focus = '1B6C' }
-        @{ Name = 'LEADERBOARDS opens the server''s ranking, and the game does not stand still'; Steps = 'wait 1500; step down=1B6D; step down=1B71; step down=1B6F; pad:space,wait:5'; LogRx = $boardCame; NoLogRx = $stoodStill }
+        @{ Name = 'LEADERBOARDS asks which of the two rankings'; Steps = 'wait 1500; step down=1B6D; step down=1B71; step down=1B6F; pad:space,wait:2'; LogRx = "overlay: LEADERBOARDS, row 0, button -?\d+, of 2: '1 VS 1'"; NoLogRx = $stoodStill }
+        @{ Name = 'down goes to MORE THAN 2 PILOTS, up back to 1 VS 1'; Steps = 'padovl:s,row 1 ; padovl:w,row 0 '; LogRx = "overlay: LEADERBOARDS, row 1, button -?\d+, of 2: 'MORE THAN 2 PILOTS'" }
+        @{ Name = '1 VS 1 opens the server''s ranking, and the game does not stand still'; Steps = 'pad:space,wait:5'; LogRx = $boardCame; NoLogRx = $stoodStill }
         @{ Name = 'B, and OK, leave it for the ONLINE menu, and the game does not stand still'; Steps = 'step b=0001; step a=1B6F'; Focus = '1B6F'; NoLogRx = $stoodStill }
-        @{ Name = 'opened a second time it does not stand still either'; Steps = 'wait 1500; pad:space,wait:5'; LogRx = $boardCame; NoLogRx = $stoodStill }
+        @{ Name = 'opened a second time it does not stand still either'; Steps = 'wait 1500; pad:space,wait:2; pad:space,wait:5'; LogRx = $boardCame; NoLogRx = $stoodStill }
     )
     Leave = 'restart'; LeaveFocus = '02BC'
 }
@@ -938,7 +940,12 @@ $focusLine = 'state: dialog [0-9A-F]+ focus [0-9A-F]+'
         @{ Name = 'keyboard: B closes it and leaves the form as it was'; Steps = 'pad:backspace,wait:1.8'; LogRx = 'overlay: connect form, row 0 col 0' }
         # (the form starts with the server it was last given: it is emptied first, on the keys, as a player would)
         @{ Name = 'connect form: CONNECT with no server does not leave the form'; Steps = ('padovl:w,row 0 ; pad:space,wait:1.5; padkey:DELETE; pad:' + ((1..24 | ForEach-Object { 'space,wait:0.2' }) -join ',') + '; padkey:OK; pad:space,wait:1.5; padovl:s,row 1 ; padovl:a,col 0; pad:space,wait:2.5'); LogRx = "overlay: connect form, row 1 col 0, server '', port \d+, error '.+'" }
-        @{ Name = 'connect form: CANCEL closes it'; Steps = 'padovl:d,col 1; pad:space,wait:1.8'; LogRx = 'overlay: closed \(cancelled\)' }
+        @{ Name = 'connect form: SERVER LIST shows the servers, each with its ping'; Steps = 'padovl:d,col 2; pad:space,wait:6'; LogRx = "overlay: SERVER LIST, row 0, button -?\d+, of [1-9]\d*: '[^']+' '[^']+' '\d+ ms'" }
+        @{ Name = 'a server chosen there is on the form'; Steps = 'pad:space,wait:3'; LogRx = "overlay: connect form, row \d col \d, server '[^']+'" }
+        @{ Name = 'connect form: CANCEL closes it'; Steps = 'padovl:s,row 1 ; padovl:d,col 1; pad:space,wait:1.8'; LogRx = 'overlay: closed \(cancelled\)' }
+        @{ Name = 'RANKED MATCH brings up its form, on 1 VS 1'; Steps = 'step b=1B6D; step up=1B6C; pad:space,wait:3.5'; LogRx = "overlay: ranked form, row \d col \d, server '[^']*', port \d+, error '[^']*', match '1 VS 1'" }
+        @{ Name = 'ranked form: MATCH goes right to 4 PILOTS and 8 PILOTS, and left again'; Steps = "padovl:w,row 0 ; padovl:s,row 1 ; padovl:d,match '4 PILOTS'; padovl:d,match '8 PILOTS'; padovl:a,match '4 PILOTS'; padovl:a,match '1 VS 1'"; LogRx = "match '8 PILOTS'" }
+        @{ Name = 'ranked form: B closes it, and nothing is searched for'; Steps = 'pad:backspace,wait:1.8'; LogRx = 'overlay: closed \(cancelled\)'; NoLogRx = 'waiting for a ranked match' }
     )
     Leave = 'restart'; LeaveFocus = '02BC'
 }

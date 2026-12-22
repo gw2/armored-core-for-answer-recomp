@@ -19,6 +19,8 @@
 #     -Startup    a first start with a bad network: it is not held up, and each download is given up after 5 s (tests\fa_startup_test.ps1)
 #     -Regulation  regulations 1.30 and 1.40 from a console's regulation save: installed, chosen, kept, used (tests\fa_regulation_test.ps1)
 #     -MorePlayers  three copies, and four, ONLINE through the server in a room of that many PLAYERS (tests\fa_more_players_test.ps1): all four window spots
+#     -Ranked     RANKED MATCH through the server, 1 VS 1 and 4 PILOTS, to its leaderboard and the pilots' statistics; and a PRIVATE room with its
+#                 password (tests\fa_ranked_test.ps1)
 #     -Fuzz       damaged online data, from the inside: two copies of the test's own build (tools\fuzz_build.ps1, never the one for
 #                 playing) through ONLINE and the matchmaking server, B damaging what it receives, 3 matches (tests\fa_fuzz_test.ps1)
 #     -Tunnel     ONLINE's protocol (tools\test_tunnel.bat)
@@ -44,7 +46,7 @@
 #
 # Every game copy these tests start listens to a virtual pad of its own (tools\pads.ps1), plays from copies of the
 # saves, writes its own log and is muted. The online tests go through the matchmaking server only.
-param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Startup, [switch]$Regulation, [switch]$MorePlayers, [switch]$Fuzz, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
+param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Startup, [switch]$Regulation, [switch]$MorePlayers, [switch]$Ranked, [switch]$Fuzz, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
       [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [string]$MenuOnly = '', [switch]$MenuRead, [switch]$Full, [switch]$Short, [switch]$Mouse, [switch]$Keyboard,
       [ValidateRange(1, 4)][int]$Copies = 4, [string]$ServerName = 'acmp.duckdns.org', [switch]$List, [switch]$ShowTotals, [switch]$NoWindow, [switch]$Demo, [int]$DemoSeconds = 20)
 $root = Split-Path $PSScriptRoot -Parent
@@ -116,6 +118,9 @@ $tests = @(
     @{ Name = 'online'; Row = 'Multiplayer'; On = $Online; File = 'tools\fa_mp2.ps1'; Args = @('-Online', '-Server', $ServerName, '-Type', '-Join', '-Ready', '-Fight', '-Result'); Pass = $bothInLobby; Game = $true; Copies = 2; Rule = 'state'; Total = { 1 } }
     @{ Name = 'online-3'; Row = 'Multiplayer'; On = $MorePlayers; File = 'tests\fa_more_players_test.ps1'; Args = @('-Players', '3', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Total = { Count-Of 'tests\fa_more_players_test.ps1' } }
     @{ Name = 'online-4'; Row = 'Multiplayer'; On = $MorePlayers; File = 'tests\fa_more_players_test.ps1'; Args = @('-Players', '4', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Total = { Count-Of 'tests\fa_more_players_test.ps1' } }
+    @{ Name = 'ranked'; Row = 'Multiplayer'; On = $Ranked; File = 'tests\fa_ranked_test.ps1'; Args = @('-Kind', 'duel', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_ranked_test.ps1' @('-Kind', 'duel') } }
+    @{ Name = 'ranked-4'; Row = 'Multiplayer'; On = $Ranked; File = 'tests\fa_ranked_test.ps1'; Args = @('-Kind', 'four', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Total = { Count-Of 'tests\fa_ranked_test.ps1' @('-Kind', 'four') } }
+    @{ Name = 'private-room'; Row = 'Multiplayer'; On = $Ranked; File = 'tests\fa_ranked_test.ps1'; Args = @('-Kind', 'private', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_ranked_test.ps1' @('-Kind', 'private') } }
     @{ Name = 'lan'; Row = 'Multiplayer'; On = $Lan; File = 'tools\fa_mp2.ps1'; Args = @('-Lan', '-Join', '-Ready', '-Fight', '-Result'); Pass = $bothInLobby; Game = $true; Copies = 2; Rule = 'state'; Total = { 1 }
        Skip = { if (-not (Get-NetIPAddress -IPAddress 10.250.0.4 -ErrorAction SilentlyContinue)) { 'the test LAN adapter has no 10.250.0.3/.4 (For Answer''s addresses on the AC Test LAN adapter)' } } }
     @{ Name = 'samesave-lan'; Row = 'Multiplayer'; On = $SameSave; File = 'tools\fa_same_save_test.ps1'; Args = @('-Lan'); Pass = $passLines; Game = $true; Copies = 2; Rule = 'state'; Total = { 1 }
@@ -134,7 +139,7 @@ $tests = @(
     @{ Name = 'server-relay'; Row = 'Server'; On = $Server; File = '..\ac4_gh\server\test_relay.py'; Args = @(); Key = 'server'; Pass = $byExit; Skip = $noAc4; Rule = 'unittest'; Total = { Count-Of '..\ac4_gh\server\test_relay.py' } }
     @{ Name = 'server-https'; Row = 'Server'; On = $Server; File = '..\ac4_gh\server\test_https_keeper.py'; Args = @(); Key = 'server'; Pass = $byExit; Skip = $noAc4; Rule = 'unittest'; Total = { Count-Of '..\ac4_gh\server\test_https_keeper.py' } }
 )
-$picked = $SelfTest -or $OwnPad -or $TestInput -or $Menus -or $SkipIntro -or $Startup -or $Regulation -or $MorePlayers -or $Fuzz -or $Online -or $Lan -or $SameSave -or $Security -or $Tunnel -or $Https -or $Server
+$picked = $SelfTest -or $OwnPad -or $TestInput -or $Menus -or $SkipIntro -or $Startup -or $Regulation -or $MorePlayers -or $Ranked -or $Fuzz -or $Online -or $Lan -or $SameSave -or $Security -or $Tunnel -or $Https -or $Server
 $run = @($tests | Where-Object { ($All -or -not $picked -or $_.On) -and (-not $Only -or $_.Name -match $Only) })
 # --- the menu suite: Short or Full (tools\menu_scope.ps1) ---
 # The menu code and the menu test files: a branch that changes any of them (vs main) plays the Full suite.

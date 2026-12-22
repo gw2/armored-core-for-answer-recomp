@@ -166,14 +166,27 @@ There is no Xbox Live. MULTIPLAYER's ONLINE plays over the internet without it.
     other searches. In the story, PARTNERSHIP beside the mission list does the
     same for the mission you pick, and its rewards and progress count; the
     partner joins through ONLINE.
-  - A room made with STATUS: PRIVATE is not on the server's list. Friends join
-    it by your address.
+  - A room made with STATUS: PRIVATE is on the server's list like any other,
+    marked PRIVATE. The server makes a password for it, which you are shown when
+    the room is up (INVITE in the lobby shows it again): give it to the friends
+    you want. They choose the room and type it. Each room gets a new one.
+  - *RANKED MATCH:* choose 1 VS 1, 4 PILOTS or 8 PILOTS, and the server looks for
+    opponents of about your rating. Everybody is then taken into the lobby. Only
+    these matches count for LEADERBOARDS; for the next one, leave the lobby and
+    choose RANKED MATCH again.
+  - *SERVER LIST*, on the forms that ask for a server: the servers players run,
+    the nearest first, with their ping. The one you choose is yours until you
+    choose another. `acfa_online_directory` in `acfa.toml` is the server the list
+    comes from; empty, there is no list.
   - In the lobby, MEMBERS has TRADE (schematics and images), KICK OUT, and
     MEMBER STATS, where a click on a pilot shows their record on the server.
     INVITE tells you what your friends need to find the room.
   - If the host leaves, the next player gets the room, but nobody new can join
     it: make a new room for that.
-  - LEADERBOARD is the server's ranking; RANKED MATCH is not available.
+  - LEADERBOARDS asks which of the server's two rankings you want: 1 VS 1, or
+    matches with more than two pilots. A pilot's page has a second half,
+    statistics: shots fired, the parts and schematics used most, and the average
+    AP left on a win.
 - **SPLIT-SCREEN** works with two pads.
 - **SYSTEM LINK** works between two copies of the game: one chooses CREATE
   MATCH, the other ENTER MATCH. It has been tested with two copies on one PC

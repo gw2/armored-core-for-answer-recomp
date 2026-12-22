@@ -20,7 +20,7 @@ function Swap-Keys([string]$from, [string]$to) {
     }
 }
 if ($Server) { Swap-Keys 'same' 'named' }
-# (the two pilots' record on the server, both "Heero": one win and one loss more after the match)
+# (the two pilots' record on the server, both "Heero": PLAYER MATCH is unranked: the same after the match, which the server counts for the statistics only)
 function Heero-Record { $h = @(Invoke-RestMethod -Uri "https://$Server/v1/leaderboard?limit=50&game=acfa" -TimeoutSec 15 | ForEach-Object { $_ } | Where-Object { $_.name -eq 'Heero' }); @{ Wins = [int]($h | Measure-Object wins -Sum).Sum; Losses = [int]($h | Measure-Object losses -Sum).Sum; Rows = $h } }
 $was = if ($Server) { try { Heero-Record } catch { $null } }
 $out = & powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\fa_mp2.ps1" @mp 2>&1
@@ -43,10 +43,11 @@ if ($Server) {
     try {
         # (the server counts a match once both copies have reported it: up to 30 s)
         $end = (Get-Date).AddSeconds(30)
-        do { $now = Heero-Record; $counted = $was -and $now.Wins -eq $was.Wins + 1 -and $now.Losses -eq $was.Losses + 1; if (-not $counted) { Start-Sleep -Seconds 2 } } while (-not $counted -and (Get-Date) -lt $end)
+        do { $now = Heero-Record; $told = @($logs | ForEach-Object { "$(Select-String -LiteralPath $_ -Pattern 'server: \w+ reported for room .*' -ErrorAction SilentlyContinue | Select-Object -Last 1 | ForEach-Object { $_.Matches[0].Value })" }); $counted = @($told -match '"counted"').Count -eq 1; if (-not $counted) { Start-Sleep -Seconds 2 } } while (-not $counted -and (Get-Date) -lt $end)
         $now.Rows | ForEach-Object { "  leaderboard: rank $($_.rank) $($_.name) rating $($_.rating) wins $($_.wins) losses $($_.losses)" }
         if (-not $was) { $fail += 'the leaderboard could not be read before the match' }
-        elseif (-not $fail -and -not $counted) { $fail += "the server did not count the match: wins $($was.Wins) -> $($now.Wins), losses $($was.Losses) -> $($now.Losses), one more of each expected" }
+        elseif (-not $fail -and -not $counted) { $fail += "the server did not count the match: $($told -join ' | ')" }
+        elseif ($now.Wins -ne $was.Wins -or $now.Losses -ne $was.Losses) { $fail += "the leaderboard counted an unranked match: wins $($was.Wins) -> $($now.Wins), losses $($was.Losses) -> $($now.Losses)" }
     } catch { $fail += "the leaderboard could not be read: $_" }
 }
 Stop-Process -Id $ids -Force -ErrorAction SilentlyContinue

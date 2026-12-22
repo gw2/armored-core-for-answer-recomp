@@ -1147,12 +1147,16 @@ REX_EXTERN(__imp__sub_826CADD0);
 REX_HOOK_RAW(sub_826CADD0) {
   const uint32_t judge = ctx.r3.u32;
   {
-    // (+4: the match's time. It runs back when another match begins)
+    // (+4: the match's time, from 0. On a copy that joined, the host sets it, and it steps back a little now and then: only a time near 0
+    // is another match)
     static float s_time = 0.0f;
     const uint32_t w = Load32(base, judge + 4);
     float now;
     std::memcpy(&now, &w, 4);
-    if (now < s_time) g_shots = {};
+    if (now < 1.0f && s_time >= 1.0f) {
+      g_shots = {};
+      if (REXCVAR_GET(acfa_log_state)) REXLOG_INFO("[acfa] state: a match begins, the shots are counted from 0");
+    }
     s_time = now;
   }
   __imp__sub_826CADD0(ctx, base);
@@ -1223,7 +1227,12 @@ REX_HOOK_RAW(sub_824771F8) {
   if (g_shots.own == g_shots.on_show) {
     ShotsFired::Weapon& w = g_shots.weapons[base[weapon + 0x69] & 31];
     const int32_t left = int32_t(Load32(base, weapon + 0x14)), most = int32_t(Load32(base, weapon + 0x1C));
-    if (w.known && w.most == most && left < w.left) g_shots.fired += uint32_t(w.left - left);
+    if (w.known && w.most == most && left < w.left) {
+      g_shots.fired += uint32_t(w.left - left);
+      if (REXCVAR_GET(acfa_log_state))
+        REXLOG_INFO("[acfa] state: shot {} (weapon {}: {} left, before {}; of {}, {} and {})", g_shots.fired, base[weapon + 0x69], left, w.left, most,
+                    Load32(base, weapon + 0x18), Load32(base, weapon + 0x20));
+    }
     w = {true, left, most};
   }
   __imp__sub_824771F8(ctx, base);
