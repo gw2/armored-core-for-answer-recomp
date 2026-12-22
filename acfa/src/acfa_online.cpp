@@ -271,6 +271,34 @@ void SetTargets(std::vector<Target> targets, const std::string& server) {
 
 void Ask(bool host, const Step& step, const std::string& error);
 
+// SERVER LIST on a form: the servers with their ping. The chosen one is in the form, which comes up `again`, as it does with BACK.
+void ChooseServer(std::function<void()> again) {
+  std::thread([again] {
+    std::vector<AcfaServerEntry> servers;
+    const std::string error = AcfaServerServers(&servers);
+    if (!error.empty()) REXLOG_INFO("[acfa] online: server list: {}", error);
+    AcfaListScreen screen;
+    screen.title = "SERVER LIST";
+    screen.about = "nearest first";
+    screen.nothing = error.empty() ? "No servers are listed. REFRESH to look again." : error + ".";
+    for (const AcfaServerEntry& s : servers)
+      screen.rows.push_back({s.name, s.address.substr(0, s.address.find('#')), s.ping < 0 ? "no answer" : std::to_string(s.ping) + " ms"});
+    const bool up = AcfaListRequest(std::move(screen), [servers, again](int pick) {
+      if (pick == -2) {
+        ChooseServer(again);
+        return;
+      }
+      if (pick >= 0 && pick < int(servers.size())) {
+        AcfaConnectResult keep = LoadSettings();
+        keep.server = servers[size_t(pick)].address;
+        SaveSettings(keep);
+      }
+      again();
+    });
+    if (!up) REXLOG_INFO("[acfa] online: the server list is busy");
+  }).detach();
+}
+
 // The form was answered for a search: it goes to every room the server lists. Asking the server waits for the network, so it is done aside.
 void Search(const AcfaConnectResult& form, const Step& step, bool asked = false) {
   AcfaConnectResult keep = LoadSettings();  // (a search sets the server; the host's port stays)
@@ -357,6 +385,13 @@ void Ask(bool host, const Step& step, const std::string& error) {
   }
   const bool up = AcfaConnectRequest(host, form, error, [host, step](bool accepted, const AcfaConnectResult& answer) {
     if (!accepted) return;
+    if (answer.list) {
+      AcfaConnectResult keep = LoadSettings();
+      if (host) keep.port = answer.port;
+      SaveSettings(keep);
+      ChooseServer([host, step] { Ask(host, step, ""); });
+      return;
+    }
     if (host) Host(answer, step); else Search(answer, step);
   });
   if (!up) REXLOG_INFO("[acfa] online: the connect form is busy");
@@ -489,6 +524,10 @@ void AskRanked(uint32_t scene, const std::string& error) {
   const bool up = AcfaConnectRequest(false, form, error, [scene](bool accepted, const AcfaConnectResult& answer) {
     if (!accepted) return;
     s_pilots = answer.pilots;
+    if (answer.list) {
+      ChooseServer([scene] { AskRanked(scene, ""); });
+      return;
+    }
     AcfaConnectResult keep = LoadSettings();
     keep.server = answer.server;
     SaveSettings(keep);
@@ -510,31 +549,53 @@ void NeedsXboxLive(PPCContext& ctx, uint8_t* base, GameFunction game) {
 
 // --- LEADERBOARDS ------------------------------------------------------------------------------------------------------
 
-void ShowBoard(int select);
+void ShowBoard(int select, bool multi);
 
-void ShowPilot(const AcfaBoardRow& pilot, int row) {
-  std::thread([pilot, row] {
+void ShowPilot(const AcfaBoardRow& pilot, int row, bool multi) {
+  std::thread([pilot, row, multi] {
     AcfaPilotStats stats;
     stats.total = pilot;
     const std::string error = AcfaServerPilot(LoadSettings().server, pilot.name, &stats);
-    if (!AcfaPilotRequest(std::move(stats), error, [row](int) { ShowBoard(row); })) REXLOG_INFO("[acfa] online: the pilot page is busy");
+    if (!AcfaPilotRequest(std::move(stats), error, [row, multi](int) { ShowBoard(row, multi); })) REXLOG_INFO("[acfa] online: the pilot page is busy");
   }).detach();
 }
 
-void ShowBoard(int select) {
-  std::thread([select] {
+void ShowBoard(int select, bool multi) {
+  std::thread([select, multi] {
     const std::string server = LoadSettings().server;
     std::vector<AcfaBoardRow> rows;
     std::string note;
     if (server.empty()) note = "No server set. Enter one under PLAYER MATCH, CUSTOM MATCH first.";
-    else if (note = AcfaServerBoard(server, &rows); !note.empty()) note += ". REFRESH to try again.";
+    else if (note = AcfaServerBoard(server, multi, &rows); !note.empty()) note += ". REFRESH to try again.";
     REXLOG_INFO("[acfa] online: leaderboards: {} rows{}{}", rows.size(), note.empty() ? "" : ": ", note);
-    const bool up = AcfaBoardRequest(rows, note, [rows](int pick) {
-      if (pick == -2) ShowBoard(0);
-      else if (pick >= 0 && pick < int(rows.size())) ShowPilot(rows[size_t(pick)], pick);
+    const bool up = AcfaBoardRequest(rows, note, [rows, multi](int pick) {
+      if (pick == -2) ShowBoard(0, multi);
+      else if (pick >= 0 && pick < int(rows.size())) ShowPilot(rows[size_t(pick)], pick, multi);
     }, select);
     if (!up) REXLOG_INFO("[acfa] online: the leaderboards are busy");
   }).detach();
+}
+
+// LEADERBOARDS: which of the two. (scene: of the button)
+void OpenBoard(PPCContext& ctx, uint8_t* base) { __imp__sub_823A8748(ctx, base); }
+void ChooseBoard(uint32_t scene) {
+  AcfaListScreen screen;
+  screen.title = "LEADERBOARDS";
+  screen.about = "ranked matches only";
+  screen.refresh = false;
+  screen.rows = {{"1 VS 1", "matches of 2 pilots", ""}, {"MORE THAN 2 PILOTS", "matches of 3 to 8", ""}};
+  const bool up = AcfaListRequest(std::move(screen), [scene](int pick) {
+    if (pick < 0) return;
+    const std::string server = LoadSettings().server;
+    REXLOG_INFO("[acfa] online: leaderboards: {}", pick == 0 ? "1 VS 1" : "more than 2 pilots");
+    if (server.empty() || !REXCVAR_GET(acfa_online_game_board)) {
+      ShowBoard(0, pick == 1);
+      return;
+    }
+    AcfaRankingOpen(server, pick == 1);
+    Ready({OpenBoard, scene});
+  });
+  if (!up) REXLOG_INFO("[acfa] online: the leaderboards are busy");
 }
 
 std::function<void(const std::string&)> g_notice;
@@ -690,12 +751,8 @@ REX_HOOK_RAW(sub_823A6628) {
 REX_HOOK_RAW(sub_823A8740) { NeedsXboxLive(ctx, base, __imp__sub_823A8740); }
 REX_HOOK_RAW(sub_823A8748) {
   if (g_online.load()) {
-    const std::string server = LoadSettings().server;
-    if (server.empty() || !REXCVAR_GET(acfa_online_game_board)) {
-      ShowBoard(0);
-      return;
-    }
-    AcfaRankingOpen(server);
+    ChooseBoard(ctx.r3.u32);
+    return;
   }
   __imp__sub_823A8748(ctx, base);
 }

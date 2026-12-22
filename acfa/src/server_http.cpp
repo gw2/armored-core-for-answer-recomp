@@ -2,6 +2,8 @@
 
 #include "server_http.h"
 
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <winhttp.h>
 #include <wincrypt.h>
@@ -295,6 +297,45 @@ Reply Request(const std::string& agent, const std::string& method, const std::st
   reply.changed = !pinned.expected.empty();
   reply.trouble = reply.changed ? "The server's certificate is not the one you accepted before" : "The server's certificate is not from a known authority";
   return reply;
+}
+
+int Ping(const std::string& base) {
+  const std::wstring wide = Wide(base);
+  URL_COMPONENTS url{};
+  url.dwStructSize = sizeof url;
+  url.dwHostNameLength = DWORD(-1);
+  if (base.empty() || !WinHttpCrackUrl(wide.c_str(), 0, 0, &url) || !url.dwHostNameLength) return -1;
+  WSADATA wsa;
+  if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return -1;
+  ADDRINFOW hints{}, *found = nullptr;
+  hints.ai_family = AF_INET;
+  hints.ai_socktype = SOCK_STREAM;
+  int ms = -1;
+  if (GetAddrInfoW(std::wstring(url.lpszHostName, url.dwHostNameLength).c_str(), std::to_wstring(url.nPort).c_str(), &hints, &found) == 0 && found) {
+    // (the best of three: the first may have waited for something else)
+    for (int i = 0; i < 3; ++i) {
+      const SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+      if (s == INVALID_SOCKET) break;
+      u_long no_wait = 1;
+      ioctlsocket(s, FIONBIO, &no_wait);
+      const auto start = std::chrono::steady_clock::now();
+      connect(s, found->ai_addr, int(found->ai_addrlen));
+      fd_set open, failed;
+      FD_ZERO(&open);
+      FD_ZERO(&failed);
+      FD_SET(s, &open);
+      FD_SET(s, &failed);
+      timeval most{2, 0};
+      const bool answered = select(0, nullptr, &open, &failed, &most) > 0 && FD_ISSET(s, &open);
+      const int took = int(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
+      closesocket(s);
+      if (!answered) break;
+      ms = ms < 0 ? took : (std::min)(ms, took);
+    }
+  }
+  if (found) FreeAddrInfoW(found);
+  WSACleanup();
+  return ms;
 }
 
 std::string Trouble(const Reply& r) {

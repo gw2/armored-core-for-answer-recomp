@@ -44,6 +44,9 @@ std::string Grouped(const std::string& fingerprint);
 Reply Request(const std::string& agent, const std::string& method, const std::string& base, const std::string& path, const std::string& key,
               const std::string& body);
 
+// How long the way to the server at base and back takes, in milliseconds (what opening a connection takes); -1: it does not answer.
+int Ping(const std::string& base);
+
 // What went wrong, for the player (a reply other than the one hoped for).
 std::string Trouble(const Reply& reply);
 

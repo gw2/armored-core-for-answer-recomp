@@ -12,6 +12,6 @@ for /f "usebackq delims=" %%i in (`"%VSWHERE%" -latest -products * -property ins
 call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
 set "PATH=%VS%\VC\Tools\Llvm\x64\bin;%PATH%"
 if not exist "%OUT%" mkdir "%OUT%"
-clang++ -std=c++23 -O1 -g -Wall -Wextra -I "%SRC%" "%ROOT%\tests\https\client.cpp" "%SRC%\server_http.cpp" -lwinhttp -lcrypt32 -o "%OUT%\https_client.exe" || exit /b 1
+clang++ -std=c++23 -O1 -g -Wall -Wextra -I "%SRC%" "%ROOT%\tests\https\client.cpp" "%SRC%\server_http.cpp" -lwinhttp -lws2_32 -lcrypt32 -o "%OUT%\https_client.exe" || exit /b 1
 python -I "%ROOT%\tests\https\test_client.py" "%OUT%\https_client.exe"
 exit /b %ERRORLEVEL%

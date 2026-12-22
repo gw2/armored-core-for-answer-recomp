@@ -62,6 +62,7 @@ constexpr uint32_t kMostRows = 50;
 std::atomic<bool> g_on{false};
 std::mutex g_mutex;  // the three below
 std::string g_server;
+bool g_multi = false;                          // the leaderboard of matches with more than two pilots
 bool g_row_asked = false;                      // an answer for "one player's row" is due
 std::vector<std::vector<AcfaBoardRow>> g_lists;  // lists that came, for the main thread
 std::string g_error;
@@ -128,8 +129,9 @@ void Deliver(PPCContext& ctx, uint8_t* base, uint32_t manager, std::vector<AcfaB
 
 }  // namespace
 
-void AcfaRankingOpen(const std::string& server) {
+void AcfaRankingOpen(const std::string& server, bool multi) {
   std::lock_guard<std::mutex> lock(g_mutex);
+  g_multi = multi;
   g_server = server;
   g_row_asked = false;
   g_lists.clear();
@@ -177,13 +179,15 @@ REX_HOOK_RAW(sub_82664230) {
   const int first = std::max(int(Load32(base, manager + kListFirst)), 1), last = int(Load32(base, manager + kListLast));
   REXLOG_INFO("[acfa] ranking: the game asks for ranks {} to {}", first, last);
   std::string server;
+  bool multi;
   {
     std::lock_guard<std::mutex> lock(g_mutex);
     server = g_server;
+    multi = g_multi;
   }
-  std::thread([server, first, last] {
+  std::thread([server, multi, first, last] {
     std::vector<AcfaBoardRow> all, wanted;
-    const std::string error = AcfaServerBoard(server, &all);
+    const std::string error = AcfaServerBoard(server, multi, &all);
     if (!error.empty()) {
       REXLOG_INFO("[acfa] ranking: {}", error);
       ++g_failed;

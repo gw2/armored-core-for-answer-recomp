@@ -7,6 +7,8 @@
 
 #include "acfa_match_server.h"
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -22,6 +24,7 @@
 #include "server_http.h"
 #include "tunnel.h"
 
+REXCVAR_DEFINE_STRING(acfa_online_directory, "acmp.duckdns.org", "ACFA", "ONLINE: the server that keeps the list of servers which SERVER LIST shows (a name or an IP address; empty: none)");
 REXCVAR_DEFINE_STRING(acfa_online_name, "", "ACFA", "ONLINE: the name the matchmaking server knows this player by (1 to 24 letters, digits, space . _ -; empty: the pilot's name)");
 
 namespace {
@@ -288,8 +291,33 @@ std::string AcfaServerRanked(const std::string& server, int pilots, std::functio
   }
 }
 
-std::string AcfaServerBoard(const std::string& server, std::vector<AcfaBoardRow>* out) {
-  const Reply r = Http("GET", server, std::string("/v1/leaderboard?limit=100&game=") + kGame, "", "");
+std::string AcfaServerServers(std::vector<AcfaServerEntry>* out) {
+  const std::string from = REXCVAR_GET(acfa_online_directory);
+  if (from.empty()) return "No server list is set in the settings file";
+  const Reply r = Http("GET", Address(from), "/v1/servers", "", "");
+  if (r.status == 404) return "The server at " + from + " keeps no list of servers";
+  if (r.status != 200) return Trouble(r);
+  for (const std::string& o : Objects(r.body, 0, 500)) {
+    AcfaServerEntry e{Value(o, "name"), Value(o, "address"), -1};
+    if (e.address.empty()) continue;
+    if (const std::string print = Value(o, "fingerprint"); !print.empty()) e.address += "#" + print;
+    out->push_back(std::move(e));
+  }
+  std::vector<std::thread> asking;
+  constexpr size_t kAtOnce = 32;
+  std::atomic<size_t> next{0};
+  for (size_t i = 0; i < std::min(kAtOnce, out->size()); ++i)
+    asking.emplace_back([&] {
+      for (size_t n; (n = next++) < out->size();) (*out)[n].ping = server_http::Ping(server_http::Base((*out)[n].address));
+    });
+  for (std::thread& t : asking) t.join();
+  std::stable_sort(out->begin(), out->end(), [](const AcfaServerEntry& a, const AcfaServerEntry& b) { return unsigned(a.ping) < unsigned(b.ping); });
+  REXLOG_INFO("[acfa] server: {} servers on the list of {}", out->size(), from);
+  return "";
+}
+
+std::string AcfaServerBoard(const std::string& server, bool multi, std::vector<AcfaBoardRow>* out) {
+  const Reply r = Http("GET", server, std::string("/v1/leaderboard?limit=100&game=") + kGame + "&board=" + (multi ? "multi" : "duel"), "", "");
   if (r.status != 200) return Trouble(r);
   for (const std::string& o : Objects(r.body, 0, 100)) {
     AcfaBoardRow row;
@@ -310,6 +338,16 @@ std::string AcfaServerPilot(const std::string& server, const std::string& name, 
   if (r.status != 200) return Trouble(r);
   const size_t recent = r.body.find("\"recent\"");
   ReadTotals(r.body.substr(0, recent), &out->total);
+  out->rating_multi = Number(r.body.substr(0, recent), "rating_multi");
+  if (const Reply s = Http("GET", server, path + "/statistics?game=" + kGame, "", ""); s.status == 200) {
+    const size_t parts = s.body.find("\"parts\""), schematics = s.body.find("\"schematics\"");
+    out->shots = Number(s.body, "shots");
+    out->average_ap = Number(s.body, "average_ap");
+    if (parts != std::string::npos && schematics != std::string::npos) {
+      for (const std::string& o : Objects(s.body.substr(0, schematics), parts, 5)) out->parts.push_back({Value(o, "name"), Number(o, "count")});
+      for (const std::string& o : Objects(s.body, schematics, 5)) out->schematics.push_back({Value(o, "name"), Number(o, "count")});
+    }
+  }
   if (recent == std::string::npos) return "";
   for (const std::string& o : Objects(r.body, recent, 4)) {
     AcfaPilotMatch m;

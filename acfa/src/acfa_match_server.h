@@ -42,7 +42,14 @@ struct AcfaRankedMatch {
   AcfaListedMatch match;
 };
 std::string AcfaServerRanked(const std::string& server, int pilots, std::function<bool()> stop, AcfaRankedMatch* out);
-std::string AcfaServerBoard(const std::string& server, std::vector<AcfaBoardRow>* out);
+// The leaderboard of ranked matches of two, or (multi) the one of those with more pilots.
+std::string AcfaServerBoard(const std::string& server, bool multi, std::vector<AcfaBoardRow>* out);
+// The servers a player can choose, from the one that keeps the list (the setting acfa_online_directory), the nearest first.
+struct AcfaServerEntry {
+  std::string name, address;  // (address: as a player would type it, with the fingerprint where it takes one)
+  int ping = -1;              // milliseconds; -1: it does not answer
+};
+std::string AcfaServerServers(std::vector<AcfaServerEntry>* out);
 std::string AcfaServerPilot(const std::string& server, const std::string& name, AcfaPilotStats* out);
 
 // A hosted room on the server's list, from Start to Stop. `look` says how the room is now; it is asked twice a second.

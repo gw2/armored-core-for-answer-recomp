@@ -75,5 +75,5 @@ endif()
 if(WIN32)
     # Regulation bootstrap: WinINet download and the CNG MD5 provider.
     # Player data folder: the Saved Games known folder.
-    target_link_libraries(acfa PRIVATE wininet winhttp crypt32 bcrypt shell32 ole32)
+    target_link_libraries(acfa PRIVATE wininet winhttp ws2_32 crypt32 bcrypt shell32 ole32)
 endif()
