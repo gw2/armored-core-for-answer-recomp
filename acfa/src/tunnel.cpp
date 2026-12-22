@@ -95,7 +95,7 @@ void Listen(SOCKET s) {
 
 }  // namespace
 
-bool Open(const Game& game, uint16_t port, const std::string& bind_to, std::string* error) {
+bool Open(const Game& game, uint16_t port, bool host, const std::string& bind_to, std::string* error) {
   Close();
   WSADATA wsa;
   WSAStartup(MAKEWORD(2, 2), &wsa);
@@ -126,7 +126,7 @@ bool Open(const Game& game, uint16_t port, const std::string& bind_to, std::stri
   std::lock_guard<std::mutex> lock(g_mutex);
   if (g_address == 0) g_address = Core::RandomAddress(Random);  // (the same for as long as the game runs: what the game built with it stays right)
   g_core = std::make_unique<Core>(
-      game, port != 0, g_address,
+      game, host, g_address,
       [s](const Endpoint& to, const uint8_t* p, size_t n) {
         if (Paths::IsStandIn(to)) g_paths->Send(to, p, n, Now());
         else SendTo(s, to, p, n);
@@ -149,7 +149,7 @@ bool Open(const Game& game, uint16_t port, const std::string& bind_to, std::stri
   g_socket = s;
   g_thread = std::thread(Listen, s);
   g_open = true;
-  REXLOG_INFO("[tunnel] open on port {}{}, this copy is {}", ntohs(me.sin_port), port ? " (host)" : "", AddressText(g_address));
+  REXLOG_INFO("[tunnel] open on port {}{}, this copy is {}", ntohs(me.sin_port), host ? " (host)" : "", AddressText(g_address));
   return true;
 }
 

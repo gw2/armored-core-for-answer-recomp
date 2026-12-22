@@ -13,9 +13,9 @@
 
 namespace tunnel {
 
-// Opens the connection. port: the one to listen on (a host), or 0 for any free one (a player who joins). bind: the address to listen
-// on (empty: all). While it is open the game's own sockets carry nothing. False, with the reason, if the port cannot be had.
-bool Open(const Game& game, uint16_t port, const std::string& bind, std::string* error);
+// Opens the connection. port: the one to listen on, or 0 for any free one. host: this copy hosts (it answers those who come), or it joins
+// a host. bind: the address to listen on (empty: all). While it is open the game's own sockets carry nothing. False, with the reason, if the port cannot be had.
+bool Open(const Game& game, uint16_t port, bool host, const std::string& bind, std::string* error);
 void Close();
 bool IsOpen();
 

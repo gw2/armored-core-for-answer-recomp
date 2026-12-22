@@ -113,6 +113,7 @@ REX_EXTERN(__imp__sub_82690110);  // COOPERATION: the same (session, conditions,
 REX_EXTERN(__imp__sub_82369618);  // COOPERATION: the page's OK was pressed: make the room (scene)
 REX_EXTERN(__imp__sub_82A002A0);  // the host service: start answering searches (service)
 REX_EXTERN(__imp__sub_829FF500);  // the host service: stop (service)
+REX_EXTERN(__imp__sub_8269D1F8);  // a search with conditions is over (search, whether nothing was found)
 REX_EXTERN(__imp__sub_8269DE50);  // the rooms a search found, for the list (search, out)
 REX_EXTERN(__imp__sub_823A7268);  // the match is over: fill the MATCH RESULTS screen (scene, results, match)
 REX_EXTERN(__imp__sub_82698050);  // the match menu's session object: go online or to SYSTEM LINK (session, online)
@@ -243,10 +244,10 @@ void Ready(const Step& step) {
 }
 
 // The game's ports: 10001 to 10003 for searches and joining, the 6000s in a match.
-bool OpenTunnel(uint16_t port, std::string* error) {
+bool OpenTunnel(uint16_t port, bool host, std::string* error) {
   static const tunnel::Game game{{'A', 'F', 'T', '4'}, {10001, 10002, 10003, 6001, 6003, 6004, 6005}};
   tunnel::NeverDirect(!REXCVAR_GET(acfa_online_direct));
-  return tunnel::Open(game, port, REXCVAR_GET(acfa_online_bind), error);
+  return tunnel::Open(game, port, host, REXCVAR_GET(acfa_online_bind), error);
 }
 
 // The rooms a search by server went to.
@@ -364,8 +365,8 @@ void Host(const AcfaConnectResult& form, const Step& step, bool asked = false) {
     return;
   }
   std::string error;
-  if (!OpenTunnel(uint16_t(form.port), &error)) {
-    OpenTunnel(0, nullptr);
+  if (!OpenTunnel(uint16_t(form.port), true, &error)) {
+    OpenTunnel(0, false, nullptr);
     Ask(true, step, error);
     return;
   }
@@ -415,7 +416,7 @@ void Button(PPCContext& ctx, uint8_t* base, GameFunction game, bool host, bool p
       hosted = g_hosting.port != 0;
       g_hosting = {};
     }
-    if (hosted) OpenTunnel(0, nullptr);
+    if (hosted) OpenTunnel(0, false, nullptr);
   }
   Ready({});
   Ask(host, {game, ctx.r3.u32}, "");
@@ -504,7 +505,7 @@ void Ranked(const AcfaConnectResult& form, uint32_t scene) {
       return;
     }
     // (everybody comes through the server, so any port does; the player's own first, as for other rooms)
-    if (!OpenTunnel(uint16_t(form.port), nullptr)) OpenTunnel(0, nullptr);
+    if (!OpenTunnel(uint16_t(form.port), true, nullptr)) OpenTunnel(0, true, nullptr);
     SetTargets({}, "");
     {
       std::lock_guard<std::mutex> lock(g_hosting_mutex);
@@ -681,7 +682,7 @@ REX_HOOK_RAW(sub_8266B4C0) {
       sub_8266AD38(ctx, base);
     }
     if (online) {
-      if (!OpenTunnel(0, nullptr)) {
+      if (!OpenTunnel(0, false, nullptr)) {
         ctx.r3.u64 = 0;  // the network did not start
         return;
       }
@@ -816,8 +817,8 @@ REX_HOOK_RAW(sub_829B9DD0) {
 // STATUS on the page where a room is made: 0 OPEN, 1 PRIVATE. SYSTEM LINK knows no private rooms. Here the server lists it as private
 // and makes a password for it, without which nobody gets the key its match is sealed with.
 REX_HOOK_RAW(sub_82693FC0) {
-  constexpr uint32_t kStatus = 0x394;
-  g_private = Load32(base, ctx.r3.u32 + kStatus) != 0;
+  constexpr uint32_t kStatus = 4;  // (of the conditions asked for: the session has the last room's until this call)
+  g_private = Load32(base, ctx.r4.u32 + kStatus) != 0;
   __imp__sub_82693FC0(ctx, base);
 }
 REX_HOOK_RAW(sub_82690110) {
@@ -968,6 +969,16 @@ REX_HOOK_RAW(sub_8269DE50) {
   }
   REXLOG_INFO("[acfa] online: the list has {} rooms, {} of them private", rooms, rooms - ctx.r3.u32);
   ctx.r3.u64 = rooms;
+}
+// A search with conditions is over (search, r4: nothing was found). With PRIVATE rooms to show there is a list all the same, not the message
+// that there is no room.
+REX_HOOK_RAW(sub_8269D1F8) {
+  constexpr uint32_t kWithList = 0x184;
+  if (g_online.load() && Load32(base, ctx.r3.u32 + kWithList) && (ctx.r4.u32 & 0xFF)) {
+    std::lock_guard<std::mutex> lock(g_targets_mutex);
+    if (!g_locked.empty()) ctx.r4.u64 = 0;
+  }
+  __imp__sub_8269D1F8(ctx, base);
 }
 // COOPERATION's list, one room at a time (out, result).
 REX_HOOK_RAW(sub_826917B8) {

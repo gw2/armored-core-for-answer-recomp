@@ -110,7 +110,7 @@ try {
             $end = (Get-Date).AddSeconds(10); while ((Get-Date) -lt $end -and (Fa-Overlay) -notmatch '^keyboard, key') { Start-Sleep -Milliseconds 100 }
             if ((Fa-Overlay) -notmatch '^keyboard, key') { throw "copy 2: nothing asks for the password ($(Fa-Overlay))" }
             Start-Sleep -Milliseconds 500
-            foreach ($c in $text.ToCharArray()) { $why = Fa-OverlayKey "$c"; if ($why) { throw $why }; if (-not (Fa-OverlayPress 'space')) { throw "A on the key $c typed nothing ($(Fa-Overlay))" } }
+            foreach ($c in $text.ToLowerInvariant().ToCharArray()) { $why = Fa-OverlayKey "$c"; if ($why) { throw $why }; if (-not (Fa-OverlayPress 'space')) { throw "A on the key $c typed nothing ($(Fa-Overlay))" } }
             $why = Fa-OverlayKey 'OK'; if ($why) { throw $why }
             [void](Fa-OverlayPress 'space')
         }
