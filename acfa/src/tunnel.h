@@ -16,6 +16,9 @@ namespace tunnel {
 // Opens the connection. port: the one to listen on, or 0 for any free one. host: this copy hosts (it answers those who come), or it joins
 // a host. bind: the address to listen on (empty: all). While it is open the game's own sockets carry nothing. False, with the reason, if the port cannot be had.
 bool Open(const Game& game, uint16_t port, bool host, const std::string& bind, std::string* error);
+// The same for a host on the player's own port. With a matchmaking server everybody comes through it, so any port does: if the player's is taken,
+// a free one is opened, and *port is that one. Without a server the others need the port they were told: then it is the reason that is given.
+bool OpenHost(const Game& game, int* port, bool server, const std::string& bind, std::string* error);
 void Close();
 bool IsOpen();
 

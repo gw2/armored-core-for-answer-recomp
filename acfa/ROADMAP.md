@@ -97,6 +97,8 @@ server (acmp.duckdns.org over HTTPS).
 
 ### Ranked and player matches
 
+- [x] With a server set, a host whose port is taken goes on a free one by itself (without a server the form says the port is in use). Test: `trade` (Armored
+      Core 4), `private-room` (For Answer): the port is taken first, and the other copy still comes in through the NAS
 - [x] RANKED MATCH: automatic matchmaking only, and only ranked results count on the leaderboard: 1 VS 1, or a match of 4 or 8 pilots.
       Test: `ranked`, `ranked-4`, `menus: pad: title menu and the ONLINE forms` (8 PILOTS chosen in the menu only: this PC has room for four copies)
 - [x] PLAYER MATCH: matchmaking or the room list, unranked. Test: `quick` (matchmaking), `online` (the list)

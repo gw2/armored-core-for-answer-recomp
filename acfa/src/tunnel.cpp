@@ -153,6 +153,19 @@ bool Open(const Game& game, uint16_t port, bool host, const std::string& bind_to
   return true;
 }
 
+bool OpenHost(const Game& game, int* port, bool server, const std::string& bind_to, std::string* error) {
+  if (Open(game, uint16_t(*port), true, bind_to, error)) return true;
+  if (!server || !Open(game, 0, true, bind_to, error)) return false;
+  sockaddr_in me{};
+  int length = sizeof me;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  getsockname(g_socket, reinterpret_cast<sockaddr*>(&me), &length);
+  REXLOG_INFO("[tunnel] port {} is taken: hosting on the free port {}", *port, ntohs(me.sin_port));
+  *port = ntohs(me.sin_port);
+  if (error) error->clear();
+  return true;
+}
+
 void Close() {
   std::thread thread;
   {

@@ -6,12 +6,13 @@
 #                   then LEADERBOARDS shows it in the game
 #   -Kind four      the same with four copies and 4 PILOTS, for the other leaderboard
 #   -Kind private   the first makes a PRIVATE room and is shown its password; the second finds it marked PRIVATE on the list, is refused with a
-#                   wrong password, and enters with the right one, typed with the pad
+#                   wrong password, and enters with the right one, typed with the pad. The host's port (5013) is taken by this test all along:
+#                   the room has to be on a free one, by itself, and the other has to come in all the same
 #
 #   powershell -File tools\run_tests.ps1 -Ranked        (this file is run by it, once for each kind)
 #   ... -Count   prints how many results it gives, and runs nothing
 param([ValidateSet('duel', 'four', 'private')][string]$Kind = 'duel', [string]$Server = 'acmp.duckdns.org', [switch]$Count, [int]$Worker = 0, [int]$CopyPid = 0)
-$Declared = @{ duel = 12; four = 10; private = 7 }[$Kind]
+$Declared = @{ duel = 12; four = 10; private = 8 }[$Kind]
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 $Players = if ($Kind -eq 'four') { 4 } else { 2 }
@@ -49,6 +50,14 @@ $all = 1..$Players; $id = @{}; $names = @($all | ForEach-Object { "team$_" })
 $work = "$root\work\ranked"; New-Item -ItemType Directory -Force $work | Out-Null
 function Last-In([int]$n, [string]$rx) { Select-String -LiteralPath (Log-Of $n) -Pattern $rx | Select-Object -Last 1 | ForEach-Object { $_.Matches[0] } }
 function Wait-In([int]$n, [string]$rx, [int]$Seconds) { $end = (Get-Date).AddSeconds($Seconds); do { $m = Last-In $n $rx; if ($m) { return $m }; Start-Sleep -Milliseconds 300 } while ((Get-Date) -lt $end); $null }
+# Takes a UDP port, as another program on this PC would, before a copy hosts on it: with a server set the game has to host on a free one by itself.
+# (one that is taken already, by another test's copy, does as well)
+function Take-Port([int]$port) {
+    $s = New-Object Net.Sockets.Socket ([Net.Sockets.AddressFamily]::InterNetwork), ([Net.Sockets.SocketType]::Dgram), ([Net.Sockets.ProtocolType]::Udp)
+    $s.ExclusiveAddressUse = $true
+    try { $s.Bind((New-Object Net.IPEndPoint ([Net.IPAddress]::Any), $port)); "  port $port is taken by this test" | Write-Host } catch { "  port $port is taken already: $_" | Write-Host }
+    $s
+}
 function Key-Of([int]$n) { [regex]::Match((Get-Content "$(Fa-TestFolder "team$n")\online_key.txt" -Raw), '[A-Za-z0-9_-]{32}').Value }
 function Ask([string]$path) { try { Invoke-RestMethod -Uri "https://$Server$path" -Headers @{ 'X-Key' = (Key-Of 2) } -TimeoutSec 15 | ForEach-Object { $_ } } catch { "  asking for ${path}: $_" | Write-Host; $null } }
 # One pilot's row of a leaderboard, and the pilot's statistics, as the server has them now.
@@ -83,6 +92,7 @@ try {
     if ($Kind -eq 'private') {
         # --- the host: CREATE MATCH, STATUS on PRIVATE (the first row), OK ---
         Use-Copy 1 $id[1]
+        $port = [int](@(Get-Content "$(Fa-TestFolder 'team1')\online.txt") -match '^port=\d+$' -replace '^port=', '')[0]; $taken = Take-Port $port
         Go '1B77'; Fa-Form 'host' $Server
         if (-not (Fa-WaitFocus @('1B80', '1BB2') 20)) { throw "no conditions page after the form (highlight on $(Fa-Focus))" }
         Start-Sleep -Seconds 1; $said = ''
@@ -93,6 +103,8 @@ try {
         Go '1BB2' @('1B8A', '0001') 30 'up'
         $listed = Wait-In 1 'server: room listed as (\w+) on \S+, private' 60
         Result 'a room made PRIVATE is listed as a private one' ([bool]$listed) "STATUS says '$said'"
+        $free = Last-In 1 "\[tunnel\] port $port is taken: hosting on the free port (\d+)"; $on = Last-In 1 'online: hosting on port (\d+)'
+        Result 'its port is taken, and the game takes a free one' ($free -and $on -and [int]$on.Groups[1].Value -ne $port -and $on.Groups[1].Value -eq $free.Groups[1].Value) "$($free.Value) / $($on.Value)"
         $shown = Wait-In 1 'told the player: The password of your room is  (\S+)' 10
         Result 'its host is shown a password' ([bool]$shown)
         if (-not $listed -or -not $shown) { throw 'no private room' }
@@ -206,6 +218,7 @@ try {
         }
     }
 } catch { "stopped: $_"; foreach ($n in $all) { if ($id[$n]) { $env:NAV_PID = "$($id[$n])"; Nav-Shot "ranked\${Kind}_stuck$n" | Out-Null } } } finally {
+    if ($taken) { $taken.Close() }
     foreach ($n in $all) { Copy-Item (Log-Of $n) "$work\${Kind}_copy$n.log" -ErrorAction SilentlyContinue }
     Fa-StopTests $names; Nav-PadsStop
 }

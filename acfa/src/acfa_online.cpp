@@ -244,10 +244,15 @@ void Ready(const Step& step) {
 }
 
 // The game's ports: 10001 to 10003 for searches and joining, the 6000s in a match.
+const tunnel::Game kTunnelGame{{'A', 'F', 'T', '4'}, {10001, 10002, 10003, 6001, 6003, 6004, 6005}};
 bool OpenTunnel(uint16_t port, bool host, std::string* error) {
-  static const tunnel::Game game{{'A', 'F', 'T', '4'}, {10001, 10002, 10003, 6001, 6003, 6004, 6005}};
   tunnel::NeverDirect(!REXCVAR_GET(acfa_online_direct));
-  return tunnel::Open(game, port, host, REXCVAR_GET(acfa_online_bind), error);
+  return tunnel::Open(kTunnelGame, port, host, REXCVAR_GET(acfa_online_bind), error);
+}
+// To host on the form's port. *port becomes the one it is hosted on (another one if the player's is taken, tunnel::OpenHost).
+bool OpenHost(int* port, const std::string& server, std::string* error) {
+  tunnel::NeverDirect(!REXCVAR_GET(acfa_online_direct));
+  return tunnel::OpenHost(kTunnelGame, port, !server.empty(), REXCVAR_GET(acfa_online_bind), error);
 }
 
 // The rooms a search by server went to.
@@ -365,7 +370,8 @@ void Host(const AcfaConnectResult& form, const Step& step, bool asked = false) {
     return;
   }
   std::string error;
-  if (!OpenTunnel(uint16_t(form.port), true, &error)) {
+  int port = form.port;
+  if (!OpenHost(&port, form.server, &error)) {
     OpenTunnel(0, false, nullptr);
     Ask(true, step, error);
     return;
@@ -374,7 +380,7 @@ void Host(const AcfaConnectResult& form, const Step& step, bool asked = false) {
   SetTargets({}, "");
   {
     std::lock_guard<std::mutex> lock(g_hosting_mutex);
-    g_hosting = {form.port, form.server, "", g_partner.load()};
+    g_hosting = {port, form.server, "", g_partner.load()};
   }
   Ready(step);
 }
@@ -504,12 +510,12 @@ void Ranked(const AcfaConnectResult& form, uint32_t scene) {
       Ready({EnterRankedRoom, scene});
       return;
     }
-    // (everybody comes through the server, so any port does; the player's own first, as for other rooms)
-    if (!OpenTunnel(uint16_t(form.port), true, nullptr)) OpenTunnel(0, true, nullptr);
+    int port = form.port;
+    OpenHost(&port, form.server, nullptr);
     SetTargets({}, "");
     {
       std::lock_guard<std::mutex> lock(g_hosting_mutex);
-      g_hosting = {form.port, form.server, found.ticket};
+      g_hosting = {port, form.server, found.ticket};
     }
     Ready({MakeRankedRoom, scene});
   });
