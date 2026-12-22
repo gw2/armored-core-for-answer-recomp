@@ -24,8 +24,8 @@
 #
 # Every copy the suite starts listens to one virtual pad of its own (tools\pads.ps1, --acfa_test_pad) and to no
 # other controller, plays from a copy of the test save in a folder of its own (never the player's saves), writes its
-# own log, is muted, and is put on the screen Armored Core 4's window is not on. The Pad groups start at the title
-# (acfa_skip_intro) and boot to the mission menu with the pad; the game stays up from group to group, and a
+# own log, is muted, and is put on the screen Armored Core 4's window is not on. The Pad groups start the game as a
+# player does and boot to the mission menu with the pad, START past the logos and the movie; the game stays up from group to group, and a
 # group's "goto <SCREEN>" walks the menu map (tests\fa_menu_map.ps1) from wherever the last group left it.
 #
 # The suite reads the game's own report, not the picture: the highlighted control ("[acfa] state: dialog X
@@ -77,9 +77,6 @@ function FocusOf($lines) {
     return ''
 }
 
-# The overlay's last state line (the ONLINE forms and the on-screen keys, acfa_keyboard.cpp: "overlay: ...").
-function Last-Overlay { $m = @(ReadLog | Where-Object { $_ -match '\[acfa\] overlay: ' }) | Select-Object -Last 1; if ($m) { return ($m -replace '^.*\[acfa\] overlay: ', '').TrimEnd() }; return '' }
-
 # Steps, separated by ';' (see the top of tests\fa_menu_cases.ps1 for each one). Every step is checked against
 # the group's input first (Test-StepInput): a step of another input is never run.
 function Run-Steps([string]$steps, [string]$kind) {
@@ -116,29 +113,18 @@ function Run-Steps([string]$steps, [string]$kind) {
         # The port's own overlay (the ONLINE forms, the on-screen keys, the match list: acfa\src\acfa_keyboard.cpp) says its state for
         # tests in an "overlay: ..." line (acfa_log_state). As in Armored Core 4's suite:
         #   padovl:<key>,<regex>   the pad's <key> again and again until the overlay's line matches <regex> (how a player moves in a form)
-        #   padkey:<label>         an on-screen key reached with the pad: right along a row, down to the next, until the line says it is selected
+        #   padkey:<label>         an on-screen key reached with the pad
         if ($s -match '^padovl:(\w+),(.+)$') {
             $k = $Matches[1]; $want = $Matches[2]
-            for ($i = 0; $i -lt 15 -and (Last-Overlay) -notmatch $want; $i++) {
-                $was = Last-Overlay; Nav-Keys $k | Out-Null
-                $e = (Get-Date).AddMilliseconds(1500); while ((Get-Date) -lt $e -and (Last-Overlay) -eq $was) { Start-Sleep -Milliseconds 30 }
-                if ((Last-Overlay) -eq $was) { Fa-Note RETRY "'$k' in the overlay did nothing in 1.5 s: pressed again" }
-            }
+            $no = Fa-OverlayTo $k $want
             Nav-PadDisconnect
-            if ((Last-Overlay) -notmatch $want) { throw "padovl:${k}: the overlay did not get to '$want' ($(Last-Overlay))" }
+            if ($no) { throw "padovl:${k}: $no" }
             continue
         }
         if ($s -match '^padkey:(.+)$') {
-            $label = $Matches[1]; $want = "key $([regex]::Escape($label)),"
-            for ($r = 0; $r -lt 6 -and (Last-Overlay) -cnotmatch $want; $r++) {
-                for ($i = 0; $i -lt 12 -and (Last-Overlay) -cnotmatch $want; $i++) {
-                    $was = Last-Overlay; Nav-Keys 'd' | Out-Null
-                    $e = (Get-Date).AddMilliseconds(1500); while ((Get-Date) -lt $e -and (Last-Overlay) -eq $was) { Start-Sleep -Milliseconds 30 }
-                }
-                if ((Last-Overlay) -cnotmatch $want) { $was = Last-Overlay; Nav-Keys 's' | Out-Null; $e = (Get-Date).AddMilliseconds(1500); while ((Get-Date) -lt $e -and (Last-Overlay) -eq $was) { Start-Sleep -Milliseconds 30 } }
-            }
+            $label = $Matches[1]; $no = Fa-OverlayKey $label
             Nav-PadDisconnect
-            if ((Last-Overlay) -cnotmatch $want) { throw "padkey:${label}: not reached ($(Last-Overlay))" }
+            if ($no) { throw "padkey:${label}: $no" }
             continue
         }
         # "pause <id>": the pad's START until the highlight is <id> (a pause menu's first button). A press right
@@ -212,14 +198,33 @@ function Run-Steps([string]$steps, [string]$kind) {
                 $script:plannedRestarts++
                 $copy = ([IO.Path]::GetFileName((Split-Path $script:FaLog -Parent)) -replace '^acfa_test_', '')
                 Fa-StopTests $copy
-                        Fa-LaunchTest -Copy $copy -Pad ([int]$env:NAV_PAD) -KeepData | Out-Null
+                Move-Item $script:FaLog "$(Split-Path $script:FaLog -Parent)\before_restart.log" -Force -ErrorAction SilentlyContinue   # (the last start's log, to look at)
+                Fa-LaunchTest -Copy $copy -Pad ([int]$env:NAV_PAD) -KeepData | Out-Null
                 Fa-UseKeys ($p.Count -gt 1 -and $p[1] -eq 'keys')   # ("restart keys": from PRESS START on with the keys alone)
                 $r = Fa-PadBoot
                 if ($r -ne 'at the mission menu') { throw "the planned restart did not reach the mission menu: $r" }
                 $script:FaAt = 'MISSION'; $settle = 0
             }
+            # "relaunched": the game closes and starts itself again (VIDEO OPTIONS' "Restart now?"), as it does for a player; the copy that
+            # comes up (the same command line, so the same pad and folder) is taken over, and booted to the mission menu.
+            'relaunched' {
+                $dir = Split-Path $script:FaLog -Parent; $was = [int]$env:NAV_PID; $copy = [IO.Path]::GetFileName($dir) -replace '^acfa_test_', ''
+                $end = (Get-Date).AddSeconds(20); while ((Get-Process -Id $was -ErrorAction SilentlyContinue) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100 }
+                if (Get-Process -Id $was -ErrorAction SilentlyContinue) { throw 'the game did not close for its restart in 20 s' }
+                Move-Item $script:FaLog "$dir\before_restart.log" -Force   # (what is read from here on is the new start's)
+                $new = $null; $end = (Get-Date).AddSeconds(30)
+                while (-not $new -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 250; $new = Get-CimInstance Win32_Process -Filter "Name='acfa.exe'" | Where-Object { $_.CommandLine -match "user_data_root=$([regex]::Escape($dir))(?![\w])" } | Select-Object -First 1 }
+                if (-not $new) { throw 'the game did not start itself again in 30 s' }
+                $script:plannedRestarts++
+                Set-Content "$script:Root\work\fa_test_$copy.pid" $new.ProcessId; $env:NAV_PID = "$($new.ProcessId)"
+                Nav-Mute $new.ProcessId; Fa-PlaceTest $new.ProcessId 'B'
+                $r = Fa-PadBoot
+                if ($r -ne 'at the mission menu') { throw "after its own restart the game did not reach the mission menu: $r" }
+                $script:FaAt = 'MISSION'; $settle = 0
+            }
             'waitlog' { if (-not (Fa-WaitLog ($s.Substring(8).Trim()) 15 $script:CaseFrom)) { throw "no log line matching '$($s.Substring(8).Trim())'" }; $settle = 0 }
             # --- the mouse ---
+            'look' { $xy = $p[1] -split ','; Nav-Input (@('focus') + @(1..25 | ForEach-Object { "rel $($xy[0]) $($xy[1])"; 'wait 16' }) + 'wait 300') }   # (mouse look: the mouse moved on for 0.4 s)
             'hover' { $xy = $p[1] -split ','; if ($p.Count -gt 2) { $settle = [int]$p[2] }; Fa-MouseTo ([double]$xy[0]) ([double]$xy[1]) }
             'click' { $xy = $p[1] -split ','; if ($p.Count -gt 2) { $settle = [int]$p[2] }; Fa-Click ([double]$xy[0]) ([double]$xy[1]) }
             'right' { if ($p.Count -gt 1) { $settle = [int]$p[1] }; Fa-RightClick }
@@ -325,9 +330,12 @@ for ($gi = 0; ; $gi++) {
         $script:RxWhy = ''
         $before = @(ReadLog).Count; $script:CaseFrom = $before
         $why = ''
+        $p = if ($c.Quits) { $x = Nav-Game; $null = $x.Handle; $x }
         try { Run-Steps $c.Steps $g.Input } catch { $why = "$_" }
+        # (Quits: the game must close by itself, in order; the group's Leave starts it again)
+        if ($c.Quits -and -not $why) { if (-not $p.WaitForExit(20000)) { $why = 'the game did not close in 20 s' } elseif ($p.ExitCode) { $why = "the game closed with exit code $($p.ExitCode)" } }
         Start-Sleep -Milliseconds $(if ($c.Settle) { $c.Settle } elseif ($g.Input -eq 'Pad') { 150 } else { 300 })
-        if (-not $why -and -not (Nav-Game)) { $why = 'the game closed' }
+        if (-not $why -and -not $c.Quits -and -not (Nav-Game)) { $why = 'the game closed' }
         $cw = [Diagnostics.Stopwatch]::StartNew()
         if (-not $why -and $c.Focus) { if (-not (Wait-FocusIs $c.Focus 3000)) { $why = "highlight on $(FocusOf (ReadLog)), expected $($c.Focus)" } }
         if (-not $why -and $c.NotFocus) { $f = FocusOf (ReadLog); if ($f -eq $c.NotFocus) { $why = "highlight went to $f" } }

@@ -20,6 +20,7 @@
 #                tools\nav.ps1, Nav-Strokes: "kb:enter,wait:0.5,shift+up,type:abc,lmb"), "kbto:<key>,<id>" (the key until <id> is
 #                highlighted), "keyson" (INPUT DEVICE to KEY + CON), "usekeys" / "usepad" (what goto, focus, press, step and until
 #                press from then on: the keys or the pad; a group starts with the pad), "restart keys" (booted with the keys alone).
+#                "relaunched" (pad: the game has been told to restart itself: the copy it starts is taken over and booted).
 #                Any: "wait ms", "waitlog <regex>".
 #     Focus      the control id that must be highlighted afterwards     NotFocus: an id that must NOT be
 #     LogRx      regular expressions that must match the game's log after the steps     NoLogRx: must not
@@ -28,6 +29,7 @@
 #     Shot       a screenshot name (work\fa_suite_<name>.png) to look at afterwards
 #     Short      $true: the case is in the short suite (-Short, the default of tools\run_tests.ps1 -Menus); every case is in the full one
 #     Toml       @{ key = 'value' }: what the copy's own settings file must hold afterwards
+#     Quits      $true: the game must close by itself after the steps, in order (exit code 0); the group's Leave is "restart"
 #   Fresh       (a group) $true: it starts on a fresh copy of the test data      NextFresh: $true: so does whatever group comes after it
 #   ShortOpen   (a group) $true: in the short suite the group at least opens its screen and closes it again
 # Crash or assert text in the log fails a case by itself.
@@ -168,6 +170,19 @@ $leftArrow = 476; $rightArrow = 1058
             @{ Name = 'buy: OK buys the part'; Steps = 'click 140,235 3000; click 535,441 4000'; LogRx = 'press 0001'; Focus = '0001'; Shot = 'shop_bought' }
             @{ Name = 'buy: the notice''s OK'; Steps = 'click 640,383 2500'; LogRx = 'press 0001'; Focus = '0000'; Shot = 'shop_bought_after' }
             @{ Name = 'BUY closes with a right click'; Steps = 'hover 640,690 300; right 5000'; Focus = '0450' }
+        )
+    }
+    @{
+        Input = 'Mouse'; Name = 'OPTION: typing a pilot name with clicks'; New = $true   # (the keys' places: BuildKeys, acfa_keyboard.cpp)
+        Fresh = $true
+        Enter = "$toAcsis; click 200,462 7000"
+        Cases = @(
+            @{ Name = 'PILOT NAME ENTRY: a click opens the on-screen keyboard'; Steps = 'click 200,133 2000'; LogRx = "overlay: keyboard, key \S+, text '" }
+            @{ Name = 'clicks on DELETE empty the name'; Steps = "$('click 730,553 250; ' * 16)wait 300"; LogRx = "overlay: keyboard, key DELETE, text ''" }
+            @{ Name = 'clicks on SHIFT and the keys type a name'; Steps = 'click 314,553 400; click 760,491 400; click 920,375 400; click 760,375 400; click 600,317 600'; LogRx = "overlay: keyboard, key 5, text 'Mou5'" }
+            @{ Name = 'a click on CANCEL closes it and keeps nothing'; Steps = 'click 863,553 1500'; LogRx = 'overlay: closed \(cancelled\)'; Focus = '2396' }
+            @{ Name = 'a name typed and kept with a click on OK'; Steps = "click 200,133 2000; $('click 730,553 250; ' * 16)click 760,491 400; click 600,317 600; click 981,553 1500"; LogRx = @("text 'm5'", 'overlay: closed \(accepted\)') }
+            @{ Name = 'opened again it is the new name'; Steps = 'wait 1000; click 200,133 2000'; LogRx = "overlay: keyboard, key \S+, text 'm5'"; After = 'click 863,553 1500'; AfterFocus = '2396' }
         )
     }
     @{
@@ -928,6 +943,50 @@ $focusLine = 'state: dialog [0-9A-F]+ focus [0-9A-F]+'
     Leave = 'restart'; LeaveFocus = '02BC'
 }
 
+# --- QUIT TO DESKTOP, by pad: the question, CANCEL, and OK, which closes the game ---
+@{
+    Input = 'Pad'; Name = 'pad: player paths: QUIT TO DESKTOP (the game closes, and is started again afterwards)'; New = $true
+    Enter = 'goto SYSTEM'
+    Cases = @(
+        @{ Name = 'QUIT TO TITLE has its own help line'; Steps = 'focus 2403; step down=232E; wait 600'; LogRx = 'state: help 232E \S'; Focus = '232E' }
+        @{ Name = 'QUIT TO DESKTOP has its own help line'; Steps = 'step down=2400; wait 600'; LogRx = 'state: help 2400 Close the game and return to the desktop'; Focus = '2400' }
+        @{ Short = $true; Name = 'QUIT TO DESKTOP asks (CANCEL first)'; Steps = 'focus 2400; step a=0002'; LogRx = 'QUIT TO DESKTOP selected; asking for confirmation'; Focus = '0002' }
+        @{ Short = $true; Name = 'CANCEL keeps the game'; Steps = 'step a=2400; wait 1500'; Focus = '2400'; NoLogRx = 'QUIT TO DESKTOP confirmed' }
+        @{ Short = $true; Name = 'OK closes the game, in order'; Steps = 'step a=0002; step left=0001; pad:space'; LogRx = 'QUIT TO DESKTOP confirmed'; Quits = $true }
+    )
+    Leave = 'restart'; LeaveFocus = '02BC'
+}
+
+# --- VIDEO OPTIONS: a change that needs a restart, by pad ---
+# RENDER SCALE and ANTI-ALIASING are read when the game starts: OK keeps them and asks "Restart now?". CANCEL goes on without; OK closes the
+# game, which starts itself again some seconds later, with the new value in use.
+@{
+    Input = 'Pad'; Name = 'pad: player paths: VIDEO OPTIONS, a change that needs a restart'; New = $true
+    Fresh = $true; NextFresh = $true
+    Enter = 'goto VIDEO OPTIONS'; EnterFocus = '2410'
+    Cases = @(
+        @{ Short = $true; Name = 'ANTI-ALIASING to FXAA, and OK asks to restart'; Steps = "wait 1000; focus 2415; until right 3 state: page '[^']+' row 5 value FXAA\s*$; focus 2430; step a=rx:focus.000[12]"; LogRx = 'settings kept and saved'; Toml = @{ swap_post_effect = '"fxaa"' } }
+        @{ Short = $true; Name = 'OK: the game closes, starts itself again and goes on to the mission menu'; Steps = 'until left 3 focus 0001\s*$; pad:space; relaunched'; Focus = '02BC' }
+        @{ Short = $true; Name = 'ANTI-ALIASING is still FXAA (right goes on to FXAA HIGH)'; Steps = 'goto VIDEO OPTIONS; wait 1000; focus 2415; step right'; LogRx = "(?m)state: page '[^']+' row 5 value FXAA HIGH\s*$" }
+        @{ Short = $true; Name = 'CANCEL on the question goes on without a restart'; Steps = 'focus 2430; step a=rx:focus.000[12]; until right 3 focus 0002\s*$; step a; wait 2500'; LogRx = 'settings kept and saved'; NoLogRx = 'restart confirmed'; Toml = @{ swap_post_effect = '"fxaa_extreme"' } }
+    )
+}
+
+# --- PILOT NAME ENTRY's on-screen keyboard, by pad ---
+@{
+    Input = 'Pad'; Name = 'pad: typing a pilot name'; New = $true
+    Fresh = $true
+    Enter = 'goto OPTION; focus 2396'; EnterFocus = '2396'
+    Cases = @(
+        @{ Short = $true; Name = 'PILOT NAME ENTRY: A opens the on-screen keyboard'; Steps = 'wait 1000; pad:space,wait:1.5'; LogRx = "overlay: keyboard, key \S+, text '" }
+        @{ Short = $true; Name = 'DELETE empties the name'; Steps = "padkey:DELETE; padovl:space,text ''"; LogRx = "overlay: keyboard, key DELETE, text ''" }
+        @{ Short = $true; Name = 'SHIFT and the keys type a name'; Steps = 'padkey:SHIFT; pad:space,wait:0.4; padkey:p; pad:space,wait:0.4; padkey:a; pad:space,wait:0.4; padkey:d; pad:space,wait:0.4; padkey:7; pad:space,wait:0.6'; LogRx = "overlay: keyboard, key 7, text 'Pad7'" }
+        @{ Short = $true; Name = 'CANCEL closes it and keeps nothing'; Steps = 'padkey:CANCEL; pad:space,wait:1.5'; LogRx = 'overlay: closed \(cancelled\)'; Focus = '2396' }
+        @{ Short = $true; Name = 'a name typed and kept with OK'; Steps = "pad:space,wait:1.5; padkey:DELETE; padovl:space,text ''; padkey:k; pad:space,wait:0.4; padkey:9; pad:space,wait:0.6; padkey:OK; pad:space,wait:1.5"; LogRx = @("text 'k9'", 'overlay: closed \(accepted\)') }
+        @{ Short = $true; Name = 'opened again it is the new name'; Steps = 'wait 1000; focus 2396; pad:space,wait:1.5'; LogRx = "overlay: keyboard, key \S+, text 'k9'"; After = 'padkey:CANCEL; pad:space,wait:1.5'; AfterFocus = '2396' }
+    )
+}
+
 # --- a mission started, by pad (last: the game is left in the mission) ---
 # The first mission: A on it plays its briefing (a movie), A on the briefing's last screen starts the mission ("picture:
 # gameplay"), and START asks whether to leave it, with CANCEL first; CANCEL goes on with the mission.
@@ -939,7 +998,12 @@ $focusLine = 'state: dialog [0-9A-F]+ focus [0-9A-F]+'
         @{ Short = $true; Name = 'A skips the briefing, and A on its last screen starts the mission'; Steps = 'step a; waitlog focus 0001; wait 2500; step a; waitlog picture: gameplay'; LogRx = 'picture: gameplay' }
         @{ Short = $true; Name = 'START asks to leave the mission (CANCEL first)'; Steps = 'wait 3000; step start=0002'; Focus = '0002' }
         @{ Short = $true; Name = 'CANCEL goes on with the mission'; Steps = 'step a; wait 1500'; LogRx = '(?s)buttons=1000.*dialog 00000000 focus 0000'; NotFocus = '0002' }
+        # (a mission given up asks MISSION FAILED's question: 02FB on the left, try again, highlighted first; 02FC, back to the missions)
+        @{ Short = $true; Name = 'OK abandons it: MISSION FAILED asks whether to try again'; Steps = 'step start=0002; step left=0001; pad:space; waitlog focus 02FB; wait 1000'; LogRx = 'picture: menus'; Focus = '02FB' }
+        @{ Short = $true; Name = 'RETRY starts the mission again'; Steps = 'pad:space; waitlog picture: gameplay; wait 4000'; LogRx = 'picture: gameplay'; NotFocus = '02FB' }
+        @{ Short = $true; Name = 'abandoned again, the other button gives up: back at the missions'; Steps = 'step start=0002; step left=0001; pad:space; waitlog focus 02FB; wait 1000; step right=02FC; pad:space; waitlog focus 02(BC|BD|C\d); wait 1000'; LogRx = 'focus 02FC[\s\S]*focus 02(BC|BD|C\d)' }
     )
+    Leave = 'restart'; LeaveFocus = '02BC'
 }
 
 # --- the keyboard (Input = 'Keyboard': only with -Keyboard; the copy's own keyboard, never a real key) --------------------------------
@@ -1221,6 +1285,17 @@ $missionKeys = @(
     ,@('E', 'e', '0200', '', 'RB')
     ,@('Tab', 'tab', '0020', '', 'BACK')
 )
+@{
+    Input = 'Keyboard'; Name = 'KEYBOARD: the mouse turns the view in a mission (MOUSE LOOK)'; New = $true; NextFresh = $true   # (the game is left in the mission)
+    Enter = "keyson; usekeys; goto KEYBOARD / MOUSE; focus 2411; until right 3 state: page '[^']+' row 1 value ON\s*$; focus 2430; step a=2402; goto MISSION; focus 02BC"; EnterFocus = '02BC'
+    Cases = @(
+        @{ Name = 'the first mission starts'; Steps = 'step a; waitlog movie open: .*brf_; wait 1000; step a; waitlog focus 0001; wait 2500; step a; waitlog picture: gameplay; wait 3000'; LogRx = 'picture: gameplay' }
+        @{ Name = 'the mouse moved to the right is the right stick to the right, and back in the middle when it stops'; Steps = 'look 12,0'; LogRx = (InOrder (PadIs '0000' 'lt=0 rt=0 l=0,0 r=1,0'), (PadIs '0000')) }
+        @{ Name = 'to the left'; Steps = 'look -12,0'; LogRx = (InOrder (PadIs '0000' 'lt=0 rt=0 l=0,0 r=-1,0'), (PadIs '0000')) }
+        @{ Name = 'down'; Steps = 'look 0,12'; LogRx = (InOrder (PadIs '0000' 'lt=0 rt=0 l=0,0 r=0,-1'), (PadIs '0000')) }
+        @{ Name = 'up'; Steps = 'look 0,-12'; LogRx = (InOrder (PadIs '0000' 'lt=0 rt=0 l=0,0 r=0,1'), (PadIs '0000')) }
+    )
+}
 @{
     Input = 'Keyboard'; Name = 'KEYBOARD: every standard key in a mission'; New = $true; NextFresh = $true   # (the game is left in the mission)
     Enter = 'keyson; usekeys; goto MISSION; focus 02BC'; EnterFocus = '02BC'

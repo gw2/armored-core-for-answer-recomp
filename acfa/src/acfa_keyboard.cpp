@@ -989,8 +989,19 @@ void AcfaKeyboardFilterPad(uint8_t* base, uint32_t user, uint32_t state) {
     if (g_wait_release.load() && state && user == g_last_user.load()) {
       uint32_t any = 0;
       for (uint32_t o = 4; o < 8; ++o) any |= base[state + o];  // (buttons and triggers; a stick may drift)
-      if (!any) g_wait_release = false;
-      else for (uint32_t o = 4; o < 16; ++o) base[state + o] = 0;
+      // One read without a button is not yet "let go": the overlay can hear a key of the PC keyboard a read or two before the keyboard
+      // emulation does (seen on a busy PC, 2026-12-21: Enter closed the keyboard, the next read had no button, the one after it had A,
+      // and the keyboard opened again). So it takes a few clean reads in a row, over a moment.
+      static std::atomic<int> clean_reads{0};
+      static std::atomic<int64_t> clean_since{0};
+      const int64_t ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+      if (any) {
+        clean_reads = 0;
+        for (uint32_t o = 4; o < 16; ++o) base[state + o] = 0;
+      } else {
+        if (clean_reads.fetch_add(1) == 0) clean_since = ms;
+        if (clean_reads.load() >= 4 && ms - clean_since.load() >= 60) { clean_reads = 0; g_wait_release = false; }
+      }
     }
     return;
   }

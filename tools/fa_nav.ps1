@@ -110,18 +110,88 @@ function Fa-Wheel([int]$Notches) {
 }function Fa-MousePark { Fa-MouseTo 1270 715 }
 
 # Starts the game and gets to the title menu with the mouse alone: a click
-# takes PRESS START with a click. (Started with acfa_skip_intro: no logos, no opening movie.)
+# skips the logos, the next ends the opening movie, and one takes PRESS START, as a player with a mouse does.
 function Fa-MouseTitle([string[]]$GameArgs = @(), [switch]$NoLaunch) {
     if (-not $NoLaunch) {
         Nav-Stop   # (its test copies only)
-        Nav-Launch (@('--acfa_log_state=true', '--acfa_log_mouse_menu=true', '--acfa_skip_intro=true') + $GameArgs)
+        Nav-Launch (@('--acfa_log_state=true', '--acfa_log_mouse_menu=true') + $GameArgs)
     }
-    if (-not (Fa-WaitLog 'movie open: .*title_nosound' 90 0)) { return $false }
-    Start-Sleep -Seconds 4
-    Fa-Click 900 600
-    if (-not (Fa-WaitLog 'title state 8' 15 0)) { return $false }
+    if (Fa-PassTitle { Fa-Click 900 600 } 'title state 8') { return $false }
     Start-Sleep -Seconds 2
     return $true
+}
+# From the start of the game past the logos, the opening movie and PRESS START, by pressing again and again as a player does (2026-12-21: until
+# then the tests started with acfa_skip_intro, which no player has). $Press: what presses (a click, START); $Passed: the log line that says
+# PRESS START was taken. Returns '' or what went wrong.
+function Fa-PassTitle([scriptblock]$Press, [string]$Passed = 'skipping the Xbox Live regulation check', [int]$Seconds = 150, [double]$Again = 3) {
+    $title = 'movie open: .*title_nosound'; $end = (Get-Date).AddSeconds($Seconds); $at = 0
+    while ((Get-Date) -lt $end) {
+        if (Fa-WaitLog $Passed 0.1 0) { if ($at -gt 1) { Fa-Note RETRY "PRESS START: pressed $at times" }; return '' }
+        if (-not (Nav-Game)) { return 'the game closed' }
+        $up = Fa-WaitLog $title 0.1 0
+        & $Press | Out-Null
+        if ($up) { $at++ }
+        # (a press may be taken just as the title comes up: then it is given its time too, or the next one would press in the title's menu)
+        if (Fa-WaitLog $Passed $(if ($up) { $Again } else { 0.8 }) 0) { continue }
+        if (-not $up -and (Fa-WaitLog $title 0.1 0)) { [void](Fa-WaitLog $Passed $Again 0) }
+    }
+    return $(if (Fa-WaitLog $title 0.1 0) { 'PRESS START was not taken' } else { 'the title did not come up' })
+}
+# --- the port's overlay (the ONLINE forms, the on-screen keys: acfa\src\acfa_keyboard.cpp), read from its "overlay: ..." line, worked with the pad ---
+#   Fa-Overlay              its last line
+#   Fa-OverlayTo key rx     the pad's <key> again and again until the line matches <rx>; '' or what went wrong
+#   Fa-OverlayKey label     an on-screen key reached with the D-pad, the short way (rows of ten, both ways round)
+#   Fa-Form Kind Server     a form (host, connect) that has come up: the server's address typed into it with the pad if it is not there yet, then START
+function Fa-Overlay { $m = @(Get-Content $script:FaLog -ErrorAction SilentlyContinue | Where-Object { $_ -match '\[acfa\] overlay: ' }) | Select-Object -Last 1; if ($m) { return ($m -replace '^.*\[acfa\] overlay: ', '').TrimEnd() }; return '' }
+function Fa-OverlayPress([string]$Key, [int]$Ms = 1500) {   # (one press, and the overlay's answer; $false: it said nothing)
+    $was = Fa-Overlay; Nav-Keys $Key | Out-Null
+    $e = (Get-Date).AddMilliseconds($Ms); while ((Get-Date) -lt $e) { if ((Fa-Overlay) -cne $was) { return $true }; Start-Sleep -Milliseconds 30 }
+    return $false
+}
+function Fa-OverlayTo([string]$Key, [string]$Want, [int]$Max = 15) {
+    for ($i = 0; $i -lt $Max -and (Fa-Overlay) -notmatch $Want; $i++) { if (-not (Fa-OverlayPress $Key)) { Fa-Note RETRY "'$Key' in the overlay did nothing in 1.5 s: pressed again" } }
+    if ((Fa-Overlay) -notmatch $Want) { return "the overlay did not get to '$Want' ($(Fa-Overlay))" }
+    return ''
+}
+$script:FaKeyRows = '1234567890', 'qwertyuiop', 'asdfghjkl-', "zxcvbnm,.'"
+function Fa-KeyPlace([string]$Label) { for ($r = 0; $r -lt 4; $r++) { if ($Label.Length -eq 1) { $c = $script:FaKeyRows[$r].IndexOf($Label.ToLower()); if ($c -ge 0) { return @($r, $c) } } }; return $null }
+function Fa-OverlayKey([string]$Label) {
+    $want = "key $([regex]::Escape($Label)),"
+    $to = Fa-KeyPlace $Label; $seen = @()
+    for ($i = 0; $i -lt 40 -and (Fa-Overlay) -cnotmatch $want; $i++) {
+        $at = if ((Fa-Overlay) -notmatch 'on the numpad' -and (Fa-Overlay) -match 'key (\S),') { Fa-KeyPlace $Matches[1] } else { $null }
+        $key = if ($at -and $to) {
+            if ($at[0] -ne $to[0]) { if ($at[0] -lt $to[0]) { 's' } else { 'w' } }
+            elseif ((($to[1] - $at[1] + 10) % 10) -le 5) { 'd' } else { 'a' }
+        } elseif ($at) { 's' } elseif ($to -and (Fa-Overlay) -notmatch 'on the numpad') { 'w' } else {   # (the numpad, and the last row's words: right along the row, and down once it has gone round)
+            $k = if ((Fa-Overlay) -match 'key (\S+),') { $Matches[1] } else { '' }
+            if ($seen -contains $k) { $seen = @(); 's' } else { $seen += $k; 'd' }
+        }
+        [void](Fa-OverlayPress $key)
+    }
+    if ((Fa-Overlay) -cnotmatch $want) { return "the key $Label was not reached ($(Fa-Overlay))" }
+    return ''
+}
+function Fa-FormServer { if ((Fa-Overlay) -match "form, row \d col \d, server '([^']*)'") { $Matches[1] } else { $null } }
+function Fa-Form([ValidateSet('host', 'connect')][string]$Kind, [string]$Server, [int]$From = -1) {
+    if ($From -lt 0) { $From = 0 }
+    $end = (Get-Date).AddSeconds(15); while ((Get-Date) -lt $end -and (Fa-Overlay) -notmatch "^$Kind form, row") { Start-Sleep -Milliseconds 100 }
+    if ((Fa-Overlay) -notmatch "^$Kind form, row") { throw "the $Kind form did not come up ($(Fa-Overlay))" }
+    Start-Sleep -Milliseconds 500   # (the press that opened it is let go)
+    if ((Fa-FormServer) -cne $Server) {
+        "  the $Kind form says '$(Fa-FormServer)': $Server is typed with the pad"
+        $why = Fa-OverlayTo 'w' 'row 0 '; if ($why) { throw $why }
+        if (-not (Fa-OverlayPress 'space')) { throw 'A on SERVER did not open the keyboard' }
+        if ((Fa-Overlay) -notmatch "text ''") { $why = Fa-OverlayKey 'DELETE'; if ($why) { throw $why }; $why = Fa-OverlayTo 'space' "text ''" 60; if ($why) { throw $why } }
+        foreach ($c in $Server.ToCharArray()) { $why = Fa-OverlayKey "$c"; if ($why) { throw $why }; if (-not (Fa-OverlayPress 'space')) { throw "A on the key $c typed nothing ($(Fa-Overlay))" } }
+        $why = Fa-OverlayKey 'OK'; if ($why) { throw $why }
+        [void](Fa-OverlayPress 'space')
+        if ((Fa-FormServer) -cne $Server) { throw "the form does not have the server that was typed ($(Fa-Overlay))" }
+    }
+    Nav-Keys 'enter' | Out-Null
+    $end = (Get-Date).AddSeconds(5); while ((Get-Date) -lt $end -and (Fa-Overlay) -notmatch '^closed') { Start-Sleep -Milliseconds 100 }
+    if ((Fa-Overlay) -notmatch '^closed \(accepted\)') { throw "START did not take the $Kind form ($(Fa-Overlay))" }
+    "  the $Kind form taken with START, server $Server"
 }
 # The log's mouse-menu and state lines after the last line matching $After.
 function Fa-LogSince([string]$After, [int]$Max = 80, [string]$Pattern = 'mouse menu|\[acfa\]   |state: ') {
@@ -227,7 +297,7 @@ function Fa-PadSlot([int]$Pad) {
     if ($Pad -lt 1 -or $Pad -gt $slots.Count -or $slots[$Pad - 1] -lt 0 -or $slots[$Pad - 1] -gt 99) { return -1 }   # (255: Windows gave a real pad no slot)
     return $slots[$Pad - 1]
 }
-function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B')][string]$Spot = 'B', [string[]]$GameArgs = @(), [switch]$KeepData, [switch]$WithIntro) {   # (-KeepData: the copy's folder as the last launch left it, for a planned restart; -WithIntro: without acfa_skip_intro, the logos and the opening movie as on any start)
+function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B')][string]$Spot = 'B', [string[]]$GameArgs = @(), [switch]$KeepData) {   # (-KeepData: the copy's folder as the last launch left it, for a planned restart)
     $slot = Fa-PadSlot $Pad
     if ($slot -lt 0) { throw "no copy is started without a pad of its own: pad $Pad has no slot in $script:PadsDir\slots.txt (Nav-PadsStart first)" }
     if (@($GameArgs | Where-Object { $_ -match '^--acfa_test_pad' }).Count) { throw 'the pad is given by Fa-LaunchTest, not in -GameArgs' }
@@ -251,6 +321,8 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
         Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
         New-Item -ItemType Directory -Force $dir | Out-Null
         Copy-Item "$script:FaSeed\B13EBABEBABEBABE" "$dir\B13EBABEBABEBABE" -Recurse
+        # (a player who has been ONLINE before: the game keeps the server typed into its form here. Typing it is the online test's, tools\fa_mp2.ps1)
+        Set-Content "$dir\online.txt" "port=5013`nserver=acmp.duckdns.org" -Encoding ascii
     }
     Remove-Item "$dir\run.log" -ErrorAction SilentlyContinue   # (a kept folder: the boot reads a log of this launch only)
     if (Test-Path "$dir\run.log") { throw "the last log of copy $Copy is still held by another program: $dir\run.log" }
@@ -259,8 +331,8 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
     # (--user_data_root skips the settings file, so what it would give is given here; no option twice, or the game takes none)
     $argv = @('--fullscreen=false', '--window_width=1152', '--window_height=648', '--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput',
               '--video_mode_width=1280', '--video_mode_height=720', '--render_target_path_d3d12=rov', '--readback_resolve=fast',
-              '--acfa_log_state=true', '--acfa_log_mouse_menu=true', '--acfa_log_pad=true', '--acfa_online_server=acmp.duckdns.org',
-              "--user_data_root=$dir", "--log_file=$($log -replace '\\', '/')", "--acfa_test_pad=$slot") + @(if (-not $env:NAV_NO_TEST_INPUT) { "--acfa_test_input=`"$("$script:Root\work\input_$Copy" -replace '\\', '/')`"" }) + @(if (-not $WithIntro) { '--acfa_skip_intro=true' }) + $GameArgs   # (test_input: the copy's own mouse and keyboard, tools\nav.ps1 Nav-Input; NAV_NO_TEST_INPUT: the control copy of tests\fa_test_input_check.ps1 only)
+              '--acfa_log_state=true', '--acfa_log_mouse_menu=true', '--acfa_log_pad=true',
+              "--user_data_root=$dir", "--log_file=$($log -replace '\\', '/')", "--acfa_test_pad=$slot") + @(if (-not $env:NAV_NO_TEST_INPUT) { "--acfa_test_input=`"$("$script:Root\work\input_$Copy" -replace '\\', '/')`"" }) + $GameArgs   # (test_input: the copy's own mouse and keyboard, tools\nav.ps1 Nav-Input; NAV_NO_TEST_INPUT: the control copy of tests\fa_test_input_check.ps1 only)
     $p = Start-Process -FilePath "$script:Build\acfa.exe" -WorkingDirectory $script:Build -PassThru -ArgumentList $argv
     Set-Content $pidFile $p.Id
     Nav-Mute $p.Id
@@ -314,16 +386,12 @@ function Fa-StopTests([string[]]$Copies = @()) {   # (-Copies a, b: only those; 
         Remove-Item $_.FullName
     }
 }
-# From PRESS START to the mission menu with the copy's pad: START, LOAD GAME, the first save, OK, OK. Each press
+# From the start of the game to the mission menu with the copy's pad: START past the logos, the movie and PRESS START, LOAD GAME, the first save, OK, OK. Each press
 # waits for what the game logs, nothing is pressed blind. "at the mission menu" or what went wrong.
 function Fa-PadBoot {
-    if (-not (Fa-WaitLog 'movie open: .*title_nosound' 120 0)) { return 'the title did not come up' }
-    $up = $false
     # (with the keys: Enter, which is START until the title is passed and A from then on, so it is given longer before it is pressed again)
-    $keys = Fa-KeysUsed
-    for ($i = 0; $i -lt 30 -and -not $up; $i++) { Nav-Keys $(if ($keys) { 'kb:enter' } else { 'enter' }); $up = Fa-WaitLog 'skipping the Xbox Live regulation check' $(if ($keys) { 4 } else { 3 }) 0 }
-    if (-not $up) { return 'START did nothing on the title screen' }
-    if ($i -gt 1) { Fa-Note RETRY "START at PRESS START: pressed $i times" }
+    $why = if (Fa-KeysUsed) { Fa-PassTitle { Nav-Keys 'kb:enter' } -Again 4 } else { Fa-PassTitle { Nav-Keys 'enter' } }
+    if ($why) { return $why }
     # The title menu: 01F4 NEW GAME, 01F5 LOAD GAME, 01F6 MULTIPLAYER.
     if (-not (Fa-WaitFocus @('01F4', '01F5', '01F6') 20)) { return "the title menu did not come up (highlight on $(Fa-Focus))" }
     if (-not (Fa-MoveTo '01F5' (Fa-Edges @{ Rows = @('01F4', '01F5', '01F6') }))) { return "LOAD GAME could not be highlighted (on $(Fa-Focus))" }

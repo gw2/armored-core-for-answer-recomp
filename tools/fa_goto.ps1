@@ -25,10 +25,8 @@ if (-not $NoLaunch) {
     Nav-PadsStart 1 | Out-Null
     Fa-LaunchTest -Copy 'goto' -Pad 1 -GameArgs $GameArgs | Out-Null
     if ($To -eq 'title' -and -not $Crawl) {
-        if (-not (Fa-WaitLog 'movie open: .*title_nosound' 120 0)) { 'the title did not come up'; exit 1 }
-        $up = $false
-        for ($i = 0; $i -lt 30 -and -not $up; $i++) { Nav-Keys 'enter'; $up = Fa-WaitLog 'skipping the Xbox Live regulation check' 1 0 }
-        if (-not $up -or -not (Fa-WaitFocus @('01F4', '01F5', '01F6') 20)) { "the title menu did not come up (highlight on $(Fa-Focus))"; exit 1 }
+        $why = Fa-PassTitle { Nav-Keys 'enter' }; if ($why) { $why; exit 1 }
+        if (-not (Fa-WaitFocus @('01F4', '01F5', '01F6') 20)) { "the title menu did not come up (highlight on $(Fa-Focus))"; exit 1 }
         'at the title menu'; exit 0
     }
     $r = Fa-PadBoot

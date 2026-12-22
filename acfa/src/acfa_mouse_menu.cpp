@@ -642,7 +642,8 @@ void LogValues(const uint8_t* base, uint32_t dialog, int depth, std::vector<std:
 }
 // The settings rows that show their value as a label beside them, not in a selector of their own (CONTROL OPTIONS: KEY TYPE,
 // AUTO SIGHTING, AUTO BOOST, AUTO PURGE): when a label's text changes while the highlight stays on the same row, that row's
-// value has changed (left / right on it). For the menu test suite: "[acfa] state: value <row> <text>".
+// value has changed (left / right on it). For the menu test suite: "[acfa] state: value <row> <text>". A label that changes as the
+// highlight comes to a row is that row's help line: "[acfa] state: help <row> <text>" (its first 40 letters).
 constexpr uint32_t kLabelClass = 0x82065308;  // a text control: its text at +0x80, UTF-16, ending with 0
 std::string LabelText(const uint8_t* base, uint32_t c) {
   std::string t;
@@ -669,6 +670,8 @@ void LogLabelValues(const uint8_t* base, uint32_t dialog) {
     auto it = s_text.find(c);
     if (same && row != 0 && it != s_text.end() && !t.empty() && !it->second.empty() && t != it->second)   // (row 0: no row highlighted, a loading screen's dots)
       REXLOG_INFO("[acfa] state: value {:04X} {}", row, t);
+    else if (dialog == s_dialog && row != s_row && row != 0 && it != s_text.end() && !t.empty() && !it->second.empty() && t != it->second)
+      REXLOG_INFO("[acfa] state: help {:04X} {}", row, t);
     s_text[c] = std::move(t);
   }
   if (!same) {

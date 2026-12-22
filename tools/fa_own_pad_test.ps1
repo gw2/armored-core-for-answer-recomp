@@ -24,7 +24,7 @@ try {
     } else {
         $slots = Nav-PadsStart 2 -Real   # (the one test with controllers in Windows: it shows that the game reads one)
         Check "two pads connected (slots $($slots -join ', '))" ($slots.Count -eq 2 -and $slots[0] -ge 0 -and $slots[1] -ge 0)
-        Fa-LaunchTest -Copy 'ownpad' -Pad 1 | Out-Null
+        Fa-LaunchTest -Copy 'ownpad' -Pad 1 -GameArgs '--acfa_skip_intro=true' | Out-Null   # (a test of the test's own controllers, not of the game: the short start will do)
         $r = Fa-PadBoot
     }
     Check 'pad 1 boots its copy to the mission menu' ($r -eq 'at the mission menu') $r

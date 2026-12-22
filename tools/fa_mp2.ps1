@@ -16,11 +16,12 @@
 #   tools\fa_mp2.ps1 -Online -Server acmp.duckdns.org [-Create | -Join] [-Quick]
 #                               (-Trust: a server with a certificate of its own, without its fingerprint: each copy answers the question)
 #                               the same through ONLINE and the matchmaking server, the only way ONLINE connects (B by CUSTOM MATCH,
-#                               or QUICK MATCH with -Quick), without the connect form: A's room is listed, B searches the rooms listed
+#                               or QUICK MATCH with -Quick), each through the connect form: A's room is listed, B searches the rooms listed
+#                               (-Type: the form is empty, as the first time ONLINE, and each copy types the server's address on the on-screen keys)
 #   ... -Load                   with the first saved game instead of none (-LoadOnly A or B: that copy only, so the two pilots have different names); -Coop: PARTNERSHIP instead (needs -Load)
 #   ... -ViaB 127.0.0.5:<port> B's UDP for the server through tests\tunnel\path_proxy.py (with --acfa_online_direct=false in -GameArgs)
 #   ... -Ready                  then READY on both: the match, or the mission, starts (-Fight: the two fight, tools\pad_duel.ps1, on DESERT with unlimited bullets)
-#                               -Result (with -Fight): waits for both results and says MATCH OK, or MATCH BAD and why (tools\fa_match_check.ps1)
+#                               -Result (with -Fight): waits for both results, then for both copies back in the lobby, and says MATCH OK, or MATCH BAD and why (tools\fa_match_check.ps1)
 #   ... -Exe <acfa.exe> [-GameArgsB <options>]   another build of the game for both copies, and options for B alone (the damaged-data test)
 #   ... -Mouse                  the old way, with the mouse, for tests of the mouse: do not touch it meanwhile
 #
@@ -28,7 +29,7 @@
 # 1152x648 (game area), A and B in the test layout's For Answer row (Fa-PlaceTest), and need not be in front. To drive one copy
 # afterwards: $env:NAV_PID / $env:NAV_LOG (printed at the end), then dot-source
 # tools\fa_nav.ps1.
-param([switch]$NoDrive, [switch]$Lan, [switch]$PilotNames, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [string]$LoadOnly = '', [switch]$SameId, [switch]$Ask, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [switch]$Result, [int]$JoinWait = 30, [string]$ViaB = '', [string]$Exe = '', [string[]]$GameArgsB = @(), [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
+param([switch]$NoDrive, [switch]$Lan, [switch]$PilotNames, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [string]$LoadOnly = '', [switch]$SameId, [switch]$Type, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [switch]$Result, [int]$JoinWait = 30, [string]$ViaB = '', [string]$Exe = '', [string[]]$GameArgsB = @(), [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
 if ($Join) { $Create = $true }
 if ($Lan) { $SameId = $true }   # (two PCs: both profiles have the SDK's one ID)
 $root = Split-Path $PSScriptRoot -Parent
@@ -68,12 +69,10 @@ if ($Phase) {
     . Use-Pad $which
     try {
         if ($Phase -eq 'boot') {
-        if (-not (Fa-WaitLog 'movie open: .*title_nosound' 90 0)) { throw "${which}: the title did not come up" }
-            $up = $false
-            for ($i = 0; $i -lt 20 -and -not $up; $i++) { Start-Sleep -Milliseconds 700; Nav-Keys 'enter'; $up = Fa-WaitLog 'skipping the Xbox Live regulation check' 3 0 }
+            $why = Fa-PassTitle { Nav-Keys 'enter' }   # (past the logos, the opening movie and PRESS START)
+            if ($why) { throw "${which}: $why" }
             # The title menu: the test build puts its highlight in the state line (01F4 NEW GAME, 01F5 LOAD GAME, 01F6 MULTIPLAYER). Wait for it,
             # then down to MULTIPLAYER by the highlight: nothing is pressed blind.
-            if ($i -gt 1) { Fa-Note RETRY "${which}: START at PRESS START: pressed $i times" }
             for ($i = 0; $i -lt 80 -and (Fa-Focus) -notin @('01F4', '01F5', '01F6'); $i++) { Start-Sleep -Milliseconds 250 }
             if (-not (Fa-FocusTo '01F6')) { throw "${which}: MULTIPLAYER could not be highlighted on the title menu (highlight $(Fa-Focus))" }
             Nav-Keys 'space'
@@ -99,6 +98,13 @@ if ($Phase) {
                 if ($Online) { Go '1B58' @('1B6C', '1B6D', '1B71'); Go $page @('1B7A', '1B76', '1B77') } else { Go '1B59' @('1B78', '1B79') }
             }
         } elseif ($Phase -eq 'ready') { Go '1B8A' }
+        elseif ($Phase -eq 'lobby') {   # (A on MATCH RESULTS' OK, until the highlight is on the lobby's buttons again: a line of the log after "match over")
+            $l = @(Get-Content $script:FaLog); $over = 0; for ($i = 0; $i -lt $l.Count; $i++) { if ($l[$i] -match 'match over') { $over = $i } }
+            $lobby = 'state: dialog \w+ focus (1B8A|1B95|1B94)\b'
+            for ($i = 0; $i -lt 30 -and -not (Fa-WaitLog $lobby 2 $over); $i++) { Nav-Keys 'space' }
+            if (-not (Fa-WaitLog $lobby 1 $over)) { throw "${which}: not back in the lobby after MATCH RESULTS (highlight on $(Fa-Focus))" }
+            "${which}: back in the lobby after MATCH RESULTS"
+        }
         exit 0
     } catch { "$_"; exit 1 }
 }
@@ -115,9 +121,9 @@ if (-not (Test-Path "$profB\B13EBABEBABEBABF")) {
     New-Item -ItemType Directory -Force $profB | Out-Null
     Copy-Item "$saved\B13EBABEBABEBABE" "$profB\B13EBABEBABEBABF" -Recurse
 }
-Remove-Item "$root\acfa\run.log", "$profB\b.log", "$profB\acfa.toml" -ErrorAction SilentlyContinue
+Remove-Item "$root\acfa\run.log", "$profB\b.log", "$profB\acfa.toml", "$env:USERPROFILE\acfa_prof_a\acfa.toml" -ErrorAction SilentlyContinue
 $common = @('--fullscreen=false', '--window_width=1152', '--window_height=648', '--acfa_log_net=true', '--acfa_log_state=true',
-            '--acfa_log_mouse_menu=true', '--acfa_log_pad=true', '--acfa_skip_intro=true') + $GameArgs
+            '--acfa_log_mouse_menu=true', '--acfa_log_pad=true') + $GameArgs
 $peers = if ($Lan) { @() } else { @('--acfa_net_peers=127.0.0.4,127.0.0.5') }
 $ipA = if ($Lan) { '10.250.0.3' } else { '127.0.0.4' }; $ipB = if ($Lan) { '10.250.0.4' } else { '127.0.0.5' }
 if ($Lan -and -not (Get-NetIPAddress -IPAddress 10.250.0.4 -ErrorAction SilentlyContinue)) { throw 'the test LAN adapter has no 10.250.0.3/.4 (For Answer''s addresses on it)' }
@@ -131,8 +137,9 @@ if ($Online) {
     $peers = @()
     Remove-Item "$dirA\online.txt", "$profB\online.txt" -ErrorAction SilentlyContinue
     if (-not $Server) { throw 'ONLINE goes through a matchmaking server: give -Server' }
-    "port=5013`nserver=$Server" | Set-Content "$dirA\online.txt", "$profB\online.txt" -Encoding ascii
-    $both = @("--acfa_online_ask=$(if ($Ask) { 'true' } else { 'false' })")
+    # (-Type: a player's first time ONLINE, the form's SERVER is empty and the address is typed; else the game's own note of the last time)
+    "port=5013$(if (-not $Type) { "`nserver=$Server" })" | Set-Content "$dirA\online.txt", "$profB\online.txt" -Encoding ascii
+    $both = @()
     # (-PilotNames: no name given, so each copy is known to the server by its pilot's name, as a player is)
     $onlineA = $both; $onlineB = $both
     if (-not $PilotNames) { $onlineA += '--acfa_online_name=PilotA'; $onlineB += '--acfa_online_name=PilotB' }
@@ -173,8 +180,8 @@ Set-Content "$root\work\mp2_pids.txt" $a.Id, $b.Id -ErrorAction SilentlyContinue
 Nav-Mute $a.Id, $b.Id
 if ($NoDrive) { return }
 function Use-Copy([string]$which) {
-    if ($which -eq 'A') { $env:NAV_PID = "$($a.Id)"; $env:NAV_LOG = "$root\acfa\run.log" }
-    else { $env:NAV_PID = "$($b.Id)"; $env:NAV_LOG = "$profB\b.log" }
+    if ($which -eq 'A') { $env:NAV_PID = "$($a.Id)"; $env:NAV_LOG = "$root\acfa\run.log"; $env:NAV_PAD = 1 }
+    else { $env:NAV_PID = "$($b.Id)"; $env:NAV_LOG = "$profB\b.log"; $env:NAV_PAD = 2 }
 }
 if (-not $Mouse) {   # --- with the pads -------------------------------------------------------------------------------------------
     function Use-Pad([string]$which) {
@@ -214,34 +221,29 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
         foreach ($c in 'A', 'B') { Get-Content "$root\work\fa_mp2_$c.txt" -ErrorAction SilentlyContinue | Write-Host }
         return -not ($run | Where-Object { $_.ExitCode -ne 0 })
     }
-    # -Ask: the connect form comes up over the page, starting with the server given; START accepts it (a virtual pad, as a player would).
-    function Accept-Form([string]$name) {
-        Start-Sleep -Seconds 2
-        Nav-Shot "fa_mp2_form_$name" | Out-Null
-        Nav-Keys 'enter'
-        "${which}: form accepted with START (work\fa_mp2_form_$name.png)"
-    }
+    # The connect form comes up over the page, as every player gets it: with the server of the last time, or empty (-Type), when its address is
+    # typed on the on-screen keys; START accepts it (Fa-Form, tools\fa_nav.ps1).
+    function Accept-Form([string]$name) { try { "${which}:"; Fa-Form $(if ($name -eq 'host') { 'host' } else { 'connect' }) $Server } catch { Nav-Shot "fa_mp2_form_$name" | Out-Null; throw "${which}: $_ (work\fa_mp2_form_$name.png)" } }
     if (-not (Both 'boot')) { return }
     if (-not $Create) { return }
     $which = 'A'; . Use-Pad 'A'
-    if ($Coop) { Go '1B77' @('1BB7') 15; Go '1BB7' @('1B8A') 30 }   # (its form starts on OK)
+    if ($Coop) { Go '1B77'; Accept-Form 'host'; if (-not (Fa-WaitFocus @('1BB7') 20)) { throw 'A: no conditions page after the form' }; Go '1BB7' @('1B8A') 30 }   # (its page starts on OK)
     elseif ($Online) {
-        if ($Trust -or $Ask) {
-            Go '1B77'; if ($Ask) { Accept-Form 'host' }; if ($Trust) { Answer-Trust }
-            if (-not (Fa-WaitFocus @('1B80', '1BB2') 20)) { throw 'A: no conditions page after the form' }
-        }
-        else { Go '1B77' @('1B80', '1BB2') 15 }
+        Go '1B77'; Accept-Form 'host'; if ($Trust) { Answer-Trust }
+        if (-not (Fa-WaitFocus @('1B80', '1BB2') 20)) { throw 'A: no conditions page after the form' }
         Go '1BB2' @('1B8A') 30 'up'
     }
     else { Go '1B79' @('1B88') 15; Nav-Keys 'up'; Start-Sleep -Milliseconds 500; Go '' @('1B8A') 30 }   # (SYSTEM LINK's form: up from its first row is OK)
     "A: in the lobby"
+    # (the server takes only so many new rooms a minute from one address, and both games' tests share this one: the game says 429 and lists the room 20 s later)
+    if ($Online -and -not $Trust -and -not (Fa-WaitLog 'server: room listed as' 60 0)) { throw 'A: the room was not listed on the server in 60 s' }
     if ($Join) {
         $which = 'B'; . Use-Pad 'B'
         if (-not $Online) { Start-Sleep -Seconds 2; Go '1B78' @('1B8A') 45 }   # ENTER MATCH
-        elseif ($Quick -and -not $Coop) { Go '1B7A' }
+        elseif ($Quick -and -not $Coop) { Go '1B7A'; Accept-Form 'search' }
         else {
             Go '1B76'
-            if ($Ask) { Accept-Form 'search' }
+            Accept-Form 'search'
             if ($Trust) { Answer-Trust }
             Start-Sleep -Seconds 5                           # the conditions
             if (-not $Coop) { Nav-Keys 'up'; Start-Sleep -Milliseconds 500 }   # (PARTNERSHIP's start on OK, CUSTOM MATCH's on the first row)
@@ -292,7 +294,8 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
             if ($Result) {   # (the match to its end: both must have played it, with one winner; tools\fa_match_check.ps1)
                 . "$PSScriptRoot\fa_match_check.ps1"
                 $bad = @(Fa-MatchResult "$root\acfa\run.log" "$profB\b.log" -Minutes 6 -Pids $a.Id, $b.Id -OneSided:$Load)
-                if ($bad.Count) { "MATCH BAD: $($bad -join '; ')" } else { 'MATCH OK: played to its end, one winner' }
+                if (-not $bad.Count -and -not (Both 'lobby')) { $bad = @('not both copies came back to the lobby') }
+                if ($bad.Count) { "MATCH BAD: $($bad -join '; ')" } else { 'MATCH OK: played to its end, one winner, and back to the lobby' }
             }
         }
     }
@@ -316,7 +319,7 @@ if ($Online -and $Create) {
     Fa-Click 218 133; Start-Sleep -Seconds 8      # ONLINE
     Nav-Shot 'fa_mp2_online' | Out-Null
     Fa-Click 218 186; Start-Sleep -Seconds 4      # PLAYER MATCH
-    Fa-Click 218 239; Start-Sleep -Seconds 5      # CREATE MATCH
+    Fa-Click 218 239; Fa-Form 'host' $Server; Start-Sleep -Seconds 5      # CREATE MATCH, and its form
     Nav-Shot 'fa_mp2_a_form' | Out-Null
     Fa-Click 175 607; Start-Sleep -Seconds 8      # OK
     Nav-Shot 'fa_mp2_a' | Out-Null
@@ -327,9 +330,9 @@ if ($Online -and $Create) {
         Fa-Click 218 133; Start-Sleep -Seconds 8  # ONLINE
         Fa-Click 218 186; Start-Sleep -Seconds 4  # PLAYER MATCH
         if ($Quick) {
-            Fa-Click 218 133; Start-Sleep -Seconds 12   # QUICK MATCH
+            Fa-Click 218 133; Fa-Form 'connect' $Server; Start-Sleep -Seconds 12   # QUICK MATCH
         } else {
-            Fa-Click 218 186; Start-Sleep -Seconds 5    # CUSTOM MATCH
+            Fa-Click 218 186; Fa-Form 'connect' $Server; Start-Sleep -Seconds 5    # CUSTOM MATCH
             Nav-Shot 'fa_mp2_b_conditions' | Out-Null
             Fa-Click 175 607; Start-Sleep -Seconds 8    # OK: the list of rooms
             Nav-Shot 'fa_mp2_b_rooms' | Out-Null

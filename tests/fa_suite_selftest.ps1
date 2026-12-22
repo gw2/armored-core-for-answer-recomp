@@ -6,7 +6,7 @@
 #   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
 # $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
 param([switch]$Count)
-$Declared = 337
+$Declared = 338
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -78,7 +78,7 @@ Check 'by default only Pad groups run' ($padOnly.Count -gt 0 -and -not @($padOnl
 Check 'no Mouse group runs unless asked for' (-not @($padOnly | Where-Object { $_.Input -eq 'Mouse' }).Count)
 Check '-Mouse runs the Mouse groups' (@(Select-Groups $groups @('Mouse')).Count -eq @($groups | Where-Object Input -eq 'Mouse').Count)
 Check '-All runs every group' (@(Select-Groups $groups @('Pad', 'Mouse', 'Keyboard')).Count -eq $groups.Count)
-Check 'the Mouse groups are all still there (24)' (@($groups | Where-Object Input -eq 'Mouse').Count -eq 24)
+Check 'the Mouse groups are all still there (25)' (@($groups | Where-Object Input -eq 'Mouse').Count -eq 25)
 Check 'the suite''s own variable $inputs does not hide the known inputs (case-insensitive names): Mouse groups are left out, not refused' (& { $inputs = @('Pad'); -not (Test-InputRule @{ Input = 'Mouse'; Name = 'x'; Cases = @() }) -and @(Select-Groups @(@{ Input = 'Mouse'; Name = 'm'; Cases = @() }) $inputs).Count -eq 0 })
 Check 'a group with no Input is still picked, to be reported as refused' (@(Select-Groups @(@{ Name = 'x'; Cases = @() }) @('Pad')).Count -eq 1)
 
@@ -166,6 +166,8 @@ $r = ''; try { Fa-LaunchTest -Copy 'selftest' -Pad 0 | Out-Null } catch { $r = "
 Check 'Fa-LaunchTest refuses pad 0 (none)' ($r -match 'without a pad of its own') $r
 $r = ''; try { Nav-Launch @('--acfa_test_pad=-1') } catch { $r = "$_" }
 Check 'Nav-Launch refuses a pad given in its arguments (it gives the pad itself)' ($r -match 'given by Nav-Launch') $r
+$short = @(Select-String "$root\tools\*.ps1", "$root\tests\*.ps1" -Pattern 'skip_intro=true|online_ask=|acfa_online_server=' | Where-Object { $_.Line -notmatch '^\s*#' -and $_.Filename -notin 'fa_suite_selftest.ps1', 'fa_skip_intro_on_test.ps1', 'fa_own_pad_test.ps1', 'fa_test_input_check.ps1' })
+Check 'no test of the game takes a way a player has not: none starts at the title, skips the connect form or is given the server by an option' (-not $short.Count) (($short | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')
 Check 'fa_mp2 starts both copies with pads of their own, also with -Mouse' (-not (Select-String "$root\tools\fa_mp2.ps1" -Pattern '@\(-1, -1\)' -Quiet))
 
 
@@ -182,7 +184,7 @@ $rt = "$root\tools\run_tests.ps1"
 $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"   # (never the files of a run going on)
 $env:RUN_TESTS_CHANGED = '-'   # (these checks do not depend on what this branch changes: tests\menu_scope_selftest.ps1 checks Short / Full)
 $all = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -List | Where-Object { $_ -notmatch '^menu suite:' })
-Check 'run_tests with no switch runs every test (20)' ($all.Count -eq 20) ($all -join ' | ')
+Check 'run_tests with no switch runs every test (24)' ($all.Count -eq 24) ($all -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Menus runs the menu suite only, on copies of the shared queue''s (no -NoBoot)' ($one.Count -eq 1 -and $one[0] -match '^menus\s+powershell -File tools\\fa_menu_suite.ps1 \s*$') ($one -join ' | ')
 $m = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Mouse -Keyboard -Copies 2 -List | Where-Object { $_ -notmatch '^menu suite:' })
@@ -260,7 +262,7 @@ $rtq = Get-Content $rt -Raw
 Check 'run_tests starts no test and closes no game or pad itself: that is the test master''s, for all of a test and nothing else' ($rtq -match 'Submit-Job' -and $rtq -match 'Wait-Jobs' -and $rtq -notmatch 'Stop-TestPads|Start-Shared|acfa\.exe''')
 Check 'every test has its own pads (NAV_PADS_DIR), the menu suite''s copies by their spot' ($rtq -match 'NAV_PADS_DIR = if \(\$order\.Count\) \{ "\$root\\work\\pads_w\{n\}" \} else \{ "\$root\\work\\pads_\$\(\$name')
 $sio = Get-Content "$root\tools\fa_skip_intro_on_test.ps1" -Raw
-Check 'skipintro: a copy of its own with the option, its own pad, closed at its end' ($sio -match "Fa-LaunchTest -Copy 'introon' -Pad 1 \|" -and $sio -match "finally \{ Fa-StopTests 'introon'; Nav-PadsStop \}")
+Check 'skipintro: a copy of its own with the option, its own pad, closed at its end' ($sio -match "Fa-LaunchTest -Copy 'introon' -Pad 1 -GameArgs '--acfa_skip_intro=true' \|" -and $sio -match "finally \{ Fa-StopTests 'introon'; Nav-PadsStop \}")
 $no = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -NoWindow) -join ' '
 Check 'a self-test''s run with a game test in it, and no stand-in for the game, is refused: it opens nothing' ($LASTEXITCODE -eq 1 -and $no -match '^refused: ') $no
 $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"
@@ -317,7 +319,7 @@ Remove-Item $capDir -Recurse -Force -ErrorAction SilentlyContinue
 Check 'a third real controller for one game is refused, private ones are not counted (two at a time: both games fit in the four controller slots)' ("$said" -match "refused: .*may use 2 virtual pads at a time: $($base + 2) are up already") "$said ($base up before the stand-in)"
 # --- windows are placed once ---
 $calls = @(Select-String "$root\tools\*.ps1" -Pattern '\bFa-PlaceTest\b' | Where-Object { $_.Line -notmatch '^\s*#|function Fa-PlaceTest' })
-Check 'a test copy''s window is placed only when it is started: by Fa-LaunchTest, and the two copies of fa_mp2 (A and B)' ($calls.Count -eq 2 -and @($calls | Where-Object { $_.Filename -eq 'fa_nav.ps1' }).Count -eq 1 -and @($calls | Where-Object { $_.Filename -eq 'fa_mp2.ps1' }).Count -eq 1)(($calls | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')
+Check 'a test copy''s window is placed only when it is started: by Fa-LaunchTest, the two copies of fa_mp2 (A and B), and the menu suite''s after the game restarted itself' ($calls.Count -eq 3 -and @($calls | Where-Object { $_.Filename -eq 'fa_menu_suite.ps1' }).Count -eq 1 -and @($calls | Where-Object { $_.Filename -eq 'fa_nav.ps1' }).Count -eq 1 -and @($calls | Where-Object { $_.Filename -eq 'fa_mp2.ps1' }).Count -eq 1) (($calls | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')
 $sb = @(Select-String "$root\tools\run_tests_status.ps1" -Pattern 'SetBounds|SetWindowPos|\.Location\s*=' | Where-Object { $_.Line -notmatch '^\s*#|Add_Shown|Add-Type' })   # (the Shown z-order step moves nothing)
 Check 'the status window is placed once, before it is shown, and never moved (no placing in its timer)' ($sb.Count -eq 2 -and -not ((Get-Content "$root\tools\run_tests_status.ps1" -Raw) -match '(?s)Add_Tick\(\{[^}]*SetBounds')) (($sb | ForEach-Object { "$($_.LineNumber): $($_.Line.Trim())" }) -join ' | ')
 
