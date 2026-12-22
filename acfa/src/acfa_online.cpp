@@ -80,6 +80,9 @@ REX_EXTERN(sub_82693FC0);         // CREATE MATCH's OK: make the room (session, 
 REX_EXTERN(sub_826E7F78);         // the list of areas
 REX_EXTERN(sub_826E7630);         // how many areas it has (list)
 REX_EXTERN(sub_823F5D40);         // a text of the game (table, id)
+REX_EXTERN(__imp__sub_823A37D0);  // CUSTOM MATCH: a room of the list was chosen: enter it (what the list's page keeps)
+REX_EXTERN(sub_823A31D0);         // the list's page: the room the highlight is on (out: 0x12C bytes, pages)
+REX_EXTERN(sub_829BB1B0);         // a room of the list: done with (room)
 REX_EXTERN(sub_823A32B8);         // the match menu: show a message while the network works (pages, text)
 REX_EXTERN(__imp__sub_823A8740);  // TRADE (scene)
 REX_EXTERN(__imp__sub_823A8748);  // LEADERBOARDS (scene)
@@ -238,6 +241,7 @@ struct Target {
 std::mutex g_targets_mutex;
 std::vector<Target> g_targets;
 std::string g_targets_server;
+std::vector<AcfaLockedMatch> g_locked;  // the PRIVATE rooms of that server, for CUSTOM MATCH's list
 
 void SetTargets(std::vector<Target> targets, const std::string& server) {
   std::vector<tunnel::Endpoint> hosts;
@@ -246,6 +250,7 @@ void SetTargets(std::vector<Target> targets, const std::string& server) {
     std::lock_guard<std::mutex> lock(g_targets_mutex);
     g_targets = std::move(targets);
     g_targets_server = server;
+    g_locked.clear();
   }
   tunnel::SetHosts(std::move(hosts));
 }
@@ -266,19 +271,27 @@ void Search(const AcfaConnectResult& form, const Step& step, bool asked = false)
     std::vector<Target> targets;
     std::string error;
     std::vector<AcfaListedMatch> rooms;
-    error = AcfaServerMatches(form.server, &rooms);
+    std::vector<AcfaLockedMatch> locked;
+    error = AcfaServerMatches(form.server, &rooms, &locked);
+    // (only CUSTOM MATCH has a list to show them in; QUICK MATCH enters the first room it finds)
+    if (step.run != __imp__sub_823A7708) locked.clear();
+    std::erase_if(locked, [](const AcfaLockedMatch& m) { return m.partner; });
     for (const AcfaListedMatch& room : rooms) {
       if (room.at.ip) targets.push_back({room.at, room.id});
     }
-    if (error.empty() && targets.empty()) error = "No rooms are listed on the server. Create one, or try again later";
+    if (error.empty() && targets.empty() && locked.empty()) error = "No rooms are listed on the server. Create one, or try again later";
     if (!tunnel::IsOpen()) return;  // (ONLINE was left meanwhile)
     if (!error.empty()) {
       REXLOG_INFO("[acfa] online: search: {}", error);
       Ask(false, step, error);
       return;
     }
-    REXLOG_INFO("[acfa] online: searching at {} address(es) from {}", targets.size(), form.server);
+    REXLOG_INFO("[acfa] online: searching at {} address(es) from {}, {} private", targets.size(), form.server, locked.size());
     SetTargets(std::move(targets), form.server);
+    {
+      std::lock_guard<std::mutex> lock(g_targets_mutex);
+      g_locked = std::move(locked);
+    }
     Ready(step);
   }).detach();
 }
@@ -287,6 +300,7 @@ struct Hosting {
   int port = 0;         // 0: this copy does not host
   std::string server;   // "" : not listed
   std::string ranked;   // a ranked match: the ticket it is listed with
+  bool partner = false;  // COOPERATION's
 };
 std::mutex g_hosting_mutex;
 Hosting g_hosting;
@@ -294,6 +308,7 @@ std::atomic<bool> g_private{false};  // the room being made is PRIVATE
 std::atomic<bool> g_ranked{false};  // the room this copy is in, or on its way to, is a ranked match
 
 // The form was answered for a host.
+std::atomic<bool> g_partner{false};  // the last button was one of COOPERATION's
 void Host(const AcfaConnectResult& form, const Step& step, bool asked = false) {
   AcfaConnectResult keep = LoadSettings();  // (a host sets the port and the server)
   keep.port = form.port;
@@ -313,7 +328,7 @@ void Host(const AcfaConnectResult& form, const Step& step, bool asked = false) {
   SetTargets({}, "");
   {
     std::lock_guard<std::mutex> lock(g_hosting_mutex);
-    g_hosting = {form.port, form.server, ""};
+    g_hosting = {form.port, form.server, "", g_partner.load()};
   }
   Ready(step);
 }
@@ -339,6 +354,7 @@ void Button(PPCContext& ctx, uint8_t* base, GameFunction game, bool host, bool p
     return;
   }
   tunnel::SetPartner(partner);
+  g_partner = partner;
   g_ranked = false;
   if (!host) {  // (a room of this player's that was left: searching needs no fixed port)
     bool hosted;
@@ -699,8 +715,8 @@ REX_HOOK_RAW(sub_829B9DD0) {
   sub_821B3310(ctx, base);
 }
 
-// STATUS on the page where a room is made: 0 OPEN, 1 PRIVATE, "if you do not want your room to be searchable". SYSTEM LINK knows no
-// private rooms. Here it stays off the server's list, and those who have the address join it.
+// STATUS on the page where a room is made: 0 OPEN, 1 PRIVATE. SYSTEM LINK knows no private rooms. Here the server lists it as private
+// and makes a password for it, without which nobody gets the key its match is sealed with.
 REX_HOOK_RAW(sub_82693FC0) {
   constexpr uint32_t kStatus = 0x394;
   g_private = Load32(base, ctx.r3.u32 + kStatus) != 0;
@@ -720,18 +736,18 @@ REX_HOOK_RAW(sub_82A002A0) {
   {
     std::lock_guard<std::mutex> lock(g_hosting_mutex);
     hosting = g_hosting;
-    if (g_private.load()) hosting.server = g_hosting.server = "";
   }
   // (no port: the host left and the game made this player the host. The others cannot reach this copy, so it is not listed.)
-  REXLOG_INFO("[acfa] online: hosting on port {}{}{}", hosting.port, hosting.server.empty() ? "" : ", listed on " + hosting.server,
-              hosting.ranked.empty() ? "" : ", a ranked match");
+  const bool locked = g_private.load() && hosting.ranked.empty();
+  REXLOG_INFO("[acfa] online: hosting on port {}{}{}{}", hosting.port, hosting.server.empty() ? "" : ", listed on " + hosting.server,
+              hosting.ranked.empty() ? "" : ", a ranked match", locked ? ", private" : "");
   if (hosting.port == 0) {
     AcfaOnlineNotice("The host left, and the room is yours now.\nNobody else can join it: make a room of your own for that.");
     return;
   }
   tunnel::SetRoom([base, service] { return Load32(base, service + kServiceCount); });
   if (hosting.server.empty()) return;
-  AcfaServerListRoom(hosting.server, hosting.port, hosting.ranked, [base, service] {
+  AcfaServerListRoom({hosting.server, hosting.port, hosting.ranked, locked, hosting.partner}, [base, service] {
     AcfaRoomState room;
     room.max_players = int(Load32(base, service + kServiceMost));
     room.players = int(Load32(base, service + kServiceCount));
@@ -748,12 +764,91 @@ REX_HOOK_RAW(sub_829FF500) {
   __imp__sub_829FF500(ctx, base);
 }
 
+// A PRIVATE room in CUSTOM MATCH's list. No search finds it, so its row is written here: the pilots from the server's list, PRIVATE where
+// other rooms have a word of their host's, and "not specified" for the conditions, which nobody is told. Choosing it asks for the password.
+constexpr uint32_t kRoomSize = 0x12C, kRoomPilots = 0x60, kRoomHost = 0x64;
+constexpr uint32_t kRoomSession = 0x30, kRoomNumber = 0x38;  // (no session, and here which of g_locked it is, from 1; 0 in other rooms)
+void StoreLockedRoom(uint8_t* base, uint32_t room, const AcfaLockedMatch& m, uint32_t number) {
+  constexpr uint32_t kRules = 0x94, kRulesText = kRules + 0x24, kNotSpecified = 0xFFFFFFFFu;
+  base[room + kRoomNumber] = uint8_t(number >> 8);
+  base[room + kRoomNumber + 1] = uint8_t(number);
+  Store32(base, room + kRoomPilots, uint32_t(m.players));
+  StoreName(base, room + kRoomHost, std::u16string(m.host.begin(), m.host.end()));
+  Store32(base, room + kRules, 1);  // (not ranked)
+  for (uint32_t at : {0x08, 0x10, 0x14, 0x18, 0x1C, 0x7C, 0x80, 0x84, 0x88}) Store32(base, room + kRules + at, kNotSpecified);
+  Store32(base, room + kRules + 0x0C, uint32_t(m.max_players));
+  if (const uint32_t text = Load32(base, room + kRulesText)) StoreName(base, text, u"PRIVATE");
+}
+
+// The way to a PRIVATE room is open: enter it with the search for any room, which goes to that room alone.
+void EnterLockedRoom(PPCContext& ctx, uint8_t* base) {
+  REXLOG_INFO("[acfa] online: private: entering the room");
+  sub_823A56A8(ctx, base);
+}
+void AskPassword(const AcfaLockedMatch& room, const std::string& server, uint32_t scene, const std::string& error) {
+  std::string about = error.empty() ? "" : error + " ";
+  about += "The host of this private room has its password.";
+  const bool up = AcfaKeyboardRequest(u"PASSWORD", std::u16string(about.begin(), about.end()), u"", 17,
+                                      [room, server, scene](bool accepted, const std::u16string& typed) {
+    if (!accepted) return;
+    std::string password;
+    for (char16_t c : typed) password += c < 128 ? char(c) : '?';
+    std::thread([room, server, scene, password] {
+      AcfaListedMatch found;
+      const std::string why = AcfaServerUnlock(server, room.id, password, &found);
+      if (!tunnel::IsOpen()) return;
+      if (!why.empty()) {
+        REXLOG_INFO("[acfa] online: private: {}", why);
+        AskPassword(room, server, scene, why);
+        return;
+      }
+      SetTargets({{found.at, found.id}}, server);
+      Ready({EnterLockedRoom, scene});
+    }).detach();
+  });
+  if (!up) REXLOG_INFO("[acfa] online: private: another screen is up");
+}
+
+REX_HOOK_RAW(sub_823A37D0) {
+  constexpr uint32_t kPagePages = 0x14, kPageSession = 0x18;
+  const uint32_t page = ctx.r3.u32;
+  uint32_t number = 0;
+  if (g_online.load()) {
+    const AcfaKeepRegisters keep(ctx);
+    static const uint32_t room = REX_KERNEL_MEMORY()->SystemHeapAlloc(kRoomSize);
+    ctx.r3.u64 = room;
+    ctx.r4.u64 = Load32(base, page + kPagePages);
+    sub_823A31D0(ctx, base);
+    if (!Load32(base, room + kRoomSession)) number = Load16(base, room + kRoomNumber);
+    ctx.r3.u64 = room;
+    sub_829BB1B0(ctx, base);
+  }
+  AcfaLockedMatch chosen;
+  std::string server;
+  {
+    std::lock_guard<std::mutex> lock(g_targets_mutex);
+    if (number && number <= g_locked.size()) chosen = g_locked[number - 1];
+    server = g_targets_server;
+  }
+  if (chosen.id.empty()) {
+    __imp__sub_823A37D0(ctx, base);
+    return;
+  }
+  // (what the search for any room reads of the match menu's scene)
+  static const uint32_t scene = REX_KERNEL_MEMORY()->SystemHeapAlloc(0x60);
+  Store32(base, scene + kScenePages, Load32(base, page + kPagePages));
+  Store32(base, scene + kSceneSession, Load32(base, page + kPageSession));
+  REXLOG_INFO("[acfa] online: private: room {} chosen", chosen.id);
+  AskPassword(chosen, server, scene, "");
+}
+
 // The rooms a search with conditions found, made ready for the list on the screen (search, out: 0x12C bytes a room) -> how many.
 // Each came with the host's address in its session (the results are 0x60 bytes each, from search + 0x88 on).
 constexpr uint32_t kResultSession = 0x30, kSessionHostAddress = 0x18;
 REX_HOOK_RAW(sub_8269DE50) {
   constexpr uint32_t kFound = 0x88, kFoundSize = 0x60;
-  constexpr uint32_t kRoomSize = 0x12C, kRoomPilots = 0x60, kRoomHost = 0x64;
+  constexpr uint32_t kForTheList = 0x82694FEC, kMostRooms = 50;  // (CUSTOM MATCH's list asks, not QUICK MATCH; what it has room for)
+  const uint32_t caller = uint32_t(ctx.lr);
   const uint32_t found = Load32(base, ctx.r3.u32 + kFound), out = ctx.r4.u32;
   __imp__sub_8269DE50(ctx, base);
   if (!g_online.load() || !out) return;
@@ -765,6 +860,14 @@ REX_HOOK_RAW(sub_8269DE50) {
     Store32(base, room + kRoomPilots, pilots);
     StoreName(base, room + kRoomHost, tunnel::NameOf(host));
   }
+  if (caller != kForTheList) return;
+  uint32_t rooms = ctx.r3.u32;
+  {
+    std::lock_guard<std::mutex> lock(g_targets_mutex);
+    for (uint32_t i = 0; i < g_locked.size() && rooms < kMostRooms; ++i) StoreLockedRoom(base, out + rooms++ * kRoomSize, g_locked[i], i + 1);
+  }
+  REXLOG_INFO("[acfa] online: the list has {} rooms, {} of them private", rooms, rooms - ctx.r3.u32);
+  ctx.r3.u64 = rooms;
 }
 // COOPERATION's list, one room at a time (out, result).
 REX_HOOK_RAW(sub_826917B8) {
@@ -789,6 +892,8 @@ void Invite() {
   }
   std::string how;
   if (hosting.port == 0) how = "Friends join this room as you did: by its host's address, or from the server's list.";
+  else if (const std::string password = AcfaServerRoomPassword(); !password.empty())
+    how = "Friends find this room with CUSTOM MATCH on\n" + hosting.server + ".\nIts password is  " + password;
   else if (hosting.server.empty()) how = "Friends join this room by your address, port " + std::to_string(hosting.port) + ".";
   else how = "Friends find this room with CUSTOM MATCH on\n" + hosting.server + ",\nor join it by your address, port " + std::to_string(hosting.port) + ".";
   AcfaOnlineNotice(how);

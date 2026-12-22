@@ -25,7 +25,15 @@ struct AcfaListedMatch {
   tunnel::Endpoint at;  // what its host is known by in tunnel.h, which goes through the server until there is a direct way
 };
 // The rooms on the server's list, and this copy's way to their hosts (the connection has to be open).
-std::string AcfaServerMatches(const std::string& server, std::vector<AcfaListedMatch>* out);
+// `locked`: the PRIVATE rooms there, which this copy has no way to yet.
+struct AcfaLockedMatch {
+  std::string id, host;  // (host: the pilot's name)
+  int players = 1, max_players = 2;
+  bool partner = false;  // COOPERATION's
+};
+std::string AcfaServerMatches(const std::string& server, std::vector<AcfaListedMatch>* out, std::vector<AcfaLockedMatch>* locked);
+// The password of a PRIVATE room, as its host gave it to the player: the right one opens the way to the room.
+std::string AcfaServerUnlock(const std::string& server, const std::string& id, const std::string& password, AcfaListedMatch* out);
 // RANKED MATCH: waits until the server has put this player together with as many others as the match is for. Then this copy hosts the match
 // (`host`: list it with the ticket) or joins it (`match`). `stop` is asked twice a second; true: the player waits no longer ("" and no match).
 struct AcfaRankedMatch {
@@ -42,8 +50,15 @@ struct AcfaRoomState {
   int players = 1, max_players = 2;
   bool open = true;
 };
-// ranked: the ticket of the ranked match this copy hosts ("": an open room). Such a room is on no list, and it is over after one match.
-void AcfaServerListRoom(const std::string& server, int port, const std::string& ranked, std::function<AcfaRoomState()> look);
+struct AcfaListing {
+  std::string server;
+  int port = 0;
+  std::string ranked;     // the ticket of the ranked match this copy hosts ("": another room). It is on no list, and over after one match.
+  bool locked = false;    // a PRIVATE room: the server makes a password for it, which the player is told
+  bool partner = false;   // COOPERATION's
+};
+void AcfaServerListRoom(const AcfaListing& listing, std::function<AcfaRoomState()> look);
+std::string AcfaServerRoomPassword();  // the password of the PRIVATE room this copy hosts ("": none)
 void AcfaServerUnlistRoom();
 
 // This copy joins the room with this id (so that its results can be reported).

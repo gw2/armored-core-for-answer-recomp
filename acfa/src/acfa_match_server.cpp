@@ -154,6 +154,8 @@ struct Room {
 std::mutex g_room_mutex;
 Room g_room;
 int g_listing = 0;  // which ListRoom is the latest (0: none)
+std::string g_password;  // the hosted PRIVATE room's
+constexpr char kPartner[] = "partnership";  // (a listing's rules: COOPERATION's rooms)
 
 // This copy's way to the hosts of these rooms, whose keys the server gave: fills in their addresses. "" or what went wrong.
 std::string Reach(const std::string& server, const std::string& key, const std::vector<std::string>& keys, std::vector<AcfaListedMatch>* rooms) {
@@ -204,21 +206,42 @@ void AcfaWithServer(const std::string& typed, std::function<void()> go, std::fun
   }).detach();
 }
 
-std::string AcfaServerMatches(const std::string& server, std::vector<AcfaListedMatch>* out) {
+std::string AcfaServerMatches(const std::string& server, std::vector<AcfaListedMatch>* out, std::vector<AcfaLockedMatch>* locked) {
   std::vector<std::string> keys;
   std::string key, error;  // (the list is for registered players only: it has the hosts' addresses)
-  const Reply r = WithKey("GET", server, std::string("/v1/matches?game=") + kGame + "&version=" + kProtocol, "", &key, &error);
+  const Reply r = WithKey("GET", server, std::string("/v1/matches?game=") + kGame + "&version=" + kProtocol + "&private=1", "", &key, &error);
   if (key.empty()) return error;
   if (r.status != 200) return Trouble(r);
   for (const std::string& o : Objects(r.body, 0, 50)) {
     AcfaListedMatch m;
     m.id = Value(o, "id");
-    if (!m.id.empty()) {
+    if (!m.id.empty() && Value(o, "private") == "true") {
+      locked->push_back({m.id, Value(o, "host_name"), Number(o, "players"), Number(o, "max_players"), Value(o, "rules") == kPartner});
+    } else if (!m.id.empty()) {
       out->push_back(std::move(m));
       keys.push_back(Value(o, "key"));  // (what the match is sealed with: tunnel_core.h)
     }
   }
   return out->empty() ? "" : Reach(server, key, keys, out);
+}
+
+std::string AcfaServerUnlock(const std::string& server, const std::string& id, const std::string& password, AcfaListedMatch* out) {
+  std::string plain, key, error;  // (letters and digits only: what is typed goes into the request as it is)
+  for (char c : password)
+    if (isalnum(uint8_t(c))) plain += char(toupper(uint8_t(c)));
+  const Reply r = WithKey("POST", server, "/v1/matches/" + id + "/join", "{\"password\": \"" + plain + "\"}", &key, &error);
+  if (key.empty()) return error;
+  REXLOG_INFO("[acfa] server: private room {}: the password was answered with {}", id, r.status);
+  if (r.status == 403) return "Wrong password.";
+  if (r.status == 429) return "Too many wrong passwords.\nWait a minute.";
+  if (r.status == 404 || r.status == 410) return "The room is gone.";
+  if (r.status == 409) return "The room is full.";
+  if (r.status != 200) return Trouble(r);
+  out->id = id;
+  std::vector<AcfaListedMatch> rooms{*out};
+  error = Reach(server, key, {Value(r.body, "key")}, &rooms);
+  *out = rooms[0];
+  return error.empty() && !out->at.ip ? "The host's game could not be reached." : error;
 }
 
 std::string AcfaServerRanked(const std::string& server, int pilots, std::function<bool()> stop, AcfaRankedMatch* out) {
@@ -301,15 +324,22 @@ std::string AcfaServerPilot(const std::string& server, const std::string& name, 
   return "";
 }
 
-void AcfaServerListRoom(const std::string& server, int port, const std::string& ranked, std::function<AcfaRoomState()> look) {
+std::string AcfaServerRoomPassword() {
+  std::lock_guard<std::mutex> lock(g_room_mutex);
+  return g_password;
+}
+
+void AcfaServerListRoom(const AcfaListing& listing, std::function<AcfaRoomState()> look) {
   static int last = 0;
   int mine;
   {
     std::lock_guard<std::mutex> lock(g_room_mutex);
     g_room = {};
+    g_password.clear();
     mine = g_listing = ++last;
   }
-  std::thread([server, port, ranked, look = std::move(look), mine] {
+  std::thread([listing, look = std::move(look), mine] {
+    const std::string &server = listing.server, &ranked = listing.ranked;
     auto current = [mine] {
       std::lock_guard<std::mutex> lock(g_room_mutex);
       return g_listing == mine;
@@ -326,8 +356,9 @@ void AcfaServerListRoom(const std::string& server, int port, const std::string& 
       AcfaRoomState room = look();
       std::string key, error;
       const Reply r = WithKey("POST", server, "/v1/matches",
-                           "{\"port\": " + std::to_string(port) + ", \"version\": \"" + kProtocol + "\", \"game\": \"" + kGame +
-                               "\", " + (ranked.empty() ? "\"rematch\": true" : "\"ranked\": \"" + ranked + "\"") + ", \"relay\": true, \"sealed\": 2, \"max_players\": " + std::to_string(room.max_players) + "}",
+                           "{\"port\": " + std::to_string(listing.port) + ", \"version\": \"" + kProtocol + "\", \"game\": \"" + kGame +
+                               "\", " + (ranked.empty() ? "\"rematch\": true" : "\"ranked\": \"" + ranked + "\"") + (listing.locked ? ", \"private\": true" : "") +
+                               (listing.partner ? std::string(", \"rules\": \"") + kPartner + "\"" : "") + ", \"relay\": true, \"sealed\": 2, \"max_players\": " + std::to_string(room.max_players) + "}",
                            &key, &error);
       if (key.empty()) {
         failed(error);
@@ -343,14 +374,25 @@ void AcfaServerListRoom(const std::string& server, int port, const std::string& 
         failed(Trouble(r));
         continue;
       }
-      REXLOG_INFO("[acfa] server: room listed as {} on {}", id, server);
+      const std::string password = Value(r.body, "password");
+      if (listing.locked && password.empty()) {  // (a server that knows no private rooms has listed it for everybody)
+        Http("DELETE", server, "/v1/matches/" + id, key, "");
+        REXLOG_INFO("[acfa] server: {} knows no private rooms: not listed", server);
+        AcfaOnlineNotice("The server is too old for PRIVATE rooms:\nnobody can join this one.");
+        return;
+      }
+      REXLOG_INFO("[acfa] server: room listed as {} on {}{}", id, server, listing.locked ? ", private" : "");
       if (!current() || !tunnel::UseServer(Address(server), Value(r.body, "relay"), Value(r.body, "room_key"))) REXLOG_WARN("[acfa] server: nobody can join through the server");
       if (told_player) AcfaOnlineNotice("Your room is on the server's list now.");
       told_player = false;
       {
         std::lock_guard<std::mutex> lock(g_room_mutex);
-        if (g_listing == mine) g_room = {server, key, id};
+        if (g_listing == mine) {
+          g_room = {server, key, id};
+          g_password = password;
+        }
       }
+      if (listing.locked) AcfaOnlineNotice("The password of your room is  " + password + "\nGive it to those who may join. INVITE shows it again.");
       AcfaRoomState told;  // (what the server takes a new listing for: one pilot, open)
       bool gone = false;   // (the server was started again and knows nothing of the room: it is listed anew)
       for (int quiet = 0; !gone && current(); ++quiet) {
@@ -403,6 +445,7 @@ void AcfaServerLeaveRoom() {
   std::lock_guard<std::mutex> lock(g_room_mutex);
   g_listing = 0;
   g_room = {};
+  g_password.clear();
 }
 
 void AcfaServerReport(const AcfaMatchResult& result) {
