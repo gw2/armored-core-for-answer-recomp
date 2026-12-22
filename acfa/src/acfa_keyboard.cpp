@@ -160,8 +160,12 @@ struct Session {
   AcfaPilotStats pilot;
   bool is_trust = false;  // the list screen asks about a server's certificate
   std::string trust_server, trust_print;
-  size_t rows() const { return is_board ? board.size() : matches.size(); }
-  std::vector<AcfaMatchEntry> matches;
+  bool is_wait = false;   // the list screen is a message with CANCEL (note: its text)
+  std::string wait_title;
+  bool show_statistics = false;  // (the pilot's page: the second half of it)
+  std::chrono::steady_clock::time_point wait_since{};
+  size_t rows() const { return is_board ? board.size() : list.rows.size(); }
+  AcfaListScreen list;
   int list_sel = 0, list_top = 0, list_button = -1;  // list_button: 0 JOIN, 1 REFRESH, 2 BACK when the pad / keys are on the buttons (-1: on the rows)
   int list_pick = -1;
   std::function<void(int)> list_cb;
@@ -308,6 +312,25 @@ std::string Narrow8(const std::u16string& t) {
   for (char16_t c : t) if (c >= 32 && c < 127) r.push_back(char(c));
   return r;
 }
+// What RANKED MATCH's form calls a match for this many.
+const char* MatchName(int pilots) { return pilots == 8 ? "8 PILOTS" : pilots == 4 ? "4 PILOTS" : "1 VS 1"; }
+// What a list shows, for the log: how many rows, and the one the highlight is on.
+std::string OverlayRows(const Session& ses) {
+  if (ses.is_trust) return "";
+  if (ses.is_pilot) {
+    std::string s = fmt::format(", '{}'", ses.pilot.total.name);
+    if (!ses.show_statistics) return s;
+    s += fmt::format(", shots {}, average AP {}, parts", ses.pilot.shots, ses.pilot.average_ap);
+    for (const AcfaUsed& u : ses.pilot.parts) s += fmt::format(" '{}' x{}", u.name, u.count);
+    s += ", schematics";
+    for (const AcfaUsed& u : ses.pilot.schematics) s += fmt::format(" '{}' x{}", u.name, u.count);
+    return s;
+  }
+  std::string s = fmt::format(", of {}", ses.rows());
+  if (ses.is_board || ses.list_sel >= int(ses.rows())) return s;
+  const AcfaListRow& r = ses.list.rows[size_t(ses.list_sel)];
+  return s + fmt::format(": '{}' '{}' '{}'", r.name, r.middle, r.right);
+}
 // What is wrong with the form (empty: nothing).
 std::string ValidateConn(const AcfaConnectResult& c, bool host) {
   if (host && (c.port < 1 || c.port > 65000)) return "The port must be 1 to 65000";
@@ -361,14 +384,17 @@ void LogOverlayState(const Session& ses) {
   const std::string key = ses.selected >= 0 && ses.selected < int(keys.size()) && keys[ses.selected].label ? keys[ses.selected].label : "-";
   if (!ses.active) st = "closed";
   else if (ses.is_connect && ses.view == 0)
-    st = fmt::format("{} form, row {} col {}, server '{}', port {}, error '{}'", ses.conn_host ? "host" : "connect", ses.row, ses.col, ses.conn.server,
-                     ses.conn.port, ses.conn.error);
+    st = fmt::format("{} form, row {} col {}, server '{}', port {}, error '{}'{}", ses.conn.pilots ? "ranked" : ses.conn_host ? "host" : "connect", ses.row,
+                     ses.col, ses.conn.server, ses.conn.port, ses.conn.error, ses.conn.pilots ? fmt::format(", match '{}'", MatchName(ses.conn.pilots)) : "");
   else if (ses.is_connect)
-    st = fmt::format("{} form, editing {} on the {}, key {}, text '{}'", ses.conn_host ? "host" : "connect", ses.edit_field == 2 ? "PORT" : "SERVER",
+    st = fmt::format("{} form, editing {} on the {}, key {}, text '{}'", ses.conn.pilots ? "ranked" : ses.conn_host ? "host" : "connect", ses.edit_field == 2 ? "PORT" : "SERVER",
                      ses.numeric ? "numpad" : "keyboard", key, Narrow8(ses.text));
+  else if (ses.is_wait)
+    st = fmt::format("waiting, '{}'", ses.wait_title);
   else if (ses.is_list || ses.is_board || ses.is_pilot || ses.is_trust)
-    st = fmt::format("{}, row {}, button {}", ses.is_trust ? "trust question" : ses.is_pilot ? "pilot page" : ses.is_board ? "leaderboard" : "match list",
-                     ses.list_sel, ses.list_button);
+    st = fmt::format("{}, row {}, button {}{}",
+                     ses.is_trust ? "trust question" : ses.is_pilot ? (ses.show_statistics ? "pilot statistics" : "pilot page") : ses.is_board ? "leaderboard" : ses.list.title,
+                     ses.list_sel, ses.list_button, OverlayRows(ses));
   else
     st = fmt::format("keyboard, key {}, text '{}'", key, Narrow8(ses.text));
   if (st != g_overlay_state) REXLOG_INFO("[acfa] overlay: {}", st);
@@ -479,8 +505,13 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
     // The connect form's own rows. R is the number of field rows (MODE, ADDRESS, PORT; hosting: PORT only).
     // Fields: 1 SERVER (the matchmaking server: a name or an IP address), 2 PORT (hosting only: the port this copy listens on).
     // Every match goes through the server: a search shows SERVER; hosting SERVER and PORT, and the room is always listed.
-    const int R = ses.conn_host ? 2 : 1;
-    auto field_of_row = [&](int r) { return r == 0 ? 1 : 2; };
+    // RANKED MATCH's has 3 MATCH in place of the port: how many pilots.
+    const int R = ses.conn_host || ses.conn.pilots ? 2 : 1;
+    auto field_of_row = [&](int r) { return r == 0 ? 1 : ses.conn.pilots ? 3 : 2; };
+    auto next_match = [&](int d) {
+      int& p = ses.conn.pilots;
+      p = d > 0 ? (p == 2 ? 4 : p == 4 ? 8 : 2) : (p == 2 ? 8 : p == 4 ? 2 : 4);
+    };
     auto begin_edit = [&](int field) {
       ses.edit_field = field;
       ses.view = 1;
@@ -494,18 +525,20 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
     };
     auto activate = [&](int row, int col) {
       if (row < R) {
-        begin_edit(field_of_row(row));
+        if (field_of_row(row) == 3) next_match(1); else begin_edit(field_of_row(row));
         return;
       }
       if (col == 1) { ses.accepted = false; ses.done = true; return; }
+      if (col == 2) { ses.conn.list = ses.accepted = ses.done = true; return; }
       const std::string err = ValidateConn(ses.conn, ses.conn_host);
       if (!err.empty()) { ses.conn.error = err; return; }
       ses.accepted = true;
       ses.done = true;
     };
     auto form_move = [&](int dx, int dy) {
-      if (dy) { ses.row = std::clamp(ses.row + dy, 0, R); if (ses.row == R && ses.col > 1) ses.col = 0; }
-      else if (ses.row == R) ses.col = std::clamp(ses.col + dx, 0, 1);
+      if (dy) { ses.row = std::clamp(ses.row + dy, 0, R); }
+      else if (ses.row == R) ses.col = std::clamp(ses.col + dx, 0, 2);
+      else if (field_of_row(ses.row) == 3) next_match(dx);
       else if (field_of_row(ses.row) == 2) ses.conn.port = std::clamp(ses.conn.port + dx, 1, 65000);
     };
     if (form) {
@@ -524,6 +557,7 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
     }
     // The match list: up / down choose a row, A or START joins it, X refreshes, B goes back.
     auto list_pick = [&](int v) { ses.list_pick = v; ses.accepted = true; ses.done = true; };
+    auto turn_page = [&] { ses.show_statistics = !ses.show_statistics; };  // (the pilot's page)
     auto list_step = [&](int d) {
       const int n = int(ses.rows());
       ses.list_sel = std::clamp(ses.list_sel + d, 0, std::max(0, n - 1));
@@ -531,7 +565,10 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
       if (ses.list_sel < ses.list_top) ses.list_top = ses.list_sel;
       if (ses.list_sel >= ses.list_top + kVisible) ses.list_top = ses.list_sel - kVisible + 1;
     };
-    if (ses.is_trust) {
+    if (ses.is_wait) {
+      for (int e : pad) if (e == kPadA || e == kPadB) list_pick(-1);
+      pad.clear();
+    } else if (ses.is_trust) {
       for (int e : pad) {
         switch (e) {
           case kPadLeft: ses.list_button = 0; break;
@@ -542,7 +579,15 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
       }
       pad.clear();
     } else if (ses.is_list && ses.is_pilot) {
-      for (int e : pad) if (e == kPadA || e == kPadB || e == kPadStart || e == kPadX) list_pick(-1);
+      for (int e : pad) {
+        switch (e) {
+          case kPadLeft: ses.list_button = 0; break;
+          case kPadRight: ses.list_button = 1; break;
+          case kPadA: if (ses.list_button == 1) turn_page(); else list_pick(-1); break;
+          case kPadX: turn_page(); break;
+          case kPadB: case kPadStart: list_pick(-1); break;
+        }
+      }
       pad.clear();
     } else if (ses.is_list) {
       for (int e : pad) {
@@ -550,7 +595,7 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
           case kPadUp: list_step(-1); break;
           case kPadDown: list_step(1); break;
           case kPadA: case kPadStart: if (ses.rows()) list_pick(ses.list_sel); break;
-          case kPadX: list_pick(-2); break;
+          case kPadX: if (ses.is_board || ses.list.refresh) list_pick(-2); break;
           case kPadB: list_pick(-1); break;
         }
       }
@@ -614,6 +659,8 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
                          ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_W, ImGuiKey_A, ImGuiKey_S, ImGuiKey_D, ImGuiKey_F5})
         down = down || ImGui::IsKeyDown(k);
       ses.keys_clear = down ? 0 : ses.keys_clear + 1;
+    } else if (ses.is_wait) {
+      if (k_enter || k_back) list_pick(-1);
     } else if (ses.is_trust) {
       if (k_left) ses.list_button = 0;
       if (k_right) ses.list_button = 1;
@@ -623,9 +670,12 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
       if (k_up) list_step(-1);
       if (k_down) list_step(1);
       // (a pilot's page has nothing to choose: Enter closes it, as the pad's A does)
-      if (k_enter && ses.is_pilot) list_pick(-1);
+      if (k_left && ses.is_pilot) ses.list_button = 0;
+      if (k_right && ses.is_pilot) ses.list_button = 1;
+      if (k_enter && ses.is_pilot && ses.list_button == 1) turn_page();
+      else if (k_enter && ses.is_pilot) list_pick(-1);
       else if (k_enter && ses.rows()) list_pick(ses.list_sel);
-      if (ImGui::IsKeyPressed(ImGuiKey_F5, false) && !ses.is_pilot) list_pick(-2);
+      if (ImGui::IsKeyPressed(ImGuiKey_F5, false) && !ses.is_pilot && (ses.is_board || ses.list.refresh)) list_pick(-2);
       if (k_back) list_pick(-1);
     } else if (form) {
       if (k_up) form_move(0, -1);
@@ -660,6 +710,28 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     const Fnt font{ImGui::GetFont()};
     const ImU32 white = IM_COL32(235, 235, 235, 255), grey = IM_COL32(150, 150, 155, 255);
+    if (ses.is_wait) {
+      const ImVec2 b0 = P(540, 380), b1 = P(740, 430);
+      if (io.MousePos.x >= b0.x && io.MousePos.x <= b1.x && io.MousePos.y >= b0.y && io.MousePos.y <= b1.y && ImGui::IsMouseClicked(0)) list_pick(-1);
+      dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(0, 0, 0, 170));
+      const ImVec2 fa = P(220, 200), fb = P(1060, 470);
+      dl->AddRectFilledMultiColor(fa, fb, IM_COL32(44, 46, 52, 245), IM_COL32(44, 46, 52, 245), IM_COL32(18, 19, 22, 245), IM_COL32(18, 19, 22, 245));
+      dl->AddRect(fa, fb, IM_COL32(170, 170, 175, 255), 0.0f, 0, 2.0f * sc);
+      dl->AddRect(ImVec2(fa.x + 5 * sc, fa.y + 5 * sc), ImVec2(fb.x - 5 * sc, fb.y - 5 * sc), IM_COL32(90, 90, 95, 255), 0.0f, 0, 1.0f);
+      font.Draw(dl, 34.0f * sc, P(246, 212), white, ses.wait_title.c_str());
+      dl->AddLine(P(244, 256), P(1036, 256), grey, 1.0f);
+      font.Draw(dl, 24.0f * sc, P(250, 282), white, ses.note.c_str());
+      const int up = int(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - ses.wait_since).count());
+      char clock[32];
+      std::snprintf(clock, sizeof clock, "%d:%02d", up / 60, up % 60);
+      font.Draw(dl, 24.0f * sc, P(250, 322), grey, clock);
+      dl->AddRectFilledMultiColor(b0, b1, IM_COL32(176, 112, 52, 255), IM_COL32(176, 112, 52, 255), IM_COL32(96, 52, 22, 255), IM_COL32(96, 52, 22, 255));
+      dl->AddRect(b0, b1, IM_COL32(236, 160, 84, 255), 0.0f, 0, 1.5f);
+      const float bs = 24.0f * sc;
+      const ImVec2 ts = font.CalcTextSizeA(bs, 1e9f, 0.0f, "CANCEL");
+      font.Draw(dl, bs, ImVec2((b0.x + b1.x - ts.x) * 0.5f, (b0.y + b1.y - bs) * 0.5f), white, "CANCEL");
+      return;
+    }
     if (ses.is_trust) {
       const float btn_y = 470.0f;
       auto btn_rect = [&](int c) { return std::pair<ImVec2, ImVec2>(P(244.0f + c * 220.0f, btn_y), P(444.0f + c * 220.0f, btn_y + 50)); };
@@ -701,9 +773,13 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
     if (ses.is_list && ses.is_pilot) {
       const AcfaPilotStats& ps = ses.pilot;
       const float btn_y = 214.0f + 7 * 48.0f + 18.0f;
-      const ImVec2 b0 = P(244, btn_y), b1 = P(444, btn_y + 50);
-      const bool over_back = io.MousePos.x >= b0.x && io.MousePos.x <= b1.x && io.MousePos.y >= b0.y && io.MousePos.y <= b1.y;
-      if (over_back && ImGui::IsMouseClicked(0)) list_pick(-1);
+      auto btn_rect = [&](int c) { return std::pair<ImVec2, ImVec2>(P(244.0f + c * 220.0f, btn_y), P(444.0f + c * 220.0f, btn_y + 50)); };
+      for (int c = 0; c < 2; ++c) {
+        const auto r = btn_rect(c);
+        if (io.MousePos.x < r.first.x || io.MousePos.x > r.second.x || io.MousePos.y < r.first.y || io.MousePos.y > r.second.y) continue;
+        if (moved) ses.list_button = c;
+        if (ImGui::IsMouseClicked(0)) { if (c == 1) turn_page(); else list_pick(-1); }
+      }
       dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(0, 0, 0, 170));
       const ImVec2 fa = P(220, 140), fb = P(1060, btn_y + 50 + 50);
       dl->AddRectFilledMultiColor(fa, fb, IM_COL32(44, 46, 52, 245), IM_COL32(44, 46, 52, 245), IM_COL32(18, 19, 22, 245), IM_COL32(18, 19, 22, 245));
@@ -715,6 +791,29 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
       dl->AddLine(P(244, 196), P(1036, 196), grey, 1.0f);
       if (!ses.note.empty()) {
         font.Draw(dl, 22.0f * sc, P(262, 232), grey, ses.note.c_str());
+      } else if (ses.show_statistics) {
+        const float lab = 17.0f * sc, val = 26.0f * sc, fs = 22.0f * sc;
+        const AcfaBoardRow& t = ps.total;
+        char ratio[32];
+        std::snprintf(ratio, sizeof ratio, "%.2f", double(t.kills) / std::max(1, t.deaths));
+        const std::pair<const char*, std::string> cells[] = {{"SHOTS FIRED", std::to_string(ps.shots)}, {"WINS / LOSSES", std::to_string(t.wins) + " / " + std::to_string(t.losses)},
+                                                             {"KILLS / DEATHS", ratio}, {"AVERAGE AP LEFT ON A WIN", std::to_string(ps.average_ap)}};
+        for (int i = 0; i < 4; ++i) {
+          font.Draw(dl, lab, P(252.0f + i * 190.0f, 206), grey, cells[i].first);
+          font.Draw(dl, val, P(252.0f + i * 190.0f, 226), white, cells[i].second.c_str());
+        }
+        dl->AddLine(P(244, 276), P(1036, 276), grey, 1.0f);
+        auto most = [&](float x, const char* title, const std::vector<AcfaUsed>& used) {
+          font.Draw(dl, lab, P(x, 284), grey, title);
+          for (int i = 0; i < 5 && i < int(used.size()); ++i) {
+            const std::string times = std::to_string(used[size_t(i)].count);
+            font.Draw(dl, fs, P(x, 314.0f + i * 36.0f), white, used[size_t(i)].name.c_str());
+            font.Draw(dl, fs, ImVec2(P(x + 360, 0).x - font.CalcTextSizeA(fs, 1e9f, 0.0f, times.c_str()).x, P(0, 314.0f + i * 36.0f).y), white, times.c_str());
+          }
+          if (used.empty()) font.Draw(dl, fs, P(x, 314), grey, "Nothing is recorded yet.");
+        };
+        most(252, "PARTS USED MOST (MATCHES)", ps.parts);
+        most(660, "SCHEMATICS USED MOST (MATCHES)", ps.schematics);
       } else {
         auto mmss = [](int sec) { char t[32]; std::snprintf(t, sizeof t, "%d:%02d", sec / 60, sec % 60); return std::string(t); };
         const AcfaBoardRow& t = ps.total;
@@ -722,8 +821,9 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
         struct Cell { const char* name; std::string v; };
         const Cell cells[] = {{"ONLINE RATING", std::to_string(t.rating)}, {"BATTLES", std::to_string(t.battles)}, {"WINS", std::to_string(t.wins)},
                               {"LOSSES", std::to_string(t.losses)}, {"DRAWS", std::to_string(t.draws)}, {"KILLS", std::to_string(t.kills)},
-                              {"DEATHS", std::to_string(t.deaths)}, {"TIME FOUGHT", mmss(t.seconds)}, {"BEST AP", std::to_string(t.best_ap)}};
-        for (int i = 0; i < 9; ++i) {
+                              {"DEATHS", std::to_string(t.deaths)}, {"TIME FOUGHT", mmss(t.seconds)}, {"BEST AP", std::to_string(t.best_ap)},
+                              {"RATING, 3 OR MORE", std::to_string(ps.rating_multi)}};
+        for (int i = 0; i < 10; ++i) {
           const float x = 252.0f + (i % 5) * 160.0f, y = 206.0f + (i / 5) * 64.0f;
           font.Draw(dl, lab, P(x, y), grey, cells[i].name);
           font.Draw(dl, val, P(x, y + 20), white, cells[i].v.c_str());
@@ -745,12 +845,18 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
         }
         if (ps.recent.empty()) font.Draw(dl, fs, P(252, 374), grey, "No matches are recorded for this pilot yet.");
       }
-      dl->AddRectFilledMultiColor(b0, b1, IM_COL32(176, 112, 52, 255), IM_COL32(176, 112, 52, 255), IM_COL32(96, 52, 22, 255), IM_COL32(96, 52, 22, 255));
-      dl->AddRect(b0, b1, IM_COL32(236, 160, 84, 255), 0.0f, 0, 1.5f);
-      const float bs = 24.0f * sc;
-      const ImVec2 ts = font.CalcTextSizeA(bs, 1e9f, 0.0f, "BACK");
-      font.Draw(dl, bs, ImVec2((b0.x + b1.x - ts.x) * 0.5f, (b0.y + b1.y - bs) * 0.5f), white, "BACK");
-      font.Draw(dl, 18.0f * sc, P(244, btn_y + 62), grey, "A  BACK     B  BACK");
+      for (int c = 0; c < 2; ++c) {
+        const auto r = btn_rect(c);
+        const bool sel = c == (ses.list_button == 1 ? 1 : 0);
+        const ImU32 top = sel ? IM_COL32(176, 112, 52, 255) : IM_COL32(58, 60, 66, 255), bottom = sel ? IM_COL32(96, 52, 22, 255) : IM_COL32(28, 29, 33, 255);
+        dl->AddRectFilledMultiColor(r.first, r.second, top, top, bottom, bottom);
+        dl->AddRect(r.first, r.second, sel ? IM_COL32(236, 160, 84, 255) : IM_COL32(130, 130, 135, 255), 0.0f, 0, 1.5f);
+        const char* label = c == 0 ? "BACK" : ses.show_statistics ? "MATCHES" : "STATISTICS";
+        const float bs = 24.0f * sc;
+        const ImVec2 ts = font.CalcTextSizeA(bs, 1e9f, 0.0f, label);
+        font.Draw(dl, bs, ImVec2((r.first.x + r.second.x - ts.x) * 0.5f, (r.first.y + r.second.y - bs) * 0.5f), white, label);
+      }
+      font.Draw(dl, 18.0f * sc, P(244, btn_y + 62), grey, ses.show_statistics ? "A  SELECT     X  MATCHES     B  BACK" : "A  SELECT     X  STATISTICS     B  BACK");
       return;
     }
     if (ses.is_list) {
@@ -768,7 +874,7 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
         if (ImGui::IsMouseClicked(0)) list_pick(m);
       }
       for (int c = 0; c < 3; ++c) {
-        if ((c == 0 && ses.is_board) || !inside(btn_rect(c))) continue;
+        if ((c == 0 && ses.is_board) || (c == 1 && !ses.is_board && !ses.list.refresh) || !inside(btn_rect(c))) continue;
         if (moved) ses.list_button = c;
         if (ImGui::IsMouseClicked(0)) {
           if (c == 0 && ses.is_board) {}
@@ -784,9 +890,9 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
       dl->AddRectFilledMultiColor(fa, fb, IM_COL32(44, 46, 52, 245), IM_COL32(44, 46, 52, 245), IM_COL32(18, 19, 22, 245), IM_COL32(18, 19, 22, 245));
       dl->AddRect(fa, fb, IM_COL32(170, 170, 175, 255), 0.0f, 0, 2.0f * sc);
       dl->AddRect(ImVec2(fa.x + 5 * sc, fa.y + 5 * sc), ImVec2(fb.x - 5 * sc, fb.y - 5 * sc), IM_COL32(90, 90, 95, 255), 0.0f, 0, 1.0f);
-      font.Draw(dl, 34.0f * sc, P(246, 152), white, ses.is_board ? "LEADERBOARDS" : "MATCH LIST");
+      font.Draw(dl, 34.0f * sc, P(246, 152), white, ses.is_board ? "LEADERBOARDS" : ses.list.title.c_str());
       const std::string count = ses.is_board ? std::to_string(ses.rows()) + (ses.rows() == 1 ? " pilot" : " pilots")
-                                             : std::to_string(ses.rows()) + (ses.rows() == 1 ? " match on the server" : " matches on the server");
+                                             : ses.list.about;
       font.Draw(dl, 19.0f * sc, P(ses.is_board ? 640 : 520, 164), grey, count.c_str());
       dl->AddLine(P(244, 196), P(1036, 196), grey, 1.0f);
       if (ses.is_board) {
@@ -816,29 +922,26 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
           right(1010, std::to_string(b.kills));
           continue;
         }
-        const AcfaMatchEntry& e = ses.matches[m];
-        std::string who = e.host_name.empty() ? "-" : e.host_name;
-        if (!e.name.empty()) who += "  " + e.name;
-        const std::string players = std::to_string(e.players) + " / " + std::to_string(e.max_players);
-        const std::string where = e.address.empty() ? std::string() : e.address + ":" + std::to_string(e.port);
-        font.Draw(dl, fs, ImVec2(rect.first.x + 16 * sc, ty), white, who.c_str());
-        font.Draw(dl, fs, ImVec2(P(640, 0).x, ty), white, players.c_str());
-        const ImVec2 ws = font.CalcTextSizeA(fs, 1e9f, 0.0f, where.c_str());
-        font.Draw(dl, fs, ImVec2(rect.second.x - 20 * sc - ws.x, ty), white, where.c_str());
+        const AcfaListRow& e = ses.list.rows[size_t(m)];
+        font.Draw(dl, fs, ImVec2(rect.first.x + 16 * sc, ty), white, e.name.c_str());
+        font.Draw(dl, fs, ImVec2(P(610, 0).x, ty), white, e.middle.c_str());
+        const ImVec2 ws = font.CalcTextSizeA(fs, 1e9f, 0.0f, e.right.c_str());
+        font.Draw(dl, fs, ImVec2(rect.second.x - 20 * sc - ws.x, ty), white, e.right.c_str());
       }
-      if (!ses.rows()) font.Draw(dl, 22.0f * sc, P(262, 232), grey, ses.is_board ? (ses.note.empty() ? "No results are on the server yet. REFRESH to look again." : ses.note.c_str()) : "Nothing is listed. REFRESH to look again.");
+      if (!ses.rows()) font.Draw(dl, 22.0f * sc, P(262, 232), grey, ses.is_board ? (ses.note.empty() ? "No results are on the server yet. REFRESH to look again." : ses.note.c_str()) : ses.list.nothing.c_str());
       if (ses.list_top > 0) font.Draw(dl, 18.0f * sc, P(1010, 200), grey, "^");
       if (ses.list_top + kVisible < int(ses.rows())) font.Draw(dl, 18.0f * sc, P(1010, btn_y - 22), grey, "v");
       for (int c = 0; c < 3; ++c) {
-        if (c == 0 && ses.is_board) continue;
+        if ((c == 0 && ses.is_board) || (c == 1 && !ses.is_board && !ses.list.refresh)) continue;
         const auto rect = btn_rect(c);
         paint(rect, ses.list_button == c);
-        const char* label = c == 0 ? "JOIN" : c == 1 ? "REFRESH" : "BACK";
+        const char* label = c == 0 ? "SELECT" : c == 1 ? "REFRESH" : "BACK";
         const float bs = 24.0f * sc;
         const ImVec2 ts = font.CalcTextSizeA(bs, 1e9f, 0.0f, label);
         font.Draw(dl, bs, ImVec2((rect.first.x + rect.second.x - ts.x) * 0.5f, (rect.first.y + rect.second.y - bs) * 0.5f), white, label);
       }
-      font.Draw(dl, 18.0f * sc, P(244, btn_y + 62), grey, ses.is_board ? "UP DOWN  CHOOSE     A  PILOT     X  REFRESH     B  BACK" : "UP DOWN  CHOOSE     A  JOIN     X  REFRESH     B  BACK");
+      font.Draw(dl, 18.0f * sc, P(244, btn_y + 62), grey, ses.is_board ? "UP DOWN  CHOOSE     A  PILOT     X  REFRESH     B  BACK" 
+                                                                  : ses.list.refresh ? "UP DOWN  CHOOSE     A  SELECT     X  REFRESH     B  BACK" : "UP DOWN  CHOOSE     A  SELECT     B  BACK");
       return;
     }
     if (form) {
@@ -846,7 +949,7 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
       const float row_y0 = 214.0f, row_step = 64.0f;
       auto row_rect = [&](int r) { return std::pair<ImVec2, ImVec2>(P(244, row_y0 + r * row_step), P(1036, row_y0 + r * row_step + 52)); };
       const float btn_y = row_y0 + R * row_step + 30.0f;
-      auto btn_rect = [&](int c) { return std::pair<ImVec2, ImVec2>(P(c == 0 ? 244.0f : 464.0f, btn_y), P(c == 0 ? 444.0f : 664.0f, btn_y + 50)); };
+      auto btn_rect = [&](int c) { return std::pair<ImVec2, ImVec2>(P(244.0f + c * 220.0f, btn_y), P(444.0f + c * 220.0f, btn_y + 50)); };
       const float panel_bottom = btn_y + 50 + 50;
       // the mouse: a row is selected by pointing at it, a click opens its keyboard
       const bool moved_f = moved;  // (computed above, before last_mouse_ was updated)
@@ -859,7 +962,7 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
           activate(r, 0);
         }
       }
-      for (int c = 0; c < 2; ++c) {
+      for (int c = 0; c < 3; ++c) {
         if (!inside(btn_rect(c))) continue;
         if (moved_f) { ses.row = R; ses.col = c; }
         if (ImGui::IsMouseClicked(0)) { ses.row = R; ses.col = c; activate(R, c); }
@@ -885,13 +988,13 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
         const bool sel = ses.row == r;
         paint(rect, sel);
         const int f = field_of_row(r);
-        const char* label = f == 1 ? "SERVER" : "PORT";
+        const char* label = f == 1 ? "SERVER" : f == 3 ? "MATCH" : "PORT";
         std::string value;
         if (f == 1) {
           value = ses.conn.server.empty() ? "-" : ses.conn.server;
           if (value.find('#') != std::string::npos) value = value.substr(0, value.find('#')) + "  + FINGERPRINT";
         } else {
-          value = std::to_string(ses.conn.port);
+          value = f == 3 ? MatchName(ses.conn.pilots) : std::to_string(ses.conn.port);
         }
         const float fs = 26.0f * sc;
         font.Draw(dl, fs, ImVec2(rect.first.x + 16 * sc, (rect.first.y + rect.second.y - fs) * 0.5f), white, label);
@@ -899,11 +1002,13 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
         font.Draw(dl, fs, ImVec2(rect.second.x - 24 * sc - vs.x, (rect.first.y + rect.second.y - fs) * 0.5f), white, value.c_str());
       }
       if (!ses.conn_host)
-        font.Draw(dl, 17.0f * sc, P(250, row_y0 + R * row_step - 4), grey, "MATCHMAKING: the search goes to every room on the server's list");
-      for (int c = 0; c < 2; ++c) {
+        font.Draw(dl, 17.0f * sc, P(250, row_y0 + R * row_step - 4), grey,
+                  ses.conn.pilots ? "The server finds opponents of about your rating. The result counts for the leaderboards."
+                                  : "MATCHMAKING: the search goes to every room on the server's list");
+      for (int c = 0; c < 3; ++c) {
         const auto rect = btn_rect(c);
         paint(rect, ses.row == R && ses.col == c);
-        const char* label = c == 0 ? (ses.conn_host ? "HOST" : "CONNECT") : "CANCEL";
+        const char* label = c == 0 ? (ses.conn.pilots ? "SEARCH" : ses.conn_host ? "HOST" : "CONNECT") : c == 1 ? "CANCEL" : "SERVER LIST";
         const float fs = 24.0f * sc;
         const ImVec2 ts = font.CalcTextSizeA(fs, 1e9f, 0.0f, label);
         font.Draw(dl, fs, ImVec2((rect.first.x + rect.second.x - ts.x) * 0.5f, (rect.first.y + rect.second.y - fs) * 0.5f), white, label);
@@ -1136,7 +1241,7 @@ bool AcfaTrustRequest(const std::string& server, const std::string& fingerprint,
   return true;
 }
 
-bool AcfaMatchListRequest(std::vector<AcfaMatchEntry> matches, std::function<void(int)> done) {
+bool AcfaWaitRequest(const std::string& title, const std::string& text, std::function<void(int)> done) {
   if (!g_created.load()) return false;
   std::lock_guard<std::mutex> lock(g_mutex);
   if (g_session.active) return false;
@@ -1145,7 +1250,34 @@ bool AcfaMatchListRequest(std::vector<AcfaMatchEntry> matches, std::function<voi
   g_session.user = 0;
   g_session.buffer_len = 64;
   g_session.is_list = true;
-  g_session.matches = std::move(matches);
+  g_session.is_wait = true;
+  g_session.wait_title = title;
+  g_session.note = text;
+  g_session.wait_since = std::chrono::steady_clock::now();
+  g_session.list_cb = std::move(done);
+  g_pad_events.clear();
+  g_held = 0xFFFF;
+  g_active = true;
+  return true;
+}
+
+void AcfaWaitDone() {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  if (!g_session.active || !g_session.is_wait || g_session.done) return;
+  g_session.list_pick = 0;
+  g_session.accepted = g_session.done = true;
+}
+
+bool AcfaListRequest(AcfaListScreen screen, std::function<void(int)> done) {
+  if (!g_created.load()) return false;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  if (g_session.active) return false;
+  g_session = Session{};
+  g_session.active = true;
+  g_session.user = 0;
+  g_session.buffer_len = 64;
+  g_session.is_list = true;
+  g_session.list = std::move(screen);
   g_session.list_cb = std::move(done);
   g_pad_events.clear();
   g_held = 0xFFFF;
@@ -1165,7 +1297,7 @@ bool AcfaConnectRequest(bool host, const AcfaConnectResult& initial, const std::
   g_session.conn_host = host;
   g_session.conn = initial;
   g_session.conn.error = error;
-  g_session.form_title = host ? u"HOST A MATCH" : u"ONLINE";
+  g_session.form_title = initial.pilots ? u"RANKED MATCH" : host ? u"HOST A MATCH" : u"ONLINE";
   g_session.title = g_session.form_title;
   g_session.connect_cb = std::move(done);
   g_session.row = host ? 2 : 1;  // (searching: the address, the thing most often changed; hosting: the HOST button)

@@ -33,9 +33,8 @@ struct Reworded {
 
 // In order of id.
 constexpr Reworded kReworded[] = {
-    // ONLINE (acfa_online.cpp): the help lines of its buttons. (The buttons of RANKED MATCH and TRADE answer with message 50089.)
+    // ONLINE (acfa_online.cpp): the help lines of its buttons. (The button of TRADE answers with message 50089.)
     {7000, u"Play a multiplayer game using Xbox LIVE.", u"Play a match over the internet."},
-    {7020, u"Play a ranked online game.", u"Not available on PC."},
     {7022, u"Invite a friend to your own private trading room.", u"Not available: this needs Xbox LIVE."},
     {15700, u"Paint data is corrupted and could not be loaded.\nPlease create new paint data or select",
      u"Paint data is corrupted and could not be loaded.\nPlease create new paint data.\n\nCreating new paint data will overwrite "

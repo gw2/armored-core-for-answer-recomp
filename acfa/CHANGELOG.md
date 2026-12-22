@@ -22,6 +22,22 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch ranked-player-match)
+
+- RANKED MATCH: the server puts pilots of about the same rating together, for 1 VS 1 or a match of 4 or 8; one of them hosts, and all are taken into
+  the lobby. Only these results count for the leaderboards. PLAYER MATCH is as before, and counts for none.
+- LEADERBOARDS asks which: 1 VS 1, or matches with more than two pilots.
+- A pilot's page has statistics: shots fired, parts and schematics used and how often, average AP left on a win.
+- SERVER LIST on the forms that ask for a server: every server players run, with its ping, the nearest first. The list comes from the server in
+  `acfa_online_directory`; anybody can run a server, and any server can keep a list.
+- PRIVATE rooms are on the server's list, marked PRIVATE, and entered with a password the server makes for each room and shows to its host.
+- CREATE MATCH takes a free UDP port by itself when the one on the form is taken, as RANKED MATCH does. The others come through the server, so they
+  need no port number.
+- Fixed: a host whose UDP port was taken went on another one, but then answered nobody.
+- Tests: `tools\run_tests.ps1 -Ranked` (`tests\fa_ranked_test.ps1`): RANKED MATCH with two and four copies, and a PRIVATE room; ONLINE by QUICK MATCH
+  (`quick`). 2026-12-21 and 22, through acmp.duckdns.org over HTTPS: these, ONLINE, SYSTEM LINK, same save and security passed, and the ONLINE and
+  LEADERBOARDS menu groups.
+
 ## Not released yet (branch roadmap-real-path)
 
 - Fixed: on a busy PC, Enter on the on-screen keyboard's name could open the keyboard again at once: the game heard the same press a moment later as

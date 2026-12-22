@@ -1,0 +1,226 @@
+# Armored Core: For Answer, ONLINE's RANKED MATCH and PRIVATE rooms: two or four copies on this PC through the real menus and the matchmaking
+# server, each with its own controller, folder, pilot (Team1 to 4, kept from run to run) and window spot. Everything is judged by the copies'
+# logs and by what the server says when it is asked.
+#   -Kind duel      both choose RANKED MATCH, 1 VS 1; the server puts them together, one hosts, the other enters by itself; they fight; the
+#                   result counts for the 1 VS 1 leaderboard and not for the other, and for the pilots' statistics (shots, parts, schematic);
+#                   then LEADERBOARDS shows it in the game
+#   -Kind four      the same with four copies and 4 PILOTS, for the other leaderboard
+#   -Kind private   the first makes a PRIVATE room and is shown its password; the second finds it marked PRIVATE on the list, is refused with a
+#                   wrong password, and enters with the right one, typed with the pad. The host's port (5013) is taken by this test all along:
+#                   the room has to be on a free one, by itself, and the other has to come in all the same
+#
+#   powershell -File tools\run_tests.ps1 -Ranked        (this file is run by it, once for each kind)
+#   ... -Count   prints how many results it gives, and runs nothing
+param([ValidateSet('duel', 'four', 'private')][string]$Kind = 'duel', [string]$Server = 'acmp.duckdns.org', [switch]$Count, [int]$Worker = 0, [int]$CopyPid = 0)
+$Declared = @{ duel = 12; four = 10; private = 8 }[$Kind]
+if ($Count) { $Declared; exit 0 }
+$root = Split-Path $PSScriptRoot -Parent
+$Players = if ($Kind -eq 'four') { 4 } else { 2 }
+$match = if ($Kind -eq 'four') { '4 PILOTS' } else { '1 VS 1' }
+$board = if ($Kind -eq 'four') { 'multi' } else { 'duel' }; $other = if ($Kind -eq 'four') { 'duel' } else { 'multi' }
+function Log-Of([int]$n) { "$env:USERPROFILE\acfa_test_team$n\run.log" }
+function Use-Copy([int]$n, [int]$id) { $env:NAV_PID = "$id"; $env:NAV_PAD = "$n"; $env:NAV_LOG = (Log-Of $n); $script:FaLog = $env:NAV_LOG; $script:who = "copy $n" }
+function Go([string]$Id, [string[]]$Then = @(), [int]$Seconds = 20, [string]$Key = 's') {
+    if ($Id -and -not (Fa-FocusTo $Id $Key)) { throw "$($script:who): could not reach $Id (highlight on $(Fa-Focus))" }
+    Nav-Keys 'space'
+    if ($Id -and $Then -and -not (Fa-WaitFocus $Then 6) -and (Fa-Focus) -eq $Id) { Fa-Note RETRY "$($script:who): A on $Id did nothing in 6 s: pressed again"; Nav-Keys 'space' }
+    if ($Then -and -not (Fa-WaitFocus $Then $Seconds)) { throw "$($script:who): after $Id the highlight is on $(Fa-Focus), not on $Then" }
+    Start-Sleep -Milliseconds 700
+}
+if ($Worker) {   # --- one copy's way to ONLINE's menu, all copies at the same time, each in a PowerShell of its own
+    $env:NAV_PID = "$CopyPid"; $env:NAV_PAD = "$Worker"; $env:NAV_LOG = Log-Of $Worker
+    . "$root\tools\fa_nav.ps1"; Use-Copy $Worker $CopyPid; Nav-PadConnect
+    try {
+        $why = Fa-PassTitle { Nav-Keys 'enter' }; if ($why) { throw $why }
+        if (-not (Fa-WaitFocus @('01F4', '01F5', '01F6') 20)) { throw "no title menu (highlight on $(Fa-Focus))" }
+        if (-not (Fa-FocusTo '01F6')) { throw "MULTIPLAYER could not be highlighted (highlight on $(Fa-Focus))" }
+        Nav-Keys 'space'; Start-Sleep -Seconds 6                                                    # "Load game progress?" NO
+        Nav-Keys 'right'; Start-Sleep -Milliseconds 400; Nav-Keys 'space'
+        if (-not (Fa-WaitFocus @('1B58') 10)) { throw "MULTI did not come up (highlight on $(Fa-Focus))" }
+        Start-Sleep -Seconds 1
+        Go '1B58' @('1B6C', '1B6D', '1B71')
+        if ($Kind -eq 'private') { Go '1B6D' @('1B7A', '1B76', '1B77') }
+        "copy ${Worker}: at ONLINE"; exit 0
+    } catch { "copy ${Worker}: $_"; exit 1 }
+}
+$script:results = 0; $script:fails = 0
+function Result([string]$name, [bool]$ok, [string]$why = '') { $script:results++; if ($ok) { "PASS  $name" } else { $script:fails++; "FAIL  $name$(if ($why) { " : $why" })" } }
+. "$root\tools\fa_nav.ps1"
+$all = 1..$Players; $id = @{}; $names = @($all | ForEach-Object { "team$_" })
+$work = "$root\work\ranked"; New-Item -ItemType Directory -Force $work | Out-Null
+function Last-In([int]$n, [string]$rx) { Select-String -LiteralPath (Log-Of $n) -Pattern $rx | Select-Object -Last 1 | ForEach-Object { $_.Matches[0] } }
+function Wait-In([int]$n, [string]$rx, [int]$Seconds) { $end = (Get-Date).AddSeconds($Seconds); do { $m = Last-In $n $rx; if ($m) { return $m }; Start-Sleep -Milliseconds 300 } while ((Get-Date) -lt $end); $null }
+# Takes a UDP port, as another program on this PC would, before a copy hosts on it: with a server set the game has to host on a free one by itself.
+# (one that is taken already, by another test's copy, does as well)
+function Take-Port([int]$port) {
+    $s = New-Object Net.Sockets.Socket ([Net.Sockets.AddressFamily]::InterNetwork), ([Net.Sockets.SocketType]::Dgram), ([Net.Sockets.ProtocolType]::Udp)
+    $s.ExclusiveAddressUse = $true
+    try { $s.Bind((New-Object Net.IPEndPoint ([Net.IPAddress]::Any), $port)); "  port $port is taken by this test" | Write-Host } catch { "  port $port is taken already: $_" | Write-Host }
+    $s
+}
+function Key-Of([int]$n) { [regex]::Match((Get-Content "$(Fa-TestFolder "team$n")\online_key.txt" -Raw), '[A-Za-z0-9_-]{32}').Value }
+function Ask([string]$path) { try { Invoke-RestMethod -Uri "https://$Server$path" -Headers @{ 'X-Key' = (Key-Of 2) } -TimeoutSec 15 | ForEach-Object { $_ } } catch { "  asking for ${path}: $_" | Write-Host; $null } }
+# One pilot's row of a leaderboard, and the pilot's statistics, as the server has them now.
+function Row-Of([string]$which, [int]$n) { $r = Ask "/v1/leaderboard?game=acfa&limit=100&board=$which" | Where-Object { $_.name -eq "Team$n" } | Select-Object -First 1; [pscustomobject]@{ Wins = [int]$r.wins; Losses = [int]$r.losses; Draws = [int]$r.draws } }
+function Sums([string]$which) { $s = @($all | ForEach-Object { $r = Row-Of $which $_; $r.Wins + $r.Losses + $r.Draws }); ,$s }
+# "...": OK on a copy that shows a message (0001).
+function Clear-Note([int]$n, [int]$Seconds) { Use-Copy $n $id[$n]; if (Fa-WaitFocus @('0001') $Seconds) { Start-Sleep -Milliseconds 700; Nav-Keys 'space'; Start-Sleep -Milliseconds 900 } }
+# The ranked form: MATCH is its second row; right on it goes to the next kind.
+function Ranked-Form {
+    $end = (Get-Date).AddSeconds(15); while ((Get-Date) -lt $end -and (Fa-Overlay) -notmatch '^ranked form, row') { Start-Sleep -Milliseconds 100 }
+    if ((Fa-Overlay) -notmatch '^ranked form, row') { throw "$($script:who): RANKED MATCH's form did not come up ($(Fa-Overlay))" }
+    Start-Sleep -Milliseconds 500
+    if ((Fa-FormServer) -cne $Server) { throw "$($script:who): the form does not say $Server ($(Fa-Overlay))" }
+    $why = Fa-OverlayTo 'w' 'row 0 '; if ($why) { throw $why }
+    $why = Fa-OverlayTo 's' 'row 1 '; if ($why) { throw $why }
+    $why = Fa-OverlayTo 'd' "match '$match'"; if ($why) { throw $why }
+}
+try {
+    Nav-PadsStart $Players | Out-Null
+    foreach ($n in $all) {
+        $k = "$(Fa-TestFolder "team$n")\online_key.txt"; $kept = "$env:USERPROFILE\ac4_team_online\$n\online_key.txt"
+        if (-not (Test-Path $k) -and (Test-Path $kept)) { New-Item -ItemType Directory -Force (Split-Path $k) | Out-Null; Copy-Item $kept $k }
+        $p = Fa-LaunchTest -Copy "team$n" -Pad $n -KeepData -GameArgs "--acfa_online_name=Team$n", '--acfa_log_net=true', "--acfa_net_ip=127.0.0.$(3 + $n)"
+        $id[$n] = $p.Id
+        $at = @("$env:TEST_PLACES" -split ';' | Where-Object { $_ }); if ($at.Count -ge $n) { $keep = $env:TEST_PLACES; $env:TEST_PLACES = $at[$n - 1]; Fa-PlaceTest $p.Id 'B'; $env:TEST_PLACES = $keep }
+    }
+    $run = @(foreach ($n in $all) { $w = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput "$work\boot$n.txt" -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Kind', $Kind, '-Worker', $n, '-CopyPid', $id[$n]; $null = $w.Handle; $w })
+    $run | Wait-Process -Timeout 180 -ErrorAction SilentlyContinue
+    foreach ($n in $all) { Get-Content "$work\boot$n.txt" | ForEach-Object { "  $_" } }
+    Result "all $Players copies reach ONLINE" (-not @($run | Where-Object { -not $_.HasExited -or $_.ExitCode }).Count)
+
+    if ($Kind -eq 'private') {
+        # --- the host: CREATE MATCH, STATUS on PRIVATE (the first row), OK ---
+        Use-Copy 1 $id[1]
+        $port = [int](@(Get-Content "$(Fa-TestFolder 'team1')\online.txt") -match '^port=\d+$' -replace '^port=', '')[0]; $taken = Take-Port $port
+        Go '1B77'; Fa-Form 'host' $Server
+        if (-not (Fa-WaitFocus @('1B80', '1BB2') 20)) { throw "no conditions page after the form (highlight on $(Fa-Focus))" }
+        Start-Sleep -Seconds 1; $said = ''
+        for ($i = 0; $i -lt 4 -and $said -notmatch 'PRIVATE'; $i++) {
+            $from = Fa-LogCount; Nav-Keys 'right'; Start-Sleep -Milliseconds 700
+            $said = "$(@(Get-Content (Log-Of 1) | Select-Object -Skip $from) -match 'state: value ' | Select-Object -First 1)" -replace '^.*state: value \w+ ', ''; "  row $(Fa-Focus): '$said'"
+        }
+        Go '1BB2' @('1B8A', '0001') 30 'up'
+        $listed = Wait-In 1 'server: room listed as (\w+) on \S+, private' 60
+        Result 'a room made PRIVATE is listed as a private one' ([bool]$listed) "STATUS says '$said'"
+        $free = Last-In 1 "\[tunnel\] port $port is taken: hosting on the free port (\d+)"; $on = Last-In 1 'online: hosting on port (\d+)'
+        Result 'its port is taken, and the game takes a free one' ($free -and $on -and [int]$on.Groups[1].Value -ne $port -and $on.Groups[1].Value -eq $free.Groups[1].Value) "$($free.Value) / $($on.Value)"
+        $shown = Wait-In 1 'told the player: The password of your room is  (\S+)' 10
+        Result 'its host is shown a password' ([bool]$shown)
+        if (-not $listed -or -not $shown) { throw 'no private room' }
+        $password = $shown.Groups[1].Value; $room = $listed.Groups[1].Value
+        Clear-Note 1 5
+        # --- the other: CUSTOM MATCH, the room, a wrong password, the right one ---
+        Use-Copy 2 $id[2]
+        Go '1B76'; Fa-Form 'connect' $Server; Start-Sleep -Seconds 5
+        Nav-Keys 'up'; Start-Sleep -Milliseconds 500; Go '' @('1BA8') 20
+        $rooms = Last-In 2 'online: the list has (\d+) rooms, (\d+) of them private'
+        Result 'the other copy''s list has it, as a private one' ($rooms -and [int]$rooms.Groups[2].Value -ge 1) "$($rooms.Value)"
+        Nav-Shot 'ranked\private_list' | Out-Null
+        # (rooms of others may be on the list too: down it until the one chosen is this test's)
+        function Type-Password([string]$text) {
+            $end = (Get-Date).AddSeconds(10); while ((Get-Date) -lt $end -and (Fa-Overlay) -notmatch '^keyboard, key') { Start-Sleep -Milliseconds 100 }
+            if ((Fa-Overlay) -notmatch '^keyboard, key') { throw "copy 2: nothing asks for the password ($(Fa-Overlay))" }
+            Start-Sleep -Milliseconds 500
+            foreach ($c in $text.ToLowerInvariant().ToCharArray()) { $why = Fa-OverlayKey "$c"; if ($why) { throw $why }; if (-not (Fa-OverlayPress 'space')) { throw "A on the key $c typed nothing ($(Fa-Overlay))" } }
+            $why = Fa-OverlayKey 'OK'; if ($why) { throw $why }
+            [void](Fa-OverlayPress 'space')
+        }
+        Go ''
+        $chosen = Wait-In 2 'online: private: room (\w+) chosen' 10
+        if (-not $chosen -or $chosen.Groups[1].Value -ne $room) { throw "copy 2 chose $($chosen.Value), not room $room" }
+        $wrong = ($password.ToCharArray() | ForEach-Object { if ($_ -eq 'a') { 'b' } else { 'a' } }) -join ''
+        Type-Password $wrong
+        $no = Wait-In 2 "private room ${room}: the password was answered with (\d+)" 15
+        Start-Sleep -Seconds 1
+        Result 'a wrong password is refused' ($no -and $no.Groups[1].Value -eq '403' -and (Fa-Focus) -ne '1B8A') "$($no.Value), highlight on $(Fa-Focus)"
+        if ((Fa-Focus) -eq '0001') { Go '0001' }
+        if ((Fa-Overlay) -notmatch '^keyboard, key') { Go '' }   # (the room again)
+        $end = (Get-Date).AddSeconds(5)
+        while ((Get-Date) -lt $end -and (Fa-Overlay) -notmatch '^keyboard, key') { Start-Sleep -Milliseconds 100 }
+        if ((Fa-Overlay) -notmatch "text ''") { $why = Fa-OverlayKey 'DELETE'; if ($why) { throw $why }; $why = Fa-OverlayTo 'space' "text ''" 60; if ($why) { throw $why } }
+        Type-Password $password
+        $yes = Wait-In 2 "private room ${room}: the password was answered with 200" 15
+        Result 'the right one is taken' ([bool]$yes)
+        Result 'and the copy is in the lobby' (Fa-WaitFocus @('1B8A') 45) "highlight on $(Fa-Focus)"
+    } else {
+        $before = @{ $board = (Sums $board); $other = (Sums $other) }; "  results on the server before: $board $($before[$board] -join ' '), $other $($before[$other] -join ' ')"
+        # --- all choose RANKED MATCH; the last START of all is pressed with the others waiting ---
+        foreach ($n in $all) { Use-Copy $n $id[$n]; Go '1B6C' @() 20 'w'; Ranked-Form; "  copy ${n}: $(Fa-Overlay)" }
+        foreach ($n in $all) { Use-Copy $n $id[$n]; Nav-Keys 'enter'; if ($n -lt $Players) { $null = Wait-In $n 'server: waiting for a ranked match of' 20 } }
+        $waiting = @($all | Where-Object { Wait-In $_ "server: waiting for a ranked match of $Players on" 20 })
+        Result "every copy waits on the server for a match of $Players" ($waiting.Count -eq $Players) "waiting: $($waiting -join ', ')"
+        $till = (Get-Date).AddSeconds(30); $roles = @(foreach ($n in $all) { $m = Wait-In $n 'server: opponents found: this copy (hosts|joins)' ([math]::Max(1, ($till - (Get-Date)).TotalSeconds)); if ($m) { $m.Groups[1].Value } else { '-' } })
+        Result 'the server puts them together: one hosts, the others join' (@($roles -eq 'hosts').Count -eq 1 -and @($roles -eq 'joins').Count -eq $Players - 1) ($roles -join ', ')
+        $hostCopy = [array]::IndexOf($roles, 'hosts') + 1; if (-not $hostCopy -or $roles -contains '-') { throw 'the copies were not put together' }
+        $till = (Get-Date).AddSeconds(60); $in = @(foreach ($n in $all) { Use-Copy $n $id[$n]; if (Fa-WaitFocus @('1B8A') ([math]::Max(1, ($till - (Get-Date)).TotalSeconds))) { $n } })
+        Result 'all are in the lobby, without choosing anything' ($in.Count -eq $Players) "in: $($in -join ', ')"
+        $room = (Wait-In $hostCopy 'server: room listed as (\w+) on' 5).Groups[1].Value
+        $public = @(Ask '/v1/matches?version=5&game=acfa' | Where-Object { $_.id -eq $room })
+        Result 'the room is on nobody else''s list' ($room -and -not $public.Count) "room '$room'"
+        if ($in.Count -ne $Players) { throw 'not everybody is in the lobby' }
+        # --- RULES: DESERT and unlimited bullets, as in the other fights; READY; the host's START ---
+        Use-Copy $hostCopy $id[$hostCopy]
+        Go '1B95' @('1B81') 15
+        foreach ($r in @(@('1B7E', 'UNLIMITED', 3), @('1B85', 'DESERT', 20))) {
+            if (-not (Fa-FocusTo $r[0])) { throw "RULES: $($r[0]) could not be reached (highlight on $(Fa-Focus))" }
+            $from = Fa-LogCount; for ($i = 0; $i -lt $r[2] -and -not (Fa-WaitLog "state: value $($r[0]) $($r[1])" 0.3 $from); $i++) { Nav-Keys 'right'; Start-Sleep -Milliseconds 500 }
+            if (-not (Fa-WaitLog "state: value $($r[0]) $($r[1])" 1 $from)) { throw "RULES: $($r[1]) did not come up" }
+        }
+        Go '1BB4'; foreach ($n in $all) { Clear-Note $n 15 }
+        foreach ($n in @($all | Where-Object { $_ -ne $hostCopy }) + $hostCopy) { Use-Copy $n $id[$n]; Go '1B8A'; Start-Sleep -Milliseconds 500 }
+        Use-Copy $hostCopy $id[$hostCopy]; $end = (Get-Date).AddSeconds(12)
+        while ((Get-Date) -lt $end -and -not (Fa-WaitLog 'state: match AP' 1 0)) { $f = Fa-Focus; "  the host: highlight on $f"; if ($f -in '0002', '0007') { Nav-Keys 'left'; Start-Sleep -Milliseconds 400; Nav-Keys 'space' } elseif ($f -in '0001', '0006', '1B9F') { Nav-Keys 'space' } }
+        foreach ($n in $all) {
+            $how = if ($Players -eq 2) { if ($n -eq 1) { '-Finish' } else { '' } } else { '-Alone' }
+            Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$root\tools\pad_duel.ps1`" -Pad $n -PadsDir `"$script:PadsDir`" -Log `"$(Log-Of $n)`" -Fire A,X -First LeftShoulder $how" | Out-Null
+        }
+        # --- to the end ---
+        $over = 'online: match over: pilot (\d+) of (\d+): (win|loss|draw), AP (-?\d+), kills (\d+), deaths (\d+), (\d+) s'; $end = (Get-Date).AddMinutes(7)
+        while ((Get-Date) -lt $end -and @($all | Where-Object { -not (Last-In $_ $over) }).Count -and @($all | Where-Object { Get-Process -Id $id[$_] -ErrorAction SilentlyContinue }).Count -eq $Players) { Start-Sleep -Seconds 1 }
+        $res = @(foreach ($n in $all) { $m = Last-In $n $over; "  copy ${n}: $($m.Value)" | Write-Host; if ($m) { $m.Groups[3].Value } })
+        Result 'the match is played to its end on every copy, with results that fit' ($res.Count -eq $Players -and ((@($res -eq 'win').Count -eq 1 -and @($res -eq 'loss').Count -eq $Players - 1) -or @($res -eq 'draw').Count -eq $Players)) ($res -join ', ')
+        $told = @(foreach ($n in $all) { "$((Wait-In $n 'server: \w+ reported for room .*$' 40).Value)" })
+        Result 'every copy reports it, and the server counts it once' (@($told -match ' 200 ').Count -eq $Players -and @($told -match '"counted"').Count -eq 1) ($told -join ' | ')
+        $after = @{ $board = (Sums $board); $other = (Sums $other) }; "  results on the server after: $board $($after[$board] -join ' '), $other $($after[$other] -join ' ')"
+        $one = @($all | Where-Object { $after[$board][$_ - 1] -eq $before[$board][$_ - 1] + 1 })
+        Result "each pilot has one result more on the $match leaderboard" ($one.Count -eq $Players) "before $($before[$board] -join ' '), after $($after[$board] -join ' ')"
+        Result 'and none on the other' (-not (Compare-Object $before[$other] $after[$other] -SyncWindow 0)) "before $($before[$other] -join ' '), after $($after[$other] -join ' ')"
+        # --- the statistics: the shots each copy says it counted, and what it flew ---
+        $bad = @(foreach ($n in $all) {
+            $f = Last-In $n "match over: flown '([^']*)', (\d+) shots, (\d+) parts: (.*)$"
+            $said = @(Select-String -LiteralPath (Log-Of $n) -Pattern 'state: shot (\d+) ').Count
+            "  copy ${n}: $($f.Value)" | Write-Host
+            $s = Ask "/v1/pilots/Team$n/statistics?game=acfa"
+            if (-not $f) { "copy ${n}: nothing flown" } elseif ([int]$f.Groups[2].Value -lt 1 -or -not $said) { "copy ${n}: $($f.Groups[2].Value) shots" }
+            elseif ([int]$f.Groups[3].Value -lt 11) { "copy ${n}: $($f.Groups[3].Value) parts" }
+            elseif (-not $s -or $s.shots -lt [int]$f.Groups[2].Value -or -not @($s.parts).Count -or @($s.schematics | ForEach-Object { $_.name }) -cnotcontains $f.Groups[1].Value) { "copy ${n}: the server has $($s | ConvertTo-Json -Compress -Depth 4)" }
+        })
+        Result 'the pilots'' statistics have the shots, the parts and the schematic of the match' (-not $bad.Count) ($bad -join ' | ')
+        if ($Kind -eq 'duel') {
+            # --- the notice, out of the lobby, LEADERBOARDS, 1 VS 1 ---
+            $note = @($all | Where-Object { Wait-In $_ 'told the player: This ranked match is over' 5 })
+            Result 'both are told that the match is over' ($note.Count -eq 2) "told: $($note -join ', ')"
+            Use-Copy 1 $id[1]; $end = (Get-Date).AddSeconds(90)
+            while ((Fa-Focus) -notin '1B6C', '1B6D', '1B71', '1B6F' -and (Get-Date) -lt $end) {   # (MATCH RESULTS, the lobby, its question, and up to ONLINE's menu)
+                $f = Fa-Focus; "  copy 1 goes back: highlight on $f"
+                if ($f -in '1B8A', '1B8F', '1B95', '1B9F') { [void](Fa-FocusTo '1B94'); Nav-Keys 'space' } elseif ($f -in '0002', '0007') { Nav-Keys 'left'; Start-Sleep -Milliseconds 400; Nav-Keys 'space' }
+                elseif ($f -in '1B58', '1B59') { [void](Fa-FocusTo '1B58' 'w'); Nav-Keys 'space' } elseif ($f -in '1B7A', '1B76', '1B77') { Nav-Keys 'backspace' } else { Nav-Keys 'space' }
+                Start-Sleep -Milliseconds 1200
+            }
+            Go '1B6F'
+            $end = (Get-Date).AddSeconds(10); while ((Get-Date) -lt $end -and (Fa-Overlay) -notmatch '^LEADERBOARDS, row 0') { Start-Sleep -Milliseconds 100 }
+            Start-Sleep -Milliseconds 500; $two = Fa-Overlay; Nav-Keys 'space'
+            $rows = Wait-In 1 'ranking: ([1-9]\d*) rows given to the game' 20
+            $listed_rows = @(Ask '/v1/leaderboard?game=acfa&limit=100&board=duel').Count
+            Result 'LEADERBOARDS asks which, and 1 VS 1 shows the server''s rows' ($two -match '^LEADERBOARDS, row 0' -and $rows -and [int]$rows.Groups[1].Value -eq $listed_rows) "'$two'; $($rows.Value), the server has $listed_rows"
+            Nav-Shot 'ranked\board' | Out-Null
+        }
+    }
+} catch { "stopped: $_"; foreach ($n in $all) { if ($id[$n]) { $env:NAV_PID = "$($id[$n])"; Nav-Shot "ranked\${Kind}_stuck$n" | Out-Null } } } finally {
+    if ($taken) { $taken.Close() }
+    foreach ($n in $all) { Copy-Item (Log-Of $n) "$work\${Kind}_copy$n.log" -ErrorAction SilentlyContinue }
+    Fa-StopTests $names; Nav-PadsStop
+}
+if ($script:results -ne $Declared) { "this run gave $($script:results) results, but the script declares $Declared"; exit 1000 }
+exit $script:fails

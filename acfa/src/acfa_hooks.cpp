@@ -930,10 +930,9 @@ namespace {
 // The id of the control the top dialog has its highlight on (0: none).
 uint32_t TopDialogHighlight(const uint8_t* base, uint32_t* dialog_out = nullptr) {
   uint32_t dialog = AcfaTopDialog(base);
-  if (dialog < 0x10000) dialog = AcfaTitleDialog(base);  // (the title menu is in no list of dialogs)
-  // (a list can still name a dialog whose screen has just closed and whose memory holds something else by now: following its
+  // (a list can still name a dialog whose screen has closed and whose memory holds something else by now: following its
   // "highlight" read an address that is no memory, and the game crashed; 2026-12-18, backing out of MULTIPLAYER quickly)
-  if (!AcfaDialogLive(base, dialog)) dialog = 0;
+  if (!AcfaDialogLive(base, dialog)) dialog = AcfaTitleDialog(base);  // (the title menu is in no list of dialogs; 0: it is not up)
   const uint32_t control = AcfaLiveHighlight(base, dialog);
   const uint32_t id = control ? GuestWord(base, control + 4) : 0;
   if (dialog_out) *dialog_out = dialog;

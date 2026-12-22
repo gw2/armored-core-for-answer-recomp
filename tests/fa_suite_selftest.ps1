@@ -184,7 +184,7 @@ $rt = "$root\tools\run_tests.ps1"
 $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"   # (never the files of a run going on)
 $env:RUN_TESTS_CHANGED = '-'   # (these checks do not depend on what this branch changes: tests\menu_scope_selftest.ps1 checks Short / Full)
 $all = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -List | Where-Object { $_ -notmatch '^menu suite:' })
-Check 'run_tests with no switch runs every test (24)' ($all.Count -eq 24) ($all -join ' | ')
+Check 'run_tests with no switch runs every test (28)' ($all.Count -eq 28) ($all -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Menus runs the menu suite only, on copies of the shared queue''s (no -NoBoot)' ($one.Count -eq 1 -and $one[0] -match '^menus\s+powershell -File tools\\fa_menu_suite.ps1 \s*$') ($one -join ' | ')
 $m = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Mouse -Keyboard -Copies 2 -List | Where-Object { $_ -notmatch '^menu suite:' })
@@ -194,7 +194,7 @@ Check 'run_tests -Short plays the short suite whatever the automatic pick says' 
 $both = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Short -Full -List 2>&1) -join ' '
 Check 'run_tests -Short -Full is refused' ($both -match 'give -Short or -Full, not both') $both
 $o = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Online -SameSave -List | Where-Object { $_ -notmatch '^menu suite:' })
-Check 'the online tests go to acmp.duckdns.org' (@($o | Where-Object { $_ -match 'online' -and $_ -match '-Server acmp\.duckdns\.org' }).Count -eq 2) ($o -join ' | ')
+Check 'the online tests go to acmp.duckdns.org' (@($o | Where-Object { $_ -match 'online' -and $_ -match '-Server acmp\.duckdns\.org' }).Count -eq 3) ($o -join ' | ')
 $x = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -All -Only '^(tunnel|https)$' -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Only picks by name' ($x.Count -eq 2) ($x -join ' | ')
 $si = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -List | Where-Object { $_ -notmatch '^menu suite:' })

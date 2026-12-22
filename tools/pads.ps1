@@ -19,7 +19,9 @@ New-Item -ItemType Directory -Force $Dir | Out-Null
 Remove-Item "$Dir\*" -ErrorAction SilentlyContinue
 $pads = @()
 for ($n = 1; $n -le $Count; $n++) { $pad = New-TestPad -Real:$Real; $pads += @{ Pad = $pad; Slot = $pad.Slot; Held = ''; Buttons = @() } }
-Set-Content "$Dir\slots.txt" ($pads | % { $_.Slot }) -Encoding ascii
+# (written whole, then named: a test that looks for it could read it while it was still empty, on a busy PC)
+Set-Content "$Dir\slots.new" ($pads | % { $_.Slot }) -Encoding ascii
+Move-Item "$Dir\slots.new" "$Dir\slots.txt" -Force
 $parent = $PID
 $nextLook = (Get-Date).AddSeconds(1)
 try {

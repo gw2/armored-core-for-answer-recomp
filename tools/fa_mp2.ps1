@@ -22,6 +22,7 @@
 #   ... -ViaB 127.0.0.5:<port> B's UDP for the server through tests\tunnel\path_proxy.py (with --acfa_online_direct=false in -GameArgs)
 #   ... -Ready                  then READY on both: the match, or the mission, starts (-Fight: the two fight, tools\pad_duel.ps1, on DESERT with unlimited bullets)
 #                               -Result (with -Fight): waits for both results, then for both copies back in the lobby, and says MATCH OK, or MATCH BAD and why (tools\fa_match_check.ps1)
+#                               -Again (with -Result): then a second match in the same room, until both have fired: their shots must count from 0 again
 #   ... -Exe <acfa.exe> [-GameArgsB <options>]   another build of the game for both copies, and options for B alone (the damaged-data test)
 #   ... -Mouse                  the old way, with the mouse, for tests of the mouse: do not touch it meanwhile
 #
@@ -29,7 +30,7 @@
 # 1152x648 (game area), A and B in the test layout's For Answer row (Fa-PlaceTest), and need not be in front. To drive one copy
 # afterwards: $env:NAV_PID / $env:NAV_LOG (printed at the end), then dot-source
 # tools\fa_nav.ps1.
-param([switch]$NoDrive, [switch]$Lan, [switch]$PilotNames, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [string]$LoadOnly = '', [switch]$SameId, [switch]$Type, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [switch]$Result, [int]$JoinWait = 30, [string]$ViaB = '', [string]$Exe = '', [string[]]$GameArgsB = @(), [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
+param([switch]$NoDrive, [switch]$Lan, [switch]$PilotNames, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [string]$LoadOnly = '', [switch]$SameId, [switch]$Type, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [switch]$Result, [switch]$Again, [int]$JoinWait = 30, [string]$ViaB = '', [string]$Exe = '', [string[]]$GameArgsB = @(), [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
 if ($Join) { $Create = $true }
 if ($Lan) { $SameId = $true }   # (two PCs: both profiles have the SDK's one ID)
 $root = Split-Path $PSScriptRoot -Parent
@@ -295,6 +296,23 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
                 . "$PSScriptRoot\fa_match_check.ps1"
                 $bad = @(Fa-MatchResult "$root\acfa\run.log" "$profB\b.log" -Minutes 6 -Pids $a.Id, $b.Id -OneSided:$Load)
                 if (-not $bad.Count -and -not (Both 'lobby')) { $bad = @('not both copies came back to the lobby') }
+                if ($Again -and -not $bad.Count) {   # (another match in the same room, until each has fired: the shots are counted from 0 again)
+                    $logs = @{ 1 = "$root\acfa\run.log"; 2 = "$profB\b.log" }; $from = @{}; foreach ($n in 1, 2) { $from[$n] = @(Get-Content $logs[$n]).Count }
+                    function New-Lines([int]$n, [string]$rx) { @(Get-Content $logs[$n] | Select-Object -Skip $from[$n]) -match $rx }
+                    if (-not (Both 'ready')) { $bad += 'READY for the second match failed' }
+                    $end = (Get-Date).AddSeconds(60); while ((Get-Date) -lt $end -and -not ((New-Lines 1 'state: match AP') -and (New-Lines 2 'state: match AP'))) { Start-Sleep -Milliseconds 300 }
+                    $end = (Get-Date).AddSeconds(45); $k = 0
+                    while ((Get-Date) -lt $end -and -not ((New-Lines 1 'state: shot \d+ ') -and (New-Lines 2 'state: shot \d+ '))) {
+                        foreach ($hold in '0 0 0 0 0 0 A,X', '0 0 0 0 0 0') { foreach ($n in 1, 2) { try { Set-Content "$script:PadsDir\$n.hold" $hold -ErrorAction Stop } catch {} }; Start-Sleep -Milliseconds 300 }
+                        if (-not ($k++)) { foreach ($n in 1, 2) { try { Set-Content "$script:PadsDir\$n.hold" '0 0 0 0 0 0 LeftShoulder' -ErrorAction Stop } catch {} }; Start-Sleep -Milliseconds 200 }
+                    }
+                    foreach ($n in 1, 2) {
+                        $c = 'AB'[$n - 1]; Nav-PadHold $n '0 0 0 0 0 0'
+                        $shot = [regex]::Match("$(New-Lines $n 'state: shot \d+ ' | Select-Object -First 1)", 'shot (\d+) \(weapon \d+: (\d+) left, before (\d+)'); "${c}: the second match's first count: $($shot.Value)"
+                        if (-not (New-Lines $n 'state: match AP')) { $bad += "${c}: no second match" } elseif (-not $shot.Success) { $bad += "${c}: no shot in the second match" }
+                        elseif ([int]$shot.Groups[1].Value -ne [int]$shot.Groups[3].Value - [int]$shot.Groups[2].Value) { $bad += "${c}: the second match's shots are not counted from 0 ($($shot.Value))" }
+                    }
+                }
                 if ($bad.Count) { "MATCH BAD: $($bad -join '; ')" } else { 'MATCH OK: played to its end, one winner, and back to the lobby' }
             }
         }

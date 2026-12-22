@@ -4,6 +4,6 @@
 
 #include <string>
 
-// From now on the game's ranking is this server's; until Close, its own (Xbox Live's, which there is none of).
-void AcfaRankingOpen(const std::string& server);
+// From now on the game's ranking is this server's (multi: that of matches with more than two pilots); until Close, its own (Xbox Live's, which there is none of).
+void AcfaRankingOpen(const std::string& server, bool multi);
 void AcfaRankingClose();
