@@ -14,7 +14,10 @@
 //     the console. Nobody connects by address (tunnel.cpp refuses it).
 //   - A host is listed for as long as the game's host service (which answers searches) is there; a PRIVATE room is not listed.
 //   - After a match the result is sent to the server. It is read where the game hands the match's results to its MATCH RESULTS screen.
-//   - LEADERBOARDS shows the server's ranking. RANKED MATCH and TRADE need Xbox Live and say so.
+//   - RANKED MATCH asks the server for opponents (a form with the number of pilots, then a message until there are enough). The server picks one
+//     of them to host: there the room is made as CREATE MATCH's OK makes it, with the conditions of a new room and any area; the others get in
+//     with QUICK MATCH's own search, which goes to that room alone. The game's own RANKED MATCH needs Xbox Live's leaderboards for that.
+//   - LEADERBOARDS shows the server's ranking. TRADE needs Xbox Live and says so.
 //
 // The hooks are on the functions the buttons' commands run (the menu's message table, 0x82BA5D58), so the pad, the keyboard and the
 // mouse all come through them.
@@ -33,7 +36,9 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <memory>
 #include <mutex>
+#include <random>
 #include <string>
 #include <thread>
 #include <vector>
@@ -67,6 +72,15 @@ REX_EXTERN(__imp__sub_8266B4C0);  // the network manager: start (manager, on Xbo
 REX_EXTERN(__imp__sub_8266AD38);  // the network manager: stop (manager)
 REX_EXTERN(sub_8266AD38);
 REX_EXTERN(__imp__sub_823A6628);  // RANKED MATCH (scene)
+REX_EXTERN(sub_823A56A8);         // PLAYER MATCH: look for any room and enter it (scene)
+REX_EXTERN(sub_82692E80);         // the session object: making a room or looking for one (session, making, looking)
+REX_EXTERN(sub_82692E70);         // the session object: a ranked match or not (session, 0: ranked)
+REX_EXTERN(sub_826941A8);         // the session object: the conditions of a new room (session)
+REX_EXTERN(sub_82693FC0);         // CREATE MATCH's OK: make the room (session, conditions)
+REX_EXTERN(sub_826E7F78);         // the list of areas
+REX_EXTERN(sub_826E7630);         // how many areas it has (list)
+REX_EXTERN(sub_823F5D40);         // a text of the game (table, id)
+REX_EXTERN(sub_823A32B8);         // the match menu: show a message while the network works (pages, text)
 REX_EXTERN(__imp__sub_823A8740);  // TRADE (scene)
 REX_EXTERN(__imp__sub_823A8748);  // LEADERBOARDS (scene)
 REX_EXTERN(__imp__sub_823A3CB0);  // QUICK MATCH (scene)
@@ -102,7 +116,9 @@ constexpr uint32_t kNeedsXboxLiveText = 50089;      // (reworded in acfa_texts.c
 // The network manager.
 constexpr uint32_t kManagerStarted = 0x61;
 // The match menu's inner scene.
-constexpr uint32_t kScenePages = 0x5C;
+constexpr uint32_t kSceneSession = 0x58, kScenePages = 0x5C;
+// The session object: the conditions of the room (kRoom is for how many, kRoomArea where).
+constexpr uint32_t kConditions = 0x390, kRoomPlayers = kConditions + 0x0C, kRoomArea = kConditions + 0x7C;
 // The host service.
 constexpr uint32_t kServiceMost = 0x54, kServiceCount = 0x58, kServiceOpen = 0x5C;
 
@@ -270,10 +286,12 @@ void Search(const AcfaConnectResult& form, const Step& step, bool asked = false)
 struct Hosting {
   int port = 0;         // 0: this copy does not host
   std::string server;   // "" : not listed
+  std::string ranked;   // a ranked match: the ticket it is listed with
 };
 std::mutex g_hosting_mutex;
 Hosting g_hosting;
 std::atomic<bool> g_private{false};  // the room being made is PRIVATE
+std::atomic<bool> g_ranked{false};  // the room this copy is in, or on its way to, is a ranked match
 
 // The form was answered for a host.
 void Host(const AcfaConnectResult& form, const Step& step, bool asked = false) {
@@ -295,7 +313,7 @@ void Host(const AcfaConnectResult& form, const Step& step, bool asked = false) {
   SetTargets({}, "");
   {
     std::lock_guard<std::mutex> lock(g_hosting_mutex);
-    g_hosting = {form.port, form.server};
+    g_hosting = {form.port, form.server, ""};
   }
   Ready(step);
 }
@@ -321,6 +339,7 @@ void Button(PPCContext& ctx, uint8_t* base, GameFunction game, bool host, bool p
     return;
   }
   tunnel::SetPartner(partner);
+  g_ranked = false;
   if (!host) {  // (a room of this player's that was left: searching needs no fixed port)
     bool hosted;
     {
@@ -332,6 +351,119 @@ void Button(PPCContext& ctx, uint8_t* base, GameFunction game, bool host, bool p
   }
   Ready({});
   Ask(host, {game, ctx.r3.u32}, "");
+}
+
+// --- RANKED MATCH ------------------------------------------------------------------------------------------------------
+
+std::atomic<uint32_t> g_ranked_pilots{2};
+
+// This copy hosts the ranked match: what CREATE MATCH does (sub_823A7748, then its page's OK, sub_823A5740), without the page.
+void MakeRankedRoom(PPCContext& ctx, uint8_t* base) {
+  const uint32_t scene = ctx.r3.u32, session = Load32(base, scene + kSceneSession), pages = Load32(base, scene + kScenePages);
+  auto call = [&](PPCFunc* f, uint32_t a, uint32_t b = 0, uint32_t c = 0) {
+    ctx.r3.u64 = a;
+    ctx.r4.u64 = b;
+    ctx.r5.u64 = c;
+    f(ctx, base);
+    return ctx.r3.u32;
+  };
+  call(sub_82692E80, session, 1, 1);  // (1: OPEN, and not PRIVATE as the last room may have been)
+  call(sub_82692E70, session, 1);
+  call(sub_826941A8, session);
+  const uint32_t areas = call(sub_826E7630, call(sub_826E7F78, 0));
+  static std::mt19937 any{std::random_device{}()};
+  const uint32_t area = areas && areas < 1000 ? any() % areas : 0;
+  Store32(base, session + kRoomPlayers, g_ranked_pilots.load());
+  Store32(base, session + kRoomArea, area);
+  const bool made = call(sub_82693FC0, session, session + kConditions) != 0;
+  REXLOG_INFO("[acfa] online: ranked: room for {} in area {} of {}: {}", g_ranked_pilots.load(), area, areas, made ? "being made" : "not made");
+  constexpr uint32_t kCreating = 0x3EBA, kFailed = 0xC35E;
+  if (made) call(sub_823A32B8, pages, call(sub_823F5D40, 1, kCreating));
+  else call(sub_823A48C0, pages, kFailed, kEmptyText);
+}
+void EnterRankedRoom(PPCContext& ctx, uint8_t* base) {
+  REXLOG_INFO("[acfa] online: ranked: entering the match");
+  sub_823A56A8(ctx, base);
+}
+
+void AskRanked(uint32_t scene, const std::string& error);
+
+// The form was answered: a message until the server has found opponents, then into the match.
+void Ranked(const AcfaConnectResult& form, uint32_t scene) {
+  AcfaServerLeaveRoom();
+  struct Wait {
+    std::mutex mutex;
+    bool cancelled = false;
+    std::string error;
+    AcfaRankedMatch found;
+  };
+  const auto wait = std::make_shared<Wait>();
+  const auto cancelled = [wait] {
+    std::lock_guard<std::mutex> lock(wait->mutex);
+    return wait->cancelled || !tunnel::IsOpen();
+  };
+  const bool up = AcfaWaitRequest("RANKED MATCH", form.pilots == 2 ? "Looking for an opponent..." : "Looking for opponents...", [wait, form, scene](int pick) {
+    AcfaRankedMatch found;
+    std::string error;
+    {
+      std::lock_guard<std::mutex> lock(wait->mutex);
+      if (pick != 0) {
+        wait->cancelled = true;
+        return;
+      }
+      found = wait->found;
+      error = wait->error;
+    }
+    if (!error.empty()) {
+      AskRanked(scene, error);
+      return;
+    }
+    g_ranked_pilots = uint32_t(form.pilots);
+    g_ranked = true;
+    if (!found.host) {
+      SetTargets({{found.match.at, found.match.id}}, form.server);
+      Ready({EnterRankedRoom, scene});
+      return;
+    }
+    // (everybody comes through the server, so any port does; the player's own first, as for other rooms)
+    if (!OpenTunnel(uint16_t(form.port), nullptr)) OpenTunnel(0, nullptr);
+    SetTargets({}, "");
+    {
+      std::lock_guard<std::mutex> lock(g_hosting_mutex);
+      g_hosting = {form.port, form.server, found.ticket};
+    }
+    Ready({MakeRankedRoom, scene});
+  });
+  if (!up) {
+    REXLOG_INFO("[acfa] online: ranked: another screen is up");
+    return;
+  }
+  std::thread([wait, form, cancelled] {
+    AcfaRankedMatch found;
+    const std::string error = AcfaServerRanked(form.server, form.pilots, cancelled, &found);
+    if (!error.empty()) REXLOG_INFO("[acfa] online: ranked: {}", error);
+    {
+      std::lock_guard<std::mutex> lock(wait->mutex);
+      wait->error = error;
+      wait->found = found;
+    }
+    AcfaWaitDone();
+  }).detach();
+}
+
+void AskRanked(uint32_t scene, const std::string& error) {
+  static std::atomic<int> s_pilots{2};  // (the last choice, for the next time)
+  AcfaConnectResult form = LoadSettings();
+  form.pilots = s_pilots;
+  const bool up = AcfaConnectRequest(false, form, error, [scene](bool accepted, const AcfaConnectResult& answer) {
+    if (!accepted) return;
+    s_pilots = answer.pilots;
+    AcfaConnectResult keep = LoadSettings();
+    keep.server = answer.server;
+    SaveSettings(keep);
+    AcfaWithServer(answer.server, [answer, scene] { Ranked(answer, scene); }, [scene](const std::string& why) { AskRanked(scene, why); });
+  });
+  if (!up) REXLOG_INFO("[acfa] online: the ranked form is busy");
 }
 
 void NeedsXboxLive(PPCContext& ctx, uint8_t* base, GameFunction game) {
@@ -515,7 +647,15 @@ REX_HOOK_RAW(sub_82369618) {
   if (asked) __imp__sub_82369618(ctx, base);
   else Button(ctx, base, __imp__sub_82369618, true, true);
 }
-REX_HOOK_RAW(sub_823A6628) { NeedsXboxLive(ctx, base, __imp__sub_823A6628); }
+REX_HOOK_RAW(sub_823A6628) {
+  if (!g_online.load()) {
+    __imp__sub_823A6628(ctx, base);
+    return;
+  }
+  tunnel::SetPartner(false);
+  Ready({});
+  AskRanked(ctx.r3.u32, "");
+}
 REX_HOOK_RAW(sub_823A8740) { NeedsXboxLive(ctx, base, __imp__sub_823A8740); }
 REX_HOOK_RAW(sub_823A8748) {
   if (g_online.load()) {
@@ -583,14 +723,15 @@ REX_HOOK_RAW(sub_82A002A0) {
     if (g_private.load()) hosting.server = g_hosting.server = "";
   }
   // (no port: the host left and the game made this player the host. The others cannot reach this copy, so it is not listed.)
-  REXLOG_INFO("[acfa] online: hosting on port {}{}", hosting.port, hosting.server.empty() ? "" : ", listed on " + hosting.server);
+  REXLOG_INFO("[acfa] online: hosting on port {}{}{}", hosting.port, hosting.server.empty() ? "" : ", listed on " + hosting.server,
+              hosting.ranked.empty() ? "" : ", a ranked match");
   if (hosting.port == 0) {
     AcfaOnlineNotice("The host left, and the room is yours now.\nNobody else can join it: make a room of your own for that.");
     return;
   }
   tunnel::SetRoom([base, service] { return Load32(base, service + kServiceCount); });
   if (hosting.server.empty()) return;
-  AcfaServerListRoom(hosting.server, hosting.port, [base, service] {
+  AcfaServerListRoom(hosting.server, hosting.port, hosting.ranked, [base, service] {
     AcfaRoomState room;
     room.max_players = int(Load32(base, service + kServiceMost));
     room.players = int(Load32(base, service + kServiceCount));
@@ -789,6 +930,7 @@ REX_HOOK_RAW(sub_823A7268) {
     REXLOG_INFO("[acfa] online: match over: pilot {} of {}: {}, AP {}, kills {}, deaths {}, {} s", i + 1, pilots, mine.outcome, mine.ap, mine.kills,
                 mine.deaths, mine.seconds);
     AcfaServerReport(mine);
+    if (g_ranked.load()) AcfaOnlineNotice("This ranked match is over.\nFor the next one, leave the lobby and choose RANKED MATCH again.");
     return;
   }
   REXLOG_INFO("[acfa] online: match over: this copy's own record was not found, nothing reported");

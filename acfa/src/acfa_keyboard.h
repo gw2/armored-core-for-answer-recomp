@@ -42,7 +42,12 @@ struct AcfaConnectResult {
   int port = 5003;
   std::string server;      // the matchmaking server (a name or an address, :port, and #fingerprint if its host gave one)
   std::string error;       // shown at the top of the form
+  int pilots = 0;          // RANKED MATCH's form (SERVER, MATCH, then SEARCH and CANCEL): how many the match is for, 2, 4 or 8. 0: another form
 };
+// A message with CANCEL that stays until the player cancels (`done(-1)`) or AcfaWaitDone closes it (`done(0)`); how long it has been up
+// is shown below it. `done` runs on a game thread. False if a screen is already up.
+bool AcfaWaitRequest(const std::string& title, const std::string& text, std::function<void(int)> done);
+void AcfaWaitDone();
 // The list of matches the matchmaking server knows (CUSTOM MATCH). `done(index)` runs on a game thread: the chosen match (0 or more),
 // -1 for BACK, -2 for REFRESH. False if the keyboard or form is already up.
 struct AcfaMatchEntry {

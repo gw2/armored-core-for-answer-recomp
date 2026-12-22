@@ -26,6 +26,14 @@ struct AcfaListedMatch {
 };
 // The rooms on the server's list, and this copy's way to their hosts (the connection has to be open).
 std::string AcfaServerMatches(const std::string& server, std::vector<AcfaListedMatch>* out);
+// RANKED MATCH: waits until the server has put this player together with as many others as the match is for. Then this copy hosts the match
+// (`host`: list it with the ticket) or joins it (`match`). `stop` is asked twice a second; true: the player waits no longer ("" and no match).
+struct AcfaRankedMatch {
+  bool host = false;
+  std::string ticket;
+  AcfaListedMatch match;
+};
+std::string AcfaServerRanked(const std::string& server, int pilots, std::function<bool()> stop, AcfaRankedMatch* out);
 std::string AcfaServerBoard(const std::string& server, std::vector<AcfaBoardRow>* out);
 std::string AcfaServerPilot(const std::string& server, const std::string& name, AcfaPilotStats* out);
 
@@ -34,7 +42,8 @@ struct AcfaRoomState {
   int players = 1, max_players = 2;
   bool open = true;
 };
-void AcfaServerListRoom(const std::string& server, int port, std::function<AcfaRoomState()> look);
+// ranked: the ticket of the ranked match this copy hosts ("": an open room). Such a room is on no list, and it is over after one match.
+void AcfaServerListRoom(const std::string& server, int port, const std::string& ranked, std::function<AcfaRoomState()> look);
 void AcfaServerUnlistRoom();
 
 // This copy joins the room with this id (so that its results can be reported).
