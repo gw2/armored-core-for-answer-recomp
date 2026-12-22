@@ -291,6 +291,12 @@ std::string AcfaServerRanked(const std::string& server, int pilots, std::functio
   }
 }
 
+void AcfaServerRankedLeave(const std::string& server, const std::string& ticket) {
+  std::string key, error;
+  const Reply r = WithKey("DELETE", server, "/v1/ranked/" + ticket, "", &key, &error);
+  REXLOG_INFO("[acfa] server: the ranked match cannot be hosted here: left it, {} {}", r.status, error);
+}
+
 std::string AcfaServerServers(std::vector<AcfaServerEntry>* out) {
   const std::string from = REXCVAR_GET(acfa_online_directory);
   if (from.empty()) return "No server list is set in the settings file";

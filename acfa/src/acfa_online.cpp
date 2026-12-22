@@ -76,6 +76,7 @@ REX_EXTERN(__imp__sub_823A6628);  // RANKED MATCH (scene)
 REX_EXTERN(sub_823A56A8);         // PLAYER MATCH: look for any room and enter it (scene)
 REX_EXTERN(sub_82692E80);         // the session object: making a room or looking for one (session, making, looking)
 REX_EXTERN(sub_82692E70);         // the session object: a ranked match or not (session, 0: ranked)
+REX_EXTERN(sub_82693490);         // the session object: start it, if it is not (session); without it no room is made or found
 REX_EXTERN(sub_826941A8);         // the session object: the conditions of a new room (session)
 REX_EXTERN(sub_82693FC0);         // CREATE MATCH's OK: make the room (session, conditions)
 REX_EXTERN(sub_826E7F78);         // the list of areas
@@ -445,8 +446,18 @@ void MakeRankedRoom(PPCContext& ctx, uint8_t* base) {
   const bool made = call(sub_82693FC0, session, session + kConditions) != 0;
   REXLOG_INFO("[acfa] online: ranked: room for {} in area {} of {}: {}", g_ranked_pilots.load(), area, areas, made ? "being made" : "not made");
   constexpr uint32_t kCreating = 0x3EBA, kFailed = 0xC35E;
-  if (made) call(sub_823A32B8, pages, call(sub_823F5D40, 1, kCreating));
-  else call(sub_823A48C0, pages, kFailed, kEmptyText);
+  if (made) {
+    call(sub_823A32B8, pages, call(sub_823F5D40, 1, kCreating));
+    return;
+  }
+  Hosting hosting;  // (the others go on looking at once)
+  {
+    std::lock_guard<std::mutex> lock(g_hosting_mutex);
+    std::swap(hosting, g_hosting);
+  }
+  g_ranked = false;
+  std::thread([hosting] { AcfaServerRankedLeave(hosting.server, hosting.ranked); }).detach();
+  call(sub_823A48C0, pages, kFailed, kEmptyText);
 }
 void EnterRankedRoom(PPCContext& ctx, uint8_t* base) {
   REXLOG_INFO("[acfa] online: ranked: entering the match");
@@ -758,7 +769,10 @@ REX_HOOK_RAW(sub_823A6628) {
   }
   tunnel::SetPartner(false);
   Ready({});
-  AskRanked(ctx.r3.u32, "");
+  const uint32_t scene = ctx.r3.u32;
+  ctx.r3.u64 = Load32(base, scene + kSceneSession);  // (as PLAYER MATCH's button does, sub_823A6730)
+  sub_82693490(ctx, base);
+  AskRanked(scene, "");
 }
 REX_HOOK_RAW(sub_823A8740) { NeedsXboxLive(ctx, base, __imp__sub_823A8740); }
 REX_HOOK_RAW(sub_823A8748) {

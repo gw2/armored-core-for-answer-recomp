@@ -138,10 +138,10 @@ try {
         foreach ($n in $all) { Use-Copy $n $id[$n]; Nav-Keys 'enter'; if ($n -lt $Players) { $null = Wait-In $n 'server: waiting for a ranked match of' 20 } }
         $waiting = @($all | Where-Object { Wait-In $_ "server: waiting for a ranked match of $Players on" 20 })
         Result "every copy waits on the server for a match of $Players" ($waiting.Count -eq $Players) "waiting: $($waiting -join ', ')"
-        $roles = @(foreach ($n in $all) { $m = Wait-In $n 'server: opponents found: this copy (hosts|joins)' 60; if ($m) { $m.Groups[1].Value } else { '-' } })
+        $till = (Get-Date).AddSeconds(30); $roles = @(foreach ($n in $all) { $m = Wait-In $n 'server: opponents found: this copy (hosts|joins)' ([math]::Max(1, ($till - (Get-Date)).TotalSeconds)); if ($m) { $m.Groups[1].Value } else { '-' } })
         Result 'the server puts them together: one hosts, the others join' (@($roles -eq 'hosts').Count -eq 1 -and @($roles -eq 'joins').Count -eq $Players - 1) ($roles -join ', ')
-        $hostCopy = [array]::IndexOf($roles, 'hosts') + 1; if (-not $hostCopy) { throw 'nobody hosts' }
-        $in = @(foreach ($n in $all) { Use-Copy $n $id[$n]; if (Fa-WaitFocus @('1B8A') 60) { $n } })
+        $hostCopy = [array]::IndexOf($roles, 'hosts') + 1; if (-not $hostCopy -or $roles -contains '-') { throw 'the copies were not put together' }
+        $till = (Get-Date).AddSeconds(60); $in = @(foreach ($n in $all) { Use-Copy $n $id[$n]; if (Fa-WaitFocus @('1B8A') ([math]::Max(1, ($till - (Get-Date)).TotalSeconds))) { $n } })
         Result 'all are in the lobby, without choosing anything' ($in.Count -eq $Players) "in: $($in -join ', ')"
         $room = (Wait-In $hostCopy 'server: room listed as (\w+) on' 5).Groups[1].Value
         $public = @(Ask '/v1/matches?version=5&game=acfa' | Where-Object { $_.id -eq $room })
@@ -200,8 +200,8 @@ try {
             $end = (Get-Date).AddSeconds(10); while ((Get-Date) -lt $end -and (Fa-Overlay) -notmatch '^LEADERBOARDS, row 0') { Start-Sleep -Milliseconds 100 }
             Start-Sleep -Milliseconds 500; $two = Fa-Overlay; Nav-Keys 'space'
             $rows = Wait-In 1 'ranking: ([1-9]\d*) rows given to the game' 20
-            $count = @(Ask '/v1/leaderboard?game=acfa&limit=100&board=duel').Count
-            Result 'LEADERBOARDS asks which, and 1 VS 1 shows the server''s rows' ($two -match '^LEADERBOARDS, row 0' -and $rows -and [int]$rows.Groups[1].Value -eq $count) "'$two'; $($rows.Value), the server has $count"
+            $listed_rows = @(Ask '/v1/leaderboard?game=acfa&limit=100&board=duel').Count
+            Result 'LEADERBOARDS asks which, and 1 VS 1 shows the server''s rows' ($two -match '^LEADERBOARDS, row 0' -and $rows -and [int]$rows.Groups[1].Value -eq $listed_rows) "'$two'; $($rows.Value), the server has $listed_rows"
             Nav-Shot 'ranked\board' | Out-Null
         }
     }

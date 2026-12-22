@@ -42,6 +42,8 @@ struct AcfaRankedMatch {
   AcfaListedMatch match;
 };
 std::string AcfaServerRanked(const std::string& server, int pilots, std::function<bool()> stop, AcfaRankedMatch* out);
+// This copy was to host the match and cannot: the server is told, and the other pilots go on looking for one.
+void AcfaServerRankedLeave(const std::string& server, const std::string& ticket);
 // The leaderboard of ranked matches of two, or (multi) the one of those with more pilots.
 std::string AcfaServerBoard(const std::string& server, bool multi, std::vector<AcfaBoardRow>* out);
 // The servers a player can choose, from the one that keeps the list (the setting acfa_online_directory), the nearest first.
