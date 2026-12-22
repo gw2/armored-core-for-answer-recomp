@@ -31,7 +31,10 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
 - SERVER LIST on the forms that ask for a server: every server players run, with its ping, the nearest first. The list comes from the server in
   `acfa_online_directory`; anybody can run a server, and any server can keep a list.
 - PRIVATE rooms are on the server's list, marked PRIVATE, and entered with a password the server makes for each room and shows to its host.
-- Tests: `tools\run_tests.ps1 -Ranked` (`tests\fa_ranked_test.ps1`): RANKED MATCH with two and four copies, and a PRIVATE room.
+- Fixed: a host whose UDP port was taken went on another one, but then answered nobody.
+- Tests: `tools\run_tests.ps1 -Ranked` (`tests\fa_ranked_test.ps1`): RANKED MATCH with two and four copies, and a PRIVATE room; ONLINE by QUICK MATCH
+  (`quick`). 2026-12-21 and 22, through acmp.duckdns.org over HTTPS: these, ONLINE, SYSTEM LINK, same save and security passed, and the ONLINE and
+  LEADERBOARDS menu groups.
 
 ## Not released yet (branch roadmap-real-path)
 

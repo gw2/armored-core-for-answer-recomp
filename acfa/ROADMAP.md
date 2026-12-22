@@ -97,14 +97,15 @@ server (acmp.duckdns.org over HTTPS).
 
 ### Ranked and player matches
 
-- [ ] RANKED MATCH: automatic matchmaking only, and only ranked results count on the leaderboard
-- [ ] PLAYER MATCH: matchmaking or the room list, unranked
+- [x] RANKED MATCH: automatic matchmaking only, and only ranked results count on the leaderboard: 1 VS 1, or a match of 4 or 8 pilots.
+      Test: `ranked`, `ranked-4`, `menus: pad: title menu and the ONLINE forms` (8 PILOTS chosen in the menu only: this PC has room for four copies)
+- [x] PLAYER MATCH: matchmaking or the room list, unranked. Test: `quick` (matchmaking), `online` (the list)
 
 ### Leaderboards and statistics
 
-- [ ] A leaderboard of its own for matches with more than two pilots
-- [ ] Player statistics: shots fired, parts and schematics used (and how often), wins and losses, kills and deaths, average AP
-      left on a win, and more
+- [x] A leaderboard of its own for matches with more than two pilots. Test: `ranked-4`
+- [x] Player statistics: shots fired, parts and schematics used (and how often), wins and losses, kills and deaths, average AP
+      left on a win, and more. Test: `ranked`, `menus: pad: LEADERBOARDS`
 - [ ] Far future: the leaderboard name taken from the player's Steam account
 
 ### Anti-cheat (server)
@@ -120,17 +121,19 @@ server (acmp.duckdns.org over HTTPS).
 
 ### Servers
 
-- [ ] Server directory (decided 2026-12-15): every matchmaking server registers with the project's master server, so players get an
+- [x] Server directory (decided 2026-12-15): every matchmaking server registers with the project's master server, so players get an
       in-game list of servers without looking any address up. The list shows each server's ping from the player, so they can pick a
-      server with a good connection for them and find matches there
+      server with a good connection for them and find matches there. The list is kept at acmp.duckdns.org for now (the settings file can
+      name another). Test: `menus: pad: title menu and the ONLINE forms`, with the one server there is; several servers only in `server`
 - [ ] Decide where a server for everybody runs, and make its address the game's default (today there is none: a player has to
       type one)
 
 ### Private matches (For Answer's PRIVATE setting; decided 2026-12-15)
 
-- [ ] A PRIVATE match is listed on the server like any other, marked with an icon (or similar) so players can tell it apart
-- [ ] Creating one makes a one-time password, shown to the creator, who gives it to the player or players they want; a joiner has
-      to type it to get in. (Until this is built, a PRIVATE room is not listed, and nobody can join it.)
+- [x] A PRIVATE match is listed on the server like any other, marked with an icon (or similar) so players can tell it apart. Test: `private-room`
+- [x] Creating one makes a one-time password, shown to the creator, who gives it to the player or players they want; a joiner has
+      to type it to get in. Test: `private-room`
+- [ ] The same for a PARTNERSHIP room (built, no test, as PARTNERSHIP over ONLINE itself: see Co-op)
 
 ### Documents
 
