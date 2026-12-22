@@ -31,7 +31,7 @@ Copy-Item "$saved\B13EBABEBABEBABE" "$prof\B13EBABEBABEBABE" -Recurse
 # (--user_data_root skips the settings file, so the copy gets what it needs here.)
 $run = @("--user_data_root=$($prof -replace '\\', '/')", "--cache_root=$("$prof\cache" -replace '\\', '/')", '--gpu_plugin=xenos',
     '--fullscreen=false', '--window_width=1280', '--window_height=720', '--video_mode_width=1280', '--video_mode_height=720',
-    '--render_target_path_d3d12=rov', '--readback_resolve=fast', '--acfa_log_users=true',
+    '--readback_resolve=fast', '--acfa_log_users=true',
     '--log_level=debug', '--input_backend=xinput', ('"--log_file=' + ("$root/acfa/run.log" -replace '\\', '/') + '"')) + $GameArgs
 & "$PSScriptRoot\fa_goto.ps1" -To system -GameArgs $run
 if ((Fa-Focus) -ne '2328') { return }

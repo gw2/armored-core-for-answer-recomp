@@ -6,7 +6,7 @@
 #   powershell -File tools\run_tests.ps1 -Startup        (this file is run by it)
 #   ... -Count   prints how many results it gives, and runs nothing
 param([switch]$Count)
-$Declared = 6
+$Declared = 8
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -22,8 +22,8 @@ $clients = New-Object Collections.Generic.List[object]
 $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Type: text/plain`r`nContent-Length: 600000`r`n`r`n")
 $list = 'could not download the mapping list'; $title = 'title: skipping the Xbox Live regulation check'
 # Starts the copy with the list at this port, feeds the dripping server, presses START until the title menu is up. Returns the log's lines.
-function Start-Copy([int]$Port, [string]$Keep) {
-    $script:p = Fa-LaunchTest -Copy 'startup' -Pad 1 -GameArgs "--acfa_controller_db_url=http://127.0.0.4:$Port/c"
+function Start-Copy([int]$Port, [string]$Keep, [switch]$KeepData) {
+    $script:p = Fa-LaunchTest -Copy 'startup' -Pad 1 -KeepData:$KeepData -GameArgs "--acfa_controller_db_url=http://127.0.0.4:$Port/c", '--acfa_list_settings=true'
     $end = (Get-Date).AddSeconds(60); $next = Get-Date; $pressed = Get-Date; $l = @()
     while ((Get-Date) -lt $end -and -not $script:p.HasExited -and ((At $l $list) -lt 0 -or (At $l $title) -lt 0)) {
         while ($drip.Pending()) { $c = $drip.AcceptTcpClient(); $c.GetStream().Write($head, 0, $head.Length); $clients.Add($c) }
@@ -45,7 +45,20 @@ function Judge([string[]]$l, [string]$what) {
 try {
     Nav-PadsStart 1 | Out-Null
     Judge (Start-Copy $silent.LocalEndpoint.Port 'silent') 'a server that never answers'
-    Judge (Start-Copy $drip.LocalEndpoint.Port 'drip') 'a server that sends a byte now and then'
+    # (the four graphics settings the game adds to a settings file that does not name them, acfa_app.h; settings_list.txt: every setting as the game has it)
+    $dir = Fa-TestFolder 'startup'; $toml = "$dir\acfa.toml"
+    function Wrong([hashtable]$want) { $list = @(Get-Content "$dir\settings_list.txt" -ErrorAction SilentlyContinue); $text = "$(Get-Content $toml -Raw -ErrorAction SilentlyContinue)"
+        @($want.Keys | Where-Object { @([regex]::Matches($text, "(?m)^$_ = `"?$($want[$_])`"?\s*$")).Count -ne 1 -or @($list -match "\| $_ \|.*\| now $($want[$_]) \|").Count -ne 1 } | ForEach-Object { "$_ ($(@($list -match "\| $_ \|") -replace ' \| allowed.*$', ''))" }) }
+    $want = @{ execute_unclipped_draw_vs_on_cpu = 'true'; readback_resolve = 'fast'; clear_memory_page_state = 'false'; d3d12_submit_on_primary_buffer_end = 'false' }
+    $bad = Wrong $want
+    Result 'the four graphics settings For Answer needs are added to a new settings file, and the game has them' (-not $bad.Count) "wrong: $($bad -join '; ')"
+    Fa-StopTests 'startup'; Start-Sleep -Milliseconds 500
+    # (one of them turned on again by the player: it stays on. And a line only a version before 2026-12-22 wrote, the slow exact drawing path, with none of
+    # the settings that replaced it: taken back)
+    [IO.File]::WriteAllText($toml, ([IO.File]::ReadAllText($toml) -replace '(?m)^clear_memory_page_state = false', 'clear_memory_page_state = true' -replace '(?m)^execute_unclipped_draw_vs_on_cpu = true', 'render_target_path_d3d12 = "rov"')); $want.clear_memory_page_state = 'true'; $want.render_target_path_d3d12 = ''
+    Judge (Start-Copy $drip.LocalEndpoint.Port 'drip' -KeepData) 'a server that sends a byte now and then'
+    $bad = Wrong $want
+    Result 'a graphics setting the player turned on again stays on, and the slow drawing path an older version chose is taken back' (-not $bad.Count) "wrong: $($bad -join '; ')"
 } finally { Fa-StopTests 'startup'; Nav-PadsStop; foreach ($c in $clients) { $c.Close() }; $silent.Stop(); $drip.Stop() }
 if ($script:n -ne $Declared) { "this run gave $($script:n) results, but the script declares $Declared"; exit 1000 }
 exit $script:fails

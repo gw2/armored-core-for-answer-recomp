@@ -145,9 +145,8 @@ if ($Online) {
     $onlineA = $both; $onlineB = $both
     if (-not $PilotNames) { $onlineA += '--acfa_online_name=PilotA'; $onlineB += '--acfa_online_name=PilotB' }
 }
-# (--user_data_root skips the settings file, so a copy with a folder of its own gets what it needs here.)
-$alone = @('--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput', '--video_mode_width=1280', '--video_mode_height=720',
-           '--render_target_path_d3d12=rov', '--readback_resolve=fast')
+# (what a copy with a folder of its own needs; the graphics settings For Answer needs the game writes to its settings file itself)
+$alone = @('--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput', '--video_mode_width=1280', '--video_mode_height=720')
 # (No option twice: the game then takes none of them, and starts on the player's own folder.)
 $onlineA += $alone + "--user_data_root=$dirA" + "--log_file=`"$($root -replace '\\','/')/acfa/run.log`""
 # Each copy has a virtual pad of its own and listens to no other controller, -Mouse too (2026-12-15: every test does so).

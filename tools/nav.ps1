@@ -251,6 +251,11 @@ function Nav-Stop {
     Get-CimInstance Win32_Process -Filter "Name='$($script:Game).exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match "--$($script:Game)_test_pad=($mine)(?!\d)" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }
 
+# The options run_tests.ps1 -GameArgs gave copy $n (1 is the first): one set for all copies, or one for each with | between them.
+function Nav-GameArgs([int]$n) {
+    $sets = @("$env:NAV_GAME_ARGS" -split '\|'); $set = if ($sets.Count -eq 1) { $sets[0] } elseif ($n -le $sets.Count) { $sets[$n - 1] } else { '' }
+    @($set -split '\s+' | Where-Object { $_ })
+}
 function Nav-Launch([string[]]$GameArgs = @()) {
     # Every copy a test starts listens to one virtual pad of its own (tools\pads.ps1), never to every controller: other
     # games' tests can then run at the same time, and the player's own pad is left out. No copy is started without one.

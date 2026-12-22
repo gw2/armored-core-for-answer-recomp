@@ -39,6 +39,7 @@
 #     -Only <regex>   of the tests picked, only those whose name matches
 #     -Mouse, -Keyboard   the menu suite's mouse / keyboard groups too (off unless asked for). They use each copy's own mouse and
 #                 keyboard: the real ones are never moved or pressed
+#     -GameArgs '<options>'  options for each copy of -MorePlayers and -Garage, as '--name=value --name=value'; a set for each copy with | between
 #     -ServerName <name>  the matchmaking server for the online tests (default acmp.duckdns.org, over HTTPS)
 #     -ShowTotals each test's total, counted as a run counts it before it starts (tools\test_counts.ps1), and stop
 #     -List       what would run, and how, and stop          -NoWindow   no status window (the console only)
@@ -48,8 +49,9 @@
 # saves, writes its own log and is muted. The online tests go through the matchmaking server only.
 param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Startup, [switch]$Regulation, [switch]$MorePlayers, [switch]$Ranked, [switch]$Fuzz, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
       [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [string]$MenuOnly = '', [switch]$MenuRead, [switch]$Full, [switch]$Short, [switch]$Mouse, [switch]$Keyboard,
-      [ValidateRange(1, 4)][int]$Copies = 4, [string]$ServerName = 'acmp.duckdns.org', [switch]$List, [switch]$ShowTotals, [switch]$NoWindow, [switch]$Demo, [int]$DemoSeconds = 20)
+      [ValidateRange(1, 4)][int]$Copies = 4, [string]$ServerName = 'acmp.duckdns.org', [string]$GameArgs = '', [switch]$Garage, [switch]$List, [switch]$ShowTotals, [switch]$NoWindow, [switch]$Demo, [int]$DemoSeconds = 20)
 $root = Split-Path $PSScriptRoot -Parent
+$env:NAV_GAME_ARGS = $GameArgs   # (the queue hands NAV_ settings on to each test: tools\nav.ps1 Nav-GameArgs)
 # (every game copy a test starts, here or in a script started from here, inherits these: SDL does not make its window the active one when it
 # is shown or raised, so a test copy never takes the focus from the person's window. 2026-12-17: a copy did, on opening)
 $env:SDL_WINDOW_ACTIVATE_WHEN_SHOWN = '0'
@@ -113,6 +115,7 @@ $tests = @(
     # (a copy of its own: its own mouse and keyboard, --acfa_test_input, and a control copy without them)
     @{ Name = 'testinput'; Row = 'Core'; On = $TestInput; File = 'tests\fa_test_input_check.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_test_input_check.ps1' } }
     @{ Name = 'startup'; Row = 'Core'; On = $Startup; File = 'tests\fa_startup_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_startup_test.ps1' } }
+    @{ Name = 'garage'; Row = 'Menus'; On = $Garage; File = 'tests\fa_garage_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Total = { Count-Of 'tests\fa_garage_test.ps1' } }
     @{ Name = 'regulation'; Row = 'Core'; On = $Regulation; File = 'tests\fa_regulation_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_regulation_test.ps1' }
        Skip = { if (-not (Test-Path "$(Split-Path (Split-Path $root -Parent) -Parent)\downloads\fa_reg\REGULAT0000")) { 'no regulation save off a console (downloads\fa_reg\REGULAT0000)' } } }
     @{ Name = 'online'; Row = 'Multiplayer'; On = $Online; File = 'tools\fa_mp2.ps1'; Args = @('-Online', '-Server', $ServerName, '-Type', '-Join', '-Ready', '-Fight', '-Result'); Pass = $bothInLobby; Game = $true; Copies = 2; Rule = 'state'; Total = { 1 } }
@@ -140,7 +143,7 @@ $tests = @(
     @{ Name = 'server-relay'; Row = 'Server'; On = $Server; File = '..\ac4_gh\server\test_relay.py'; Args = @(); Key = 'server'; Pass = $byExit; Skip = $noAc4; Rule = 'unittest'; Total = { Count-Of '..\ac4_gh\server\test_relay.py' } }
     @{ Name = 'server-https'; Row = 'Server'; On = $Server; File = '..\ac4_gh\server\test_https_keeper.py'; Args = @(); Key = 'server'; Pass = $byExit; Skip = $noAc4; Rule = 'unittest'; Total = { Count-Of '..\ac4_gh\server\test_https_keeper.py' } }
 )
-$picked = $SelfTest -or $OwnPad -or $TestInput -or $Menus -or $SkipIntro -or $Startup -or $Regulation -or $MorePlayers -or $Ranked -or $Fuzz -or $Online -or $Lan -or $SameSave -or $Security -or $Tunnel -or $Https -or $Server
+$picked = [bool]@($tests | Where-Object { $_.On }).Count   # (from the list itself: a test added to it later cannot be forgotten here, which once ran them all)
 $run = @($tests | Where-Object { ($All -or -not $picked -or $_.On) -and (-not $Only -or $_.Name -match $Only) })
 # --- the menu suite: Short or Full (tools\menu_scope.ps1) ---
 # The menu code and the menu test files: a branch that changes any of them (vs main) plays the Full suite.

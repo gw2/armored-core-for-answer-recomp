@@ -61,7 +61,7 @@ try {
         # (a pilot belongs to the server, not to a game: the same four serve both games' tests)
         $k = "$(Fa-TestFolder "team$n")\online_key.txt"; $kept = "$env:USERPROFILE\ac4_team_online\$n\online_key.txt"
         if (-not (Test-Path $k) -and (Test-Path $kept)) { New-Item -ItemType Directory -Force (Split-Path $k) | Out-Null; Copy-Item $kept $k }
-        $p = Fa-LaunchTest -Copy "team$n" -Pad $n -KeepData -GameArgs "--acfa_online_name=Team$n", '--acfa_log_net=true', "--acfa_net_ip=127.0.0.$(3 + $n)"
+        $p = Fa-LaunchTest -Copy "team$n" -Pad $n -KeepData -GameArgs (@("--acfa_online_name=Team$n", '--acfa_log_net=true', "--acfa_net_ip=127.0.0.$(3 + $n)") + @(Nav-GameArgs $n))
         $id[$n] = $p.Id
         $at = @("$env:TEST_PLACES" -split ';' | Where-Object { $_ }); if ($at.Count -ge $n) { $keep = $env:TEST_PLACES; $env:TEST_PLACES = $at[$n - 1]; Fa-PlaceTest $p.Id 'B'; $env:TEST_PLACES = $keep }
     }
