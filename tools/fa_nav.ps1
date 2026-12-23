@@ -330,9 +330,10 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
     if (Test-Path "$dir\run.log") { throw "the last log of copy $Copy is still held by another program: $dir\run.log" }
     $log = "$dir\run.log"
     New-Item -ItemType Directory -Force "$script:Root\work\input_$Copy" | Out-Null
-    # (--user_data_root skips the settings file, so what it would give is given here; no option twice, or the game takes none)
+    # (the graphics settings For Answer needs are not given here: the game writes them to the copy's own settings file, as it does for a player;
+    #  no option twice, or the game takes none)
     $argv = @('--fullscreen=false', '--window_width=1152', '--window_height=648', '--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput',
-              '--video_mode_width=1280', '--video_mode_height=720', '--render_target_path_d3d12=rov', '--readback_resolve=fast',
+              '--video_mode_width=1280', '--video_mode_height=720',
               '--acfa_log_state=true', '--acfa_log_mouse_menu=true', '--acfa_log_pad=true',
               "--user_data_root=$dir", "--log_file=$($log -replace '\\', '/')", "--acfa_test_pad=$slot") + @(if (-not $env:NAV_NO_TEST_INPUT) { "--acfa_test_input=`"$("$script:Root\work\input_$Copy" -replace '\\', '/')`"" }) + $GameArgs   # (test_input: the copy's own mouse and keyboard, tools\nav.ps1 Nav-Input; NAV_NO_TEST_INPUT: the control copy of tests\fa_test_input_check.ps1 only)
     $p = Start-Process -FilePath "$script:Build\acfa.exe" -WorkingDirectory $script:Build -PassThru -ArgumentList $argv

@@ -22,6 +22,16 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch graphics-speed)
+
+- Less work for the graphics card: two settings of the graphics toolkit are off now, `clear_memory_page_state` (it sent everything to the card again on
+  every frame) and `d3d12_submit_on_primary_buffer_end` (it sent the work in many small pieces). The game adds them to `acfa.toml` once, if the file
+  does not name them; a player can turn them on again there.
+- ACSIS (the garage) no longer needs the exact, slower drawing path: `execute_unclipped_draw_vs_on_cpu = true` keeps its menu, title and frames. A settings
+  file with the old `render_target_path_d3d12 = "rov"` is put right once; a player who wants the exact path can set it again.
+- Tests: `-Startup` checks the four graphics settings the game adds, and that a player's own value stays. The test copies take them from the game now, as
+  a player's game does. `-Garage` takes four copies to ACSIS, each with its own settings (`-GameArgs`).
+
 ## Not released yet (branch ranked-player-match)
 
 - RANKED MATCH: the server puts pilots of about the same rating together, for 1 VS 1 or a match of 4 or 8; one of them hosts, and all are taken into

@@ -176,6 +176,7 @@ $leftArrow = 476; $rightArrow = 1058
         Input = 'Mouse'; Name = 'OPTION: typing a pilot name with clicks'; New = $true   # (the keys' places: BuildKeys, acfa_keyboard.cpp)
         Fresh = $true
         Enter = "$toAcsis; click 200,462 7000"
+        Leave = 'hover 640,695 300; right 5000; right 5000'; LeaveFocus = '02C6'   # (the next group begins on the mission menu, whichever it is)
         Cases = @(
             @{ Name = 'PILOT NAME ENTRY: a click opens the on-screen keyboard'; Steps = 'click 200,133 2000'; LogRx = "overlay: keyboard, key \S+, text '" }
             @{ Name = 'clicks on DELETE empty the name'; Steps = "$('click 730,553 250; ' * 16)wait 300"; LogRx = "overlay: keyboard, key DELETE, text ''" }

@@ -184,7 +184,7 @@ together. The modding framework is 0.7.
 - [x] QUIT TO DESKTOP and QUIT TO TITLE in the System menu, with their own help-line texts. Test: `menus: pad: player paths: QUIT TO DESKTOP`, `menus: pad: title menu and the ONLINE forms` (QUIT TO TITLE)
 - [x] VIDEO OPTIONS (saved to `acfa.toml`, restart offered when needed). Test: `menus: pad: VIDEO OPTIONS`, `menus: pad: player paths: VIDEO OPTIONS, a change that needs a restart`, `menus: pad: player paths: an option kept after a restart`
 - [x] On-screen keyboard for name entry, in the game's font; it takes clicks. Test: `menus: KEYBOARD: typing a pilot name`, `menus: pad: typing a pilot name`, `menus: OPTION: typing a pilot name with clicks`
-- [ ] The mission AC's textures (`readback_resolve`) and the ACSIS menu (`render_target_path_d3d12`) (built, no test)
+- [ ] The mission AC's textures (`readback_resolve`) and the ACSIS menu (`execute_unclipped_draw_vs_on_cpu`) (built; `startup` checks that the game has both settings, no test sees the picture)
 - [x] Regulations 1.30 / 1.40 from a console's regulation save (`tools\fa_regulation.py`); 1.40 can be chosen in OPTION and was used in the SYSTEM LINK matches. Test: `regulation` (the tool, the choice, kept by a save, a mission started), `menus: pad: REGULATIONS`
 - [x] KEYBOARD / MOUSE (INPUT DEVICE, MOUSE LOOK and its speeds) and KEY CONFIGURATION in the System menu; mouse look in a mission. Test: `menus: pad: KEYBOARD / MOUSE`, `menus: KEYBOARD / MOUSE: every value with the keys`, `menus: KEY CONFIGURATION: every key changed, and DEFAULT`, `menus: KEYBOARD: the mouse turns the view in a mission`
 - [x] The keyboard's keys in a mission. Test: `menus: KEYBOARD: every standard key in a mission`
@@ -272,7 +272,7 @@ in MULTIPLAYER's ONLINE.
 ## Open questions and things seen
 
 - `Resolve region is empty` and one failed draw are logged once when a mission starts. No effect seen.
-- The exact render-target path (`rov`) is slower than the default one. On this PC (RTX 4090) a mission held 60 frames a second at 1x scale; not measured at higher render scales or on a weaker card. Two copies side by side (the SYSTEM LINK test) ran slowly in the menus but kept the match timer at real time.
+- The exact render-target path (`rov`) is no longer used, except on Intel's graphics, where it is the SDK's own choice: ACSIS keeps its menu without it (2026-12-22). It cost the card about a fifth more in a fight.
 - Only the US language was looked at (the French and Spanish archives are patched the same way, unwatched).
 - FULLSCREEN and WINDOWED, and a resolution change from VIDEO OPTIONS, are not watched in For Answer (two windowed copies at 1280x720 are, from the command line).
 - A single-player mission with regulation 1.40 chosen has not been tried.
