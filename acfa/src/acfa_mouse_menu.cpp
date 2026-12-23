@@ -1056,6 +1056,15 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
   const float shape = float(std::max(REXCVAR_GET(video_mode_width), 1)) / float(std::max(REXCVAR_GET(video_mode_height), 1));
   const float picture_h = std::min(float(h), float(w) / shape), picture_w = picture_h * shape;
   const float ox = (float(w) - picture_w) * 0.5f, oy = (float(h) - picture_h) * 0.5f;
+  // Whether the pointer moved is taken before where it is: a move that arrived between the two was marked as seen with the place before
+  // it, and the end of a drag was lost (the piece editor, 2026-12-23). Not used by the time this returns, it is put back for the next pass.
+  struct PointerMoved {
+    bool now = g_moved.exchange(false);
+    ~PointerMoved() {
+      if (now) g_moved = true;
+    }
+    bool Take() { return std::exchange(now, false); }
+  } pointer_moved;
   const float mx = (float(g_x.load()) - ox) * kMenuWidth / picture_w, my = (float(g_y.load()) - oy) * kMenuHeight / picture_h;
   if (log) {  // (for the tests: a case that says pointing changes nothing must show that the pointer was there)
     static int at_x = -1, at_y = -1;
@@ -1079,7 +1088,7 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
     static bool dragging = false;
     static float last_x = 0, last_y = 0, rest_x = 0, rest_y = 0;
     static int wheel_left = 0;
-    const bool moved_now = g_moved.exchange(false);
+    const bool moved_now = pointer_moved.Take();
     const bool down = g_left_down.load();
     const bool on_picture = mx >= kPictureLeft && mx <= kPictureLeft + kPictureSize && my >= kPictureTop && my <= kPictureTop + kPictureSize;
     auto get = [&](uint32_t o) { return int32_t(Load32(base, scene + o)); };
@@ -1211,7 +1220,7 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
     for (int i = 0; i < std::min(std::abs(notches), 3); ++i) QueueKey(notches > 0 ? kKeyUp : kKeyDown);
   }
 
-  const bool moved = g_moved.exchange(false);
+  const bool moved = pointer_moved.Take();
   if (!moved && left == 0) return;
   const bool held = g_left_down.load();
   // (For the test tools: the pointer put in the picture's top left corner logs the controls again.)
