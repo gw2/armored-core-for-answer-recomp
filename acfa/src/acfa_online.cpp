@@ -62,7 +62,7 @@ REXCVAR_DEFINE_BOOL(acfa_online_direct, true, "ACFA",
 REXCVAR_DEFINE_STRING(acfa_online_bind, "", "ACFA",
                       "Testing: ONLINE listens on this address only (two copies on one PC use 127.0.0.1, which Windows Firewall does not ask about)");
 REXCVAR_DEFINE_BOOL(acfa_online, true, "ACFA", "MULTIPLAYER: ONLINE plays over the internet through a matchmaking server (false: it stays dark, as without Xbox Live)");
-REXCVAR_DEFINE_BOOL(acfa_online_ask, true, "ACFA", "ONLINE: ask for the address or server with the connect form (false: use the settings below and online.txt at once, for tests)");
+REXCVAR_DEFINE_BOOL(acfa_online_ask, true, "ACFA", "ONLINE: ask for the matchmaking server with the connect form (false: use the settings below and online.txt at once, for tests)");
 REXCVAR_DEFINE_INT32(acfa_online_port, 0, "ACFA", "ONLINE: the port the form starts with (0: the last one used, 5003 at first)");
 REXCVAR_DEFINE_STRING(acfa_online_server, "", "ACFA", "ONLINE: the matchmaking server the form starts with, a name or an IP address, asked over HTTPS; :port if it is not 443; #fingerprint for a server with a certificate of its own (empty: the last one used)");
 REXCVAR_DEFINE_BOOL(acfa_online_game_board, true, "ACFA", "LEADERBOARDS shows the game's own ranking screen (false: the port's list, with a page for each pilot)");
@@ -1130,11 +1130,11 @@ void Invite() {
     hosting = g_hosting;
   }
   std::string how;
-  if (hosting.port == 0) how = "Friends join this room as you did: by its host's address, or from the server's list.";
+  if (hosting.port == 0) how = "Friends find this room with CUSTOM MATCH,\non the server you joined it through.";
   else if (const std::string password = AcfaServerRoomPassword(); !password.empty())
     how = "Friends find this room with CUSTOM MATCH on\n" + hosting.server + ".\nIts password is  " + password;
-  else if (hosting.server.empty()) how = "Friends join this room by your address, port " + std::to_string(hosting.port) + ".";
-  else how = "Friends find this room with CUSTOM MATCH on\n" + hosting.server + ",\nor join it by your address, port " + std::to_string(hosting.port) + ".";
+  else if (hosting.server.empty()) how = "No matchmaking server is set:\nnobody can join this room.";
+  else how = "Friends find this room with CUSTOM MATCH on\n" + hosting.server + ".";
   AcfaOnlineNotice(how);
 }
 REX_HOOK_RAW(sub_8239F150) {

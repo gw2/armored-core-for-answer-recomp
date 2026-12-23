@@ -392,7 +392,7 @@ void AcfaServerListRoom(const AcfaListing& listing, std::function<AcfaRoomState(
     bool told_player = false;
     auto failed = [&](const std::string& why) {
       REXLOG_INFO("[acfa] server: room not listed: {}", why);
-      if (!told_player) AcfaOnlineNotice("Your room is not on the server's list.\n" + why + ".\nTrying again every 20 seconds. Others can still join by address.");
+      if (!told_player) AcfaOnlineNotice("Your room is not on the server's list.\n" + why + ".\nNobody new can join until it is. Trying again every 20 seconds.");
       told_player = true;
       for (int i = 0; i < kTicks && current(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(500));
     };
