@@ -22,6 +22,10 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch clean-full-run)
+
+- PAINT > EDIT IMAGE: the end of a mouse drag is never lost any more; now and then the piece stopped a little short of the pointer.
+
 ## Not released yet (branch graphics-speed)
 
 - Less work for the graphics card: two settings of the graphics toolkit are off now, `clear_memory_page_state` (it sent everything to the card again on
