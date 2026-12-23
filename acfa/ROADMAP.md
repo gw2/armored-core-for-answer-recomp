@@ -113,12 +113,18 @@ server (acmp.duckdns.org over HTTPS).
 ### Anti-cheat (server)
 
 - [ ] The host vouches for who played: today any registered pilot can join a listed room without playing and report a win in the
-      real winner's place
-- [ ] Matches between players on the same IP address are not rated
-- [ ] Fewer points for playing the same opponent again and again
-- [ ] Unique pilot names (also fixes the bug in BUGS.md: a pilot's page shows only one of two pilots with the same name)
-- [ ] Reports cross-checked: match length and AP
-- [ ] Admin tools: ban a pilot, remove a result, reset a lost key
+      real winner's place.
+      Built 2026-12-23 (branch anti-cheat), the server's own tests pass; not played in the games yet
+- [ ] Matches between players on the same IP address are not rated.
+      Built 2026-12-23 (branch anti-cheat), the server's own tests pass; not played in the games yet
+- [ ] Fewer points for playing the same opponent again and again.
+      Built 2026-12-23 (branch anti-cheat), the server's own tests pass; not played in the games yet
+- [ ] Unique pilot names (also fixes the bug in BUGS.md: a pilot's page shows only one of two pilots with the same name).
+      Built 2026-12-23 (branch anti-cheat), the server's own tests pass; not played in the games yet
+- [ ] Reports cross-checked: match length and AP.
+      Built 2026-12-23 (branch anti-cheat), the server's own tests pass; not played in the games yet
+- [ ] Admin tools: ban a pilot, remove a result, reset a lost key.
+      Built 2026-12-23 (branch anti-cheat), the server's own tests pass; not used on a running server yet
 - [ ] Cheat detection in the match itself (there is none today)
 
 ### Servers

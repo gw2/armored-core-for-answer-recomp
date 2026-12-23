@@ -1,5 +1,6 @@
 # Armored Core: For Answer, ONLINE's RANKED MATCH and PRIVATE rooms: two or four copies on this PC through the real menus and the matchmaking
-# server, each with its own controller, folder, pilot (Team1 to 4, kept from run to run) and window spot. Everything is judged by the copies'
+# server, each with its own controller, folder, pilot (Team1 to 4, kept from run to run; marked on the
+# server as test pilots, server/README.md of Armored Core 4: their matches count from one address) and window spot. Everything is judged by the copies'
 # logs and by what the server says when it is asked.
 #   -Kind duel      both choose RANKED MATCH, 1 VS 1; the server puts them together, one hosts, the other enters by itself; they fight; the
 #                   result counts for the 1 VS 1 leaderboard and not for the other, and for the pilots' statistics (shots, parts, schematic);
@@ -12,7 +13,7 @@
 #   powershell -File tools\run_tests.ps1 -Ranked        (this file is run by it, once for each kind)
 #   ... -Count   prints how many results it gives, and runs nothing
 param([ValidateSet('duel', 'four', 'private')][string]$Kind = 'duel', [string]$Server = 'acmp.duckdns.org', [switch]$Count, [int]$Worker = 0, [int]$CopyPid = 0)
-$Declared = @{ duel = 12; four = 10; private = 8 }[$Kind]
+$Declared = @{ duel = 13; four = 11; private = 8 }[$Kind]
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 $Players = if ($Kind -eq 'four') { 4 } else { 2 }
@@ -180,6 +181,8 @@ try {
         while ((Get-Date) -lt $end -and @($all | Where-Object { -not (Last-In $_ $over) }).Count -and @($all | Where-Object { Get-Process -Id $id[$_] -ErrorAction SilentlyContinue }).Count -eq $Players) { Start-Sleep -Seconds 1 }
         $res = @(foreach ($n in $all) { $m = Last-In $n $over; "  copy ${n}: $($m.Value)" | Write-Host; if ($m) { $m.Groups[3].Value } })
         Result 'the match is played to its end on every copy, with results that fit' ($res.Count -eq $Players -and ((@($res -eq 'win').Count -eq 1 -and @($res -eq 'loss').Count -eq $Players - 1) -or @($res -eq 'draw').Count -eq $Players)) ($res -join ', ')
+        $knows = @($all | ForEach-Object { Last-In $_ "server: it knows the $Players pilots of match \d+: 200" }).Count; $saw = @($all | Where-Object { (Last-In $_ 'match over: the others: (.*)$').Value -match "^match over: the others: (win|loss|draw) \d+(, (win|loss|draw) \d+){$($Players - 2)}\s*$" })
+        Result 'the host tells the server who plays, and every copy says what it saw of the others' ($knows -eq 1 -and $saw.Count -eq $Players) "copies that told the server: $knows; copies that saw all the others: $($saw -join ', ')"
         $told = @(foreach ($n in $all) { "$((Wait-In $n 'server: \w+ reported for room .*$' 40).Value)" })
         Result 'every copy reports it, and the server counts it once' (@($told -match ' 200 ').Count -eq $Players -and @($told -match '"counted"').Count -eq 1) ($told -join ' | ')
         $after = @{ $board = (Sums $board); $other = (Sums $other) }; "  results on the server after: $board $($after[$board] -join ' '), $other $($after[$other] -join ' ')"

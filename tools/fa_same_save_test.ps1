@@ -20,8 +20,8 @@ function Swap-Keys([string]$from, [string]$to) {
     }
 }
 if ($Server) { Swap-Keys 'same' 'named' }
-# (the two pilots' record on the server, both "Heero": PLAYER MATCH is unranked: the same after the match, which the server counts for the statistics only)
-function Heero-Record { $h = @(Invoke-RestMethod -Uri "https://$Server/v1/leaderboard?limit=50&game=acfa" -TimeoutSec 15 | ForEach-Object { $_ } | Where-Object { $_.name -eq 'Heero' }); @{ Wins = [int]($h | Measure-Object wins -Sum).Sum; Losses = [int]($h | Measure-Object losses -Sum).Sum; Rows = $h } }
+# (the two pilots' record on the server, "Heero" and, as a name is only given once, "Heero" with a number: PLAYER MATCH is unranked: the same after the match, which the server counts for the statistics only)
+function Heero-Record { $h = @(Invoke-RestMethod -Uri "https://$Server/v1/leaderboard?limit=50&game=acfa" -TimeoutSec 15 | ForEach-Object { $_ } | Where-Object { $_.name -match '^Heero( \d+)?$' }); @{ Wins = [int]($h | Measure-Object wins -Sum).Sum; Losses = [int]($h | Measure-Object losses -Sum).Sum; Rows = $h } }
 $was = if ($Server) { try { Heero-Record } catch { $null } }
 $out = & powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\fa_mp2.ps1" @mp 2>&1
 $out | ForEach-Object { "  $_" }

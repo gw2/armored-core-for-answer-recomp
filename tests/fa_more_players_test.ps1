@@ -7,7 +7,7 @@
 #   powershell -File tools\run_tests.ps1 -MorePlayers        (this file is run by it: once with three copies, once with four)
 #   ... -Count   prints how many results it gives, and runs nothing
 param([ValidateRange(3, 4)][int]$Players = 4, [string]$Server = 'acmp.duckdns.org', [switch]$Count, [int]$Worker = 0, [int]$CopyPid = 0)
-$Declared = 13
+$Declared = 14
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 function Log-Of([int]$n) { "$env:USERPROFILE\acfa_test_team$n\run.log" }
@@ -132,6 +132,8 @@ try {
     $end = (Get-Date).AddSeconds(40)
     do { $told = @(foreach ($n in $all) { "$(Select-String -LiteralPath (Log-Of $n) -Pattern 'server: \w+ reported for room .*$' | Select-Object -Last 1 | ForEach-Object { $_.Matches[0].Value })" }); if (@($told | Where-Object { $_ }).Count -eq $Players) { break }; Start-Sleep -Milliseconds 500 } while ((Get-Date) -lt $end)
     Result 'every copy reports it, and the server counts it once' (@($told -match ' 200 ').Count -eq $Players -and @($told -match '"counted"').Count -eq 1) ($told -join ' | ')
+    $knows = @($all | ForEach-Object { Select-String -LiteralPath (Log-Of $_) -Pattern "server: it knows the $Players pilots of match \d+: 200" | Select-Object -Last 1 }).Count; $saw = @($all | Where-Object { "$(Select-String -LiteralPath (Log-Of $_) -Pattern 'match over: the others: ' | Select-Object -Last 1 | ForEach-Object Line)" -match "match over: the others: (win|loss|draw) \d+(, (win|loss|draw) \d+){$($Players - 2)}\s*$" })
+    Result 'the host tells the server who plays, and every copy says what it saw of the others' ($knows -eq 1 -and $saw.Count -eq $Players) "copies that told the server: $knows; copies that saw all the others: $($saw -join ', ')"
     foreach ($n in $all) { $env:NAV_PID = "$($id[$n])"; Nav-Shot "team\p${Players}_copy$n" | Out-Null }
 } catch { "stopped: $_"; foreach ($n in $all) { if ($id[$n]) { $env:NAV_PID = "$($id[$n])"; Nav-Shot "team\p${Players}_stuck$n" | Out-Null } } } finally {
     foreach ($n in $all) { Copy-Item (Log-Of $n) "$work\p${Players}_copy$n.log" -ErrorAction SilentlyContinue }

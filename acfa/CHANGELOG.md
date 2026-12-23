@@ -22,6 +22,13 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch anti-cheat)
+
+- The host's game tells the server who is in the match being played, and only they can report it. Each report also says what the copy saw of the
+  others (result and AP left), and the server compares.
+- The rules themselves are in the server (Armored Core 4 repository).
+- Tested so far: the tests of the connection code. Not played in the game yet.
+
 ## Not released yet (branch clean-full-run)
 
 - PAINT > EDIT IMAGE: the end of a mouse drag is never lost any more; now and then the piece stopped a little short of the pointer.
