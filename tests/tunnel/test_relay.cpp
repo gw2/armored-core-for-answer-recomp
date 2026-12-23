@@ -405,6 +405,18 @@ void TestWrongKey() {
 }
 
 void TestIds() {
+  {  // (the host knows the player by the server's id: what it tells the server of a match's pilots)
+    Match m(Router::kNone, Router::kNone);
+    m.Run(1500);
+    std::string id;
+    for (const uint8_t b : kPlayerId) {
+      char hex[3];
+      std::snprintf(hex, sizeof hex, "%02x", b);
+      id += hex;
+    }
+    CHECK(m.host.paths->PlayerAt(m.host.core->Where(m.player.core->address())) == id);
+    CHECK(m.player.paths->PlayerAt(m.room).empty() && m.host.paths->PlayerAt(kServer).empty());
+  }
   CHECK(!Paths::KeyFrom(std::string(63, 'a')) && Paths::KeyFrom(std::string(64, 'a')));
   CHECK(!Paths::TokenFrom("") && !Paths::TokenFrom(std::string(32, 'g')) && Paths::TokenFrom(std::string(32, 'a')));
   CHECK(!Paths::MatchFrom("0102030405") && Paths::MatchFrom("0102030405ff"));

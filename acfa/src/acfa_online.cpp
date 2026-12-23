@@ -606,6 +606,12 @@ struct ShotsFired {
 };
 ShotsFired g_shots;
 
+// The match being played (sub_826CADD0): its number, from 1, how many pilots are in it, and when it was last seen going on (milliseconds).
+std::atomic<int> g_battle{0};
+std::atomic<uint32_t> g_battle_pilots{0};
+std::atomic<int64_t> g_battle_at{0};
+int64_t Milliseconds() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
 // LEADERBOARDS: which of the two. (scene: of the button)
 void OpenBoard(PPCContext& ctx, uint8_t* base) { __imp__sub_823A8748(ctx, base); }
 void ChooseBoard(uint32_t scene) {
@@ -857,6 +863,10 @@ REX_HOOK_RAW(sub_82A002A0) {
     room.max_players = int(Load32(base, service + kServiceMost));
     room.players = int(Load32(base, service + kServiceCount));
     room.open = base[service + kServiceOpen] != 0;
+    if (Milliseconds() - g_battle_at.load() < 1000) {
+      room.battle = g_battle.load();
+      room.pilots = int(g_battle_pilots.load());
+    }
     return room;
   });
 }
@@ -1191,6 +1201,12 @@ REX_HOOK_RAW(sub_826CADD0) {
     s_time = now;
   }
   __imp__sub_826CADD0(ctx, base);
+  if (const uint32_t n = Load32(base, judge + 0x5C); n >= 2 && n <= 8) {  // (what a host tells the server: AcfaServerListRoom)
+    const int64_t now = Milliseconds();
+    if (now - g_battle_at.load() > 5000) ++g_battle;  // (a pause this long is the way from one match to the next)
+    g_battle_pilots = n;
+    g_battle_at = now;
+  }
   if (!REXCVAR_GET(acfa_log_state)) return;
   const AcfaKeepRegisters keep(ctx);
   const uint32_t pilots = Load32(base, judge + 0x5C);
@@ -1344,6 +1360,14 @@ REX_HOOK_RAW(sub_823A7268) {
     mine.seconds = Load32(base, results + kSeconds);
     mine.players = pilots;
     mine.shots = g_shots.fired;
+    std::string seen;
+    for (uint32_t k = 0; k < pilots; ++k) {
+      if (k == i) continue;
+      const uint32_t other = results + kRecords + k * kRecordSize, their = Load32(base, other + kOutcome);
+      mine.others.push_back({their == 0 ? "win" : their == 2 ? "draw" : "loss", uint32_t(std::clamp(int32_t(Load32(base, other + kAp)), 0, 999999))});
+      seen += fmt::format("{}{} {}", seen.empty() ? "" : ", ", mine.others.back().first, mine.others.back().second);
+    }
+    REXLOG_INFO("[acfa] match over: the others: {}", seen);
     ctx = keep.saved;
     WhatWasFlown(ctx, base, match, i, &mine);
     std::string parts;

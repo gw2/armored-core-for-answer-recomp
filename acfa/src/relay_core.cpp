@@ -74,6 +74,17 @@ std::optional<crypto::Key> Paths::KeyOf(const Endpoint& e) const {
   return it->second.match_key;
 }
 
+std::string Paths::PlayerAt(const Endpoint& e) const {
+  const auto it = paths_.find(e.ip);
+  if (!IsStandIn(e) || it == paths_.end() || !it->second.keyed || it->second.called) return "";
+  std::string out;
+  for (const uint8_t b : it->second.player) {
+    out += "0123456789abcdef"[b >> 4];
+    out += "0123456789abcdef"[b & 15];
+  }
+  return out;
+}
+
 std::vector<uint8_t> Paths::Start(uint8_t type) const {
   std::vector<uint8_t> d(kMagic, kMagic + 4);
   d.push_back(type);
@@ -169,6 +180,7 @@ void Paths::OnPeer(const uint8_t* p, uint64_t now) {
   Path& path = it->second;
   if (side == 1) {
     path.match_key = crypto::Hmac(room_key_->data(), room_key_->size(), player.data(), player.size());
+    std::copy(player.begin(), player.end(), path.player.begin());
     path.keyed = true;
   }
   if (!path.keyed) return;

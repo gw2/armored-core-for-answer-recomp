@@ -58,6 +58,7 @@ std::string AcfaServerPilot(const std::string& server, const std::string& name, 
 struct AcfaRoomState {
   int players = 1, max_players = 2;
   bool open = true;
+  int battle = 0, pilots = 0;  // a match is being played: its number, from 1 (0: none is), and how many are in it
 };
 struct AcfaListing {
   std::string server;
@@ -78,6 +79,7 @@ void AcfaServerLeaveRoom();
 struct AcfaMatchResult {
   std::string outcome;  // "win", "loss", "draw"
   uint32_t kills = 0, deaths = 0, seconds = 0, ap = 0, players = 2;
+  std::vector<std::pair<std::string, uint32_t>> others;  // the other pilots as this copy saw them: outcome, AP left
   uint32_t shots = 0;                // for the statistics: rounds fired, and what was flown
   std::vector<std::string> parts;
   std::string schematic;

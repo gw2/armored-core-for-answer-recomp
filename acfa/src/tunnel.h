@@ -53,6 +53,9 @@ std::u16string NameOf(uint32_t address);
 
 // A host's: how many pilots are in its room, asked whenever somebody searches (on the connection's own thread).
 void SetRoom(std::function<uint32_t()> pilots);
+// A host's: the ids (the server's, relay_core.h) of the pilots its game is playing a match with at this moment. What the others' copies
+// send does not come into it: only whom this copy's own game takes for a pilot of the match.
+std::vector<std::string> PlayersInBattle();
 // What the host known by `address` said of its room (0: nothing).
 uint32_t PilotsOf(uint32_t address);
 

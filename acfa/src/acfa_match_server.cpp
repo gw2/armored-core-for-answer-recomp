@@ -125,7 +125,8 @@ std::string PlayerKey(const std::string& server, std::string* error) {
     std::ofstream out(file, std::ios::trunc);
     out << "server=" << base << "\nkey=" << key << "\n";
   }
-  REXLOG_INFO("[acfa] server: registered with {} as '{}'", base, name);
+  const std::string given = Value(r.body, "name");  // (with a number, if somebody has this name already)
+  REXLOG_INFO("[acfa] server: registered with {} as '{}'", base, given.empty() ? name : given);
   return key;
 }
 
@@ -401,7 +402,7 @@ void AcfaServerListRoom(const AcfaListing& listing, std::function<AcfaRoomState(
       std::string key, error;
       const Reply r = WithKey("POST", server, "/v1/matches",
                            "{\"port\": " + std::to_string(listing.port) + ", \"version\": \"" + kProtocol + "\", \"game\": \"" + kGame +
-                               "\", " + (ranked.empty() ? "\"rematch\": true" : "\"ranked\": \"" + ranked + "\"") + (listing.locked ? ", \"private\": true" : "") +
+                               "\", " + (ranked.empty() ? "\"rematch\": true" : "\"ranked\": \"" + ranked + "\"") + ", \"vouches\": true" + (listing.locked ? ", \"private\": true" : "") +
                                (listing.partner ? std::string(", \"rules\": \"") + kPartner + "\"" : "") + ", \"relay\": true, \"sealed\": 2, \"max_players\": " + std::to_string(room.max_players) + "}",
                            &key, &error);
       if (key.empty()) {
@@ -438,6 +439,7 @@ void AcfaServerListRoom(const AcfaListing& listing, std::function<AcfaRoomState(
       }
       if (listing.locked) AcfaOnlineNotice("The password of your room is  " + password + "\nGive it to those who may join. INVITE shows it again.");
       AcfaRoomState told;  // (what the server takes a new listing for: one pilot, open)
+      int told_battle = look().battle;
       bool gone = false;   // (the server was started again and knows nothing of the room: it is listed anew)
       for (int quiet = 0; !gone && current(); ++quiet) {
         room = look();
@@ -447,6 +449,17 @@ void AcfaServerListRoom(const AcfaListing& listing, std::function<AcfaRoomState(
           gone = kept.status == 401 || kept.status == 404 || kept.status == 410;
           told = room;
           quiet = 0;
+        }
+        // A match is being played: the server is told who is in it, and takes its results from them alone.
+        if (!gone && room.battle && room.battle != told_battle) {
+          const std::vector<std::string> playing = tunnel::PlayersInBattle();
+          if (int(playing.size()) + 1 == room.pilots) {
+            std::string ids;
+            for (const std::string& one : playing) ids += (ids.empty() ? "\"" : ", \"") + one + "\"";
+            const Reply said = Http("PUT", server, "/v1/matches/" + id, key, "{\"playing\": [" + ids + "], \"round\": " + std::to_string(room.battle) + "}");
+            REXLOG_INFO("[acfa] server: it knows the {} pilots of match {}: {}", room.pilots, room.battle, said.status);
+            if (said.status == 200) told_battle = room.battle;
+          }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
       }
@@ -513,6 +526,8 @@ void AcfaServerReport(const AcfaMatchResult& result) {
   flown += ", \"parts\": [";
   for (size_t i = 0; i < result.parts.size() && i < 40; ++i) flown += (i ? ", " : "") + quoted(result.parts[i]);
   flown += "]";
+  for (size_t i = 0; i < result.others.size(); ++i) flown += (i ? ", [\"" : ", \"others\": [[\"") + result.others[i].first + "\", " + std::to_string(result.others[i].second) + "]";
+  if (!result.others.empty()) flown += "]";
   std::thread([room, result, flown] {
     const Reply r = Http("POST", room.server, "/v1/matches/" + room.id + "/result", room.key,
                          "{\"outcome\": \"" + result.outcome + "\", \"kills\": " + std::to_string(result.kills) +

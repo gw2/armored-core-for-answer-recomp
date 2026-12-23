@@ -325,6 +325,15 @@ void SetRoom(std::function<uint32_t()> pilots) {
   if (g_core) g_core->SetRoom(std::move(pilots));
 }
 
+std::vector<std::string> PlayersInBattle() {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  std::vector<std::string> out;
+  if (!g_core || !g_paths) return out;
+  for (const Endpoint& at : g_core->InBattle(Now()))
+    if (std::string id = g_paths->PlayerAt(at); !id.empty()) out.push_back(std::move(id));
+  return out;
+}
+
 uint32_t PilotsOf(uint32_t address) {
   std::lock_guard<std::mutex> lock(g_mutex);
   return g_core ? g_core->PilotsOf(address) : 0;

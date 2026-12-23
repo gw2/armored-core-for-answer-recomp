@@ -77,6 +77,10 @@ struct Game {
 constexpr uint32_t kBroadcast = 0xFFFFFFFFu;
 constexpr uint32_t kMostData = 1200;       // of the game in one datagram (the largest seen is about 300)
 constexpr size_t kMostLetters = 31;        // of a name
+// While a match is played the game sends each other pilot what its own is doing, on this port: 60 datagrams a second in Armored Core 4, 23 in
+// For Answer (measured, 2026-12-22). To anybody else, a copy that is connected but not in the match too, it sends nothing there.
+constexpr uint16_t kBattlePort = 6001;
+constexpr uint32_t kBattlePerSecond = 8;   // (fewer: not in the match)
 constexpr size_t kHelloSize = 64;
 constexpr size_t kJoinSize = 113;          // (no smaller than WELCOME, its answer)
 constexpr size_t kMostSessions = 64;
@@ -143,6 +147,8 @@ class Core {
 
   Endpoint Where(uint32_t address) const;
   std::u16string NameOf(uint32_t address) const;
+  // A host's: where the pilots are that its game is playing a match with (kBattlePort), by what it sent in the last whole second.
+  std::vector<Endpoint> InBattle(uint64_t now) const;
   uint32_t PilotsOf(uint32_t address) const;
   uint32_t address() const { return address_; }
   size_t sessions() const { return sessions_.size(); }
@@ -175,6 +181,8 @@ class Core {
     std::deque<uint32_t> sure_taken;            // the numbers of the last SUREs taken (kSureSeen)
     uint64_t second = 0;    // the second being counted, and the datagrams in it
     uint32_t count = 0;
+    uint64_t battle_second = 0;                 // the same for what this copy's game sends it on kBattlePort,
+    uint32_t battle_count = 0, battle_before = 0;  // in that second and in the one before
     uint32_t pilots = 0;
     std::u16string name;
     std::map<uint32_t, std::u16string> others;  // (a player's) the names of the other players in the room, as its host told them

@@ -41,6 +41,8 @@ class Paths {
   std::vector<Endpoint> Call(const std::vector<std::pair<Match, crypto::Key>>& rooms, uint64_t now);
   // The key of the match with the player at this stand-in address (none: not known, and nobody may have a session there).
   std::optional<crypto::Key> KeyOf(const Endpoint& e) const;
+  // A host's: the id by which the server told of the player at this stand-in address, in hex digits ("": none is known there).
+  std::string PlayerAt(const Endpoint& e) const;
 
   // A datagram from the real network. Not for here: false. Else true, and if it carries something for tunnel_core.h, *from and *data
   // (inside the datagram) say what.
@@ -75,6 +77,7 @@ class Paths {
     Key key{}, punch{};        // the server's, to pass datagrams on; the punch key
     crypto::Key match_key{};   // what the match's keys are made of
     bool keyed = false;
+    Token player{};            // (a host's) the server's id of the other
     uint8_t side = 0;
     std::vector<Endpoint> told, tries;  // where the other may be reached directly: as the server said, and with what was seen since
     uint64_t punching_since = 0, punched = 0;
