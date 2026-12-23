@@ -771,15 +771,18 @@ foreach ($s in $map) {
         $cases += @{ Name = "B closes it ($($s.From) on $($s.Parent) highlighted again)"; Steps = "goto $($s.Parent)"; Focus = $s.From; Short = $true }
         $cases += @{ Name = 'A opens it again'; Steps = "goto $($s.Name)"; Focus = $(if ($s.Arrive -notlike 'rx:*') { $s.Arrive }) }
     }
+    # (the groups come in any order: after one on a screen opened from this one, B leads back here with that screen's control highlighted,
+    # as the game means it; "goto" itself checks the control a screen highlights when it is opened)
+    $toFirst = if ($ids -contains $s.Arrive -or ($s.Edges -and $s.Edges.Contains($s.Arrive))) { "; focus $($s.Arrive)" } else { '' }
     @{
         Input = 'Pad'; Name = "pad: $($s.Name)"; New = $true; ShortOpen = $true
-        Enter = "goto $($s.Name)"; EnterFocus = $(if ($s.Arrive -notlike 'rx:*') { $s.Arrive })
+        Enter = "goto $($s.Name)$toFirst"; EnterFocus = $(if ($s.Arrive -notlike 'rx:*') { $s.Arrive })
         Cases = $cases
     }
     # (the same screen, every row, value and page of it, with the arrow keys, Enter and Backspace: INPUT DEVICE on KEY + CON)
     @{
         Input = 'Keyboard'; Name = "keys: $($s.Name)"; New = $true
-        Enter = "keyson; usekeys; goto $($s.Name)$(if (-not $s.Parent) { "; focus $($s.Arrive)" })"; EnterFocus = $(if ($s.Arrive -notlike 'rx:*') { $s.Arrive })
+        Enter = "keyson; usekeys; goto $($s.Name)$toFirst"; EnterFocus = $(if ($s.Arrive -notlike 'rx:*') { $s.Arrive })
         Cases = @($cases | ForEach-Object { $k = $_.Clone(); $k.Remove('Short'); $k.Name = $k.Name -creplace 'the D-pad reaches', 'the arrow keys reach' -creplace '^B closes it', 'Backspace closes it' -creplace '^A opens it', 'Enter opens it'; $k })
     }
 }
