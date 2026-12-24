@@ -938,10 +938,65 @@ uint32_t TopDialogHighlight(const uint8_t* base, uint32_t* dialog_out = nullptr)
   if (dialog_out) *dialog_out = dialog;
   return id;
 }
+// Whether the game gives a dialog the buttons pressed now, worked out as the game does it (sub_82418430): not while the dialog's own
+// opening or closing animation plays (sub_82642420: +0xE4 is the animation, bit 0x40 of +0xE0 says it has stopped), and only when its
+// entry in its scene's table says "active". A new page's entry waits (3) until the page before it has finished closing (2). The table
+// has up to 32 pairs of state and dialog, and their count at +0x100; a dialog list has it at +0x10C, other scenes somewhere inside them.
+bool Animating(const uint8_t* base, uint32_t dialog) {
+  return (GuestWord(base, dialog + 0xE0) >> 24 & 0x40) == 0 && GuestWord(base, dialog + 0xE4) != 0;
+}
+bool GuestPointer(uint32_t p) { return p >= 0x40000000u && p < 0xC0000000u && (p & 3) == 0; }
+// The dialog's state in the table at `table` (-1: that is no such table, or the dialog is not in it).
+int StateInTable(const uint8_t* base, uint32_t table, uint32_t dialog) {
+  const uint32_t count = GuestWord(base, table + 0x100);
+  if (count == 0 || count > 32) return -1;
+  int state = -1;
+  for (uint32_t i = 0; i < count; ++i) {
+    const uint32_t s = GuestWord(base, table + i * 8), d = GuestWord(base, table + i * 8 + 4);
+    if (s > 3 || !GuestPointer(d)) return -1;
+    if (d == dialog) state = int(s);
+  }
+  return state;
+}
+bool DialogTakesInput(const uint8_t* base, uint32_t dialog) {
+  if (dialog == 0) return true;  // (no menu is up: nothing to wait for)
+  if (Animating(base, dialog)) return false;
+  // (one class of dialog also waits for the dialog inside it: sub_82438970)
+  if (GuestWord(base, GuestWord(base, dialog) + 17 * 4) == 0x82438970u) {
+    const uint32_t inner = GuestWord(base, dialog + 0x138);
+    if (GuestPointer(inner) && Animating(base, inner)) return false;
+  }
+  {
+    std::lock_guard<std::mutex> lock(g_dialog_mutex);
+    for (auto list = g_lists.rbegin(); list != g_lists.rend(); ++list) {
+      if (!GuestPointer(*list)) continue;
+      const int state = StateInTable(base, *list + 0x10C, dialog);
+      if (state >= 0) return state == 1;
+    }
+  }
+  const uint32_t owner = GuestWord(base, dialog + 8);
+  if (GuestPointer(owner)) {
+    for (uint32_t o = 0x10; o < 0x600; o += 4) {
+      const int state = StateInTable(base, owner + o, dialog);
+      if (state >= 0) return state == 1;
+    }
+  }
+  return true;
+}
 void LogMenuState(const uint8_t* base) {
   static uint32_t last_dialog = 0, last_id = 0xFFFFFFFFu;
   uint32_t dialog = 0;
   const uint32_t id = TopDialogHighlight(base, &dialog);
+  // (written before the highlight's line, so that a test that sees the highlight also knows whether to wait. Not a "state:" line: the
+  // tests take any of those as the game's answer to a press)
+  static uint32_t input_dialog = 0;
+  static bool last_takes = true;
+  const bool takes = DialogTakesInput(base, dialog);
+  if (dialog != input_dialog || takes != last_takes) {
+    input_dialog = dialog;
+    last_takes = takes;
+    REXLOG_INFO("[acfa] menu input: dialog {:08X} {}", dialog, takes ? "ready" : "busy");
+  }
   if (dialog != last_dialog || id != last_id) {
     last_dialog = dialog;
     last_id = id;

@@ -22,6 +22,12 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch menu-ready-wait)
+
+- Tests only, nothing changes for players: the game takes no press while a menu page plays its opening or closing animation, so a test that
+  pressed too early lost the press and waited 6 seconds before the next one. The test log now says when the page on top takes input
+  ("menu input: dialog <address> ready" or "busy"), and every pad press and row of keys in the tests waits for it. Not yet tested in the game.
+
 ## Not released yet (branch system-help-log)
 
 - Test log only, nothing changes for players: the help line under the System menu is a text control of another class than the other labels, and
