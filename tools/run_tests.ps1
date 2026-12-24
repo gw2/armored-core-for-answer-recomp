@@ -19,8 +19,8 @@
 #     -Startup    a first start with a bad network: it is not held up, and each download is given up after 5 s (tests\fa_startup_test.ps1)
 #     -Regulation  regulations 1.30 and 1.40 from a console's regulation save: installed, chosen, kept, used (tests\fa_regulation_test.ps1)
 #     -MorePlayers  three copies, and four, ONLINE through the server in a room of that many PLAYERS (tests\fa_more_players_test.ps1): all four window spots
-#     -Ranked     RANKED MATCH through the server, 1 VS 1 and 4 PILOTS, to its leaderboard and the pilots' statistics; and a PRIVATE room with its
-#                 password (tests\fa_ranked_test.ps1)
+#     -Ranked     RANKED MATCH through the server, 1 VS 1 and 4 PILOTS, to its leaderboard and the pilots' statistics; the same between
+#                 two players on one address, which is not rated; and a PRIVATE room with its password (tests\fa_ranked_test.ps1)
 #     -Messages   what ONLINE tells the players about finding a room: a room that cannot be listed, and INVITE (tests\fa_ranked_test.ps1 -Kind messages);
 #                 INVITE in PARTNERSHIP's lobby (tools\fa_mp2.ps1 -Coop -Invite)
 #     -Fuzz       damaged online data, from the inside: two copies of the test's own build (tools\fuzz_build.ps1, never the one for
@@ -130,6 +130,7 @@ $tests = @(
     @{ Name = 'online-3'; Row = 'Multiplayer'; On = $MorePlayers; File = 'tests\fa_more_players_test.ps1'; Args = @('-Players', '3', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Total = { Count-Of 'tests\fa_more_players_test.ps1' } }
     @{ Name = 'online-4'; Row = 'Multiplayer'; On = $MorePlayers; File = 'tests\fa_more_players_test.ps1'; Args = @('-Players', '4', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Total = { Count-Of 'tests\fa_more_players_test.ps1' } }
     @{ Name = 'ranked'; Row = 'Multiplayer'; On = $Ranked; File = 'tests\fa_ranked_test.ps1'; Args = @('-Kind', 'duel', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_ranked_test.ps1' @('-Kind', 'duel') } }
+    @{ Name = 'ranked-address'; Row = 'Multiplayer'; On = $Ranked; File = 'tests\fa_ranked_test.ps1'; Args = @('-Kind', 'address', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_ranked_test.ps1' @('-Kind', 'address') } }
     @{ Name = 'ranked-4'; Row = 'Multiplayer'; On = $Ranked; File = 'tests\fa_ranked_test.ps1'; Args = @('-Kind', 'four', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Total = { Count-Of 'tests\fa_ranked_test.ps1' @('-Kind', 'four') } }
     @{ Name = 'private-room'; Row = 'Multiplayer'; On = $Ranked; File = 'tests\fa_ranked_test.ps1'; Args = @('-Kind', 'private', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_ranked_test.ps1' @('-Kind', 'private') } }
     @{ Name = 'messages'; Row = 'Multiplayer'; On = $Messages; File = 'tests\fa_ranked_test.ps1'; Args = @('-Kind', 'messages', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_ranked_test.ps1' @('-Kind', 'messages') } }

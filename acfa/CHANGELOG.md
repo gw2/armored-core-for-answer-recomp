@@ -27,7 +27,9 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
 - The host's game tells the server who is in the match being played, and only they can report it. Each report also says what the copy saw of the
   others (result and AP left), and the server compares.
 - The rules themselves are in the server (Armored Core 4 repository).
-- Tested so far: the tests of the connection code. Not played in the game yet.
+- Tested 2026-12-23 in the game, through the matchmaking server over HTTPS: matches of two, three and four, ranked matches, two copies on one
+  save, and the new `ranked-address` (1 VS 1 between two players on one address: counted, not rated). Not tried: two players at
+  two addresses. No test in the games checks the fewer points.
 
 ## Not released yet (branch online-messages)
 

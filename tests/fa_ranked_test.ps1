@@ -5,6 +5,8 @@
 #   -Kind duel      both choose RANKED MATCH, 1 VS 1; the server puts them together, one hosts, the other enters by itself; they fight; the
 #                   result counts for the 1 VS 1 leaderboard and not for the other, and for the pilots' statistics (shots, parts, schematic);
 #                   then LEADERBOARDS shows it in the game
+#   -Kind address   the same match between two pilots who are not marked as test pilots (House1 and 2, kept too), as two players in one house: the server
+#                   counts it in their statistics, says that it is not rated, and neither leaderboard changes
 #   -Kind four      the same with four copies and 4 PILOTS, for the other leaderboard
 #   -Kind private   the first makes a PRIVATE room and is shown its password; the second finds it marked PRIVATE on the list, is refused with a
 #                   wrong password, and enters with the right one, typed with the pad. The host's port (5013) is taken by this test all along:
@@ -15,14 +17,17 @@
 #
 #   powershell -File tools\run_tests.ps1 -Ranked        (this file is run by it, once for each kind; -Messages for the kind messages)
 #   ... -Count   prints how many results it gives, and runs nothing
-param([ValidateSet('duel', 'four', 'private', 'messages')][string]$Kind = 'duel', [string]$Server = 'acmp.duckdns.org', [switch]$Count, [int]$Worker = 0, [int]$CopyPid = 0)
-$Declared = @{ duel = 13; four = 11; private = 8; messages = 8 }[$Kind]
+param([ValidateSet('duel', 'four', 'private', 'messages', 'address')][string]$Kind = 'duel', [string]$Server = 'acmp.duckdns.org', [switch]$Count, [int]$Worker = 0, [int]$CopyPid = 0)
+$Declared = @{ duel = 13; four = 11; private = 8; messages = 8; address = 10 }[$Kind]
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 $Players = if ($Kind -eq 'four') { 4 } else { 2 }
 $match = if ($Kind -eq 'four') { '4 PILOTS' } else { '1 VS 1' }
 $board = if ($Kind -eq 'four') { 'multi' } else { 'duel' }; $other = if ($Kind -eq 'four') { 'duel' } else { 'multi' }
-function Log-Of([int]$n) { "$env:USERPROFILE\acfa_test_team$n\run.log" }
+# (the pilots and the copies' folders: Team1 to 4 are marked on the server as test pilots; House1 and 2 are not, so the server treats them as any two players)
+$crew = if ($Kind -eq 'address') { 'house' } else { 'team' }; $Pilot = if ($Kind -eq 'address') { 'House' } else { 'Team' }
+function Kept-Of([int]$n) { "$env:USERPROFILE\ac4_team_online\$(if ($Kind -eq 'address') { 'house' })$n" }   # (where a pilot's key is kept, for both games)
+function Log-Of([int]$n) { "$env:USERPROFILE\acfa_test_$crew$n\run.log" }
 function Use-Copy([int]$n, [int]$id) { $env:NAV_PID = "$id"; $env:NAV_PAD = "$n"; $env:NAV_LOG = (Log-Of $n); $script:FaLog = $env:NAV_LOG; $script:who = "copy $n" }
 function Go([string]$Id, [string[]]$Then = @(), [int]$Seconds = 20, [string]$Key = 's') {
     if ($Id -and -not (Fa-FocusTo $Id $Key)) { throw "$($script:who): could not reach $Id (highlight on $(Fa-Focus))" }
@@ -50,7 +55,7 @@ if ($Worker) {   # --- one copy's way to ONLINE's menu, all copies at the same t
 $script:results = 0; $script:fails = 0
 function Result([string]$name, [bool]$ok, [string]$why = '') { $script:results++; if ($ok) { "PASS  $name" } else { $script:fails++; "FAIL  $name$(if ($why) { " : $why" })" } }
 . "$root\tools\fa_nav.ps1"
-$all = 1..$Players; $id = @{}; $names = @($all | ForEach-Object { "team$_" })
+$all = 1..$Players; $id = @{}; $names = @($all | ForEach-Object { "$crew$_" })
 $work = "$root\work\ranked"; New-Item -ItemType Directory -Force $work | Out-Null
 function Last-In([int]$n, [string]$rx) { Select-String -LiteralPath (Log-Of $n) -Pattern $rx | Select-Object -Last 1 | ForEach-Object { $_.Matches[0] } }
 function Wait-In([int]$n, [string]$rx, [int]$Seconds) { $end = (Get-Date).AddSeconds($Seconds); do { $m = Last-In $n $rx; if ($m) { return $m }; Start-Sleep -Milliseconds 300 } while ((Get-Date) -lt $end); $null }
@@ -62,11 +67,13 @@ function Take-Port([int]$port) {
     try { $s.Bind((New-Object Net.IPEndPoint ([Net.IPAddress]::Any), $port)); "  port $port is taken by this test" | Write-Host } catch { "  port $port is taken already: $_" | Write-Host }
     $s
 }
-function Key-Of([int]$n) { [regex]::Match((Get-Content "$(Fa-TestFolder "team$n")\online_key.txt" -Raw), '[A-Za-z0-9_-]{32}').Value }
+function Key-Of([int]$n) { [regex]::Match((Get-Content "$(Fa-TestFolder "$crew$n")\online_key.txt" -Raw), '[A-Za-z0-9_-]{32}').Value }
 function Ask([string]$path) { try { Invoke-RestMethod -Uri "https://$Server$path" -Headers @{ 'X-Key' = (Key-Of 2) } -TimeoutSec 15 | ForEach-Object { $_ } } catch { "  asking for ${path}: $_" | Write-Host; $null } }
 # One pilot's row of a leaderboard, and the pilot's statistics, as the server has them now.
-function Row-Of([string]$which, [int]$n) { $r = Ask "/v1/leaderboard?game=acfa&limit=100&board=$which" | Where-Object { $_.name -eq "Team$n" } | Select-Object -First 1; [pscustomobject]@{ Wins = [int]$r.wins; Losses = [int]$r.losses; Draws = [int]$r.draws } }
+function Row-Of([string]$which, [int]$n) { $r = Ask "/v1/leaderboard?game=acfa&limit=100&board=$which" | Where-Object { $_.name -eq "$Pilot$n" } | Select-Object -First 1; [pscustomobject]@{ Wins = [int]$r.wins; Losses = [int]$r.losses; Draws = [int]$r.draws } }
 function Sums([string]$which) { $s = @($all | ForEach-Object { $r = Row-Of $which $_; $r.Wins + $r.Losses + $r.Draws }); ,$s }
+# The same pilots' points and results on both leaderboards, in one line; nothing if the server did not answer.
+function Points { $s = @(foreach ($which in $board, $other) { $rows = @(Ask "/v1/leaderboard?game=acfa&limit=100&board=$which"); if (-not $rows.Count) { return '' }; foreach ($n in $all) { $r = $rows | Where-Object { $_.name -eq "$Pilot$n" } | Select-Object -First 1; "$which ${Pilot}${n}: $(if ($r) { "$($r.rating) points, $($r.wins)/$($r.losses)/$($r.draws)" } else { 'not on it' })" } }); $s -join ', ' }
 # "...": OK on a copy that shows a message (0001).
 function Clear-Note([int]$n, [int]$Seconds) { Use-Copy $n $id[$n]; if (Fa-WaitFocus @('0001') $Seconds) { Start-Sleep -Milliseconds 700; Nav-Keys 'space'; Start-Sleep -Milliseconds 900 } }
 # The ranked form: MATCH is its second row; right on it goes to the next kind.
@@ -82,9 +89,9 @@ function Ranked-Form {
 try {
     Nav-PadsStart $Players | Out-Null
     foreach ($n in $all) {
-        $k = "$(Fa-TestFolder "team$n")\online_key.txt"; $kept = "$env:USERPROFILE\ac4_team_online\$n\online_key.txt"
+        $k = "$(Fa-TestFolder "$crew$n")\online_key.txt"; $kept = "$(Kept-Of $n)\online_key.txt"
         if (-not (Test-Path $k) -and (Test-Path $kept)) { New-Item -ItemType Directory -Force (Split-Path $k) | Out-Null; Copy-Item $kept $k }
-        $p = Fa-LaunchTest -Copy "team$n" -Pad $n -KeepData -GameArgs "--acfa_online_name=Team$n", '--acfa_log_net=true', "--acfa_net_ip=127.0.0.$(3 + $n)"
+        $p = Fa-LaunchTest -Copy "$crew$n" -Pad $n -KeepData -GameArgs "--acfa_online_name=$Pilot$n", '--acfa_log_net=true', "--acfa_net_ip=127.0.0.$(3 + $n)"
         $id[$n] = $p.Id
         $at = @("$env:TEST_PLACES" -split ';' | Where-Object { $_ }); if ($at.Count -ge $n) { $keep = $env:TEST_PLACES; $env:TEST_PLACES = $at[$n - 1]; Fa-PlaceTest $p.Id 'B'; $env:TEST_PLACES = $keep }
     }
@@ -211,7 +218,7 @@ try {
         $said = @(foreach ($n in $all) { Told $n }); $said | ForEach-Object { "  told: $_" }
         Result 'no message speaks of an address' ($said.Count -ge 4 -and -not @($said -replace 'too many listings from this address' -match '(?i)address|\bIP\b').Count) ($said -join ' | ')
     } else {
-        $before = @{ $board = (Sums $board); $other = (Sums $other) }; "  results on the server before: $board $($before[$board] -join ' '), $other $($before[$other] -join ' ')"
+        $points = Points; $before = @{ $board = (Sums $board); $other = (Sums $other) }; "  results on the server before: $board $($before[$board] -join ' '), $other $($before[$other] -join ' ')"
         # --- all choose RANKED MATCH; the last START of all is pressed with the others waiting ---
         foreach ($n in $all) { Use-Copy $n $id[$n]; Go '1B6C' @() 20 'w'; Ranked-Form; "  copy ${n}: $(Fa-Overlay)" }
         foreach ($n in $all) { Use-Copy $n $id[$n]; Nav-Keys 'enter'; if ($n -lt $Players) { $null = Wait-In $n 'server: waiting for a ranked match of' 20 } }
@@ -250,17 +257,23 @@ try {
         $knows = @($all | ForEach-Object { Last-In $_ "server: it knows the $Players pilots of match \d+: 200" }).Count; $saw = @($all | Where-Object { (Last-In $_ 'match over: the others: (.*)$').Value -match "^match over: the others: (win|loss|draw) \d+(, (win|loss|draw) \d+){$($Players - 2)}\s*$" })
         Result 'the host tells the server who plays, and every copy says what it saw of the others' ($knows -eq 1 -and $saw.Count -eq $Players) "copies that told the server: $knows; copies that saw all the others: $($saw -join ', ')"
         $told = @(foreach ($n in $all) { "$((Wait-In $n 'server: \w+ reported for room .*$' 40).Value)" })
-        Result 'every copy reports it, and the server counts it once' (@($told -match ' 200 ').Count -eq $Players -and @($told -match '"counted"').Count -eq 1) ($told -join ' | ')
+        $counts = if ($Kind -eq 'address') { '"counted, but not rated: pilots on one address"' } else { '"counted"' }
+        Result "every copy reports it, and the server counts it once$(if ($Kind -eq 'address') { ', but does not rate it: the pilots are on one address' })" (@($told -match ' 200 ').Count -eq $Players -and @($told -match $counts).Count -eq 1) ($told -join ' | ')
         $after = @{ $board = (Sums $board); $other = (Sums $other) }; "  results on the server after: $board $($after[$board] -join ' '), $other $($after[$other] -join ' ')"
+        if ($Kind -eq 'address') {
+            $now = Points; "  points before: $points"; "  points after:  $now"
+            Result 'neither leaderboard has a result or a point more' ($now -and $now -ceq $points) "before $points; after $now"
+        } else {
         $one = @($all | Where-Object { $after[$board][$_ - 1] -eq $before[$board][$_ - 1] + 1 })
         Result "each pilot has one result more on the $match leaderboard" ($one.Count -eq $Players) "before $($before[$board] -join ' '), after $($after[$board] -join ' ')"
         Result 'and none on the other' (-not (Compare-Object $before[$other] $after[$other] -SyncWindow 0)) "before $($before[$other] -join ' '), after $($after[$other] -join ' ')"
+        }
         # --- the statistics: the shots each copy says it counted, and what it flew ---
         $bad = @(foreach ($n in $all) {
             $f = Last-In $n "match over: flown '([^']*)', (\d+) shots, (\d+) parts: (.*)$"
             $said = @(Select-String -LiteralPath (Log-Of $n) -Pattern 'state: shot (\d+) ').Count
             "  copy ${n}: $($f.Value)" | Write-Host
-            $s = Ask "/v1/pilots/Team$n/statistics?game=acfa"
+            $s = Ask "/v1/pilots/$Pilot$n/statistics?game=acfa"
             if (-not $f) { "copy ${n}: nothing flown" } elseif ([int]$f.Groups[2].Value -lt 1 -or -not $said) { "copy ${n}: $($f.Groups[2].Value) shots" }
             elseif ([int]$f.Groups[3].Value -lt 11) { "copy ${n}: $($f.Groups[3].Value) parts" }
             elseif (-not $s -or $s.shots -lt [int]$f.Groups[2].Value -or -not @($s.parts).Count -or @($s.schematics | ForEach-Object { $_.name }) -cnotcontains $f.Groups[1].Value) { "copy ${n}: the server has $($s | ConvertTo-Json -Compress -Depth 4)" }
@@ -290,6 +303,8 @@ try {
     if ($taken) { $taken.Close() }
     foreach ($n in $all) { Copy-Item (Log-Of $n) "$work\${Kind}_copy$n.log" -ErrorAction SilentlyContinue }
     Fa-StopTests $names; Nav-PadsStop
+    # (a pilot signed up by this run: its key is kept, for Armored Core 4's test of the same name too)
+    if ($Kind -eq 'address') { foreach ($n in $all) { $k = "$(Fa-TestFolder "$crew$n")\online_key.txt"; if ((Test-Path $k) -and -not (Test-Path "$(Kept-Of $n)\online_key.txt")) { New-Item -ItemType Directory -Force (Kept-Of $n) | Out-Null; Copy-Item $k (Kept-Of $n) } } }
 }
 if ($script:results -ne $Declared) { "this run gave $($script:results) results, but the script declares $Declared"; exit 1000 }
 exit $script:fails
