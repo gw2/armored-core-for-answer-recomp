@@ -22,6 +22,12 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch system-help-log)
+
+- Test log only, nothing changes for players: the help line under the System menu is a text control of another class than the other labels, and
+  the log for the menu tests left it out, so the help lines of QUIT TO TITLE and QUIT TO DESKTOP could never be checked. Both classes are read
+  now, by the game's own pointer to the text instead of a fixed place behind the control.
+
 ## Not released yet (branch anti-cheat)
 
 - The host's game tells the server who is in the match being played, and only they can report it. Each report also says what the copy saw of the
