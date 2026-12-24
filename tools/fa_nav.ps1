@@ -297,6 +297,7 @@ function Fa-PadSlot([int]$Pad) {
     if ($Pad -lt 1 -or $Pad -gt $slots.Count -or $slots[$Pad - 1] -lt 0 -or $slots[$Pad - 1] -gt 99) { return -1 }   # (255: Windows gave a real pad no slot)
     return $slots[$Pad - 1]
 }
+. "$PSScriptRoot\keep_logs.ps1"
 function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B')][string]$Spot = 'B', [string[]]$GameArgs = @(), [switch]$KeepData) {   # (-KeepData: the copy's folder as the last launch left it, for a planned restart)
     $slot = Fa-PadSlot $Pad
     if ($slot -lt 0) { throw "no copy is started without a pad of its own: pad $Pad has no slot in $script:PadsDir\slots.txt (Nav-PadsStart first)" }
@@ -340,6 +341,7 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
               "--user_data_root=$dir", "--log_file=$($log -replace '\\', '/')", "--acfa_test_pad=$slot") + @(if (-not $env:NAV_NO_TEST_INPUT) { "--acfa_test_input=`"$("$script:Root\work\input_$Copy" -replace '\\', '/')`"" }) + $GameArgs   # (test_input: the copy's own mouse and keyboard, tools\nav.ps1 Nav-Input; NAV_NO_TEST_INPUT: the control copy of tests\fa_test_input_check.ps1 only)
     $p = Start-Process -FilePath "$script:Build\acfa.exe" -WorkingDirectory $script:Build -PassThru -ArgumentList $argv
     Set-Content $pidFile $p.Id
+    Keep-Log $log $Copy $p.Id   # (a failed test's logs are kept: tools\keep_logs.ps1)
     Nav-Mute $p.Id
     $env:NAV_PID = "$($p.Id)"; $env:NAV_LOG = $log; $env:NAV_PAD = "$Pad"; $script:FaLog = $log; $script:FaAt = ''
     Fa-PlaceTest $p.Id $Spot

@@ -6,7 +6,7 @@
 #   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
 # $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
 param([switch]$Count)
-$Declared = 339
+$Declared = 346
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -268,6 +268,38 @@ Check 'skipintro: a copy of its own with the option, its own pad, closed at its 
 $no = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -SkipIntro -NoWindow) -join ' '
 Check 'a self-test''s run with a game test in it, and no stand-in for the game, is refused: it opens nothing' ($LASTEXITCODE -eq 1 -and $no -match '^refused: ') $no
 $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"
+
+# --- a failed test's logs are kept (tools\keep_logs.ps1; the log of the 0:00 draw of 2026-12-15 was deleted by the next run) ---
+$kd = "$root\work\run_tests_selftest_logs"; Remove-Item $kd -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force "$kd\copy" | Out-Null
+$was = $env:RUN_TESTS_LOGS; $env:RUN_TESTS_LOGS = "$kd\logs\duel"
+# (a game's log, still open and written to while it gets its second name; then two more starts, each deleting the last one's log)
+$fs = New-Object IO.FileStream("$kd\copy\run.log", [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite); $sw1 = New-Object IO.StreamWriter($fs); $sw1.WriteLine('start 1'); $sw1.Flush()
+Keep-Log "$kd\copy\run.log" 'a'; $sw1.WriteLine('player 2 is not reached'); $sw1.Dispose()
+foreach ($i in 2, 3) { Remove-Item "$kd\copy\run.log"; Set-Content "$kd\copy\run.log" "start $i"; Keep-Log "$kd\copy\run.log" 'a' }
+Remove-Item "$kd\copy\run.log"
+$got = @(Get-ChildItem "$kd\logs\duel" | Sort-Object LastWriteTime, Name | ForEach-Object { (Get-Content $_.FullName) -join '/' })
+Check 'every start''s log stays when the next start deletes it, with what was written after it was kept' ($got.Count -eq 3 -and $got -contains 'start 1/player 2 is not reached' -and $got -contains 'start 2' -and $got -contains 'start 3') ($got -join ' | ')
+Set-Content "$kd\duel.txt" 'MATCH BAD: a draw'; $day = [datetime]'2026-12-24 01:02:03'
+$k1 = Close-Logs $kd 'duel' "$kd\logs\duel" "$kd\duel.txt" 'FAIL' 'a draw' $day
+Check 'a failed test: a dated folder with its logs, its output and why it failed' ((Split-Path $k1 -Leaf) -eq '2026-12-24_010203_duel' -and @(Get-ChildItem $k1 -Filter *.log).Count -eq 3 -and (Get-Content "$k1\duel.txt") -eq 'MATCH BAD: a draw' -and (Get-Content "$k1\why.txt")[1] -eq 'a draw') "$k1"
+Set-Content "$kd\copy\run.log" 'start 4'; Keep-Log "$kd\copy\run.log" 'a'
+$k2 = Close-Logs $kd 'duel' "$kd\logs\duel" "$kd\duel.txt" 'FAIL' 'again' $day
+Check 'failing again never touches the last one''s folder, not even in the same second' ($k2 -ne $k1 -and @(Get-ChildItem $k1 -Filter *.log).Count -eq 3 -and @(Get-ChildItem $k2 -Filter *.log).Count -eq 1) "$k2"
+Keep-Log "$kd\copy\run.log" 'a'; $k3 = Close-Logs $kd 'duel' "$kd\logs\duel" "$kd\duel.txt" 'PASS' ''
+Check 'a passed test leaves none, and the kept ones stay' (-not $k3 -and -not (Test-Path "$kd\logs\duel") -and @(Get-ChildItem "$kd\failed").Count -eq 2) "$k3"
+Remove-Item Env:RUN_TESTS_LOGS; Keep-Log "$kd\copy\run.log" 'a'
+Check 'a copy started outside a test keeps nothing' (-not (Test-Path "$kd\logs\duel"))
+if ($was) { $env:RUN_TESTS_LOGS = $was }
+# (through the runner, with a stand-in for the game: messages-partner fails, as the stand-in presses no INVITE; quick passes)
+$env:RUN_TESTS_DIR = "$kd\run"; $env:RUN_TESTS_FAKE_GAME = '1'; $env:TEST_QUEUE_DIR = "$kd\queue"
+$kr = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Online -Messages -Only '^(quick|messages-partner)$' -NoWindow)
+Remove-Item Env:RUN_TESTS_FAKE_GAME, Env:TEST_QUEUE_DIR; $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"
+$kf = @(Get-ChildItem "$kd\run\failed" -ErrorAction SilentlyContinue)
+Check 'run_tests keeps the failed test''s folder, says where, and keeps none for the passed one' ($kf.Count -eq 1 -and $kf[0].Name -match '^\d{4}-\d\d-\d\d_\d{6}_messages-partner$' -and (Test-Path "$($kf[0].FullName)\messages-partner.txt") -and @($kr | Where-Object { $_.Trim() -eq $kf[0].FullName }).Count -eq 1 -and ($kr -match '^quick\s+PASS')) ($kr -join ' | ')
+Remove-Item $kd -Recurse -Force -ErrorAction SilentlyContinue
+# (and no start of the game is left out: each Start-Process of it, and the game's own restart, is followed by Keep-Log)
+$starts = @(Select-String "$root\tools\*.ps1", "$root\tests\*.ps1" -Pattern 'Start-Process.*(-FilePath (\$exe|"\$script:Build\\acfa\.exe"))' | Where-Object { $_.Line -notmatch '^\s*#' -and $_.Filename -ne 'fa_suite_selftest.ps1' } | ForEach-Object { $_.Filename }); $keeps = @(Select-String "$root\tools\*.ps1" -Pattern '(?<!function )\bKeep-Log ' -AllMatches | Where-Object { $_.Line -notmatch '^\s*#' } | ForEach-Object { foreach ($m in $_.Matches) { $_.Filename } })
+Check 'every start of the game by a test keeps its log' ((($starts | Sort-Object) -join ',') -eq 'fa_mp2.ps1,fa_mp2.ps1,fa_nav.ps1' -and (($keeps | Sort-Object) -join ',') -eq 'fa_menu_suite.ps1,fa_mp2.ps1,fa_mp2.ps1,fa_nav.ps1') "started in $($starts -join ', '); kept in $($keeps -join ', ')"
 
 # --- both games' tests run at the same time: For Answer's test addresses and ports are its own, never Armored Core 4's ---
 # (Armored Core 4: 127.0.0.1/.2, 10.250.0.1/.2, ONLINE port 5003; For Answer: 127.0.0.4/.5, 10.250.0.3/.4, 5013; no lock between the runs)

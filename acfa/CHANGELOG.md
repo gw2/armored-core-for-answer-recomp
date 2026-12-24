@@ -22,6 +22,11 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch keep-failed-logs)
+
+- Tests only: every failed test keeps the logs of all its game copies, its output and why it failed, in a dated folder that no later
+  run deletes (`work\run_tests\failed`). Until now the next test deleted them, as it did the log of the 0:00 draw of 2026-12-15.
+
 ## Not released yet (branch anti-cheat)
 
 - The host's game tells the server who is in the match being played, and only they can report it. Each report also says what the copy saw of the
