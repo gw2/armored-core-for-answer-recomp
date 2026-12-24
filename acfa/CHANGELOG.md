@@ -27,8 +27,8 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
 - Tests only, nothing changes for players: the game takes no press while a menu page plays its opening or closing animation, so a test that
   pressed too early lost the press and waited 6 seconds before the next one. The test log now says when the page on top takes input
   ("menu input: dialog <address> ready" or "busy"), and every pad press and row of keys in the tests waits for it. Tested 2026-12-24 in the game: the
-  ONLINE menu lost its presses for 0.7 seconds after it came up; the title menu and ONLINE forms group passes with no press repeated. The
-  other menu groups have not been run with it.
+  ONLINE menu lost its presses for 0.7 seconds after it came up. The whole menu suite passes with it, controller (431 cases) and mouse and
+  keyboard (997 cases), with no press repeated.
 
 ## Not released yet (branch system-help-log)
 
@@ -38,6 +38,11 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
 - Tested 2026-12-24: the two failed checks, the whole controller menu suite and a SYSTEM LINK match pass with it. On the anti-cheat version before
   it (main, d236549): SYSTEM LINK and two identical pilots on the test LAN adapter, the damaged-data test through acmp.duckdns.org over HTTPS
   (15 of 15; two of its three matches were still going at the test's time limit), and the mouse and keyboard menu groups (997 cases) pass.
+
+## Not released yet (branch keep-failed-logs)
+
+- Tests only: every failed test keeps the logs of all its game copies, its output and why it failed, in a dated folder that no later
+  run deletes (`work\run_tests\failed`). Until now the next test deleted them, as it did the log of the 0:00 draw of 2026-12-15.
 
 ## Not released yet (branch anti-cheat)
 

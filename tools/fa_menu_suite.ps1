@@ -217,6 +217,7 @@ function Run-Steps([string]$steps, [string]$kind) {
                 if (-not $new) { throw 'the game did not start itself again in 30 s' }
                 $script:plannedRestarts++
                 Set-Content "$script:Root\work\fa_test_$copy.pid" $new.ProcessId; $env:NAV_PID = "$($new.ProcessId)"
+                Keep-Log $script:FaLog $copy $new.ProcessId
                 Nav-Mute $new.ProcessId; Fa-PlaceTest $new.ProcessId 'B'
                 $r = Fa-PadBoot
                 if ($r -ne 'at the mission menu') { throw "after its own restart the game did not reach the mission menu: $r" }
