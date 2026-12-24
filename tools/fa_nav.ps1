@@ -318,8 +318,10 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
     }
     $dir = Fa-TestFolder $Copy
     if (-not ($KeepData -and (Test-Path "$dir\B13EBABEBABEBABE"))) {
+        $pilot = if ($KeepData) { Get-Content "$dir\online_key.txt" -Raw -ErrorAction SilentlyContinue }   # (a kept pilot's key put into a folder that has no save yet: it stays)
         Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
         New-Item -ItemType Directory -Force $dir | Out-Null
+        if ($pilot) { Set-Content "$dir\online_key.txt" $pilot -NoNewline -Encoding ascii }
         Copy-Item "$script:FaSeed\B13EBABEBABEBABE" "$dir\B13EBABEBABEBABE" -Recurse
         # (a player who has been ONLINE before: the game keeps the server typed into its form here. Typing it is the online test's, tools\fa_mp2.ps1)
         Set-Content "$dir\online.txt" "port=5013`nserver=acmp.duckdns.org" -Encoding ascii
