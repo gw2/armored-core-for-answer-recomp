@@ -352,6 +352,7 @@ struct Hosting {
   std::string server;   // "" : not listed
   std::string ranked;   // a ranked match: the ticket it is listed with
   bool partner = false;  // COOPERATION's
+  bool taken_over = false;  // the host left and the game made this player the host: newcomers cannot reach the room
 };
 std::mutex g_hosting_mutex;
 Hosting g_hosting;
@@ -847,6 +848,10 @@ REX_HOOK_RAW(sub_82A002A0) {
   REXLOG_INFO("[acfa] online: hosting on port {}{}{}{}", hosting.port, hosting.server.empty() ? "" : ", listed on " + hosting.server,
               hosting.ranked.empty() ? "" : ", a ranked match", locked ? ", private" : "");
   if (hosting.port == 0) {
+    {
+      std::lock_guard<std::mutex> lock(g_hosting_mutex);
+      g_hosting.taken_over = true;
+    }
     AcfaOnlineNotice("The host left, and the room is yours now.\nNobody else can join it: make a room of your own for that.");
     return;
   }
@@ -1130,7 +1135,8 @@ void Invite() {
     hosting = g_hosting;
   }
   std::string how;
-  if (hosting.port == 0) how = "Friends find this room with CUSTOM MATCH,\non the server you joined it through.";
+  if (hosting.taken_over) how = "The host left, and nobody else can join this room.\nMake a room of your own for that.";
+  else if (hosting.port == 0) how = "Friends find this room with CUSTOM MATCH,\non the server you joined it through.";
   else if (const std::string password = AcfaServerRoomPassword(); !password.empty())
     how = "Friends find this room with CUSTOM MATCH on\n" + hosting.server + ".\nIts password is  " + password;
   else if (hosting.server.empty()) how = "No matchmaking server is set:\nnobody can join this room.";
