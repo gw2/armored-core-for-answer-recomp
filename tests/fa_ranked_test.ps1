@@ -8,11 +8,14 @@
 #   -Kind private   the first makes a PRIVATE room and is shown its password; the second finds it marked PRIVATE on the list, is refused with a
 #                   wrong password, and enters with the right one, typed with the pad. The host's port (5013) is taken by this test all along:
 #                   the room has to be on a free one, by itself, and the other has to come in all the same
+#   -Kind messages  what ONLINE tells the players about finding a room: the first makes a room while this address has all the listings the server
+#                   gives it (three PRIVATE ones, made here and taken away again), and is told it is not on the list; once there is space it is
+#                   told that it is; then INVITE, as the host, and as the player who has the room after the host left. Not a word about an address
 #
-#   powershell -File tools\run_tests.ps1 -Ranked        (this file is run by it, once for each kind)
+#   powershell -File tools\run_tests.ps1 -Ranked        (this file is run by it, once for each kind; -Messages for the kind messages)
 #   ... -Count   prints how many results it gives, and runs nothing
-param([ValidateSet('duel', 'four', 'private')][string]$Kind = 'duel', [string]$Server = 'acmp.duckdns.org', [switch]$Count, [int]$Worker = 0, [int]$CopyPid = 0)
-$Declared = @{ duel = 12; four = 10; private = 8 }[$Kind]
+param([ValidateSet('duel', 'four', 'private', 'messages')][string]$Kind = 'duel', [string]$Server = 'acmp.duckdns.org', [switch]$Count, [int]$Worker = 0, [int]$CopyPid = 0)
+$Declared = @{ duel = 12; four = 10; private = 8; messages = 8 }[$Kind]
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 $Players = if ($Kind -eq 'four') { 4 } else { 2 }
@@ -39,7 +42,7 @@ if ($Worker) {   # --- one copy's way to ONLINE's menu, all copies at the same t
         if (-not (Fa-WaitFocus @('1B58') 10)) { throw "MULTI did not come up (highlight on $(Fa-Focus))" }
         Start-Sleep -Seconds 1
         Go '1B58' @('1B6C', '1B6D', '1B71')
-        if ($Kind -eq 'private') { Go '1B6D' @('1B7A', '1B76', '1B77') }
+        if ($Kind -in 'private', 'messages') { Go '1B6D' @('1B7A', '1B76', '1B77') }
         "copy ${Worker}: at ONLINE"; exit 0
     } catch { "copy ${Worker}: $_"; exit 1 }
 }
@@ -143,6 +146,69 @@ try {
         $yes = Wait-In 2 "private room ${room}: the password was answered with 200" 15
         Result 'the right one is taken' ([bool]$yes)
         Result 'and the copy is in the lobby' (Fa-WaitFocus @('1B8A') 45) "highlight on $(Fa-Focus)"
+    } elseif ($Kind -eq 'messages') {
+        # What a copy told its player, the lines of each message joined with " / " (the log has a message over several lines).
+        function Told([int]$n) {
+            $lines = @(Get-Content (Log-Of $n)); $m = $null
+            foreach ($l in $lines) { if ($l -match 'told the player: (.*)$') { if ($m) { $m }; $m = $Matches[1] } elseif ($m -and $l -notmatch '^\[\d') { $m += " / $l" } elseif ($m) { $m; $m = $null } }
+            if ($m) { $m }
+        }
+        function Wait-Told([int]$n, [string]$text, [int]$Seconds) { $end = (Get-Date).AddSeconds($Seconds); do { if (@(Told $n) -ccontains $text) { return $true }; Start-Sleep -Milliseconds 300 } while ((Get-Date) -lt $end); $false }
+        # The lobby's MEMBERS, then INVITE.
+        function Press-Invite { Go '1B96' @('1B8D', '1B8E', '1B8F', '1B93') 15; Go '1B93' }
+        # --- this address' listings are all taken; then the host's room ---
+        $held = @(); $headers = @{ 'X-Key' = (Key-Of 2) }
+        try {
+            for ($i = 0; $i -lt 3; $i++) {
+                try { $held += (Invoke-RestMethod -Method Post -Uri "https://$Server/v1/matches" -Headers $headers -ContentType 'application/json' -TimeoutSec 15 -Body '{"port": 5013, "version": "5", "game": "acfa", "private": true, "sealed": 2, "max_players": 2}').id } catch { "  listing $($i + 1): $_" }
+            }
+            "  listings held by this test: $($held.Count)"
+            Use-Copy 1 $id[1]
+            Go '1B77'; Fa-Form 'host' $Server
+            if (-not (Fa-WaitFocus @('1B80', '1BB2') 20)) { throw "no conditions page after the form (highlight on $(Fa-Focus))" }
+            # (a room for four: in a full one the game takes INVITE away. PLAYERS is the third row)
+            Start-Sleep -Seconds 1; $said = ''
+            for ($i = 0; $i -lt 8 -and (Fa-Focus) -in '1BB2', '1B80', '1B83'; $i++) { Nav-Keys 'down'; Start-Sleep -Milliseconds 600 }
+            for ($i = 0; $i -lt 8 -and $said -notmatch '^4 PLAYERS'; $i++) {
+                $from = Fa-LogCount; Nav-Keys 'right'; Start-Sleep -Milliseconds 700
+                $said = "$(@(Get-Content (Log-Of 1) | Select-Object -Skip $from) -match 'state: value ' | Select-Object -First 1)" -replace '^.*state: value \w+ ', ''; "  row $(Fa-Focus): '$said'"
+                if ($said -and $said -notmatch 'PLAYERS') { break }
+            }
+            if ($said -notmatch '^4 PLAYERS') { throw "PLAYERS did not go to 4 ('$said')" }
+            Go '1BB2' @('1B8A', '0001') 30 'up'
+            $why = Wait-In 1 'server: room not listed: (.+)$' 30
+            $not = "Your room is not on the server's list. / $("$($why.Groups[1].Value)".Trim()). / Nobody new can join until it is. Trying again every 20 seconds."
+            Result 'a host whose room is not listed is told so, and why' ($why -and (Wait-Told 1 $not 5)) "told: $(@(Told 1) -join ' | ')"
+        } finally {
+            foreach ($h in $held) { try { $null = Invoke-RestMethod -Method Delete -Uri "https://$Server/v1/matches/$h" -Headers $headers -TimeoutSec 15 } catch { "  listing $h was not taken away: $_" } }
+        }
+        Clear-Note 1 5
+        $listed = Wait-In 1 'server: room listed as (\w+) on' 45
+        Result 'with space for it the room is listed, and the host is told' ($listed -and (Wait-Told 1 "Your room is on the server's list now." 5)) "told: $(@(Told 1) -join ' | ')"
+        if (-not $listed) { throw 'no room' }
+        Clear-Note 1 5
+        # --- INVITE, as the host ---
+        Use-Copy 1 $id[1]; Press-Invite
+        Result 'INVITE tells the host: CUSTOM MATCH, and the server' (Wait-Told 1 "Friends find this room with CUSTOM MATCH on / $Server." 10) "told: $(@(Told 1) -join ' | ')"
+        Nav-Shot 'ranked\invite_host' | Out-Null
+        # --- the other joins as INVITE says, and presses INVITE too ---
+        Use-Copy 2 $id[2]
+        Go '1B76'; Fa-Form 'connect' $Server; Start-Sleep -Seconds 5
+        Nav-Keys 'up'; Start-Sleep -Milliseconds 500; Go '' @('1BA8') 20; Go ''
+        $in = Fa-WaitFocus @('1B8A') 45
+        Result 'the other finds the room that way and is in the lobby' $in "highlight on $(Fa-Focus)"
+        if (-not $in) { throw 'copy 2 is not in the lobby' }
+        # (the game offers INVITE to a match's host only. The host leaves with RETURN: the other has the room now, and INVITE with it)
+        Start-Sleep -Seconds 2; Use-Copy 1 $id[1]
+        for ($i = 0; $i -lt 6 -and (Fa-Focus) -notin '1B8A', '1B95', '1B96', '1B94'; $i++) { Nav-Keys 'backspace'; Start-Sleep -Milliseconds 900 }
+        Go '1B94'; $end = (Get-Date).AddSeconds(20)
+        while ((Get-Date) -lt $end -and (Fa-Focus) -notin '1B7A', '1B76', '1B77') { $f = Fa-Focus; if ($f -in '0002', '0007') { Nav-Keys 'left'; Start-Sleep -Milliseconds 400; Nav-Keys 'space' }; Start-Sleep -Milliseconds 700 }
+        Result 'the host leaves, and the other is told that the room is its own and closed to others' (Wait-Told 2 'The host left, and the room is yours now. / Nobody else can join it: make a room of your own for that.' 40) "copy 1 on $(Fa-Focus), told: $(@(Told 2) -join ' | ')"
+        Use-Copy 2 $id[2]; Clear-Note 2 5; Press-Invite
+        Result 'INVITE then says the same, not that friends can find it' (Wait-Told 2 'The host left, and nobody else can join this room. / Make a room of your own for that.' 10) "told: $(@(Told 2) -join ' | ')"
+        Nav-Shot 'ranked\invite_taken_over' | Out-Null
+        $said = @(foreach ($n in $all) { Told $n }); $said | ForEach-Object { "  told: $_" }
+        Result 'no message speaks of an address' ($said.Count -ge 4 -and -not @($said -replace 'too many listings from this address' -match '(?i)address|\bIP\b').Count) ($said -join ' | ')
     } else {
         $before = @{ $board = (Sums $board); $other = (Sums $other) }; "  results on the server before: $board $($before[$board] -join ' '), $other $($before[$other] -join ' ')"
         # --- all choose RANKED MATCH; the last START of all is pressed with the others waiting ---

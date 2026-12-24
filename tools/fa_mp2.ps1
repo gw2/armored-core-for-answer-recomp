@@ -30,7 +30,7 @@
 # 1152x648 (game area), A and B in the test layout's For Answer row (Fa-PlaceTest), and need not be in front. To drive one copy
 # afterwards: $env:NAV_PID / $env:NAV_LOG (printed at the end), then dot-source
 # tools\fa_nav.ps1.
-param([switch]$NoDrive, [switch]$Lan, [switch]$PilotNames, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [string]$LoadOnly = '', [switch]$SameId, [switch]$Type, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [switch]$Result, [switch]$Again, [int]$JoinWait = 30, [string]$ViaB = '', [string]$Exe = '', [string[]]$GameArgsB = @(), [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
+param([switch]$Invite, [switch]$NoDrive, [switch]$Lan, [switch]$PilotNames, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [string]$LoadOnly = '', [switch]$SameId, [switch]$Type, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [switch]$Result, [switch]$Again, [int]$JoinWait = 30, [string]$ViaB = '', [string]$Exe = '', [string[]]$GameArgsB = @(), [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
 if ($Join) { $Create = $true }
 if ($Lan) { $SameId = $true }   # (two PCs: both profiles have the SDK's one ID)
 $root = Split-Path $PSScriptRoot -Parent
@@ -255,6 +255,18 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
         if (-not (Fa-WaitFocus @('1B8A') $JoinWait)) { Nav-Shot 'fa_mp2_stuck_B' | Out-Null; "B: not in the lobby (highlight on $(Fa-Focus), work\fa_mp2_stuck_B.png)"; return }
         "B: in the lobby"
         Start-Sleep -Seconds 3
+        if ($Invite) {   # (-Invite: MEMBERS, INVITE on both, and what the game says; who joined may not be offered it: then it is passed over)
+            foreach ($c in 'B', 'A') {
+                $which = $c; . Use-Pad $c; $from = Fa-LogCount
+                Go '1B96' @('1B8D', '1B8E', '1B8F', '1B93') 15
+                if (-not (Fa-FocusTo '1B93')) { "${c}: INVITE is not offered (highlight on $(Fa-Focus))"; continue }
+                Nav-Keys 'space'; [void](Fa-WaitLog 'told the player: ' 10 $from); Start-Sleep -Milliseconds 500
+                $l = @(Get-Content $env:NAV_LOG | Select-Object -Skip $from); $k = 0; while ($k -lt $l.Count -and $l[$k] -notmatch 'told the player: ') { $k++ }
+                $t = if ($k -lt $l.Count) { $l[$k] -replace '^.*told the player: ', '' }; for ($k++; $k -lt $l.Count -and $l[$k] -notmatch '^\[\d'; $k++) { $t += " / $($l[$k])" }
+                "${c}: INVITE says: $t"
+            }
+            return
+        }
         Nav-Shot 'fa_mp2_lobby_b' | Out-Null; $env:NAV_PID = "$($a.Id)"; Nav-Shot 'fa_mp2_lobby_a' | Out-Null; . Use-Pad 'B'   # (both lobbies, with the names)
         if ($Ready -and $Fight) {   # (an open map, DESERT, and unlimited bullets: the host picks them in the lobby's RULES)
             $which = 'A'; . Use-Pad 'A'
