@@ -18,7 +18,8 @@ Each one says when it was found, what was run, and what was seen. Fixed ones are
 
 - Found 2026-12-15 (see BUGS.md of the Armored Core 4 repository, where the server is). For Answer's leaderboard (`game=acfa`) has
   the same two "Heero" pilots after `tools\fa_same_save_test.ps1 -Server acmp.duckdns.org`; a pilot's page by name reaches only one.
-- Left as it is for now (2026-12-15): do not fix it now.
+- Left as it was on 2026-12-15. Fixed 2026-12-23 (branch anti-cheat of the Armored Core 4 repository): a name is given
+  once, a second "Heero" becomes "Heero 2". Checked in the game by `samesave-online`.
 
 ## ONLINE: a match can end at once as a DRAW (0:00, AP 0 / 0) when the direct path drops at the start
 

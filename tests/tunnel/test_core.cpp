@@ -643,6 +643,28 @@ void SureEarly() {
   net.Run(1000);
   CHECK(Count(host, 6001, "late", a->address()) == 0);
 }
+// Whom the host's game plays with is told by what the game itself sends, never by what comes in.
+void WhoIsInBattle() {
+  Net net;
+  Copy host(net, kHostAt, true), a(net, kAt1, false), b(net, kAt2, false);
+  Connect(net, a);
+  Connect(net, b);
+  CHECK(host->sessions() == 2 && host->InBattle(net.now).empty());
+  auto play = [&](uint32_t ms, uint32_t every) {
+    for (uint32_t t = 0; t < ms; t += every) {
+      Say(net, host, a->address(), "where the host's pilot is");
+      Say(net, b, host->address(), "let me in");  // (b's copy sends what it likes)
+      net.Run(every);
+    }
+  };
+  play(3000, 40);
+  CHECK(host->InBattle(net.now) == std::vector<Endpoint>{kAt1});
+  net.Run(3000);  // (the match is over)
+  CHECK(host->InBattle(net.now).empty());
+  play(3000, 500);  // (a word now and then is no match)
+  CHECK(host->InBattle(net.now).empty());
+}
+
 int main() {
   const struct {
     const char* name;
@@ -652,7 +674,8 @@ int main() {
                {"roaming", Roaming}, {"noise", Noise}, {"crypto", Crypto}, {"nothing to read", NothingToRead},
                {"tampering", Tampering}, {"forgery", Forgery}, {"man in the middle", ManInTheMiddle}, {"bad shares", BadShares},
                {"a lost search is sent again", LostSearch},
-               {"a new connection's datagrams are made sure", SureEarly}};
+               {"a new connection's datagrams are made sure", SureEarly},
+               {"who is in the battle", WhoIsInBattle}};
   for (const auto& t : tests) {
     const int before = g_failed;
     t.run();

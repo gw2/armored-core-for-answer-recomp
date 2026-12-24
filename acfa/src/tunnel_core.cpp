@@ -612,6 +612,14 @@ void Core::SendData(uint16_t from_port, uint32_t to, uint16_t to_port, const uin
   if (it == sessions_.end() && !hosting_) it = std::find_if(sessions_.begin(), sessions_.end(), [this](const auto& s) { return s.second.at == hub_; });
   if (it == sessions_.end()) return;
   Session& s = it->second;
+  if (to_port == kBattlePort) {
+    if (const uint64_t second = now / 1000; second != s.battle_second) {
+      s.battle_before = second == s.battle_second + 1 ? s.battle_count : 0;
+      s.battle_second = second;
+      s.battle_count = 0;
+    }
+    ++s.battle_count;
+  }
   const uint32_t key = uint32_t(from_port) << 16 | to_port;
   if (!s.conns.contains(key) && s.conns.size() >= kMostConns) s.conns.erase(s.conns.begin());
   Session::Conn& c = s.conns[key];
@@ -648,6 +656,16 @@ std::u16string Core::NameOf(uint32_t address) const {
     if (s.at == hub_)
       if (const auto o = s.others.find(address); o != s.others.end()) return o->second;
   return {};
+}
+
+std::vector<Endpoint> Core::InBattle(uint64_t now) const {
+  std::vector<Endpoint> out;
+  for (const auto& [secret, s] : sessions_) {
+    const uint64_t second = now / 1000;
+    const uint32_t sent = second == s.battle_second ? s.battle_before : second == s.battle_second + 1 ? s.battle_count : 0;
+    if (sent >= kBattlePerSecond) out.push_back(s.at);
+  }
+  return out;
 }
 
 uint32_t Core::PilotsOf(uint32_t address) const {
