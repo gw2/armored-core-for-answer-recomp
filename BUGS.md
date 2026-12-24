@@ -27,11 +27,13 @@ Each one says when it was found, what was run, and what was seen. Fixed ones are
   menus and the server on the NAS over HTTPS). Seen once in three runs; the other two played a normal match.
 - In that run the host's log says "player 2 is not reached directly any more: through the server again" 18 seconds after the two
   connected, as the match was starting; MATCH RESULTS then showed DRAW on both copies, MATCH TIME 0:00, AP 0 / 0, and the draw was
-  reported to the server. Not looked into yet; not seen in Armored Core 4 so far.
-
-## ONLINE: messages still say that others can join by address
-
-- Found 2026-12-21 by reading the code. Since 0.5.30 ONLINE connects through the matchmaking server only, and the network code refuses
-  a copy that comes by address, but texts still offer it: "Others can still join by address." when a room could not be listed
-  (acfa/src/acfa_match_server.cpp:273) and the lines for a host's friends (acfa/src/acfa_online.cpp:650 to 652). acfa/PLAYING.md
-  still explains it too ("By address or name").
+  reported to the server. Not seen in Armored Core 4 so far. That run's log was not kept.
+- Cause, looked into 2026-12-23 (code, kept logs, and that day's network code replayed without the game): most likely a fault in how
+  times were compared, not the direct path itself. A send could read the clock a millisecond after the check that followed it; the
+  connection then looked unused for ages and was forgotten, the server's way as well as the direct one. The clue is "player 2" in a
+  match of two: the host had already forgotten the player once and met them again as number 2. Replayed 300 times with a late clock
+  in 5 of 100 sends (an assumed rate), that code gave the same "player 2" line 3 times (twice looked at closely: after 17 and 23 s,
+  and the connection stayed dead), and the connection was dead at the end in 81; today's code never lost it.
+- Fixed since, in both games: the fault on 2026-12-17 (ec7028f), and on 2026-12-18 (19162e0) a direct path that really drops as a
+  connection opens (what it did not confirm is sent again through the server too). Not tested in the real game: a match whose direct
+  path is cut on purpose as it starts.

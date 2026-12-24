@@ -21,6 +21,8 @@
 #     -MorePlayers  three copies, and four, ONLINE through the server in a room of that many PLAYERS (tests\fa_more_players_test.ps1): all four window spots
 #     -Ranked     RANKED MATCH through the server, 1 VS 1 and 4 PILOTS, to its leaderboard and the pilots' statistics; and a PRIVATE room with its
 #                 password (tests\fa_ranked_test.ps1)
+#     -Messages   what ONLINE tells the players about finding a room: a room that cannot be listed, and INVITE (tests\fa_ranked_test.ps1 -Kind messages);
+#                 INVITE in PARTNERSHIP's lobby (tools\fa_mp2.ps1 -Coop -Invite)
 #     -Fuzz       damaged online data, from the inside: two copies of the test's own build (tools\fuzz_build.ps1, never the one for
 #                 playing) through ONLINE and the matchmaking server, B damaging what it receives, 3 matches (tests\fa_fuzz_test.ps1)
 #     -Tunnel     ONLINE's protocol (tools\test_tunnel.bat)
@@ -47,7 +49,7 @@
 #
 # Every game copy these tests start listens to a virtual pad of its own (tools\pads.ps1), plays from copies of the
 # saves, writes its own log and is muted. The online tests go through the matchmaking server only.
-param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Startup, [switch]$Regulation, [switch]$MorePlayers, [switch]$Ranked, [switch]$Fuzz, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
+param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Startup, [switch]$Regulation, [switch]$MorePlayers, [switch]$Ranked, [switch]$Messages, [switch]$Fuzz, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
       [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [string]$MenuOnly = '', [switch]$MenuRead, [switch]$Full, [switch]$Short, [switch]$Mouse, [switch]$Keyboard,
       [ValidateRange(1, 4)][int]$Copies = 4, [string]$ServerName = 'acmp.duckdns.org', [string]$GameArgs = '', [switch]$Garage, [switch]$List, [switch]$ShowTotals, [switch]$NoWindow, [switch]$Demo, [int]$DemoSeconds = 20)
 $root = Split-Path $PSScriptRoot -Parent
@@ -98,6 +100,11 @@ $bothInLobby = { param($code, $text)
     if ($text -match '(?m)^MATCH BAD: (.*)$') { $why += $Matches[1].Trim() } elseif ($text -notmatch '(?m)^MATCH OK') { $why += 'the match has no result' }
     $why -join '; ' }
 $passLines = { param($code, $text) $f = @($text -split "`n" | Where-Object { $_ -match '^FAIL' }); if ($f.Count) { $f -join '; ' } elseif ($text -match '(?m)^PASS') { '' } else { 'no PASS line' } }
+$inviteSays = { param($code, $text)
+    $why = @()
+    if ($text -notmatch [regex]::Escape("A: INVITE says: Friends find this room with CUSTOM MATCH on / $ServerName.")) { $why += 'the host''s INVITE is not as it should be' }
+    if ($text -notmatch 'B: INVITE says: Friends find this room with CUSTOM MATCH, / on the server you joined it through\.' -and $text -notmatch 'B: INVITE is not offered') { $why += 'INVITE for who joined is not as it should be' }
+    $why -join '; ' }
 $ac4Root = [IO.Path]::GetFullPath("$root\..\ac4_gh")
 $noAc4 = { if (-not (Test-Path "$ac4Root\server\test_server.py")) { "the Armored Core 4 repository is not beside this one ($ac4Root\server)" } }
 $menuArgs = @(); if ($Mouse) { $menuArgs += '-Mouse' }; if ($Keyboard) { $menuArgs += '-Keyboard' }
@@ -125,6 +132,8 @@ $tests = @(
     @{ Name = 'ranked'; Row = 'Multiplayer'; On = $Ranked; File = 'tests\fa_ranked_test.ps1'; Args = @('-Kind', 'duel', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_ranked_test.ps1' @('-Kind', 'duel') } }
     @{ Name = 'ranked-4'; Row = 'Multiplayer'; On = $Ranked; File = 'tests\fa_ranked_test.ps1'; Args = @('-Kind', 'four', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Total = { Count-Of 'tests\fa_ranked_test.ps1' @('-Kind', 'four') } }
     @{ Name = 'private-room'; Row = 'Multiplayer'; On = $Ranked; File = 'tests\fa_ranked_test.ps1'; Args = @('-Kind', 'private', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_ranked_test.ps1' @('-Kind', 'private') } }
+    @{ Name = 'messages'; Row = 'Multiplayer'; On = $Messages; File = 'tests\fa_ranked_test.ps1'; Args = @('-Kind', 'messages', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_ranked_test.ps1' @('-Kind', 'messages') } }
+    @{ Name = 'messages-partner'; Row = 'Multiplayer'; On = $Messages; File = 'tools\fa_mp2.ps1'; Args = @('-Online', '-Server', $ServerName, '-Coop', '-Load', '-Create', '-Join', '-Invite'); Pass = $inviteSays; Game = $true; Copies = 2; Rule = 'state'; Total = { 1 } }
     @{ Name = 'lan'; Row = 'Multiplayer'; On = $Lan; File = 'tools\fa_mp2.ps1'; Args = @('-Lan', '-Join', '-Ready', '-Fight', '-Result', '-Again'); Pass = $bothInLobby; Game = $true; Copies = 2; Rule = 'state'; Total = { 1 }
        Skip = { if (-not (Get-NetIPAddress -IPAddress 10.250.0.4 -ErrorAction SilentlyContinue)) { 'the test LAN adapter has no 10.250.0.3/.4 (For Answer''s addresses on the AC Test LAN adapter)' } } }
     @{ Name = 'samesave-lan'; Row = 'Multiplayer'; On = $SameSave; File = 'tools\fa_same_save_test.ps1'; Args = @('-Lan'); Pass = $passLines; Game = $true; Copies = 2; Rule = 'state'; Total = { 1 }

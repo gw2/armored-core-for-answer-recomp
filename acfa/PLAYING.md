@@ -146,10 +146,9 @@ There is no Xbox Live. MULTIPLAYER's ONLINE plays over the internet without it.
 - **ONLINE** (new in 0.5.22; played between copies on one PC only, not
   between two PCs yet): PLAYER MATCH, then one player
   chooses CREATE MATCH and the others QUICK MATCH or CUSTOM MATCH. The port asks
-  where to first:
-  - *By address or name:* type the host's address. Both use the same PORT (5003
-    unless the host chose another).
-  - *By matchmaking server:* type the server's address; QUICK MATCH takes a room
+  for the matchmaking server first; every match goes through one, and nobody
+  joins by a host's address:
+  - *The server:* type the server's address; QUICK MATCH takes a room
     that is listed there, CUSTOM MATCH shows the ones that meet the conditions
     you set. Someone has to run the server: it is the one in the [Armored Core 4
     port's repository](https://github.com/gw2/armored-core-4-recomp/tree/main/server), and one server does for both games.
@@ -160,8 +159,8 @@ There is no Xbox Live. MULTIPLAYER's ONLINE plays over the internet without it.
     its fingerprint the first time: compare it with the one its host gives you, and
     choose TRUST. The server knows
     you by your pilot's name; `acfa_online_name` in `acfa.toml` sets another.
-  - By address only: the host's router has to let one UDP port through to the host's PC, the PORT
-    in the form. Players who join need nothing opened.
+  - CREATE MATCH also asks for the PORT, the UDP port the game uses on the host's own PC (5003 at first; a free one is taken
+    by itself if that is in use). Nobody else needs to know it.
   - *Co-op:* PARTNERSHIP on the ONLINE page, then one player creates and the
     other searches. In the story, PARTNERSHIP beside the mission list does the
     same for the mission you pick, and its rewards and progress count; the

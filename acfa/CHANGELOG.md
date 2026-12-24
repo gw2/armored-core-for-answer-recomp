@@ -29,6 +29,13 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
 - The rules themselves are in the server (Armored Core 4 repository).
 - Tested so far: the tests of the connection code. Not played in the game yet.
 
+## Not released yet (branch online-messages)
+
+- ONLINE's messages no longer say that others can join by address (since 0.5.30 every match goes through the matchmaking server): the
+  notice when a room could not be listed, and what INVITE says to a host and to a player who joined. PLAYING.md and the help of
+  `acfa_online_ask` say the same. After a host left, INVITE tells the player who has the room now that nobody else can join it
+  (it said friends could find it). Test: `tools\run_tests.ps1 -Messages`. SYSTEM LINK's BY ADDRESS (the NETWORK page) is unchanged: that still works.
+
 ## Not released yet (branch clean-full-run)
 
 - PAINT > EDIT IMAGE: the end of a mouse drag is never lost any more; now and then the piece stopped a little short of the pointer.
