@@ -26,7 +26,9 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
 
 - Tests only, nothing changes for players: the game takes no press while a menu page plays its opening or closing animation, so a test that
   pressed too early lost the press and waited 6 seconds before the next one. The test log now says when the page on top takes input
-  ("menu input: dialog <address> ready" or "busy"), and every pad press and row of keys in the tests waits for it. Not yet tested in the game.
+  ("menu input: dialog <address> ready" or "busy"), and every pad press and row of keys in the tests waits for it. Tested 2026-12-24 in the game: the
+  ONLINE menu lost its presses for 0.7 seconds after it came up; the title menu and ONLINE forms group passes with no press repeated. The
+  other menu groups have not been run with it.
 
 ## Not released yet (branch system-help-log)
 
