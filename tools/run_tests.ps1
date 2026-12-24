@@ -197,6 +197,7 @@ if ($pretend -and -not $env:TEST_QUEUE_DIR) { $env:TEST_QUEUE_DIR = "$dir\queue"
 # through tools\count_tests.py (its unittest cases), the menu suite by its list. Written to totals.txt once, before the status window
 # opens; nothing changes it during the run. A test that cannot be counted stops the run before anything is started.
 . "$PSScriptRoot\test_counts.ps1"
+. "$PSScriptRoot\keep_logs.ps1"
 $queue = "$(Split-Path (Split-Path $root -Parent) -Parent)\tools\test_queue.ps1"
 if (-not (Test-Path $queue)) { throw "the shared test queue is not there: $queue (the tests run through X360 decomp\tools\test_master.ps1, above both games repositories)" }
 . $queue
@@ -244,7 +245,7 @@ if (@($run | Where-Object { $_.Game }).Count -and -not $pretend) { Start-Process
 # (Copies = 2: a match. Key: two tests with the same one never run at the same time: they use the same saves and addresses, the same
 # build, the server's own tests, or real controllers, of which Windows has four)
 if ($menusRun) { Remove-Item "$root\work\suite_failures.txt", "$dir\menus.txt" -ErrorAction SilentlyContinue }
-$queued = [ordered]@{}; $outs = @{}; $script:since = @{}
+$queued = [ordered]@{}; $outs = @{}; $script:kept = @(); $script:since = @{}
 foreach ($t in @($run | Sort-Object { if ($_.Copies -ge 2) { 0 } else { 1 } }, { [array]::IndexOf($run, $_) })) {
     $name = $t.Name
     if ($t.Skip) { $why = & $t.Skip; if ($why) { $rows[$name].State = 'SKIP'; $rows[$name].Why = $why; Write-Status "skipped $name"; "SKIP  $name : $why"; continue } }
@@ -262,6 +263,8 @@ foreach ($t in @($run | Sort-Object { if ($_.Copies -ge 2) { 0 } else { 1 } }, {
     $order = @(); if ($name -eq 'menus') { $order = @(Get-GroupOrder @($script:suiteList | Where-Object { $_ -match '^\[(.+?)\]' } | ForEach-Object { [void]($_ -match '^\[(.+?)\]'); $Matches[1] }) "$dir\group_times.txt") }
     # (each test its own pads: no test finds or closes another's game)
     $mine = @{ NAV_PADS_DIR = if ($order.Count) { "$root\work\pads_w{n}" } else { "$root\work\pads_$($name -replace '\W', '')" } }
+    # (and its own folder for its copies' logs, which is kept when it fails: tools\keep_logs.ps1. What is in it now is of a run that was stopped)
+    $mine.RUN_TESTS_LOGS = "$dir\logs\$name"; Remove-Item -LiteralPath $mine.RUN_TESTS_LOGS -Recurse -Force -ErrorAction SilentlyContinue
     $queued[$name] = Submit-Job -Game acfa -Name $name -Need $need -Exe $exe -CommandLine $line -Cwd $cwd -Out $log -Env $mine -Key $key -Groups $order -Cap $Copies
 }
 $onStart = { param($name) $script:since[$name] = Get-Date; $rows[$name].State = 'running'; Write-Host "...   $name  ($(Command-Of ($run | Where-Object { $_.Name -eq $name })))" }
@@ -289,6 +292,7 @@ $onDone = { param($name, $code, $minutes, $stopped)
         if ($script:menuScope.Scope -eq 'Full') { Add-FullRun $script:fullRuns $rows[$name].State "$(& git -C $root rev-parse --short HEAD 2>$null)" $script:menuScope.Why }
         Save-GroupTimes $log "$dir\group_times.txt"
     }
+    try { $k = Close-Logs $dir $name "$dir\logs\$name" $log $rows[$name].State $rows[$name].Why; if ($k) { $script:kept += $k } } catch { $script:kept += "NOT KEPT, ${name}: $_" }
     Write-Status "finished $name"
     # (each test's time, for the status window's estimate of the time left in the next runs)
     $tm = @{}; foreach ($l in @(Get-Content "$dir\times.txt" -ErrorAction SilentlyContinue)) { $q = $l -split '\s+'; if ($q.Count -ge 2) { $tm[$q[0]] = $q[1] } }
@@ -303,6 +307,7 @@ if ($script:menuScope) { $table += '', "menu suite: $($script:menuScope.Scope) (
 $noted = @(foreach ($t in $run) { $f = "$dir\$($t.Name).txt"; if ($rows[$t.Name].Notes -and $rows[$t.Name].Notes -ne '0 retries, 0 slow') { "$($t.Name):"; Get-Content $f -ErrorAction SilentlyContinue | Where-Object { $_ -match '^\s*(RETRY|SLOW)\s' } } })
 $table += '', "retries: $script:retries, slow answers: $script:slow$(if ($noted.Count) { ' (each one in notes.txt)' })"
 Set-Content "$dir\notes.txt" $noted
+if ($script:kept.Count) { $table += '', 'logs of the failed tests, kept:'; $table += @($script:kept | ForEach-Object { "  $_" }) }
 $table += '', "$(@($rows.Values | Where-Object State -eq 'PASS').Count) passed, $failed failed, $(@($rows.Values | Where-Object State -eq 'SKIP').Count) skipped, $([math]::Round($clock.Elapsed.TotalMinutes, 1)) min$(if ($run | Where-Object { $_.Name -match 'online' }) { "; online tests against $ServerName" })"
 $table
 $table | Set-Content "$dir\results.txt"

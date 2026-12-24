@@ -168,6 +168,7 @@ $argsB += "--acfa_test_pad=$($slots[1])", "--acfa_test_input=`"$("$root\work\inp
 if ($ViaB) { $env:AC_TEST_SERVER_VIA = $ViaB }
 $b = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList $argsB
 Remove-Item Env:AC_TEST_SERVER_VIA -ErrorAction SilentlyContinue
+. "$PSScriptRoot\keep_logs.ps1"; Keep-Log "$root\acfa\run.log" 'A' $a.Id; Keep-Log "$profB\b.log" 'B' $b.Id   # (a failed test's logs are kept)
 for ($i = 0; $i -lt 60 -and -not (Select-String -LiteralPath "$root\acfa\run.log" -SimpleMatch "player data folder: $dirA" -Quiet -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
 if (-not (Select-String -LiteralPath "$root\acfa\run.log" -SimpleMatch "player data folder: $dirA" -Quiet -ErrorAction SilentlyContinue)) {
     Stop-Process -Id $a.Id, $b.Id -Force
