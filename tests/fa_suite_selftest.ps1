@@ -282,9 +282,10 @@ Check 'every start''s log stays when the next start deletes it, with what was wr
 Set-Content "$kd\duel.txt" 'MATCH BAD: a draw'; $day = [datetime]'2026-12-24 01:02:03'
 $k1 = Close-Logs $kd 'duel' "$kd\logs\duel" "$kd\duel.txt" 'FAIL' 'a draw' $day
 Check 'a failed test: a dated folder with its logs, its output and why it failed' ((Split-Path $k1 -Leaf) -eq '2026-12-24_010203_duel' -and @(Get-ChildItem $k1 -Filter *.log).Count -eq 3 -and (Get-Content "$k1\duel.txt") -eq 'MATCH BAD: a draw' -and (Get-Content "$k1\why.txt")[1] -eq 'a draw') "$k1"
-Set-Content "$kd\copy\run.log" 'start 4'; Keep-Log "$kd\copy\run.log" 'a'
+Set-Content "$kd\copy\run.log" 'start 4'; Keep-Log "$kd\copy" 'a' -Folder
 $k2 = Close-Logs $kd 'duel' "$kd\logs\duel" "$kd\duel.txt" 'FAIL' 'again' $day
-Check 'failing again never touches the last one''s folder, not even in the same second' ($k2 -ne $k1 -and @(Get-ChildItem $k1 -Filter *.log).Count -eq 3 -and @(Get-ChildItem $k2 -Filter *.log).Count -eq 1) "$k2"
+Set-Content "$kd\copy\run.log" 'written over'
+Check 'failing again never touches the last one''s folder, not even in the same second, and a log written over later stays as it was' ((Get-Content (Get-ChildItem $k2 -Filter *.log).FullName) -eq 'start 4' -and $k2 -ne $k1 -and @(Get-ChildItem $k1 -Filter *.log).Count -eq 3 -and @(Get-ChildItem $k2 -Filter *.log).Count -eq 1) "$k2"
 Keep-Log "$kd\copy\run.log" 'a'; $k3 = Close-Logs $kd 'duel' "$kd\logs\duel" "$kd\duel.txt" 'PASS' ''
 Check 'a passed test leaves none, and the kept ones stay' (-not $k3 -and -not (Test-Path "$kd\logs\duel") -and @(Get-ChildItem "$kd\failed").Count -eq 2) "$k3"
 Remove-Item Env:RUN_TESTS_LOGS; Keep-Log "$kd\copy\run.log" 'a'
