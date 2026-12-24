@@ -27,6 +27,9 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
 - Test log only, nothing changes for players: the help line under the System menu is a text control of another class than the other labels, and
   the log for the menu tests left it out, so the help lines of QUIT TO TITLE and QUIT TO DESKTOP could never be checked. Both classes are read
   now, by the game's own pointer to the text instead of a fixed place behind the control.
+- Tested 2026-12-24: the two failed checks, the whole controller menu suite and a SYSTEM LINK match pass with it. On the anti-cheat version before
+  it (main, d236549): SYSTEM LINK and two identical pilots on the test LAN adapter, the damaged-data test through acmp.duckdns.org over HTTPS
+  (15 of 15; two of its three matches were still going at the test's time limit), and the mouse and keyboard menu groups (997 cases) pass.
 
 ## Not released yet (branch anti-cheat)
 
