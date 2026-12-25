@@ -218,9 +218,40 @@ function Fa-Guard {
     $open = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Windows Security' })
     if ($open.Count) { throw 'A Windows Security question is open. It is the user''s to answer; no input is sent while it is there.' }
 }
+# A page takes no press while it, or the page before it, still plays its opening or closing animation: the game drops it (2026-12-24: the
+# ONLINE menu lost presses up to 0.62 s after its highlight came). The game logs "menu input: dialog <address> busy" and "ready"
+# (acfa_log_state), and every pad press and every row of keys waits for "ready" first. Only what the log gained since the last look is read.
+$script:FaInputSeen = @{}   # (for each log: how far it was read, its first line, and the last answer)
+function Fa-TakesInput {
+    if (-not $script:FaLog -or -not (Test-Path $script:FaLog)) { return $true }
+    $f = [IO.File]::Open($script:FaLog, 'Open', 'Read', 'ReadWrite, Delete')
+    try {
+        $head = New-Object byte[] 64; $n = $f.Read($head, 0, 64); $first = [Text.Encoding]::ASCII.GetString($head, 0, $n)
+        $seen = $script:FaInputSeen[$script:FaLog]
+        # (a game started again writes a new log under the same name: from its start then)
+        if (-not $seen -or $f.Length -lt $seen.At -or $first -ne $seen.First) { $seen = @{ At = 0L; First = $first; Ready = $true }; $script:FaInputSeen[$script:FaLog] = $seen }
+        [void]$f.Seek($seen.At, 'Begin')
+        $new = New-Object byte[] ($f.Length - $seen.At); $got = 0
+        while ($got -lt $new.Length) { $r = $f.Read($new, $got, $new.Length - $got); if ($r -le 0) { break }; $got += $r }
+    } finally { $f.Dispose() }
+    $text = [Text.Encoding]::ASCII.GetString($new, 0, $got)
+    $end = $text.LastIndexOf("`n") + 1   # (whole lines only)
+    $seen.At += $end
+    $all = [regex]::Matches($text.Substring(0, $end), 'menu input: dialog [0-9A-F]+ (ready|busy)')
+    if ($all.Count) { $seen.Ready = $all[$all.Count - 1].Groups[1].Value -eq 'ready' }
+    return $seen.Ready
+}
+function Fa-WaitInput([double]$Seconds = 3) {
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    while (-not (Fa-TakesInput)) {
+        if ($t.Elapsed.TotalSeconds -ge $Seconds) { Fa-Note SLOW "the menu (highlight on $(Fa-Focus)) took no input for $Seconds s: pressed anyway"; return }
+        Start-Sleep -Milliseconds 20
+    }
+}
 foreach ($name in 'Nav-Focus', 'Nav-Keys', 'Nav-Strokes', 'Nav-PadPress', 'Nav-PadConnect') {
     $original = (Get-Item "function:$name").ScriptBlock
-    Set-Item "function:$name" ([scriptblock]::Create("Fa-Guard; & { $original } @args"))
+    $wait = if ($name -in 'Nav-Strokes', 'Nav-PadPress') { 'Fa-WaitInput; ' } else { '' }   # (Nav-Keys presses through these two)
+    Set-Item "function:$name" ([scriptblock]::Create("Fa-Guard; $wait& { $original } @args"))
 }
 
 # The player's paint data (colour sets, colours, emblems: PAINT0000 of player
