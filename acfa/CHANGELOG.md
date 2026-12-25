@@ -22,6 +22,15 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch match-cheat-check)
+
+- ONLINE, cheat detection inside the match: each game watches what the others' games say of their ACs. It sees AP above what the AC has or
+  going up, hits that take no AP (matches of two), a speed no AC reaches, a game that runs too fast, a false result from the host, tuning
+  above the limit, and blade hits from far away. The match then does not count for anybody in it, its players are told why, and the
+  server writes it down (`server/ac4_admin.py caught` of the Armored Core 4 repository). Nobody is banned by it.
+- It does not see aiming aids, endless energy, small changes, shields in matches of more than two pilots, or forbidden parts.
+- Not tested in the game yet.
+
 ## Not released yet (branch menu-ready-wait)
 
 - Tests only, nothing changes for players: the game takes no press while a menu page plays its opening or closing animation, so a test that

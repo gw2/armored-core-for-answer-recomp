@@ -6,6 +6,7 @@
 #   Fa-MatchResult $logA $logB [-Minutes 6] [-Pids a, b] [-OneSided]   waits for both results; returns what is wrong (nothing: a real match)
 #   Fa-ReadResult $log     one copy's result: @{ Outcome; Ap; Kills; Deaths; Seconds; Pilots }, or $null
 #   Fa-JudgeResults $a $b  what is wrong with two results (no game: tests\fa_suite_selftest.ps1 tries it)
+#   Fa-JudgeWatch $log 'A' what is wrong with the cheat detection's word about the other pilots, who are honest
 #   Fa-ReadAp $log         the armour points of a copy's match ("state: match AP <own> <other>"): @{ Own; Other }, lists, the first to the last
 #   Fa-JudgeFight $a $b $resA $resB [-OneSided]   what is wrong with the fight: shots must have decided it, on both copies. Both pilots hit
 #                          (-OneSided: only the one who lost, for a gun whose one shot destroys an AC), the winner has the kill (a pilot who
@@ -50,6 +51,11 @@ function Fa-JudgeFight($A, $B, $ResA, $ResB, [switch]$OneSided) {
     $w = @($ResA, $ResB | Where-Object { $_ -and $_.Outcome -eq 'win' })
     if ($w.Count -eq 1 -and $w[0].Kills -lt 1) { 'the winner has no kill: the other pilot was not shot down (left the battlefield?)' }
 }
+function Fa-JudgeWatch([string]$Log, [string]$Copy) {   # (the cheat detection, on honest pilots: it must have watched, and seen nothing wrong)
+    $w = @(Select-String -LiteralPath $Log -Pattern 'watch: the pilot at \d+: .*' -ErrorAction SilentlyContinue | ForEach-Object { $_.Matches[0].Value })
+    if (-not $w.Count) { "$Copy did not watch the other pilot for cheating" }
+    foreach ($l in @($w | Where-Object { $_ -match 'CHEATING' })) { "$Copy says an honest pilot cheats: $l" }
+}
 function Fa-MatchResult([string]$LogA, [string]$LogB, [int]$Minutes = 6, [int[]]$Pids = @(), [switch]$OneSided) {
     $has = { param($log, $what) [bool](Select-String -LiteralPath $log -SimpleMatch $what -Quiet -ErrorAction SilentlyContinue) }
     $end = (Get-Date).AddMinutes($Minutes); $gone = $false
@@ -64,4 +70,5 @@ function Fa-MatchResult([string]$LogA, [string]$LogB, [int]$Minutes = 6, [int[]]
     foreach ($r in @(@('A', $a), @('B', $b))) { if ($r[1]) { Write-Host "  $($r[0])'s result: $($r[1].Outcome), AP $($r[1].Ap), kills $($r[1].Kills), deaths $($r[1].Deaths), $($r[1].Seconds) s" } }
     Fa-JudgeResults $a $b
     if ($a -and $b) { Fa-JudgeFight (Fa-ReadAp $LogA) (Fa-ReadAp $LogB) $a $b -OneSided:$OneSided }
+    Fa-JudgeWatch $LogA 'A'; Fa-JudgeWatch $LogB 'B'
 }

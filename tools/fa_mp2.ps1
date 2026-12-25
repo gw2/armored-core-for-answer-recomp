@@ -23,14 +23,15 @@
 #   ... -Ready                  then READY on both: the match, or the mission, starts (-Fight: the two fight, tools\pad_duel.ps1, on DESERT with unlimited bullets)
 #                               -Result (with -Fight): waits for both results, then for both copies back in the lobby, and says MATCH OK, or MATCH BAD and why (tools\fa_match_check.ps1)
 #                               -Again (with -Result): then a second match in the same room, until both have fired: their shots must count from 0 again
-#   ... -Exe <acfa.exe> [-GameArgsB <options>]   another build of the game for both copies, and options for B alone (the damaged-data test)
+#   ... -Exe <acfa.exe> [-GameArgsA <options>] [-GameArgsB <options>]   another build of the game for both copies, and options for one alone (the damaged-data and cheat tests)
+#   ... -Shooter A|B            (with -Fight) only this one flies and fires; the other stands there
 #   ... -Mouse                  the old way, with the mouse, for tests of the mouse: do not touch it meanwhile
 #
 # Logs: A acfa\run.log, B %USERPROFILE%\acfa_prof_b\b.log. The windows are
 # 1152x648 (game area), A and B in the test layout's For Answer row (Fa-PlaceTest), and need not be in front. To drive one copy
 # afterwards: $env:NAV_PID / $env:NAV_LOG (printed at the end), then dot-source
 # tools\fa_nav.ps1.
-param([switch]$Invite, [switch]$NoDrive, [switch]$Lan, [switch]$PilotNames, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [string]$LoadOnly = '', [switch]$SameId, [switch]$Type, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [switch]$Result, [switch]$Again, [int]$JoinWait = 30, [string]$ViaB = '', [string]$Exe = '', [string[]]$GameArgsB = @(), [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
+param([switch]$Invite, [switch]$NoDrive, [switch]$Lan, [switch]$PilotNames, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [string]$LoadOnly = '', [switch]$SameId, [switch]$Type, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [switch]$Result, [switch]$Again, [int]$JoinWait = 30, [string]$ViaB = '', [string]$Exe = '', [string[]]$GameArgsB = @(), [string[]]$GameArgsA = @(), [string]$Shooter = '', [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
 if ($Join) { $Create = $true }
 if ($Lan) { $SameId = $true }   # (two PCs: both profiles have the SDK's one ID)
 $root = Split-Path $PSScriptRoot -Parent
@@ -149,6 +150,7 @@ if ($Online) {
 $alone = @('--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput', '--video_mode_width=1280', '--video_mode_height=720')
 # (No option twice: the game then takes none of them, and starts on the player's own folder.)
 $onlineA += $alone + "--user_data_root=$dirA" + "--log_file=`"$($root -replace '\\','/')/acfa/run.log`""
+$onlineA += $GameArgsA
 # Each copy has a virtual pad of its own and listens to no other controller, -Mouse too (2026-12-15: every test does so).
 . "$PSScriptRoot\nav.ps1"
 $slots = Nav-PadsStart 2   # (also with -Mouse: every copy a test starts listens to its own pad only)
@@ -296,10 +298,10 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
                 # (the buttons that fire: the standard KEY TYPE's A and X, the left shoulder weapon chosen first (the left hand is empty). Both are
                 # hit, then A wins: -Finish. The test save's pilot, -Load, has REGULAR-B, with a heavy gun on each shoulder button, and one shot of
                 # it destroys a whole AC: there only one fires, A over SYSTEM LINK and B over ONLINE, so that each way is seen; the other stands)
-                foreach ($n in $(if (-not $Load) { 1, 2 } elseif ($Online) { 2 } else { 1 })) {
+                foreach ($n in $(if ($Shooter) { 'AB'.IndexOf($Shooter) + 1 } elseif (-not $Load) { 1, 2 } elseif ($Online) { 2 } else { 1 })) {
                     $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\pad_duel.ps1`"", '-Pad', "$n", '-PadsDir', "`"$script:PadsDir`"",
                               '-Log', "`"$(if ($n -eq 1) { "$root\acfa\run.log" } else { "$profB\b.log" })`"") +
-                            $(if ($Load) { '-Fire', 'RightShoulder', '-Every', '2.5', '-Boost', '-Alone', '-Near', '22', '-Far', '45' } else { '-Fire', 'A,X', '-First', 'LeftShoulder' }) + $(if ($n -eq 1) { '-Finish' })
+                            $(if ($Load) { '-Fire', 'RightShoulder', '-Every', '2.5', '-Boost', '-Alone', '-Near', '22', '-Far', '45' } else { '-Fire', 'A,X', '-First', 'LeftShoulder' }) + $(if ($Shooter -and -not $Load) { '-Alone' }) + $(if ($n -eq 1) { '-Finish' })
                     Start-Process powershell -WindowStyle Hidden -ArgumentList $argv | Out-Null
                 }
                 "both pilots fight"
