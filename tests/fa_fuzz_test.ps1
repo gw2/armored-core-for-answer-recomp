@@ -36,6 +36,7 @@ $built = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\fu
 $built | ForEach-Object { "      $_" }
 $exe = "$root\acfa\out\build\fuzz\acfa.exe"
 $ok = $LASTEXITCODE -eq 0 -and (Test-Path $exe)
+. "$root\tools\test_build.ps1"; if ($ok) { $exe = "$(Test-Build (Split-Path $exe))\acfa.exe" }   # (tests run it from a fixed folder: tools\test_build.ps1)
 Check 'the fuzz build is made and up to date, with the hook in it' $ok (($built | Select-Object -Last 3) -join ' | ')
 
 $settings = "$env:USERPROFILE\acfa_prof_b\fuzz_inside.txt"
