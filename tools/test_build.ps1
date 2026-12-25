@@ -52,3 +52,18 @@ function Test-Build([string]$From, [int]$Seconds = 900) {
         Start-Sleep -Seconds 1
     }
 }
+# Start-Turn: called right before every start of the game by a test. Two copies never start in the same moment, whichever test or game they belong to:
+# each waits until the last one's start is a second ago. The SDK names a copy's whole memory after the PC's clock ("xenia_memory_<tenths of a
+# microsecond>"), and two copies started together came to that point together: with the same name they had one memory, one crashed at once and the
+# other hung (2026-12-25).
+function Start-Turn([int]$Apart = 1000, [string]$File = "$env:TEMP\ac_test_last_start.txt") {
+    $one = New-Object Threading.Mutex $false, 'Local\ac_test_start_turn'; $mine = $false
+    try {
+        try { $mine = $one.WaitOne(60000) } catch [Threading.AbandonedMutexException] { $mine = $true }
+        $now = [DateTime]::UtcNow.Ticks; $last = 0L
+        if (Test-Path -LiteralPath $File) { [void][long]::TryParse("$(Get-Content -LiteralPath $File -TotalCount 1 -ErrorAction SilentlyContinue)", [ref]$last) }
+        $turn = $now; if ($last -le $now + 600000000L -and $last + $Apart * 10000L -gt $now) { $turn = $last + $Apart * 10000L }   # (more than a minute ahead: the clock was set back)
+        Set-Content -LiteralPath $File $turn -Encoding ascii
+    } finally { if ($mine) { $one.ReleaseMutex() } }
+    $wait = [int](($turn - [DateTime]::UtcNow.Ticks) / 10000); if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
+}

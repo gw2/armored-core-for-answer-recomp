@@ -6,7 +6,7 @@
 #   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
 # $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
 param([switch]$Count)
-$Declared = 357
+$Declared = 359
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -442,6 +442,17 @@ Check 'and it ends once both are gone' ((Mute-Helper) -eq 0) 'it still runs'
 $sp = Start-Process powershell -PassThru -Wait -WindowStyle Hidden -RedirectStandardOutput "$root\work\stale_pads.txt" -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', "`"`$env:NAV_PADS_DIR = '$root\work\pads_selftest_stale'; `$env:NAV_PAD = ''; `$env:NAV_PADS_OWNER = ''; New-Item -ItemType Directory -Force `$env:NAV_PADS_DIR | Out-Null; Set-Content `$env:NAV_PADS_DIR\slots.txt 98; . '$root\tools\nav.ps1'; `$script:Game = 'no_such_game'; `$was = Nav-PadsAlive; Nav-PadConnect; `$now = Nav-PadsAlive; `$n = Get-Content `$env:NAV_PADS_DIR\slots.txt; Nav-PadsStop; 'before ' + `$was + ', after ' + `$now + ', number ' + `$n`""
 $said = "$(Get-Content "$root\work\stale_pads.txt" -ErrorAction SilentlyContinue)"; Remove-Item "$root\work\stale_pads.txt", "$root\work\pads_selftest_stale" -Recurse -Force -ErrorAction SilentlyContinue
 Check 'a number left over from pads that are gone is not used: new pads are made' ($said -match 'before False, after True, number (?!98)[1-9]\d$') $said
+
+# --- two copies never start in the same moment (Start-Turn, tools\test_build.ps1): four programs ask at once ---
+$tf = "$root\work\selftest_turn"; Remove-Item $tf -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $tf | Out-Null
+$ps = @(1..4 | ForEach-Object { Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput "$tf\$_.txt" -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', "`". '$root\tools\test_build.ps1'; Start-Turn 500 '$tf\last'; [DateTime]::UtcNow.Ticks`"" })
+foreach ($x in $ps) { [void]$x.WaitForExit(30000) }
+$at = @(1..4 | ForEach-Object { [long]"$(Get-Content "$tf\$_.txt" -ErrorAction SilentlyContinue)" } | Sort-Object); Remove-Item $tf -Recurse -Force -ErrorAction SilentlyContinue
+$gaps = @(1..3 | ForEach-Object { [int](($at[$_] - $at[$_ - 1]) / 10000) })
+Check 'two copies never start in the same moment: four that ask at once get their turns half a second apart' ($at[0] -gt 0 -and -not @($gaps | Where-Object { $_ -lt 400 }).Count) "apart: $($gaps -join ', ') ms"
+$noTurn = @(Get-ChildItem "$root\tools\*.ps1", "$root\tests\*.ps1" | Where-Object { $_.Name -notmatch 'selftest' } | ForEach-Object {
+    $l = @(Get-Content $_.FullName | Where-Object { $_ -notmatch '^\s*#' }); for ($i = 1; $i -lt $l.Count; $i++) { if ($l[$i] -match 'Start-Process (@launch|(-FilePath )?(\$exe\b|"\$script:Build\\ac(4|fa)\.exe"))' -and $l[$i - 1] -notmatch '^\s*Start-Turn\b') { "$($_.Name): $($l[$i].Trim().Substring(0, 40))" } } })
+Check 'and every start of the game by a test waits for its turn' (-not $noTurn.Count) ($noTurn -join ', ')
 
 ""
 "$checks checks, $fails failed"
