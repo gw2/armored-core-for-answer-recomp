@@ -17,7 +17,7 @@
 #                               (-Trust: a server with a certificate of its own, without its fingerprint: each copy answers the question)
 #                               the same through ONLINE and the matchmaking server, the only way ONLINE connects (B by CUSTOM MATCH,
 #                               or QUICK MATCH with -Quick), each through the connect form: A's room is listed, B searches the rooms listed
-#                               (-Type: the form is empty, as the first time ONLINE, and each copy types the server's address on the on-screen keys)
+#                               (-Type: the first time ONLINE, no server kept: the form has the one for everybody, and each copy types -Server on the on-screen keys if that is another)
 #   ... -Load                   with the first saved game instead of none (-LoadOnly A or B: that copy only, so the two pilots have different names); -Coop: PARTNERSHIP instead (needs -Load)
 #   ... -ViaB 127.0.0.5:<port> B's UDP for the server through tests\tunnel\path_proxy.py (with --acfa_online_direct=false in -GameArgs)
 #   ... -Ready                  then READY on both: the match, or the mission, starts (-Fight: the two fight, tools\pad_duel.ps1, on DESERT with unlimited bullets)
@@ -138,7 +138,7 @@ if ($Online) {
     $peers = @()
     Remove-Item "$dirA\online.txt", "$profB\online.txt" -ErrorAction SilentlyContinue
     if (-not $Server) { throw 'ONLINE goes through a matchmaking server: give -Server' }
-    # (-Type: a player's first time ONLINE, the form's SERVER is empty and the address is typed; else the game's own note of the last time)
+    # (-Type: a player's first time ONLINE, the form has the server for everybody; else the game's own note of the last time)
     "port=5013$(if (-not $Type) { "`nserver=$Server" })" | Set-Content "$dirA\online.txt", "$profB\online.txt" -Encoding ascii
     $both = @()
     # (-PilotNames: no name given, so each copy is known to the server by its pilot's name, as a player is)
@@ -222,8 +222,8 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
         foreach ($c in 'A', 'B') { Get-Content "$root\work\fa_mp2_$c.txt" -ErrorAction SilentlyContinue | Write-Host }
         return -not ($run | Where-Object { $_.ExitCode -ne 0 })
     }
-    # The connect form comes up over the page, as every player gets it: with the server of the last time, or empty (-Type), when its address is
-    # typed on the on-screen keys; START accepts it (Fa-Form, tools\fa_nav.ps1).
+    # The connect form comes up over the page, as every player gets it: with the server of the last time, or the one for everybody (-Type). If -Server is another
+    # it is typed on the on-screen keys; START accepts it (Fa-Form, tools\fa_nav.ps1).
     function Accept-Form([string]$name) { try { "${which}:"; Fa-Form $(if ($name -eq 'host') { 'host' } else { 'connect' }) $Server } catch { Nav-Shot "fa_mp2_form_$name" | Out-Null; throw "${which}: $_ (work\fa_mp2_form_$name.png)" } }
     if (-not (Both 'boot')) { return }
     if (-not $Create) { return }

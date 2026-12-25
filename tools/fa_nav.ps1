@@ -188,9 +188,10 @@ function Fa-Form([ValidateSet('host', 'connect')][string]$Kind, [string]$Server,
         [void](Fa-OverlayPress 'space')
         if ((Fa-FormServer) -cne $Server) { throw "the form does not have the server that was typed ($(Fa-Overlay))" }
     }
+    # (whatever comes after it, the form again with what went wrong, may be there at once: the line since START counts, not the last one)
+    $had = Fa-LogCount
     Nav-Keys 'enter' | Out-Null
-    $end = (Get-Date).AddSeconds(5); while ((Get-Date) -lt $end -and (Fa-Overlay) -notmatch '^closed') { Start-Sleep -Milliseconds 100 }
-    if ((Fa-Overlay) -notmatch '^closed \(accepted\)') { throw "START did not take the $Kind form ($(Fa-Overlay))" }
+    if (-not (Fa-WaitLog 'overlay: closed \(accepted\)' 5 $had)) { throw "START did not take the $Kind form ($(Fa-Overlay))" }
     "  the $Kind form taken with START, server $Server"
 }
 # The log's mouse-menu and state lines after the last line matching $After.
@@ -355,7 +356,7 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
         New-Item -ItemType Directory -Force $dir | Out-Null
         if ($pilot) { Set-Content "$dir\online_key.txt" $pilot -NoNewline -Encoding ascii }
         Copy-Item "$script:FaSeed\B13EBABEBABEBABE" "$dir\B13EBABEBABEBABE" -Recurse
-        # (a player who has been ONLINE before: the game keeps the server typed into its form here. Typing it is the online test's, tools\fa_mp2.ps1)
+        # (a player who has been ONLINE before: the game keeps the server of its form here. A player's first time, and typing one, is tests\fa_default_server_test.ps1's)
         Set-Content "$dir\online.txt" "port=5013`nserver=acmp.duckdns.org" -Encoding ascii
     }
     # (a kept folder of a match's pilot can still have the port Armored Core 4's test copies host on: a host of each game at once, and one of them has none)
