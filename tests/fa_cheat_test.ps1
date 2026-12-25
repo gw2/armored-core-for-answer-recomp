@@ -18,8 +18,9 @@ $Declared = 1 + $Cheats.Count * 6
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 $logs = @{ A = "$root\acfa\run.log"; B = "$env:USERPROFILE\acfa_prof_b\b.log" }
-$out = "$root\work\fa_cheat_test.txt"; $keep = "$root\work\fa_cheat"; New-Item -ItemType Directory -Force $keep | Out-Null
+$out = "$root\work\fa_cheat_test$(if ($Cheats.Count -eq 1) { "_$Cheats" }).txt"; $keep = "$root\work\fa_cheat"; New-Item -ItemType Directory -Force $keep | Out-Null
 $res = @(); $fails = 0
+function Asked { [bool](Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Windows Security' }) }   # (a Windows Security question is open: the window itself, the launcher's words do not always tell)
 function Check([string]$name, [bool]$ok, [string]$why = '') { if ($ok) { $l = "ok    $name" } else { $script:fails++; $l = "FAIL  $name : $why" }; $script:res += $l; $l }
 function Last([string]$copy, [string]$pattern) { "$(Select-String -LiteralPath $logs[$copy] -Pattern $pattern -ErrorAction SilentlyContinue | Select-Object -Last 1 | ForEach-Object { $_.Matches[0].Value })" }
 function Stop-Copies { . "$root\tools\fa_nav.ps1"; foreach ($i in @(Get-Content "$root\work\mp2_pids.txt" -ErrorAction SilentlyContinue)) { Get-Process -Id ([int]$i) -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'acfa' | Stop-Process -Force -ErrorAction SilentlyContinue }; Nav-PadsStop }
@@ -35,20 +36,21 @@ foreach ($cheat in $Cheats) {
     "cheat: $cheat"
     $names = 'both are in the lobby through ONLINE and the server', 'the match is played to its end on both', 'the cheat began', 'the honest copy saw it', 'the cheating copy saw nothing wrong with the honest one',
              'the server did not count the match, knew whose game it was, and both players were told'
-    if (-not $ok) { foreach ($n in $names) { Check "${cheat}: $n" $false 'no build' }; continue }
+    if (-not $ok) { foreach ($n in $names) { Check "${cheat}: $n" $false 'no build, or Windows'' question is still open' }; continue }
     $cheater, $honest = if ($cheat -eq 'result') { 'A', 'B' } else { 'B', 'A' }
     $said = @(); $procs = @()
     try {
         $mp2 = @{ Online = $true; Server = $Server; Join = $true; Ready = $true; Fight = $true; Exe = $exe; "GameArgs$cheater" = @("--acfa_cheat=$cheat"); Shooter = $(if ($cheat -in 'speed', 'blade') { $cheater } else { $honest }) }
-        # (a build of its own is a new program to Windows, whose firewall asks about it once: the question is the user's to answer. The round
+        # (a build of its own is a new program to Windows, whose firewall asks about it once: the question is the user's to answer, also one about the other game. The round
         # waits for that, up to 15 minutes, with its copies left up, or the question would go with them, and is then played from its start)
-        for ($try = 1; $try -le 2; $try++) {
+        for ($try = 1; $try -le 4; $try++) {
             $said = @(try { & "$root\tools\fa_mp2.ps1" @mp2 2>&1 | ForEach-Object { "$_" } } catch { "$_" })
-            if ($try -eq 2 -or -not ($said -match 'Windows Security question')) { break }
+            if ($try -eq 4 -or -not (Asked)) { break }
             Write-Host '      Windows'' firewall asks about the test build: waiting for the user''s answer'
             $until = (Get-Date).AddMinutes(15)
-            while ((Get-Date) -lt $until -and (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Windows Security' })) { Start-Sleep -Seconds 2 }
+            while ((Get-Date) -lt $until -and (Asked)) { Start-Sleep -Seconds 2 }
         }
+        if (Asked) { $ok = $false; '      the question is still open: no other cheat is tried' }
         $said | ForEach-Object { "      $_" }
         $procs = @(Get-Content "$root\work\mp2_pids.txt" | ForEach-Object { Get-Process -Id ([int]$_) -ErrorAction SilentlyContinue })
         $other = @($procs | Where-Object { $_.Path -ne $exe }); if ($other.Count) { throw "a copy runs another build, not the test's: $($other[0].Path)" }

@@ -3,8 +3,8 @@
 // Another player's AC is an object of the game's that takes that player's messages (sub_8267AA80, every frame): +0x4C the AC, +0xCB0 the
 // reader of the messages, which has the player's place in the match and the last message's clock, and gives its AP and position. The match's
 // places are the same on every copy; its slots are not (every copy has its own pilot first), and the match has a table from one to the other.
-// This copy sees its own shots hit the other ACs, and what they would take (sub_8228FF58 with "only shown"); the AP itself is for the
-// other game to say. With a blade it is the attacker's game that says it hit (sub_82679EC0).
+// This copy sees its own shots hit the other ACs, and what they would take (sub_8228D8B0, asked for every hit, before the game leaves out
+// those on other players' ACs); the AP itself is for the other game to say. With a blade it is the attacker's game that says it hit (sub_82679EC0).
 
 #include "acfa_match_watch.h"
 
@@ -27,7 +27,10 @@
 #endif
 
 REX_EXTERN(__imp__sub_8267AA80);
-REX_EXTERN(__imp__sub_8228FF58);
+REX_EXTERN(__imp__sub_8228D8B0);  // what a hit takes (AC, hit)
+#ifdef ACFA_NET_FUZZ
+REX_EXTERN(__imp__sub_8228FF58);  // ... and takes it (AC, amount, only shown)
+#endif
 REX_EXTERN(__imp__sub_82679EC0);
 REX_EXTERN(__imp__sub_8265D878);  // Match::ReceiveState(match, type, place, to, size)
 REX_EXTERN(sub_82658568);         // the reader: the AP the last message says
@@ -40,7 +43,9 @@ constexpr uint32_t kSlots = 0xDC, kOwnPlace = 0xF9E4, kHostPlace = 0xF9E8;  // o
 constexpr uint32_t kAcObject = 0x4C, kReader = 0xCB0;                      // of another player's AC
 constexpr uint32_t kReaderFresh = 0x10, kReaderClock = 0x18, kReaderPlace = 0x19C;
 constexpr uint32_t kApNow = 0x2EC, kApFull = 0x2F0;                        // of an AC (the larger one is the most it has)
+#ifdef ACFA_NET_FUZZ
 constexpr uint32_t kAmount = 0x08;                                         // of a hit
+#endif
 constexpr uint32_t kApMethod = 0x5C, kPosition = 0x40;                     // of an AC: a virtual method, and where it is
 constexpr match_watch::Limits kLimits{.most_speed = 1700, .blade_reach = 1000, .respawns = true};
 
@@ -116,21 +121,23 @@ REX_HOOK_RAW(sub_8267AA80) {
   PilotAt(place).Said(now, Load32(base, reader + kReaderClock), ap, std::max(LoadFloat(base, ac + kApNow), LoadFloat(base, ac + kApFull)), at.x, at.y, at.z);
 }
 
-REX_HOOK_RAW(sub_8228FF58) {
-  if (ctx.r5.u32) {
-    const float amount = LoadFloat(base, ctx.r4.u32 + kAmount);
-    const double now = Now();
-    std::lock_guard<std::mutex> lock(g_mutex);
-    if (const auto it = g_watch.place_of.find(ctx.r3.u32); it != g_watch.place_of.end() && Watching(now)) PilotAt(it->second).Hit(now, amount);
-  }
+REX_HOOK_RAW(sub_8228D8B0) {
+  const uint32_t ac = ctx.r3.u32;
+  __imp__sub_8228D8B0(ctx, base);
+  const double now = Now();
+  std::lock_guard<std::mutex> lock(g_mutex);
+  if (const auto it = g_watch.place_of.find(ac); it != g_watch.place_of.end() && Watching(now)) PilotAt(it->second).Hit(now, ctx.f1.f64);
+}
+
 #ifdef ACFA_NET_FUZZ
+REX_HOOK_RAW(sub_8228FF58) {
   if (!ctx.r5.u32 && AcfaCheatNoDamage()) {  // (the other pilots' ACs: what their games say, comes this way too)
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_watch.place_of.contains(ctx.r3.u32)) std::fill_n(base + ctx.r4.u32 + kAmount, 4, uint8_t(0));
   }
-#endif
   __imp__sub_8228FF58(ctx, base);
 }
+#endif
 
 REX_HOOK_RAW(sub_82679EC0) {
   const uint32_t reader = Load32(base, ctx.r3.u32 + kReader);
@@ -167,7 +174,7 @@ void AcfaWatchMatch(PPCContext& ctx, uint8_t* base, uint32_t judge) {
   g_watch.own_ac = own;
 }
 
-AcfaWatched AcfaWatchOver(uint8_t* base, const std::vector<AcfaWatchedResult>& results, uint32_t match, uint32_t own_slot) {
+AcfaWatched AcfaWatchOver(uint8_t* base, const std::vector<AcfaWatchedResult>& results, uint32_t seconds, uint32_t match, uint32_t own_slot) {
   constexpr uint32_t kRecords = 0x24C, kRecordSize = 0x1EC8, kNoAc = 0x80, kTuning = 0xA0 + 0x4E, kTuningSize = 32;  // of the match's data
   AcfaWatched out;
   std::lock_guard<std::mutex> lock(g_mutex);
@@ -189,7 +196,7 @@ AcfaWatched AcfaWatchOver(uint8_t* base, const std::vector<AcfaWatchedResult>& r
     const AcfaWatchedResult& mine = results[own_slot];
     if (g_watch.own_ap >= 0 && (duel || place == host))
       host_lies = host_lies || match_watch::HostLies(mine.outcome == 0 ? match_watch::Outcome::kWin : mine.outcome == 2 ? match_watch::Outcome::kDraw : match_watch::Outcome::kLoss,
-                                                     mine.ap, g_watch.own_ap, g_watch.came_back, duel, pilot);
+                                                     mine.ap, seconds, g_watch.own_ap, g_watch.came_back, duel, pilot);
   }
   if (const auto it = g_watch.pilots.find(host); host_lies && it != g_watch.pilots.end()) it->second.Found(match_watch::Cheat::kResult);
 

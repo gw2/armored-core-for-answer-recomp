@@ -21,4 +21,4 @@ struct AcfaWatchedResult {
   uint32_t outcome = 0;  // 0 win, 2 draw, else a loss
   int ap = 0;
 };
-AcfaWatched AcfaWatchOver(uint8_t* base, const std::vector<AcfaWatchedResult>& results, uint32_t match, uint32_t own_slot);
+AcfaWatched AcfaWatchOver(uint8_t* base, const std::vector<AcfaWatchedResult>& results, uint32_t seconds, uint32_t match, uint32_t own_slot);

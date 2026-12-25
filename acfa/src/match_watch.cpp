@@ -15,7 +15,10 @@ constexpr double kSpeedOver = 1;          // seconds a speed is measured over
 constexpr double kClockStart = 10;        // seconds in which the two clocks are compared for the first time
 constexpr double kClockGain = 3, kClockShare = 0.05;  // seconds, and of the time since
 constexpr double kFresh = 1;              // seconds: hits on a pilot who has not been heard for longer do not count
-constexpr double kShieldShare = 0.1;      // of the AP that was shot off, what has to be gone
+constexpr double kShieldHits = 2;         // times the AP an AC has: so much has to be shot at it before missing damage says anything
+constexpr double kShieldShare = 0.03;     // of the damage that was seen, what has to be gone (Primal Armor takes most of some weapons')
+constexpr double kSettling = 15;          // seconds: the result comes at most this long after the match ended
+constexpr double kEnd = 1.5;              // seconds: how exactly the end of the match is known
 constexpr int kMostTuning = 50;
 
 const struct {
@@ -53,6 +56,7 @@ void Pilot::Said(double now, uint32_t clock_ms, int ap, double full_ap, double x
     if (ap <= 0) return;  // (nothing said yet)
     heard_ = true;
     ap_ = ap;
+    said_ = {{now, ap}};
     first_ = now;
     first_clock_ = clock_ms;
     still_until_ = clock + kStart;
@@ -77,6 +81,10 @@ void Pilot::Said(double now, uint32_t clock_ms, int ap, double full_ap, double x
   } else {
     lost_ += ap_ - ap;
   }
+  if (ap != ap_) said_.push_back({now, ap});
+  while (said_.size() > 1 && said_[1].first <= now - kSettling) said_.pop_front();
+  if (ap > 0) down_at_ = -1;
+  else if (down_at_ < 0) down_at_ = now - first_;
   ap_ = ap;
 
   // The clocks: theirs may fall behind (a message is late, their game stood still) and catch up again, but not get ahead.
@@ -119,11 +127,13 @@ void Pilot::Tuning(int highest) {
 
 bool Pilot::MoreThanSaid(int ap) const {
   if (limits_.respawns && ap_ == 0) return false;  // (they may be back since)
-  return heard_ && ap > ap_ + kApSlack;
+  int most = ap_;
+  for (const auto& [when, said] : said_) most = std::max(most, said);
+  return heard_ && ap > most + kApSlack;
 }
 
 void Pilot::Over(bool duel) {
-  if (duel && full_ > 0 && hits_ >= full_ && lost_ < hits_ * kShieldShare) Found(Cheat::kShield);
+  if (duel && full_ > 0 && hits_ >= full_ * kShieldHits && lost_ < hits_ * kShieldShare) Found(Cheat::kShield);
 }
 
 std::string Pilot::Measured() const {
@@ -133,9 +143,13 @@ std::string Pilot::Measured() const {
   return b;
 }
 
-bool HostLies(Outcome said, int said_ap, int own_ap, bool came_back, bool duel, const Pilot& other) {
+bool HostLies(Outcome said, int said_ap, double seconds, int own_ap, bool came_back, bool duel, const Pilot& other) {
   if (!came_back && said_ap < own_ap - kApSlack) return true;  // (AP only falls: the host cannot have seen less than there is now)
-  return duel && !came_back && said == Outcome::kLoss && own_ap > 0 && other.heard() && other.ap() == 0;
+  if (!duel || came_back || said != Outcome::kLoss || own_ap <= 0 || !other.heard() || other.ap() != 0) return false;
+  // Lost to a destroyed AC? Only if it was destroyed in the match: when the time ran out first (time limits are whole minutes), it can still be
+  // hit after the end.
+  const bool on_time = std::abs(std::remainder(seconds, 60.0)) < kEnd;
+  return other.down_at() <= seconds + (on_time ? -kEnd : kEnd);
 }
 
 }  // namespace match_watch

@@ -8,7 +8,9 @@
 #pragma once
 
 #include <cstdint>
+#include <deque>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace match_watch {
@@ -40,13 +42,15 @@ class Pilot {
   void Blade(double distance);
   // The highest value of their AC's tuning (0 to 50 in the garage).
   void Tuning(int highest);
-  // Whether what the host says they had left in the end is more than what they said last. Nothing they do can have made it more.
+  // Whether what the host says they had left in the end is more than anything they said near the end. The host takes it when the match ends;
+  // until its result comes, shots that were still in the air go on taking AP.
   bool MoreThanSaid(int ap) const;
   // The match is over: what only its whole shows. `duel`: a match of two, in which nobody's hits are taken back by the rules of teams.
   void Over(bool duel);
 
   bool heard() const { return heard_; }
   int ap() const { return ap_; }
+  double down_at() const { return down_at_; }  // destroyed: when, in seconds since the first message (-1: flying)
   const std::vector<Cheat>& found() const { return found_; }
   void Found(Cheat cheat);
   std::string Measured() const;  // for the log: what the limits are compared with
@@ -56,6 +60,8 @@ class Pilot {
   std::vector<Cheat> found_;
   bool heard_ = false;
   int ap_ = 0;
+  std::deque<std::pair<double, int>> said_;  // what they said lately: from when on, and the AP
+  double down_at_ = -1;
   double full_ = 0, most_over_ = 0, most_rise_ = 0, lost_ = 0, hits_ = 0;
   double last_ = 0;                      // when the last message came
   int returns_ = 0;                      // came back with full AP
@@ -67,7 +73,8 @@ class Pilot {
   int tuning_ = 0;
 };
 
-// What the host's result says of this copy's own pilot, who knows better. `duel`: a match of two, `other`: the opponent as seen.
-bool HostLies(Outcome said, int said_ap, int own_ap, bool came_back, bool duel, const Pilot& other);
+// What the host's result says of this copy's own pilot, who knows better. `seconds`: how long the match took. `duel`: a match of two, `other`:
+// the opponent as seen.
+bool HostLies(Outcome said, int said_ap, double seconds, int own_ap, bool came_back, bool duel, const Pilot& other);
 
 }  // namespace match_watch

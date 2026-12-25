@@ -1382,7 +1382,7 @@ REX_HOOK_RAW(sub_823A7268) {
       const uint32_t one = results + kRecords + k * kRecordSize;
       ends.push_back({Load32(base, one + kOutcome), std::clamp(int32_t(Load32(base, one + kAp)), 0, 999999)});
     }
-    mine.watched = AcfaWatchOver(base, ends, match, i);
+    mine.watched = AcfaWatchOver(base, ends, mine.seconds, match, i);
     std::string parts;
     for (const std::string& p : mine.parts) parts += (parts.empty() ? "" : ", ") + p;
     REXLOG_INFO("[acfa] match over: flown '{}', {} shots, {} parts: {}", mine.schematic, mine.shots, mine.parts.size(), parts);

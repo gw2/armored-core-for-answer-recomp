@@ -73,11 +73,11 @@ void Returns() {
   CHECK(Only(Fly(kOneLife, twice), Cheat::kAp));                                                              // ... which Armored Core 4 does not have
 }
 void NoDamage() {
-  CHECK(Only(Fly(kOneLife, [](Message& m) { m.ap = 40000; }, {}, 180), Cheat::kShield));
-  CHECK(Only(Fly(kOneLife, [](Message& m) { m.ap = 40000 - int(m.t) * 10; }, {}, 180), Cheat::kShield));
-  CHECK(Fly(kOneLife, [](Message& m) { m.ap = 40000; }, {}, 180, false).found().empty());                     // (teams: a partner's hits take nothing)
-  CHECK(Fly(kOneLife, [](Message& m) { m.ap = 40000; }, {}, 100).found().empty());                            // too few hits to say
-  CHECK(Fly(kOneLife, [](Message& m) { m.ap = 40000 - (40000 - m.ap) / 4; }, {}, 180).found().empty());       // most missed on their copy
+  CHECK(Only(Fly(kOneLife, [](Message& m) { m.ap = 40000; }, {}, 330), Cheat::kShield));
+  CHECK(Only(Fly(kOneLife, [](Message& m) { m.ap = 40000 - int(m.t) * 5; }, {}, 330), Cheat::kShield));
+  CHECK(Fly(kOneLife, [](Message& m) { m.ap = 40000; }, {}, 330, false).found().empty());                     // (teams: a partner's hits take nothing)
+  CHECK(Fly(kOneLife, [](Message& m) { m.ap = 40000; }, {}, 250).found().empty());                            // too few hits to say
+  CHECK(Fly(kOneLife, [](Message& m) { m.ap = 40000 - int(m.t) * 15; }, {}, 330).found().empty());            // strong armour, or most missed on their copy
 }
 void TooFast() {
   CHECK(Only(Fly(kOneLife, [](Message& m) { m.x *= 4; }), Cheat::kSpeed));
@@ -104,14 +104,20 @@ void Blades() {
 }
 void Results() {
   const Pilot alive = Fly(kOneLife), down = Fly(kOneLife, [](Message& m) { if (m.t > 100) m.ap = 0; });
-  CHECK(!HostLies(Outcome::kLoss, 0, 0, false, true, alive));
-  CHECK(!HostLies(Outcome::kWin, 20050, 20000, false, true, down));
-  CHECK(!HostLies(Outcome::kWin, 25000, 20000, false, true, down));       // (the last hit is not in it)
-  CHECK(!HostLies(Outcome::kLoss, 20000, 20000, false, true, alive));     // on time, with less AP
-  CHECK(HostLies(Outcome::kLoss, 0, 20000, false, true, alive));          // "destroyed", but flying
-  CHECK(HostLies(Outcome::kLoss, 20000, 20000, false, true, down));       // lost to a destroyed AC
-  CHECK(!HostLies(Outcome::kLoss, 0, 20000, true, true, down));           // (with returns the last AP says nothing)
-  CHECK(!HostLies(Outcome::kLoss, 20000, 20000, false, false, down));     // (a team can lose like that)
+  CHECK(!HostLies(Outcome::kLoss, 0, 110, 0, false, true, alive));
+  CHECK(!HostLies(Outcome::kWin, 20050, 110, 20000, false, true, down));
+  CHECK(!HostLies(Outcome::kWin, 25000, 110, 20000, false, true, down));       // (the last hit is not in it)
+  CHECK(!HostLies(Outcome::kLoss, 20000, 110, 20000, false, true, alive));     // on time, with less AP
+  CHECK(HostLies(Outcome::kLoss, 0, 110, 20000, false, true, alive));          // "destroyed", but flying
+  CHECK(HostLies(Outcome::kLoss, 20000, 110, 20000, false, true, down));       // lost to a destroyed AC
+  CHECK(!HostLies(Outcome::kLoss, 0, 110, 20000, true, true, down));           // (with returns the last AP says nothing)
+  CHECK(!HostLies(Outcome::kLoss, 20000, 110, 20000, false, false, down));     // (a team can lose like that)
+  CHECK(HostLies(Outcome::kLoss, 20000, 100.4, 20000, false, true, down));       // (destroyed at 100: that ended the match)
+  CHECK(!HostLies(Outcome::kLoss, 20000, 90, 20000, false, true, down));        // destroyed after the end, by a shot still in the air
+  const Pilot late = Fly(kOneLife, [](Message& m) { if (m.t > 60.5) m.ap = 0; }, {}, 70);
+  CHECK(!HostLies(Outcome::kLoss, 20000, 60, 20000, false, true, late));        // ... half a second after the time ran out
+  const Pilot hit = Fly(kOneLife, [](Message& m) { m.ap = m.t > 111 ? 36604 : 36846; });
+  CHECK(!hit.MoreThanSaid(36846) && hit.MoreThanSaid(37000));                   // the result has the AP at the end, before the last shots landed
   CHECK(!alive.MoreThanSaid(alive.ap()) && !alive.MoreThanSaid(0) && alive.MoreThanSaid(alive.ap() + 5000));
   CHECK(down.MoreThanSaid(5000));
 }

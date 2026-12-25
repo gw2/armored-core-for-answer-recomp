@@ -23,8 +23,13 @@ REX_EXTERN(__imp__sub_8265D040);   // Match::SendToAll(match, type, data, size)
 
 namespace {
 
-constexpr uint32_t kState = 0, kStateSize = 32, kLongest = 0x80;  // (matches of two; with more pilots the form is another)
-constexpr uint32_t kX = 9, kAp = 29;
+constexpr uint32_t kState = 0, kLongest = 0x80;
+// What a pilot sends of the AC has a long form and a short one, in which the height is in metres, 17 bits
+// (the highest is in the word behind it). The message is part of the object
+// that writes it, and the word before it says which it is (sub_8265B500).
+constexpr uint32_t kShort = 4, kStateSize = 32, kShortSize = 26;
+constexpr uint32_t kY = 13, kAp = 29, kShortY = 11, kShortAp = 23;
+constexpr int kJump = 2500;  // metres, upwards: outside the battlefield the match would be over
 constexpr double kFrom = 5;  // seconds into the match
 
 uint32_t Get(const uint8_t* base, uint32_t a) { return uint32_t(base[a]) << 24 | uint32_t(base[a + 1]) << 16 | uint32_t(base[a + 2]) << 8 | base[a + 3]; }
@@ -41,16 +46,17 @@ struct Match {
 } g_match;
 
 // Changes a message about this pilot's AC (at `p`, of `size` bytes, with room behind it). Returns its new size.
-uint32_t Falsify(uint8_t* p, uint32_t size) {
+uint32_t Falsify(uint8_t* p, uint32_t size, bool is_short) {
   const auto now = std::chrono::steady_clock::now();
-  const int ap = p[kAp] << 8 | p[kAp + 1];
+  const uint32_t at = is_short ? kShortAp : kAp;
+  const int ap = p[at] << 8 | p[at + 1];
   if (now - g_match.last > std::chrono::seconds(5)) {
     g_match = {};
     g_match.began = now;
   }
   g_match.last = now;
   g_match.ap = std::max(g_match.ap, ap);
-  auto say = [&](int said) { p[kAp] = uint8_t(said >> 8), p[kAp + 1] = uint8_t(said); };
+  auto say = [&](int said) { p[at] = uint8_t(said >> 8), p[at + 1] = uint8_t(said); };
   if (Is("shield") && ap > 0) say(g_match.ap);
   const double t = std::chrono::duration<double>(now - g_match.began).count();
   if (t < kFrom) return size;
@@ -58,7 +64,15 @@ uint32_t Falsify(uint8_t* p, uint32_t size) {
   g_match.told = true;
   if (Is("ap") && ap > 0) say(std::min(ap + 20000, 65535));
   if (Is("clock")) Put(p, 0, Get(p, 0) + uint32_t((t - kFrom) * 1000));  // (twice as fast)
-  if ((Is("speed") && int(t) % 6 >= 3) || Is("blade")) Put(p, kX, std::bit_cast<uint32_t>(std::bit_cast<float>(Get(p, kX)) + 3000.0f));
+  if ((Is("speed") && int(t) % 6 >= 3) || Is("blade")) {
+    if (is_short) {
+      const int y = std::min(((p[kShortY + 2] & 0x80) << 9 | p[kShortY] << 8 | p[kShortY + 1]) + kJump, 0x1FFFF);
+      p[kShortY] = uint8_t(y >> 8), p[kShortY + 1] = uint8_t(y);
+      p[kShortY + 2] = uint8_t((p[kShortY + 2] & 0x7F) | (y >> 16) << 7);
+    } else {
+      Put(p, kY, std::bit_cast<uint32_t>(std::bit_cast<float>(Get(p, kY)) + kJump));
+    }
+  }
   // (a hit with a blade: a flag, and at the end which one and eight numbers that go up. Behind it nothing else may be)
   if (Is("blade") && int(t * 10) % 10 == 0 && !(p[6] & 0xF8) && !(p[7] & 0x10)) {
     p[6] |= 0x20;
@@ -75,10 +89,11 @@ bool AcfaCheatNoDamage() { return Is("shield"); }
 
 REX_HOOK_RAW(sub_8265D6C8) {
   const uint32_t type = ctx.r4.u32, data = ctx.r6.u32, size = ctx.r7.u32;
-  if (type == kState && size >= kStateSize && size < kLongest - 0x10 && !REXCVAR_GET(acfa_cheat).empty()) {
+  const bool is_short = type == kState && data > kShort && Get(base, data - kShort) != 0;
+  if (type == kState && size >= (is_short ? kShortSize : kStateSize) && size < kLongest - 0x10 && !REXCVAR_GET(acfa_cheat).empty()) {
     static const uint32_t copy = REX_KERNEL_MEMORY()->SystemHeapAlloc(kLongest);
     std::memcpy(base + copy, base + data, size);
-    ctx.r7.u64 = Falsify(base + copy, size);
+    ctx.r7.u64 = Falsify(base + copy, size, is_short);
     ctx.r6.u64 = copy;
   }
   __imp__sub_8265D6C8(ctx, base);
