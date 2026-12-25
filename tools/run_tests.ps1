@@ -17,6 +17,8 @@
 #     -SkipIntro  the game starts at the title with acfa_skip_intro (tools\fa_skip_intro_on_test.ps1), and with the opening movie without it
 #                 (tools\fa_skip_intro_off_test.ps1)
 #     -Startup    a first start with a bad network: it is not held up, and each download is given up after 5 s (tests\fa_startup_test.ps1)
+#     -DefaultServer  the server for everybody is on every ONLINE form and in LEADERBOARDS until the player names or picks another, which is
+#                 kept (tests\fa_default_server_test.ps1)
 #     -Regulation  regulations 1.30 and 1.40 from a console's regulation save: installed, chosen, kept, used (tests\fa_regulation_test.ps1)
 #     -MorePlayers  three copies, and four, ONLINE through the server in a room of that many PLAYERS (tests\fa_more_players_test.ps1): all four window spots
 #     -Ranked     RANKED MATCH through the server, 1 VS 1 and 4 PILOTS, to its leaderboard and the pilots' statistics; the same between
@@ -51,7 +53,7 @@
 #
 # Every game copy these tests start listens to a virtual pad of its own (tools\pads.ps1), plays from copies of the
 # saves, writes its own log and is muted. The online tests go through the matchmaking server only.
-param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Startup, [switch]$Regulation, [switch]$MorePlayers, [switch]$Ranked, [switch]$Messages, [switch]$Fuzz, [switch]$Cheats, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
+param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Startup, [switch]$DefaultServer, [switch]$Regulation, [switch]$MorePlayers, [switch]$Ranked, [switch]$Messages, [switch]$Fuzz, [switch]$Cheats, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
       [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [string]$MenuOnly = '', [switch]$MenuRead, [switch]$Full, [switch]$Short, [switch]$Mouse, [switch]$Keyboard,
       [ValidateRange(1, 4)][int]$Copies = 4, [string]$ServerName = 'acmp.duckdns.org', [string]$GameArgs = '', [switch]$Garage, [switch]$List, [switch]$ShowTotals, [switch]$NoWindow, [switch]$Demo, [int]$DemoSeconds = 20)
 $root = Split-Path $PSScriptRoot -Parent
@@ -124,6 +126,7 @@ $tests = @(
     # (a copy of its own: its own mouse and keyboard, --acfa_test_input, and a control copy without them)
     @{ Name = 'testinput'; Row = 'Core'; On = $TestInput; File = 'tests\fa_test_input_check.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_test_input_check.ps1' } }
     @{ Name = 'startup'; Row = 'Core'; On = $Startup; File = 'tests\fa_startup_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_startup_test.ps1' } }
+    @{ Name = 'default-server'; Row = 'Multiplayer'; On = $DefaultServer; File = 'tests\fa_default_server_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_default_server_test.ps1' } }
     @{ Name = 'garage'; Row = 'Menus'; On = $Garage; File = 'tests\fa_garage_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Total = { Count-Of 'tests\fa_garage_test.ps1' } }
     @{ Name = 'regulation'; Row = 'Core'; On = $Regulation; File = 'tests\fa_regulation_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_regulation_test.ps1' }
        Skip = { if (-not (Test-Path "$(Split-Path (Split-Path $root -Parent) -Parent)\downloads\fa_reg\REGULAT0000")) { 'no regulation save off a console (downloads\fa_reg\REGULAT0000)' } } }

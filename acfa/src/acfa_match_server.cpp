@@ -25,7 +25,7 @@
 #include "server_http.h"
 #include "tunnel.h"
 
-REXCVAR_DEFINE_STRING(acfa_online_directory, "acmp.duckdns.org", "ACFA", "ONLINE: the server that keeps the list of servers which SERVER LIST shows (a name or an IP address; empty: none)");
+REXCVAR_DEFINE_STRING(acfa_online_directory, server_http::kCentral, "ACFA", "ONLINE: the server that keeps the list of servers which SERVER LIST shows (a name or an IP address; empty: none)");
 REXCVAR_DEFINE_STRING(acfa_online_name, "", "ACFA", "ONLINE: the name the matchmaking server knows this player by (1 to 24 letters, digits, space . _ -; empty: the pilot's name)");
 
 namespace {
