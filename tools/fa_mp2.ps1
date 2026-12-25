@@ -259,6 +259,7 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
         if (-not $Online) { Start-Sleep -Seconds 2; Go '1B78' @('1B8A') 45 }   # ENTER MATCH
         elseif ($Quick -and -not $Coop) { Go '1B7A'; Accept-Form 'search' }
         else {
+            $widest = if ($Coop) { try { Fa-WidestRoom $Server 'partnership' } catch { "B: the widest name's room: $_" | Write-Host } }   # (above A's in the list; the game asks for the list on the form's OK)
             Go '1B76'
             Accept-Form 'search'
             if ($Trust) { Answer-Trust }
@@ -266,8 +267,18 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
             if (-not $Coop) { Nav-Keys 'up'; Start-Sleep -Milliseconds 500 }   # (PARTNERSHIP's start on OK, CUSTOM MATCH's on the first row)
             Nav-Shot 'fa_mp2_b_conditions' | Out-Null
             Go '' @('1BA8') 20                               # the list of rooms
+            # (each row shows the ping of the room's host to the server: A's room, the one A measured. LIST OK, or LIST BAD and why)
+            $rx = "online: list of rooms, row \d+: '.*' '([^']*)'(.*)$"; $end = (Get-Date).AddSeconds(5)
+            while (-not ($rows = @(Select-String -LiteralPath $env:NAV_LOG -Pattern $rx | ForEach-Object { "$($_.Matches[0].Groups[1].Value)$($_.Matches[0].Groups[2].Value)" })) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 200 }
+            $of = @(Select-String -LiteralPath "$root\acfa\run.log" -Pattern "server: this host's ping to it is (\d+) ms" | ForEach-Object { "$($_.Matches[0].Groups[1].Value) ms" })
+            $why = if ($Coop) { Fa-WidestDrawn $env:NAV_LOG $widest }
+            if ($why) { "LIST BAD: the widest name: $why" }
+            elseif (@($rows | Where-Object { $of -contains $_ }).Count) { "LIST OK: A's room is shown with the ping A measured ($($rows -join ', '))" }
+            else { "LIST BAD: the rows show '$($rows -join "', '")', A measured '$($of -join "', '")'" }
             Nav-Shot 'fa_mp2_b_rooms' | Out-Null
-            Go ''                                            # the first one
+            if ($widest) { Nav-Keys 'down'; Start-Sleep -Milliseconds 700 }
+            Go ''                                            # the first one (after the widest name's)
+            Fa-EndRoom $widest
         }
         if (-not (Fa-WaitFocus @('1B8A') $JoinWait)) { Nav-Shot 'fa_mp2_stuck_B' | Out-Null; "B: not in the lobby (highlight on $(Fa-Focus), work\fa_mp2_stuck_B.png)"; return }
         "B: in the lobby"

@@ -24,6 +24,7 @@ void AcfaWithServer(const std::string& typed, std::function<void()> go, std::fun
 struct AcfaListedMatch {
   std::string id;
   tunnel::Endpoint at;  // what its host is known by in tunnel.h, which goes through the server until there is a direct way
+  int ping = -1;        // its host's to the server, in milliseconds (-1: the host's game or the server is too old to say)
 };
 // The rooms on the server's list, and this copy's way to their hosts (the connection has to be open).
 // `locked`: the PRIVATE rooms there, which this copy has no way to yet.
@@ -31,6 +32,7 @@ struct AcfaLockedMatch {
   std::string id, host;  // (host: the pilot's name)
   int players = 1, max_players = 2;
   bool partner = false;  // COOPERATION's
+  int ping = -1;         // (as above)
 };
 std::string AcfaServerMatches(const std::string& server, std::vector<AcfaListedMatch>* out, std::vector<AcfaLockedMatch>* locked);
 // The password of a PRIVATE room, as its host gave it to the player: the right one opens the way to the room.

@@ -99,6 +99,7 @@ $bothInLobby = { param($code, $text)
     $why = @()
     if ($text -notmatch 'A: in the lobby') { $why += 'A did not reach the lobby' }
     if ($text -notmatch 'B: in the lobby') { $why += 'B did not reach the lobby' }
+    if ($text -match '(?m)^LIST BAD: (.*)$') { $why += "the list of rooms: $($Matches[1].Trim())" }
     if ($text -notmatch 'both ready') { $why += 'the match was not started' }
     # (and played: both copies in it, to MATCH RESULTS, with one winner)
     if ($text -match '(?m)^MATCH BAD: (.*)$') { $why += $Matches[1].Trim() } elseif ($text -notmatch '(?m)^MATCH OK') { $why += 'the match has no result' }
@@ -106,6 +107,7 @@ $bothInLobby = { param($code, $text)
 $passLines = { param($code, $text) $f = @($text -split "`n" | Where-Object { $_ -match '^FAIL' }); if ($f.Count) { $f -join '; ' } elseif ($text -match '(?m)^PASS') { '' } else { 'no PASS line' } }
 $inviteSays = { param($code, $text)
     $why = @()
+    if ($text -match '(?m)^LIST BAD: (.*)$') { $why += "the list of rooms: $($Matches[1].Trim())" }
     if ($text -notmatch [regex]::Escape("A: INVITE says: Friends find this room with CUSTOM MATCH on / $ServerName.")) { $why += 'the host''s INVITE is not as it should be' }
     if ($text -notmatch 'B: INVITE says: Friends find this room with CUSTOM MATCH, / on the server you joined it through\.' -and $text -notmatch 'B: INVITE is not offered') { $why += 'INVITE for who joined is not as it should be' }
     $why -join '; ' }

@@ -11,6 +11,8 @@
 #   -Kind four      the same with four copies and 4 PILOTS, for the other leaderboard
 #   -Kind private   the first makes a PRIVATE room and is shown its password; the second finds it marked PRIVATE on the list, is refused with a
 #                   wrong password, and enters with the right one, typed with the pad. The host's port (5013) is taken by this test all along:
+#                   (the list shows the ping of the room's host to the server, and "-" for a second room, whose host sends none;
+#                   that one has the widest name there can be, 24 times W, and it ends before the ping)
 #                   the room has to be on a free one, by itself, and the other has to come in all the same
 #   -Kind messages  what ONLINE tells the players about finding a room: the first makes a room while this address has all the listings the server
 #                   gives it (three PRIVATE ones, made here and taken away again), and is told it is not on the list; once there is space it is
@@ -19,7 +21,7 @@
 #   powershell -File tools\run_tests.ps1 -Ranked        (this file is run by it, once for each kind; -Messages for the kind messages)
 #   ... -Count   prints how many results it gives, and runs nothing
 param([ValidateSet('duel', 'four', 'private', 'messages', 'address', 'points')][string]$Kind = 'duel', [string]$Pair = '1,2,3,4', [string]$Server = 'acmp.duckdns.org', [switch]$Count, [int]$Worker = 0, [int]$CopyPid = 0)
-$Declared = @{ duel = 13; four = 11; private = 8; messages = 8; address = 10; points = 11 }[$Kind]
+$Declared = @{ duel = 13; four = 11; private = 12; messages = 8; address = 10; points = 11 }[$Kind]
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 $Players = if ($Kind -eq 'four') { 4 } else { 2 }
@@ -124,12 +126,22 @@ try {
         if (-not $listed -or -not $shown) { throw 'no private room' }
         $password = $shown.Groups[1].Value; $room = $listed.Groups[1].Value
         Clear-Note 1 5
+        # (a second room, as an older game lists it: without its host's ping, and with the widest name)
+        $script:older = try { Fa-WidestRoom $Server } catch { "  the second room: $_" | Write-Host }
         # --- the other: CUSTOM MATCH, the room, a wrong password, the right one ---
         Use-Copy 2 $id[2]
         Go '1B76'; Fa-Form 'connect' $Server; Start-Sleep -Seconds 5
         Nav-Keys 'up'; Start-Sleep -Milliseconds 500; Go '' @('1BA8') 20
         $rooms = Last-In 2 'online: the list has (\d+) rooms, (\d+) of them private'
         Result 'the other copy''s list has it, as a private one' ($rooms -and [int]$rooms.Groups[2].Value -ge 1) "$($rooms.Value)"
+        $null = Wait-In 2 "online: list of rooms, row 1: " 5
+        $rows = @{}; Select-String -LiteralPath (Log-Of 2) -Pattern "online: list of rooms, row (\d+): '(.*)' '([^']*)'(.*)$" | ForEach-Object { $g = $_.Matches[0].Groups; $rows[[int]$g[1].Value] = @($g[2].Value, "$($g[3].Value)$($g[4].Value)") }
+        $of = @(Select-String -LiteralPath (Log-Of 1) -Pattern "server: this host's ping to it is (\d+) ms" | ForEach-Object { "$($_.Matches[0].Groups[1].Value) ms" })
+        $says = @($rows.Keys | Sort-Object | ForEach-Object { "row $_ '$($rows[$_][0])' '$($rows[$_][1])'" }) -join ', '
+        Result 'its row shows the ping its host measured to the server' ($rows[0] -and $of -contains $rows[0][1]) "$says; the host measured $($of -join ', ')"
+        Result 'a room whose host sends no ping is shown with -' ($script:older -and $rows[1] -and $rows[1][1] -ceq '-') $says
+        $why = Fa-WidestDrawn (Log-Of 2) $script:older
+        Result 'the widest name is drawn whole and ends before the ping' (-not $why) $why
         Nav-Shot 'ranked\private_list' | Out-Null
         # (rooms of others may be on the list too: down it until the one chosen is this test's)
         function Type-Password([string]$text) {
@@ -157,6 +169,8 @@ try {
         $yes = Wait-In 2 "private room ${room}: the password was answered with 200" 15
         Result 'the right one is taken' ([bool]$yes)
         Result 'and the copy is in the lobby' (Fa-WaitFocus @('1B8A') 45) "highlight on $(Fa-Focus)"
+        $last = Last-In 2 "online: list of rooms, row 0: '.*' '([^']*)'"
+        Result 'its ping stayed in the list until then' ($last -and $of -contains $last.Groups[1].Value) "$($last.Value)"
     } elseif ($Kind -eq 'messages') {
         # What a copy told its player, the lines of each message joined with " / " (the log has a message over several lines).
         function Told([int]$n) {
@@ -305,6 +319,7 @@ try {
     }
 } catch { "stopped: $_"; foreach ($n in $all) { if ($id[$n]) { $env:NAV_PID = "$($id[$n])"; Nav-Shot "ranked\${Kind}_stuck$n" | Out-Null } } } finally {
     if ($taken) { $taken.Close() }
+    Fa-EndRoom $script:older
     foreach ($n in $all) { Copy-Item (Log-Of $n) "$work\${Kind}_copy$n.log" -ErrorAction SilentlyContinue }
     Fa-StopTests $names; Nav-PadsStop
     # (a pilot signed up by this run: its key is kept, for Armored Core 4's test of the same name too)
