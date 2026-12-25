@@ -55,6 +55,8 @@ function Fa-JudgeWatch([string]$Log, [string]$Copy) {   # (the cheat detection, 
     $w = @(Select-String -LiteralPath $Log -Pattern 'watch: the pilot at \d+: .*' -ErrorAction SilentlyContinue | ForEach-Object { $_.Matches[0].Value })
     if (-not $w.Count) { "$Copy did not watch the other pilot for cheating" }
     foreach ($l in @($w | Where-Object { $_ -match 'CHEATING' })) { "$Copy says an honest pilot cheats: $l" }
+    # (an honest blade hit is made close by, measured 18 to 28 m: far off, the distance was not taken to the pilot who was hit, 2026-12-25)
+    foreach ($l in @($w | Where-Object { $_ -match 'blade from (\d+) m' -and [int]$Matches[1] -gt 200 })) { "$Copy measured an honest blade hit from too far away: $l" }
 }
 function Fa-MatchResult([string]$LogA, [string]$LogB, [int]$Minutes = 6, [int[]]$Pids = @(), [switch]$OneSided) {
     $has = { param($log, $what) [bool](Select-String -LiteralPath $log -SimpleMatch $what -Quiet -ErrorAction SilentlyContinue) }

@@ -40,7 +40,7 @@ namespace {
 
 constexpr uint32_t kMostPlaces = 8;
 constexpr uint32_t kSlots = 0xDC, kOwnPlace = 0xF9E4, kHostPlace = 0xF9E8;  // of the match: the slot of each place, ...
-constexpr uint32_t kAcObject = 0x4C, kReader = 0xCB0;                      // of another player's AC
+constexpr uint32_t kAcObject = 0x4C, kAcs = 0xC90, kReader = 0xCB0;        // of another player's AC (kAcs: the highest place, then for each place its AC and a word)
 constexpr uint32_t kReaderFresh = 0x10, kReaderClock = 0x18, kReaderPlace = 0x19C;
 constexpr uint32_t kApNow = 0x2EC, kApFull = 0x2F0;                        // of an AC (the larger one is the most it has)
 #ifdef ACFA_NET_FUZZ
@@ -52,7 +52,7 @@ constexpr match_watch::Limits kLimits{.most_speed = 1700, .blade_reach = 1000, .
 struct Watch {
   std::map<uint32_t, match_watch::Pilot> pilots;  // by place
   std::map<uint32_t, uint32_t> place_of;          // by AC
-  uint32_t match = 0, own_ac = 0;
+  uint32_t match = 0;
   int own_ap = -1;
   bool came_back = false;  // this copy's pilot was destroyed, and flies again
   bool over = false;
@@ -139,13 +139,16 @@ REX_HOOK_RAW(sub_8228FF58) {
 }
 #endif
 
+// Blade hits: every copy is told of every pilot's, and works each out on the AC that was hit, its own or another's (the place in r4). So the
+// distance is the one to that AC, as the game itself takes it.
 REX_HOOK_RAW(sub_82679EC0) {
-  const uint32_t reader = Load32(base, ctx.r3.u32 + kReader);
-  if (const uint32_t place = reader ? Load32(base, reader + kReaderPlace) : kMostPlaces; place < kMostPlaces) {
+  const uint32_t self = ctx.r3.u32, reader = Load32(base, self + kReader), acs = Load32(base, self + kAcs);
+  const int32_t hit = ctx.r4.s32;
+  if (const uint32_t place = reader ? Load32(base, reader + kReaderPlace) : kMostPlaces; place < kMostPlaces && acs && hit >= 0 && hit <= int32_t(Load32(base, acs))) {
     const Point at = SaidPosition(ctx, base, reader);
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (const uint32_t own = g_watch.own_ac; own && Watching(Now()) && PilotAt(place).heard()) {
-      const double away = std::hypot(at.x - LoadFloat(base, own + kPosition), at.y - LoadFloat(base, own + kPosition + 4), at.z - LoadFloat(base, own + kPosition + 8));
+    if (const uint32_t ac = Load32(base, acs + 4 + 8 * hit); ac && Watching(Now()) && PilotAt(place).heard()) {
+      const double away = std::hypot(at.x - LoadFloat(base, ac + kPosition), at.y - LoadFloat(base, ac + kPosition + 4), at.z - LoadFloat(base, ac + kPosition + 8));
       if (std::isfinite(away)) PilotAt(place).Blade(away);
     }
   }
@@ -171,7 +174,6 @@ void AcfaWatchMatch(PPCContext& ctx, uint8_t* base, uint32_t judge) {
   if (!Watching(Now())) return;
   if (g_watch.own_ap == 0 && ap > 0) g_watch.came_back = true;
   g_watch.own_ap = ap;
-  g_watch.own_ac = own;
 }
 
 AcfaWatched AcfaWatchOver(uint8_t* base, const std::vector<AcfaWatchedResult>& results, uint32_t seconds, uint32_t match, uint32_t own_slot) {
