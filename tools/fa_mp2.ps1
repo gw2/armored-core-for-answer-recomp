@@ -154,6 +154,7 @@ $onlineA += $alone + "--user_data_root=$dirA" + "--log_file=`"$($root -replace '
 $slots = Nav-PadsStart 2   # (also with -Mouse: every copy a test starts listens to its own pad only)
 # (each copy its own mouse and keyboard too, --acfa_test_input: it ignores the real ones; tools\nav.ps1 Nav-Input)
 foreach ($c in 'a', 'b') { New-Item -ItemType Directory -Force "$root\work\input_mp2$c" | Out-Null }
+Start-Turn   # (never two in the same moment: tools\test_build.ps1)
 $a = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList ($common + $peers + $onlineA + "--acfa_net_ip=$ipA" + "--acfa_test_pad=$($slots[0])" + "--acfa_test_input=`"$("$root\work\input_mp2a" -replace '\\', '/')`"")
 $argsB = $common + $alone + @("--user_data_root=$profB", "--log_file=$($profB -replace '\\','/')/b.log", "--acfa_net_ip=$ipB")
 if ($SameId) {   # (two players' PCs: both profiles have the SDK's one ID)
@@ -166,6 +167,7 @@ $argsB += "--acfa_test_pad=$($slots[1])", "--acfa_test_input=`"$("$root\work\inp
 # -ViaB a.b.c.d:port: B's UDP for the matchmaking server goes there instead (tests\tunnel\path_proxy.py: somebody on the way;
 # the test setting AC_TEST_SERVER_VIA, read by tunnel.cpp, for B only)
 if ($ViaB) { $env:AC_TEST_SERVER_VIA = $ViaB }
+Start-Turn   # (never two in the same moment: tools\test_build.ps1)
 $b = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList $argsB
 Remove-Item Env:AC_TEST_SERVER_VIA -ErrorAction SilentlyContinue
 . "$PSScriptRoot\keep_logs.ps1"; Keep-Log "$root\acfa\run.log" 'A' $a.Id; Keep-Log "$profB\b.log" 'B' $b.Id   # (a failed test's logs are kept)

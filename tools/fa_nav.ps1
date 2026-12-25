@@ -372,6 +372,7 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
               '--acfa_log_state=true', '--acfa_log_mouse_menu=true', '--acfa_log_pad=true',
               "--user_data_root=$dir", "--log_file=$($log -replace '\\', '/')", "--acfa_test_pad=$slot") + @(if (-not $env:NAV_NO_TEST_INPUT) { "--acfa_test_input=`"$("$script:Root\work\input_$Copy" -replace '\\', '/')`"" }) + $GameArgs   # (test_input: the copy's own mouse and keyboard, tools\nav.ps1 Nav-Input; NAV_NO_TEST_INPUT: the control copy of tests\fa_test_input_check.ps1 only)
     $script:Build = Test-Build $script:Build   # (tests run it from a fixed folder: tools\test_build.ps1)
+    Start-Turn   # (never two in the same moment: tools\test_build.ps1)
     $p = Start-Process -FilePath "$script:Build\acfa.exe" -WorkingDirectory $script:Build -PassThru -ArgumentList $argv
     Set-Content $pidFile $p.Id
     Keep-Log $log $Copy $p.Id   # (a failed test's logs are kept: tools\keep_logs.ps1)

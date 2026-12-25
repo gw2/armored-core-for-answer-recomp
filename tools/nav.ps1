@@ -284,6 +284,7 @@ function Nav-Launch([string[]]$GameArgs = @()) {
     $script:Build = Test-Build $script:Build   # (tests run it from a fixed folder: tools\test_build.ps1)
     $launch = @{ FilePath = "$script:Build\$script:Game.exe"; WorkingDirectory = $script:Build }
     if ($GameArgs.Count) { $launch.ArgumentList = $GameArgs }
+    Start-Turn   # (never two in the same moment: tools\test_build.ps1)
     $game = Start-Process @launch -PassThru
     Nav-Mute $game.Id
 }
