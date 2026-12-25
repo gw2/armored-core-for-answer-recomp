@@ -17,6 +17,7 @@
 #include <rex/ppc.h>
 
 #ifdef ACFA_NET_FUZZ
+#include "acfa_cheat_test.h"
 #include "acfa_net_fuzz.h"
 #endif
 
@@ -204,7 +205,13 @@ REX_HOOK_RAW(sub_82694868) {
     ctx.r3.u64 = 0;
     return;
   }
+#ifdef ACFA_NET_FUZZ
+  const uint32_t which = ctx.r4.u32, to = ctx.r6.u32, size = ctx.r7.u32;
   __imp__sub_82694868(ctx, base);
+  if (ctx.r3.u32 && to && size) AcfaCheatItem(base + to, which, Be32(base, size));
+#else
+  __imp__sub_82694868(ctx, base);
+#endif
 }
 
 // In a match. Type 0x83 is the result one player worked out: how many players, and 32 bytes for each with the place of another at +16. The

@@ -20,7 +20,6 @@ REXCVAR_DEFINE_STRING(acfa_cheat, "", "ACFA", "Cheat in matches (testing the che
 
 REX_EXTERN(__imp__sub_8265D6C8);   // Match::Send(match, type, place, data, size): how this pilot's AC is
 REX_EXTERN(__imp__sub_8265D040);   // Match::SendToAll(match, type, data, size)
-REX_EXTERN(__imp__sub_82694868);   // Lobby::Item: what it sends of itself
 
 namespace {
 
@@ -103,12 +102,10 @@ REX_HOOK_RAW(sub_8265D040) {
   __imp__sub_8265D040(ctx, base);
 }
 
-REX_HOOK_RAW(sub_82694868) {
+// What the lobby is about to send of this copy (`which`, `size` bytes at `item`): its AC gets a tuning value above the limit.
+void AcfaCheatItem(uint8_t* item, uint32_t which, uint32_t size) {
   constexpr uint32_t kAcItem = 5, kAcSize = 0x1E1C, kTuning = 0x4E;
-  const uint32_t which = ctx.r4.u32, to = ctx.r5.u32, size = ctx.r6.u32;
-  __imp__sub_82694868(ctx, base);
-  if (which == kAcItem && Is("tuning") && ctx.r3.u32 && to && size && Get(base, size) == kAcSize) {
-    base[to + kTuning] = 60;
-    REXLOG_INFO("[acfa] cheat: 'tuning' begins");
-  }
+  if (which != kAcItem || size != kAcSize || !Is("tuning")) return;
+  item[kTuning] = 60;
+  REXLOG_INFO("[acfa] cheat: 'tuning' begins");
 }
