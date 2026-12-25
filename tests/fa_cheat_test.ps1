@@ -30,6 +30,7 @@ $built = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\fu
 $built | ForEach-Object { "      $_" }
 $exe = "$root\acfa\out\build\fuzz\acfa.exe"
 $ok = $code -eq 0 -and (Test-Path $exe) -and (Select-String -LiteralPath $exe -SimpleMatch 'testing the cheat detection' -Quiet)
+. "$root\tools\test_build.ps1"; if ($ok) { $exe = "$(Test-Build (Split-Path $exe))\acfa.exe" }   # (tests run it from a fixed folder: tools\test_build.ps1)
 Check 'the test''s build is made and up to date, with the cheats in it' $ok (($built | Select-Object -Last 3) -join ' | ')
 
 foreach ($cheat in $Cheats) {

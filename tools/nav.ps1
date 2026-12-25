@@ -16,6 +16,7 @@ $script:Root = Split-Path $PSScriptRoot -Parent
 # Drives Armored Core: For Answer (NAV_GAME names the project folder and program; default: acfa).
 $script:Game = if ($env:NAV_GAME) { $env:NAV_GAME } else { 'acfa' }
 $script:Build = "$script:Root\$script:Game\out\build\win-amd64-relwithdebinfo"
+. "$PSScriptRoot\test_build.ps1"
 Add-Type -AssemblyName System.Drawing
 if (-not ('Drv' -as [type])) {
 Add-Type @"
@@ -275,6 +276,7 @@ function Nav-Launch([string[]]$GameArgs = @()) {
         New-Item -ItemType Directory -Force $in | Out-Null
         $GameArgs = @($GameArgs) + "--$($script:Game)_test_input=`"$($in -replace '\\', '/')`""   # (quoted: the folder's path has a space)
     }
+    $script:Build = Test-Build $script:Build   # (tests run it from a fixed folder: tools\test_build.ps1)
     $launch = @{ FilePath = "$script:Build\$script:Game.exe"; WorkingDirectory = $script:Build }
     if ($GameArgs.Count) { $launch.ArgumentList = $GameArgs }
     $game = Start-Process @launch -PassThru
