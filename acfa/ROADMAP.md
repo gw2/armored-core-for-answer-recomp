@@ -127,10 +127,10 @@ server (acmp.duckdns.org over HTTPS).
 
 - [x] Server directory (decided 2026-12-15): every matchmaking server registers with the project's master server, so players get an
       in-game list of servers without looking any address up. The list shows each server's ping from the player, so they can pick a
-      server with a good connection for them and find matches there. The list is kept at acmp.duckdns.org for now (the settings file can
+      server with a good connection for them and find matches there. The list is kept at acmp.duckdns.org (the settings file can
       name another). Test: `menus: pad: title menu and the ONLINE forms`, with the one server there is; several servers only in `server`
-- [ ] Decide where a server for everybody runs, and make its address the game's default (today there is none: a player has to
-      type one)
+- [ ] The server for everybody is acmp.duckdns.org (decided 2026-12-24): every ONLINE form and LEADERBOARDS start with it, and a
+      player who types another, or picks one from SERVER LIST, keeps that one. Built; its test `default-server` has not run yet
 
 ### Private matches (For Answer's PRIVATE setting; decided 2026-12-15)
 

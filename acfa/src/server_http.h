@@ -8,6 +8,9 @@
 
 namespace server_http {
 
+// The server for everybody: the forms start with it until the player chooses another, and it keeps the list of all servers.
+inline constexpr char kCentral[] = "acmp.duckdns.org";
+
 struct Reply {
   int status = 0;        // 0: no answer
   std::string body;

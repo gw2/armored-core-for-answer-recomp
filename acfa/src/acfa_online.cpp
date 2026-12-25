@@ -54,6 +54,7 @@
 #include "acfa_keyboard.h"
 #include "acfa_match_server.h"
 #include "acfa_ranking.h"
+#include "server_http.h"
 #include "tunnel.h"
 #include "acfa_userdata.h"
 
@@ -64,7 +65,7 @@ REXCVAR_DEFINE_STRING(acfa_online_bind, "", "ACFA",
 REXCVAR_DEFINE_BOOL(acfa_online, true, "ACFA", "MULTIPLAYER: ONLINE plays over the internet through a matchmaking server (false: it stays dark, as without Xbox Live)");
 REXCVAR_DEFINE_BOOL(acfa_online_ask, true, "ACFA", "ONLINE: ask for the matchmaking server with the connect form (false: use the settings below and online.txt at once, for tests)");
 REXCVAR_DEFINE_INT32(acfa_online_port, 0, "ACFA", "ONLINE: the port the form starts with (0: the last one used, 5003 at first)");
-REXCVAR_DEFINE_STRING(acfa_online_server, "", "ACFA", "ONLINE: the matchmaking server the form starts with, a name or an IP address, asked over HTTPS; :port if it is not 443; #fingerprint for a server with a certificate of its own (empty: the last one used)");
+REXCVAR_DEFINE_STRING(acfa_online_server, "", "ACFA", "ONLINE: the matchmaking server the form starts with, a name or an IP address, asked over HTTPS; :port if it is not 443; #fingerprint for a server with a certificate of its own (empty: the last one used, at first the server for everybody)");
 REXCVAR_DEFINE_BOOL(acfa_online_game_board, true, "ACFA", "LEADERBOARDS shows the game's own ranking screen (false: the port's list, with a page for each pilot)");
 
 REX_EXTERN(__imp__sub_823F6408);  // the signed-in state of the game's user (out, users)
@@ -195,7 +196,8 @@ std::filesystem::path SettingsFile() {
   return root.empty() ? root : root / "online.txt";
 }
 
-// What the form starts with: the last connection, unless the settings say something.
+// What the form starts with: the last connection, unless the settings say something. A player who has not chosen a server yet has the
+// one for everybody.
 AcfaConnectResult LoadSettings() {
   std::lock_guard<std::mutex> lock(g_settings_mutex);
   if (!g_settings_loaded) {
@@ -212,6 +214,7 @@ AcfaConnectResult LoadSettings() {
     }
     if (!REXCVAR_GET(acfa_online_server).empty()) g_settings.server = REXCVAR_GET(acfa_online_server);
     if (REXCVAR_GET(acfa_online_port) > 0) g_settings.port = REXCVAR_GET(acfa_online_port);
+    if (g_settings.server.empty()) g_settings.server = server_http::kCentral;
   }
   return g_settings;
 }

@@ -355,7 +355,7 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
         New-Item -ItemType Directory -Force $dir | Out-Null
         if ($pilot) { Set-Content "$dir\online_key.txt" $pilot -NoNewline -Encoding ascii }
         Copy-Item "$script:FaSeed\B13EBABEBABEBABE" "$dir\B13EBABEBABEBABE" -Recurse
-        # (a player who has been ONLINE before: the game keeps the server typed into its form here. Typing it is the online test's, tools\fa_mp2.ps1)
+        # (a player who has been ONLINE before: the game keeps the server of its form here. A player's first time, and typing one, is tests\fa_default_server_test.ps1's)
         Set-Content "$dir\online.txt" "port=5013`nserver=acmp.duckdns.org" -Encoding ascii
     }
     # (a kept folder of a match's pilot can still have the port Armored Core 4's test copies host on: a host of each game at once, and one of them has none)
