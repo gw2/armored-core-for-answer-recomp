@@ -33,3 +33,11 @@ function Close-Logs([string]$Dir, [string]$Name, [string]$Logs, [string]$Output,
     Set-Content -LiteralPath "$to\why.txt" "$Name failed $($Now.ToString('yyyy-MM-dd HH:mm:ss'))", $Why -Encoding UTF8 -ErrorAction Stop
     return $to
 }
+# Deletes the last run's logs before a copy starts, and makes sure of it: a driver would take their lines for this run's and press too
+# early. A file still in use for a moment (its copy is just ending) is tried again for up to 15 s; one that stays ends the test with the reason.
+function Clear-OldLog([string[]]$Paths) {
+    foreach ($log in $Paths) {
+        for ($i = 0; $i -lt 60 -and (Test-Path -LiteralPath $log); $i++) { if ($i) { Start-Sleep -Milliseconds 250 }; Remove-Item -LiteralPath $log -ErrorAction SilentlyContinue }
+        if (Test-Path -LiteralPath $log) { throw "the last run's log could not be deleted, something still has it open: $log" }
+    }
+}

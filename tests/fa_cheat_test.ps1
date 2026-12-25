@@ -7,7 +7,7 @@
 #   ... -Cheats ap,speed   only these     ... -Count   prints how many checks it makes, and runs nothing
 #
 # First the build (1 check). Then each round (6): both in the lobby; the match played to its end on both; the cheat began; the honest copy saw
-# that cheat; the cheating copy saw nothing wrong with the honest one; the server did not count the match, knew whose game it was, and both
+# that cheat; the cheating copy saw nothing wrong with the honest one (but see below for speed and blade); the server did not count the match, knew whose game it was, and both
 # players were told in the lobby. Only the host can send a false result, so A cheats there, and B elsewhere. The honest pilot fires, or, when
 # the cheat hides where the cheating AC is, the cheating one, so that the match ends.
 # Prints each check and "n checks, n failed" (work\fa_cheat_test.txt); the exit code is the number of failures. Each round's logs are kept
@@ -72,7 +72,9 @@ foreach ($cheat in $Cheats) {
     $seen = Last $honest 'watch: the pilot at \d+: .*$'; $back = Last $cheater 'watch: the pilot at \d+: .*$'
     "      $honest saw: $seen"; "      $cheater saw: $back"
     Check "${cheat}: $($names[3])" ($seen -match 'CHEATING \(([^)]*)\)' -and ($Matches[1] -split ', ') -contains $cheat) $seen
-    Check "${cheat}: $($names[4])" ($back -match ': nothing wrong: ') $back
+    # (speed, blade: that copy lies about where it is, so what it hits on its own screen the honest pilot never felt. "shield" is then what it must see
+    # after enough hits, and only that; the server's caught list shows both, and by whom)
+    Check "${cheat}: $($names[4])" ($back -match ': nothing wrong: ' -or ($cheat -in 'speed', 'blade' -and $back -match ': CHEATING \(shield\): ')) $back
     $told = @{}; foreach ($c in 'A', 'B') { $told[$c] = Last $c '(result \w+ reported for match|\w+ reported for room|asked again about \w+) .*"caught".*$'; "      ${c}: the server: $($told[$c])" }
     $words = @('A', 'B' | Where-Object { Last $_ 'told the player: This match does not count' })
     Check "${cheat}: $($names[5])" ($told[$cheater] -match '"who": ?"you"' -and $told[$honest] -match '"who": ?"other"' -and $words.Count -eq 2) "told in the lobby: $($words -join ', '); $cheater`: $($told[$cheater]); $honest`: $($told[$honest])"

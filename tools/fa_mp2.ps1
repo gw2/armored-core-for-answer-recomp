@@ -123,7 +123,8 @@ if (-not (Test-Path "$profB\B13EBABEBABEBABF")) {
     New-Item -ItemType Directory -Force $profB | Out-Null
     Copy-Item "$saved\B13EBABEBABEBABE" "$profB\B13EBABEBABEBABF" -Recurse
 }
-Remove-Item "$root\acfa\run.log", "$profB\b.log", "$profB\acfa.toml", "$env:USERPROFILE\acfa_prof_a\acfa.toml" -ErrorAction SilentlyContinue
+. "$PSScriptRoot\keep_logs.ps1"; Clear-OldLog "$root\acfa\run.log", "$profB\b.log"
+Remove-Item "$profB\acfa.toml", "$env:USERPROFILE\acfa_prof_a\acfa.toml" -ErrorAction SilentlyContinue
 $common = @('--fullscreen=false', '--window_width=1152', '--window_height=648', '--acfa_log_net=true', '--acfa_log_state=true',
             '--acfa_log_mouse_menu=true', '--acfa_log_pad=true') + $GameArgs
 $peers = if ($Lan) { @() } else { @('--acfa_net_peers=127.0.0.4,127.0.0.5') }

@@ -361,8 +361,7 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
     }
     # (a kept folder of a match's pilot can still have the port Armored Core 4's test copies host on: a host of each game at once, and one of them has none)
     if ($Copy -like 'team*' -and (Test-Path "$dir\online.txt")) { (Get-Content "$dir\online.txt") -replace '^port=\d+$', 'port=5013' | Set-Content "$dir\online.txt" -Encoding ascii }
-    Remove-Item "$dir\run.log" -ErrorAction SilentlyContinue   # (a kept folder: the boot reads a log of this launch only)
-    if (Test-Path "$dir\run.log") { throw "the last log of copy $Copy is still held by another program: $dir\run.log" }
+    Clear-OldLog "$dir\run.log"   # (a kept folder: the boot reads a log of this launch only)
     $log = "$dir\run.log"
     New-Item -ItemType Directory -Force "$script:Root\work\input_$Copy" | Out-Null
     # (the graphics settings For Answer needs are not given here: the game writes them to the copy's own settings file, as it does for a player;
