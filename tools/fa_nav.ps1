@@ -597,3 +597,28 @@ function Fa-Goto([string]$Name) {
     }
     return $true
 }
+
+# A PRIVATE room on the server's list whose host has the widest name there can be (24 letters, most of them W) and sends no ping, for the tests
+# of the lists of rooms: @{ Id; Name; Headers }. Its pilot's key is kept. Fa-EndRoom takes the room away.
+function Fa-WidestRoom([string]$Server, [string]$Rules = '') {
+    $kept = "$env:USERPROFILE\ac4_team_online\widest\online_key.txt"
+    if (-not (Test-Path $kept)) {
+        $r = Invoke-RestMethod -Method Post -Uri "https://$Server/v1/players" -ContentType 'application/json' -TimeoutSec 15 -Body "{`"name`": `"$('W' * 24)`"}"
+        New-Item -ItemType Directory -Force (Split-Path $kept) | Out-Null; Set-Content $kept "server=https://$Server`nkey=$($r.key)" -Encoding ascii
+    }
+    $headers = @{ 'X-Key' = "$(@(Get-Content $kept) -match '^key=' -replace '^key=', '')" }
+    $body = @{ port = 5013; version = '5'; game = 'acfa'; private = $true; relay = $true; sealed = 2; max_players = 2 }; if ($Rules) { $body.rules = $Rules }
+    $id = (Invoke-RestMethod -Method Post -Uri "https://$Server/v1/matches" -Headers $headers -ContentType 'application/json' -TimeoutSec 15 -Body ($body | ConvertTo-Json)).id
+    $all = Invoke-RestMethod -Uri "https://$Server/v1/matches?game=acfa&version=5&private=1" -Headers $headers -TimeoutSec 15
+    @{ Id = $id; Name = "$(@($all | Where-Object { $_.id -eq $id })[0].host_name)"; Headers = $headers; Server = $Server }
+}
+function Fa-EndRoom($room) { if ($room) { try { $null = Invoke-RestMethod -Method Delete -Uri "https://$($room.Server)/v1/matches/$($room.Id)" -Headers $room.Headers -TimeoutSec 15 } catch { "  the widest name's room was not taken away: $_" } } }
+# How that name was drawn, by the log of the copy that shows the list: '' if whole and ending before the ping, else what is wrong.
+function Fa-WidestDrawn([string]$log, $room) {
+    if (-not $room -or $room.Name.Length -ne 24) { return "no room with a name of 24 letters ('$($room.Name)')" }
+    $m = Select-String -LiteralPath $log -Pattern "list of rooms: '(W.*)' is ([\d.]+) wide, drawn ([\d.]+), free before the ping ([\d.]+)" | Select-Object -Last 1 | ForEach-Object { $_.Matches[0] }
+    if (-not $m) { return 'the log does not say how it was drawn' }
+    if ($m.Groups[1].Value -cne $room.Name) { return "drawn as '$($m.Groups[1].Value)', not '$($room.Name)'" }
+    if ([double]$m.Groups[3].Value -le 0 -or [double]$m.Groups[3].Value -gt [double]$m.Groups[4].Value + 0.5) { return $m.Value }
+    ''
+}

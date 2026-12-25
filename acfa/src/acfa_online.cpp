@@ -37,6 +37,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <bit>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -131,6 +132,9 @@ REX_EXTERN(__imp__sub_82446348);  // CUSTOM MATCH's list: draw a row (list, its 
 REX_EXTERN(__imp__sub_824471A8);  // COOPERATION's list: the same
 REX_EXTERN(sub_82645970);         // a dialog: its object with this name, or 0 (dialog, name)
 REX_EXTERN(sub_82645D08);         // a dialog: the text of one (dialog, name, text)
+REX_EXTERN(__imp__sub_824264A8);  // a text of a dialog: draw it (its shape, the painter)
+REX_EXTERN(__imp__sub_821CE428);  // the text painter: draw a line (painter, x1 y1 x2 y2, text)
+REX_EXTERN(sub_821CE268);         // the text painter: how wide and high a line is (to, painter, text)
 
 REXCVAR_DECLARE(bool, acfa_log_state);  // (the multiplayer tests: the result of a SYSTEM LINK match in the log)
 
@@ -273,13 +277,19 @@ std::mutex g_targets_mutex;
 std::vector<Target> g_targets;
 std::string g_targets_server;
 std::vector<AcfaLockedMatch> g_locked;  // the PRIVATE rooms of that server, for CUSTOM MATCH's list
-// The hosts' pings, for the rows of the two lists (under g_targets_mutex): CUSTOM MATCH's by the host's address, COOPERATION's in the order
-// its rooms were found. And what each row was last seen to show, for the log.
-std::map<uint32_t, int> g_host_pings;
-std::vector<int> g_partner_pings;
+// The hosts' pings and whole names (the game's own record of a room has 23 letters for one), for the rows of the two lists (under
+// g_targets_mutex): CUSTOM MATCH's by the host's address, COOPERATION's in the order its rooms were found, and the PRIVATE rooms'. And what
+// each row was last seen to show, for the log.
+struct RowHost {
+  int ping = -1;
+  std::u16string name;
+};
+std::map<uint32_t, RowHost> g_host_rows;
+std::vector<RowHost> g_partner_rows, g_locked_rows;
 std::map<uint32_t, std::string> g_rows_shown;
 
-void SetTargets(std::vector<Target> targets, const std::string& server) {
+// (`same_list`: the rows on the screen stay as they are: only the way to one of its rooms was opened)
+void SetTargets(std::vector<Target> targets, const std::string& server, bool same_list = false) {
   std::vector<tunnel::Endpoint> hosts;
   for (const Target& t : targets) hosts.push_back(t.at);
   {
@@ -287,9 +297,12 @@ void SetTargets(std::vector<Target> targets, const std::string& server) {
     g_targets = std::move(targets);
     g_targets_server = server;
     g_locked.clear();
-    g_host_pings.clear();
-    g_partner_pings.clear();
-    g_rows_shown.clear();
+    if (!same_list) {
+      g_host_rows.clear();
+      g_partner_rows.clear();
+      g_locked_rows.clear();
+      g_rows_shown.clear();
+    }
   }
   tunnel::SetHosts(std::move(hosts));
 }
@@ -359,6 +372,7 @@ void Search(const AcfaConnectResult& form, const Step& step, bool asked = false)
     {
       std::lock_guard<std::mutex> lock(g_targets_mutex);
       g_locked = std::move(locked);
+      for (const AcfaLockedMatch& m : g_locked) g_locked_rows.push_back({m.ping, std::u16string(m.host.begin(), m.host.end())});
     }
     Ready(step);
   }).detach();
@@ -933,6 +947,96 @@ uint32_t RoomOfRow(const uint8_t* base, uint32_t list, uint32_t number, uint32_t
   const uint32_t from = Load32(base, list + kListRooms), to = Load32(base, list + kListRooms + 4);
   return from && to > from && number < (to - from) / size ? from + number * size : 0;
 }
+// A host's name that would run into the ping is drawn narrower, whole: the game's text painter has a scale for the width. (The row is drawn while
+// its hook below runs, on that thread.)
+struct NameColumn {
+  const char16_t* text;  // the name's text in the row
+  float width, free;     // its width in the layout, and as far as the ping leaves it free
+};
+constexpr NameColumn kSessionName{u"PlayerInfo", 340, 284}, kPartnerName{u"PlayerName", 377, 291};
+thread_local uint32_t t_name_shape = 0;            // the name's text in the row being drawn
+thread_local const NameColumn* t_column = nullptr;
+thread_local bool t_drawing_name = false;
+thread_local std::u16string t_whole_name;  // the name the row is to show
+std::string Printable(const std::u16string& name) {
+  std::string out;
+  for (char16_t c : name) out += c >= 32 && c < 127 ? char(c) : '?';
+  return out;
+}
+REX_HOOK_RAW(sub_824264A8) {
+  t_drawing_name = t_name_shape && ctx.r3.u32 == t_name_shape;
+  __imp__sub_824264A8(ctx, base);
+  t_drawing_name = false;
+}
+float LoadFloat(const uint8_t* base, uint32_t a) { return std::bit_cast<float>(Load32(base, a)); }
+REX_HOOK_RAW(sub_821CE428) {
+  if (!t_drawing_name || !t_column) return __imp__sub_821CE428(ctx, base);
+  constexpr uint32_t kScaleX = 0x10;
+  static const uint32_t size = REX_KERNEL_MEMORY()->SystemHeapAlloc(0x10);
+  const uint32_t painter = ctx.r3.u32, rect = ctx.r4.u32, scale = Load32(base, painter + kScaleX);
+  uint32_t text = ctx.r5.u32;
+  std::u16string name;
+  for (uint32_t c, i = 0; i < 64 && (c = Load16(base, text + i * 2)); ++i) name += char16_t(c);
+  if (!name.empty() && name.size() < t_whole_name.size() && t_whole_name.starts_with(name)) {  // (the letters the game's record had no room for)
+    static const uint32_t whole = REX_KERNEL_MEMORY()->SystemHeapAlloc(0x80);
+    name = t_whole_name.substr(0, 0x3F);
+    for (uint32_t i = 0; i <= name.size(); ++i) {
+      const char16_t c = i < name.size() ? name[i] : u'\0';
+      base[whole + i * 2] = uint8_t(c >> 8);
+      base[whole + i * 2 + 1] = uint8_t(c);
+    }
+    ctx.r5.u64 = text = whole;
+  }
+  auto width = [&] {
+    const AcfaKeepRegisters keep(ctx);
+    ctx.r3.u64 = size;
+    ctx.r4.u64 = painter;
+    ctx.r5.u64 = text;
+    sub_821CE268(ctx, base);
+    return LoadFloat(base, size);
+  };
+  const float room = (LoadFloat(base, rect + 8) - LoadFloat(base, rect)) * t_column->free / t_column->width, wide = width();
+  if (wide > room && room > 0) {
+    Store32(base, painter + kScaleX, std::bit_cast<uint32_t>(std::bit_cast<float>(scale) * room / wide));
+    static std::atomic<uint32_t> s_told{0};
+    if (const uint32_t now = std::bit_cast<uint32_t>(wide); s_told.exchange(now) != now) {
+      REXLOG_INFO("[acfa] online: list of rooms: '{}' is {:.1f} wide, drawn {:.1f}, free before the ping {:.1f}", Printable(name), wide, width(), room);
+    }
+  }
+  __imp__sub_821CE428(ctx, base);
+  Store32(base, painter + kScaleX, scale);
+}
+
+// Draws a row, with its name fitted.
+template <typename Draw>
+void DrawRow(PPCContext& ctx, uint8_t* base, bool online, const NameColumn& column, Draw draw) {
+  if (online) {
+    static std::mutex s_mutex;
+    static std::map<const NameColumn*, uint32_t> s_names;
+    uint32_t name;
+    {
+      std::lock_guard<std::mutex> lock(s_mutex);
+      uint32_t& at = s_names[&column];
+      if (!at) {
+        at = REX_KERNEL_MEMORY()->SystemHeapAlloc(0x20);
+        StoreName(base, at, column.text);
+      }
+      name = at;
+    }
+    const AcfaKeepRegisters keep(ctx);
+    ctx.r3.u64 = ctx.r3.u32 + kListRow;
+    ctx.r4.u64 = name;
+    sub_82645970(ctx, base);
+    constexpr uint32_t kShape = 0x10;
+    t_name_shape = ctx.r3.u32 ? Load32(base, ctx.r3.u32 + kShape) : 0;
+    t_column = &column;
+  }
+  draw(ctx, base);
+  t_name_shape = 0;
+  t_column = nullptr;
+  t_whole_name.clear();
+}
+
 void ShowPing(PPCContext& ctx, uint8_t* base, uint32_t list, uint32_t row, bool online, int ping, const std::string& host) {
   static const uint32_t name = [base] {
     const uint32_t at = REX_KERNEL_MEMORY()->SystemHeapAlloc(0x10);
@@ -962,27 +1066,24 @@ REX_HOOK_RAW(sub_82446348) {
   const uint32_t list = ctx.r3.u32, row = ctx.r4.u32;
   if (const uint32_t room = RoomOfRow(base, list, row, kRoomSize)) {
     const bool online = g_online.load();
-    int ping = -1;
-    std::string host;
+    RowHost shown;
     if (online) {
       const uint32_t session = Load32(base, room + kRoomSession), number = Load16(base, room + kRoomNumber);
       std::lock_guard<std::mutex> lock(g_targets_mutex);
       if (session) {
         constexpr uint32_t kHostAddress = 0x18;
-        const auto known = g_host_pings.find(Load32(base, session + kHostAddress));
-        if (known != g_host_pings.end()) ping = known->second;
-      } else if (number && number <= g_locked.size()) {
-        ping = g_locked[number - 1].ping;
+        const auto known = g_host_rows.find(Load32(base, session + kHostAddress));
+        if (known != g_host_rows.end()) shown = known->second;
+      } else if (number && number <= g_locked_rows.size()) {
+        shown = g_locked_rows[number - 1];
       }
-      for (uint32_t i = 0; i < kMostNameLetters; ++i) {
-        const uint32_t c = Load16(base, room + kRoomHost + i * 2);
-        if (!c) break;
-        host += c >= 32 && c < 127 ? char(c) : '?';
-      }
+      for (uint32_t i = 0; shown.name.size() == i && i < kMostNameLetters; ++i)
+        if (const uint32_t c = Load16(base, room + kRoomHost + i * 2)) shown.name += char16_t(c);
     }
-    ShowPing(ctx, base, list, row, online, ping, host);
+    ShowPing(ctx, base, list, row, online, shown.ping, Printable(shown.name));
+    t_whole_name = shown.name;
   }
-  __imp__sub_82446348(ctx, base);
+  DrawRow(ctx, base, g_online.load(), kSessionName, __imp__sub_82446348);
 }
 
 // The way to a PRIVATE room is open: enter it with the search for any room, which goes to that room alone.
@@ -1007,7 +1108,7 @@ void AskPassword(const AcfaLockedMatch& room, const std::string& server, const S
         AskPassword(room, server, enter, why);
         return;
       }
-      SetTargets({{found.at, found.id}}, server);
+      SetTargets({{found.at, found.id, room.ping}}, server, true);
       Ready(enter);
     }).detach();
   });
@@ -1066,9 +1167,9 @@ REX_HOOK_RAW(sub_8269DE50) {
     if (pilots == 0) continue;
     Store32(base, room + kRoomPilots, pilots);
     StoreName(base, room + kRoomHost, tunnel::NameOf(host));
-    const int ping = PingOf(host);
+    const RowHost shown{PingOf(host), tunnel::NameOf(host)};
     std::lock_guard<std::mutex> lock(g_targets_mutex);
-    g_host_pings[host] = ping;
+    g_host_rows[host] = shown;
   }
   if (caller != kForTheList) return;
   uint32_t rooms = ctx.r3.u32;
@@ -1098,9 +1199,9 @@ REX_HOOK_RAW(sub_826917B8) {
   const uint32_t session = Load32(base, result + kResultSession);
   const uint32_t host = session ? Load32(base, session + kSessionHostAddress) : 0, pilots = session ? tunnel::PilotsOf(host) : 0;
   {
-    const int ping = session ? PingOf(host) : -1;
+    const RowHost shown = session ? RowHost{PingOf(host), tunnel::NameOf(host)} : RowHost{};
     std::lock_guard<std::mutex> lock(g_targets_mutex);
-    g_partner_pings.push_back(ping);  // (a room's number in the list is its place among the found ones)
+    g_partner_rows.push_back(shown);  // (a room's number in the list is its place among the found ones)
   }
   if (pilots == 0) return;
   Store32(base, room + kRoomPilots, pilots);
@@ -1147,7 +1248,7 @@ REX_HOOK_RAW(sub_82449018) {
   if (caller != kForTheSearch || !g_online.load()) return;
   {
     std::lock_guard<std::mutex> lock(g_targets_mutex);
-    g_partner_pings.clear();
+    g_partner_rows.clear();
     g_rows_shown.clear();
   }
   const AcfaKeepRegisters keep(ctx);
@@ -1158,24 +1259,23 @@ REX_HOOK_RAW(sub_824471A8) {
   const uint32_t list = ctx.r3.u32, row = ctx.r4.u32;
   if (const uint32_t room = RoomOfRow(base, list, row, kPartnerRoomSize)) {
     const bool online = g_online.load();
-    int ping = -1;
-    std::string host;
+    RowHost shown;
     if (online) {
       const uint32_t number = Load32(base, room + kPartnerRoomNumber);
       std::lock_guard<std::mutex> lock(g_targets_mutex);
       if (number >= kFirstLocked) {
-        if (number - kFirstLocked < g_locked.size()) ping = g_locked[number - kFirstLocked].ping;
-      } else if (number < g_partner_pings.size()) {
-        ping = g_partner_pings[number];
+        if (number - kFirstLocked < g_locked_rows.size()) shown = g_locked_rows[number - kFirstLocked];
+      } else if (number < g_partner_rows.size()) {
+        shown = g_partner_rows[number];
       }
-      for (uint32_t i = 0; i < kMostNameLetters && base[room + kHostName + i]; ++i) {
-        const uint8_t c = base[room + kHostName + i];
-        host += c >= 32 && c < 127 ? char(c) : '?';
-      }
+      for (char16_t& c : shown.name) c = c < 128 ? c : u'?';  // (as StorePlainName has it)
+      for (uint32_t i = 0; shown.name.size() == i && i < kMostNameLetters; ++i)
+        if (const uint8_t c = base[room + kHostName + i]) shown.name += char16_t(c);
     }
-    ShowPing(ctx, base, list, row, online, ping, host);
+    ShowPing(ctx, base, list, row, online, shown.ping, Printable(shown.name));
+    t_whole_name = shown.name;
   }
-  __imp__sub_824471A8(ctx, base);
+  DrawRow(ctx, base, g_online.load(), kPartnerName, __imp__sub_824471A8);
 }
 // (no mission is told of a PRIVATE room: its row is not greyed as one this player has not got to yet)
 REX_HOOK_RAW(sub_826905F8) {
