@@ -91,7 +91,7 @@ Every test runs the game from a fixed folder, `work\test_games\acfa\1` to `4` be
 | The menus walked by pad against the menu map | `tools\fa_goto.ps1 -Crawl` | the same |
 | Two copies on one PC | `tools\fa_mp2.ps1 -Online -Join -Ready` | the game, and the [ViGEmBus](https://github.com/nefarius/ViGEmBus) driver for its virtual controllers (the mouse stays yours) |
 | Damaged data in the game itself | `tools\run_tests.ps1 -Fuzz`: 3 matches through the server, one copy damages what it receives | the same, Visual Studio and the SDK (it makes its own build) |
-| Cheating is seen: each cheat in a match through the server, one copy cheating; and the judging alone, without the game | `tools\run_tests.ps1 -Cheats` (`-Only watch`: without the game, `-Only cheats-speed`: one cheat) | the same, Visual Studio and the SDK (it makes its own build) |
+| Cheating is seen: each cheat in a match through the server, one copy cheating; and the judging alone, without the game | `tools\run_tests.ps1 -Cheats` (`-Only watch`: without the game, `-Only cheats -Cheat speed`: one cheat) | the same, Visual Studio and the SDK (it makes its own build) |
 | Damaged data between them | `tests/tunnel/fuzz_proxy.py`, with `-JoinPort` above | the same, and Python |
 | SYSTEM LINK as two PCs on one LAN (the game's own broadcast, no list of addresses) | `tools\test_lan.ps1` of the Armored Core 4 repository once (adds Windows' test network adapter; asks for administrator rights), then `tools\fa_mp2.ps1 -Lan -Join -Ready -Fight` | the same |
 | The server for everybody on every ONLINE form and in LEADERBOARDS; another one typed or chosen is kept | `tools\run_tests.ps1 -DefaultServer` | the game, the matchmaking server |

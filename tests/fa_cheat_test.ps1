@@ -1,6 +1,7 @@
 # Armored Core: For Answer: cheating in a match is seen, in the real game as players play it. Two copies of the test's own build (tools\fuzz_build.ps1,
-# never the one for playing) go through ONLINE and the matchmaking server (tools\fa_mp2.ps1: real menus, a virtual pad each) into a match, a round for
-# each cheat: one copy falsifies what it sends of its own match (acfa\src\acfa_cheat_test.cpp, --acfa_cheat), the other plays honestly.
+# never the one for playing) go through ONLINE and the matchmaking server (tools\fa_mp2.ps1: real menus, a virtual pad each) and
+# play a match for each cheat in one room, one after the other, as players do who stay: one copy falsifies what it sends of its own match (acfa\src\acfa_cheat_test.cpp, --acfa_cheat=@file:
+# the test writes there which cheat is next), the other plays honestly.
 # (The same test as Armored Core 4's.)
 #
 #   powershell -File tools\run_tests.ps1 -Cheats        (this file is run by it)
@@ -9,8 +10,9 @@
 # First the build (1 check). Then each round (6): both in the lobby; the match played to its end on both; the cheat began; the honest copy saw
 # that cheat; the cheating copy saw nothing wrong with the honest one (but see below for speed and blade); the server did not count the match, knew whose game it was, and both
 # players were told in the lobby. Only the host can send a false result, so A cheats there, and B elsewhere. The honest pilot fires, or, when
-# the cheat hides where the cheating AC is, the cheating one, so that the match ends.
-# Prints each check and "n checks, n failed" (work\fa_cheat_test.txt); the exit code is the number of failures. Each round's logs are kept
+# the cheat hides where the cheating AC is, the cheating one, so that the match ends. Against the shield the cheating one fires too, once the honest
+# one has hit it often enough, so that the match does not last until its time is over. After a round that went wrong the copies are started anew.
+# Prints each check and "n checks, n failed" (work\fa_cheat_test.txt); the exit code is the number of failures. Each round's part of the logs is kept
 # in work\fa_cheat\<cheat>.
 param([string]$Server = 'acmp.duckdns.org', [string[]]$Cheats = @('ap', 'shield', 'speed', 'clock', 'result', 'tuning', 'blade'), [int]$MatchMinutes = 9, [switch]$Count)
 $Cheats = @($Cheats | ForEach-Object { $_ -split ',' } | Where-Object { $_ })   # (-File gives a list as one word)
@@ -22,7 +24,14 @@ $out = "$root\work\fa_cheat_test$(if ($Cheats.Count -eq 1) { "_$Cheats" }).txt";
 $res = @(); $fails = 0
 function Asked { [bool](Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Windows Security' }) }   # (a Windows Security question is open: the window itself, the launcher's words do not always tell)
 function Check([string]$name, [bool]$ok, [string]$why = '') { if ($ok) { $l = "ok    $name" } else { $script:fails++; $l = "FAIL  $name : $why" }; $script:res += $l; $l }
-function Last([string]$copy, [string]$pattern) { "$(Select-String -LiteralPath $logs[$copy] -Pattern $pattern -ErrorAction SilentlyContinue | Select-Object -Last 1 | ForEach-Object { $_.Matches[0].Value })" }
+# What the logs say of this round: each is read from where it was when the round began.
+$from = @{ A = 0L; B = 0L }
+function Since([string]$copy) {
+    try { $s = [IO.File]::Open($logs[$copy], 'Open', 'Read', 'ReadWrite,Delete') } catch { return '' }
+    try { [void]$s.Seek([math]::Min($from[$copy], $s.Length), 'Begin'); return (New-Object IO.StreamReader($s, [Text.Encoding]::UTF8)).ReadToEnd() } finally { $s.Close() }
+}
+function Last([string]$copy, [string]$pattern) { $m = [regex]::Matches((Since $copy), "(?m)$pattern"); if ($m.Count) { $m[$m.Count - 1].Value.TrimEnd() } else { '' } }
+$said_in = @{ A = "$root\work\cheat_now_A.txt"; B = "$root\work\cheat_now_B.txt" }; $up = $false   # (the cheat each copy plays now; whether both are up, in one lobby)
 function Stop-Copies { . "$root\tools\fa_nav.ps1"; foreach ($i in @(Get-Content "$root\work\mp2_pids.txt" -ErrorAction SilentlyContinue)) { Get-Process -Id ([int]$i) -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'acfa' | Stop-Process -Force -ErrorAction SilentlyContinue }; Nav-PadsStop }
 
 "the test's build (tools\fuzz_build.ps1)"
@@ -41,7 +50,10 @@ foreach ($cheat in $Cheats) {
     $cheater, $honest = if ($cheat -eq 'result') { 'A', 'B' } else { 'B', 'A' }
     $said = @(); $procs = @()
     try {
-        $mp2 = @{ Online = $true; Server = $Server; Join = $true; Ready = $true; Fight = $true; Exe = $exe; "GameArgs$cheater" = @("--acfa_cheat=$cheat"); Shooter = $(if ($cheat -in 'speed', 'blade') { $cheater } else { $honest }) }
+        foreach ($c in 'A', 'B') { Set-Content $said_in[$c] $(if ($c -eq $cheater) { $cheat } else { '' }) -Encoding ascii; $from[$c] = if ($up) { (Get-Item -LiteralPath $logs[$c]).Length } else { 0L } }
+        $mp2 = @{ Online = $true; Server = $Server; Ready = $true; Fight = $true; Shooter = $(if ($cheat -in 'speed', 'blade') { $cheater } else { $honest }) }
+        if ($cheat -eq 'shield') { $mp2.Late = 100 }   # (seconds of the honest one's fire: more than twice what an AC has; 60 were too few, 66,420 of 78,032)
+        if ($up) { $mp2.Next = $true } else { $mp2 += @{ Join = $true; Exe = $exe; GameArgsA = @("--acfa_cheat=`"@$($said_in.A -replace '\\', '/')`""); GameArgsB = @("--acfa_cheat=`"@$($said_in.B -replace '\\', '/')`"") } }
         # (a build of its own is a new program to Windows, whose firewall asks about it once: the question is the user's to answer, also one about the other game. The round
         # waits for that, up to 15 minutes, with its copies left up, or the question would go with them, and is then played from its start)
         for ($try = 1; $try -le 4; $try++) {
@@ -80,9 +92,11 @@ foreach ($cheat in $Cheats) {
     $words = @('A', 'B' | Where-Object { Last $_ 'told the player: This match does not count' })
     Check "${cheat}: $($names[5])" ($told[$cheater] -match '"who": ?"you"' -and $told[$honest] -match '"who": ?"other"' -and $words.Count -eq 2) "told in the lobby: $($words -join ', '); $cheater`: $($told[$cheater]); $honest`: $($told[$honest])"
     $d = "$keep\$cheat"; New-Item -ItemType Directory -Force $d | Out-Null
-    foreach ($c in 'A', 'B') { Copy-Item -LiteralPath $logs[$c] "$d\$c.log" -Force -ErrorAction SilentlyContinue }
-    Stop-Copies   # (the round's two copies and their pads; the next round starts its own)
+    foreach ($c in 'A', 'B') { [IO.File]::WriteAllText("$d\$c.log", (Since $c)) }
+    $up = $words.Count -eq 2 -and @($procs | Where-Object { -not $_.HasExited }).Count -eq 2   # (both are in the lobby again: the next round is played there)
+    if (-not $up) { Stop-Copies }
 }
+if ($up) { Stop-Copies }
 $res + "$($res.Count) checks, $fails failed" | Set-Content $out
 "$($res.Count) checks, $fails failed"
 if ($res.Count -ne $Declared) { "this run made $($res.Count) checks, but the script declares $Declared"; exit ($fails + 1000) }

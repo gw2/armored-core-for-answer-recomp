@@ -3,6 +3,7 @@
 // tools/fuzz_build.ps1), never in one for playing.
 //
 //   --acfa_cheat=ap|shield|speed|clock|result|tuning|blade      (result: the match's host decides it, so only the host can cheat there)
+//   --acfa_cheat=@<file>      what the file says now, or nothing: another cheat in the next match without starting the game again
 
 #include "acfa_cheat_test.h"
 
@@ -10,13 +11,16 @@
 #include <bit>
 #include <chrono>
 #include <cstring>
+#include <fstream>
+#include <mutex>
+#include <string>
 
 #include <rex/cvar.h>
 #include <rex/hook.h>
 #include <rex/logging.h>
 #include <rex/system/kernel_state.h>
 
-REXCVAR_DEFINE_STRING(acfa_cheat, "", "ACFA", "Cheat in matches (testing the cheat detection): ap, shield, speed, clock, result, tuning or blade");
+REXCVAR_DEFINE_STRING(acfa_cheat, "", "ACFA", "Cheat in matches (testing the cheat detection): ap, shield, speed, clock, result, tuning or blade, or @ and a file that says which");
 
 REX_EXTERN(__imp__sub_8265D6C8);   // Match::Send(match, type, place, data, size): how this pilot's AC is
 REX_EXTERN(__imp__sub_8265D040);   // Match::SendToAll(match, type, data, size)
@@ -36,7 +40,23 @@ uint32_t Get(const uint8_t* base, uint32_t a) { return uint32_t(base[a]) << 24 |
 void Put(uint8_t* base, uint32_t a, uint32_t v) {
   for (int i = 0; i < 4; ++i) base[a + i] = uint8_t(v >> (24 - 8 * i));
 }
-bool Is(const char* cheat) { return REXCVAR_GET(acfa_cheat) == cheat; }
+// The cheat now. A file is looked at five times a second.
+std::string Cheat() {
+  const std::string set = REXCVAR_GET(acfa_cheat);
+  if (!set.starts_with('@')) return set;
+  static std::mutex mutex;
+  static std::string said;
+  static std::chrono::steady_clock::time_point looked{};
+  std::lock_guard<std::mutex> lock(mutex);
+  if (const auto now = std::chrono::steady_clock::now(); now - looked > std::chrono::milliseconds(200)) {
+    looked = now;
+    std::string word;
+    std::ifstream(set.substr(1)) >> word;
+    said = word;
+  }
+  return said;
+}
+bool Is(const char* cheat) { return Cheat() == cheat; }
 
 struct Match {
   std::chrono::steady_clock::time_point began{}, last{};
@@ -60,7 +80,7 @@ uint32_t Falsify(uint8_t* p, uint32_t size, bool is_short) {
   if (Is("shield") && ap > 0) say(g_match.ap);
   const double t = std::chrono::duration<double>(now - g_match.began).count();
   if (t < kFrom) return size;
-  if (!g_match.told) REXLOG_INFO("[acfa] cheat: '{}' begins", REXCVAR_GET(acfa_cheat));
+  if (!g_match.told) REXLOG_INFO("[acfa] cheat: '{}' begins", Cheat());
   g_match.told = true;
   if (Is("ap") && ap > 0) say(std::min(ap + 20000, 65535));
   if (Is("clock")) Put(p, 0, Get(p, 0) + uint32_t((t - kFrom) * 1000));  // (twice as fast)
@@ -90,7 +110,7 @@ bool AcfaCheatNoDamage() { return Is("shield"); }
 REX_HOOK_RAW(sub_8265D6C8) {
   const uint32_t type = ctx.r4.u32, data = ctx.r6.u32, size = ctx.r7.u32;
   const bool is_short = type == kState && data > kShort && Get(base, data - kShort) != 0;
-  if (type == kState && size >= (is_short ? kShortSize : kStateSize) && size < kLongest - 0x10 && !REXCVAR_GET(acfa_cheat).empty()) {
+  if (type == kState && size >= (is_short ? kShortSize : kStateSize) && size < kLongest - 0x10 && !Cheat().empty()) {
     static const uint32_t copy = REX_KERNEL_MEMORY()->SystemHeapAlloc(kLongest);
     std::memcpy(base + copy, base + data, size);
     ctx.r7.u64 = Falsify(base + copy, size, is_short);
