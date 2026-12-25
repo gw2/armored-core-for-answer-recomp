@@ -37,6 +37,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <random>
@@ -126,6 +127,10 @@ REX_EXTERN(__imp__sub_829BB9E8);  // a player's gamer card (player)
 REX_EXTERN(sub_821B3310);         // std::wstring: made of these letters (string, letters)
 REX_EXTERN(__imp__sub_826917B8);  // COOPERATION: a room a search found, made ready for the list (out, result)
 REX_EXTERN(sub_826A10A8);         // a room's member by number (out: 0x38 bytes, members, number)
+REX_EXTERN(__imp__sub_82446348);  // CUSTOM MATCH's list: draw a row (list, its number, where)
+REX_EXTERN(__imp__sub_824471A8);  // COOPERATION's list: the same
+REX_EXTERN(sub_82645970);         // a dialog: its object with this name, or 0 (dialog, name)
+REX_EXTERN(sub_82645D08);         // a dialog: the text of one (dialog, name, text)
 
 REXCVAR_DECLARE(bool, acfa_log_state);  // (the multiplayer tests: the result of a SYSTEM LINK match in the log)
 
@@ -262,11 +267,17 @@ bool OpenHost(int* port, const std::string& server, std::string* error) {
 struct Target {
   tunnel::Endpoint at;
   std::string id;
+  int ping = -1;  // its host's to the server (AcfaListedMatch)
 };
 std::mutex g_targets_mutex;
 std::vector<Target> g_targets;
 std::string g_targets_server;
 std::vector<AcfaLockedMatch> g_locked;  // the PRIVATE rooms of that server, for CUSTOM MATCH's list
+// The hosts' pings, for the rows of the two lists (under g_targets_mutex): CUSTOM MATCH's by the host's address, COOPERATION's in the order
+// its rooms were found. And what each row was last seen to show, for the log.
+std::map<uint32_t, int> g_host_pings;
+std::vector<int> g_partner_pings;
+std::map<uint32_t, std::string> g_rows_shown;
 
 void SetTargets(std::vector<Target> targets, const std::string& server) {
   std::vector<tunnel::Endpoint> hosts;
@@ -276,6 +287,9 @@ void SetTargets(std::vector<Target> targets, const std::string& server) {
     g_targets = std::move(targets);
     g_targets_server = server;
     g_locked.clear();
+    g_host_pings.clear();
+    g_partner_pings.clear();
+    g_rows_shown.clear();
   }
   tunnel::SetHosts(std::move(hosts));
 }
@@ -331,7 +345,7 @@ void Search(const AcfaConnectResult& form, const Step& step, bool asked = false)
     if (!partner && step.run != __imp__sub_823A7708) locked.clear();
     std::erase_if(locked, [partner](const AcfaLockedMatch& m) { return m.partner != partner; });
     for (const AcfaListedMatch& room : rooms) {
-      if (room.at.ip) targets.push_back({room.at, room.id});
+      if (room.at.ip) targets.push_back({room.at, room.id, room.ping});
     }
     if (error.empty() && targets.empty() && locked.empty()) error = "No rooms are listed on the server. Create one, or try again later";
     if (!tunnel::IsOpen()) return;  // (ONLINE was left meanwhile)
@@ -903,6 +917,74 @@ void StoreLockedRoom(uint8_t* base, uint32_t room, const AcfaLockedMatch& m, uin
   if (const uint32_t text = Load32(base, room + kRulesText)) StoreName(base, text, u"PRIVATE");
 }
 
+// The ping of the host known by this address, as the server's list had it.
+int PingOf(uint32_t host) {
+  const tunnel::Endpoint at = tunnel::Where(host);
+  std::lock_guard<std::mutex> lock(g_targets_mutex);
+  for (const Target& t : g_targets)
+    if (at.ip && t.at == at) return t.ping;
+  return -1;
+}
+
+// A row of a list of rooms is about to be drawn: its text "Ping", which acfa_menu_patch.cpp put into the layout. (The rows share one dialog,
+// so every row says its own, and in SYSTEM LINK nothing.)
+constexpr uint32_t kListRow = 0x68, kListRooms = 0x1A4;  // (in the list: the dialog its rows are drawn with; its rooms, from and to)
+uint32_t RoomOfRow(const uint8_t* base, uint32_t list, uint32_t number, uint32_t size) {
+  const uint32_t from = Load32(base, list + kListRooms), to = Load32(base, list + kListRooms + 4);
+  return from && to > from && number < (to - from) / size ? from + number * size : 0;
+}
+void ShowPing(PPCContext& ctx, uint8_t* base, uint32_t list, uint32_t row, bool online, int ping, const std::string& host) {
+  static const uint32_t name = [base] {
+    const uint32_t at = REX_KERNEL_MEMORY()->SystemHeapAlloc(0x10);
+    StoreName(base, at, u"Ping");
+    return at;
+  }();
+  static const uint32_t text = REX_KERNEL_MEMORY()->SystemHeapAlloc(0x40);
+  const std::string shown = !online ? "" : ping < 0 ? "-" : std::to_string(ping) + " ms";
+  StoreName(base, text, std::u16string(shown.begin(), shown.end()));
+  const AcfaKeepRegisters keep(ctx);
+  ctx.r3.u64 = list + kListRow;
+  ctx.r4.u64 = name;
+  ctx.r5.u64 = text;
+  sub_82645D08(ctx, base);
+  if (!online) return;
+  std::lock_guard<std::mutex> lock(g_targets_mutex);
+  const std::string line = "'" + host + "' '" + shown + "'";
+  if (std::string& last = g_rows_shown[row]; last != line) {
+    last = line;
+    ctx.r3.u64 = list + kListRow;
+    ctx.r4.u64 = name;
+    sub_82645970(ctx, base);
+    REXLOG_INFO("[acfa] online: list of rooms, row {}: {}{}", row, line, ctx.r3.u32 ? "" : ", but the row has no place for the ping");
+  }
+}
+REX_HOOK_RAW(sub_82446348) {
+  const uint32_t list = ctx.r3.u32, row = ctx.r4.u32;
+  if (const uint32_t room = RoomOfRow(base, list, row, kRoomSize)) {
+    const bool online = g_online.load();
+    int ping = -1;
+    std::string host;
+    if (online) {
+      const uint32_t session = Load32(base, room + kRoomSession), number = Load16(base, room + kRoomNumber);
+      std::lock_guard<std::mutex> lock(g_targets_mutex);
+      if (session) {
+        constexpr uint32_t kHostAddress = 0x18;
+        const auto known = g_host_pings.find(Load32(base, session + kHostAddress));
+        if (known != g_host_pings.end()) ping = known->second;
+      } else if (number && number <= g_locked.size()) {
+        ping = g_locked[number - 1].ping;
+      }
+      for (uint32_t i = 0; i < kMostNameLetters; ++i) {
+        const uint32_t c = Load16(base, room + kRoomHost + i * 2);
+        if (!c) break;
+        host += c >= 32 && c < 127 ? char(c) : '?';
+      }
+    }
+    ShowPing(ctx, base, list, row, online, ping, host);
+  }
+  __imp__sub_82446348(ctx, base);
+}
+
 // The way to a PRIVATE room is open: enter it with the search for any room, which goes to that room alone.
 void EnterLockedRoom(PPCContext& ctx, uint8_t* base) {
   REXLOG_INFO("[acfa] online: private: entering the room");
@@ -984,6 +1066,9 @@ REX_HOOK_RAW(sub_8269DE50) {
     if (pilots == 0) continue;
     Store32(base, room + kRoomPilots, pilots);
     StoreName(base, room + kRoomHost, tunnel::NameOf(host));
+    const int ping = PingOf(host);
+    std::lock_guard<std::mutex> lock(g_targets_mutex);
+    g_host_pings[host] = ping;
   }
   if (caller != kForTheList) return;
   uint32_t rooms = ctx.r3.u32;
@@ -1011,8 +1096,12 @@ REX_HOOK_RAW(sub_826917B8) {
   __imp__sub_826917B8(ctx, base);
   if (!g_online.load()) return;
   const uint32_t session = Load32(base, result + kResultSession);
-  if (!session) return;
-  const uint32_t host = Load32(base, session + kSessionHostAddress), pilots = tunnel::PilotsOf(host);
+  const uint32_t host = session ? Load32(base, session + kSessionHostAddress) : 0, pilots = session ? tunnel::PilotsOf(host) : 0;
+  {
+    const int ping = session ? PingOf(host) : -1;
+    std::lock_guard<std::mutex> lock(g_targets_mutex);
+    g_partner_pings.push_back(ping);  // (a room's number in the list is its place among the found ones)
+  }
   if (pilots == 0) return;
   Store32(base, room + kRoomPilots, pilots);
   StorePlainName(base, room + kRoomHost, tunnel::NameOf(host));
@@ -1056,8 +1145,37 @@ REX_HOOK_RAW(sub_82449018) {
   const uint32_t caller = uint32_t(ctx.lr), list = ctx.r4.u32;
   __imp__sub_82449018(ctx, base);
   if (caller != kForTheSearch || !g_online.load()) return;
+  {
+    std::lock_guard<std::mutex> lock(g_targets_mutex);
+    g_partner_pings.clear();
+    g_rows_shown.clear();
+  }
   const AcfaKeepRegisters keep(ctx);
   PushLockedPartnerRooms(ctx, base, list);
+}
+REX_HOOK_RAW(sub_824471A8) {
+  constexpr uint32_t kHostName = 0x7C;
+  const uint32_t list = ctx.r3.u32, row = ctx.r4.u32;
+  if (const uint32_t room = RoomOfRow(base, list, row, kPartnerRoomSize)) {
+    const bool online = g_online.load();
+    int ping = -1;
+    std::string host;
+    if (online) {
+      const uint32_t number = Load32(base, room + kPartnerRoomNumber);
+      std::lock_guard<std::mutex> lock(g_targets_mutex);
+      if (number >= kFirstLocked) {
+        if (number - kFirstLocked < g_locked.size()) ping = g_locked[number - kFirstLocked].ping;
+      } else if (number < g_partner_pings.size()) {
+        ping = g_partner_pings[number];
+      }
+      for (uint32_t i = 0; i < kMostNameLetters && base[room + kHostName + i]; ++i) {
+        const uint8_t c = base[room + kHostName + i];
+        host += c >= 32 && c < 127 ? char(c) : '?';
+      }
+    }
+    ShowPing(ctx, base, list, row, online, ping, host);
+  }
+  __imp__sub_824471A8(ctx, base);
 }
 // (no mission is told of a PRIVATE room: its row is not greyed as one this player has not got to yet)
 REX_HOOK_RAW(sub_826905F8) {

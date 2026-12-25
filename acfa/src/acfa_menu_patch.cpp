@@ -1040,6 +1040,32 @@ bool RemoveStorageChoice(Layout& layout) {
   return gone == 2 && moved == 4;
 }
 
+// ONLINE's two lists of rooms, CUSTOM MATCH's ("SessionListItem" in Match.drb)
+// and PARTNERSHIP's ("MissionListItem" in Cooperation.drb): a row gets one more
+// text, "Ping", between the host's name and the line before the next column.
+// It is a copy of the row's number of pilots, and acfa_online.cpp fills it in.
+struct PingPlace {
+  const char* file;
+  const char16_t* row;
+  uint16_t left, right;
+};
+constexpr PingPlace kPingPlaces[] = {{"Match.drb", u"SessionListItem", 696, 784}, {"Cooperation.drb", u"MissionListItem", 714, 802}};
+bool AddPingText(Layout& layout, const PingPlace& place) {
+  Object* row = layout.Dialog(place.row);
+  if (!row) return false;
+  for (size_t i = 0; i < row->objects.size(); ++i) {
+    if (layout.String(row->objects[i].name) != u"MemberNum") continue;
+    Object ping = row->objects[i];
+    if (ping.shape.size() != 32 || ping.shape[0x17] != 2) return false;  // (2: a text the game fills in; the last word is how long it may be)
+    ping.name = layout.AddString(u"Ping");
+    Put16(ping.shape, 0, place.left);
+    Put16(ping.shape, 4, place.right);
+    row->objects.insert(row->objects.begin() + i + 1, std::move(ping));
+    return true;
+  }
+  return false;
+}
+
 // The key hints in a screen's top right corner come from
 // lang\<language>\system\skeyguide.bin in boot.bnd: per screen, pairs of
 // strings (a letter the button font draws as a button, and the hint's text).
@@ -1247,7 +1273,7 @@ std::string Upper(std::string s) {
 }
 
 // Bump when the patch changes, so an older patched copy in the cache is rebuilt.
-constexpr char kStamp[] = "acfa-system-menu-patch 11";
+constexpr char kStamp[] = "acfa-system-menu-patch 12";
 
 std::filesystem::path g_game_root;
 
@@ -1380,7 +1406,19 @@ std::vector<AcfaFileRedirect> AcfaInstallSystemMenuPatch(const std::filesystem::
     if (!RemoveStorageButtons(layout)) {
       REXLOG_WARN("[acfa] menu: GAME SETTINGS in {} is not laid out as expected; its storage buttons stay", archive.string());
     }
-    const Bytes patched = bnd.WithFile(uint32_t(drb), layout.Build());
+    Bytes patched = bnd.WithFile(uint32_t(drb), layout.Build());
+    for (const PingPlace& place : kPingPlaces) {
+      FaBnd again;
+      const Bytes so_far = patched;
+      const int at = again.Parse(&so_far) ? again.Find(place.file) : -1;
+      const auto rows_raw = at < 0 ? std::nullopt : again.Data(uint32_t(at));
+      Layout rows;
+      if (!rows_raw || !rows.Parse(*rows_raw) || !AddPingText(rows, place)) {
+        REXLOG_WARN("[acfa] menu: {} in {} is not the layout this port knows; its list of rooms will not show the hosts' pings", place.file, archive.string());
+        continue;
+      }
+      patched = again.WithFile(uint32_t(at), rows.Build());
+    }
     std::filesystem::create_directories(dest_dir, ec);
     const std::string stamp = want + fmt::format("patched={}", patched.size());
     if (!WriteFile(dest, patched) || !WriteFile(stamp_file, Bytes(stamp.begin(), stamp.end()))) {

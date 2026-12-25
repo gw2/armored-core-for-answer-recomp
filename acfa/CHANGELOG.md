@@ -22,6 +22,11 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch match-ping)
+
+- The list of matches shows each host's ping to the server, in ms. The host's game measures it when the match is listed and every 20 seconds
+  while others can join. A host with an older version of the port is shown with "-", and PARTNERSHIP's list shows it too.
+
 ## Not released yet (branch default-server)
 
 - ONLINE starts with a server: acmp.duckdns.org, the server for everybody, is on every form that asks for one, and LEADERBOARDS shows its ranking,

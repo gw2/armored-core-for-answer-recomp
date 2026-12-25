@@ -250,6 +250,12 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
             if (-not $Coop) { Nav-Keys 'up'; Start-Sleep -Milliseconds 500 }   # (PARTNERSHIP's start on OK, CUSTOM MATCH's on the first row)
             Nav-Shot 'fa_mp2_b_conditions' | Out-Null
             Go '' @('1BA8') 20                               # the list of rooms
+            # (each row shows the ping of the room's host to the server: A's room, the one A measured. LIST OK, or LIST BAD and why)
+            $rx = "online: list of rooms, row \d+: '.*' '([^']*)'(.*)$"; $end = (Get-Date).AddSeconds(5)
+            while (-not ($rows = @(Select-String -LiteralPath $env:NAV_LOG -Pattern $rx | ForEach-Object { "$($_.Matches[0].Groups[1].Value)$($_.Matches[0].Groups[2].Value)" })) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 200 }
+            $of = @(Select-String -LiteralPath "$root\acfa\run.log" -Pattern "server: this host's ping to it is (\d+) ms" | ForEach-Object { "$($_.Matches[0].Groups[1].Value) ms" })
+            if (@($rows | Where-Object { $of -contains $_ }).Count) { "LIST OK: A's room is shown with the ping A measured ($($rows -join ', '))" }
+            else { "LIST BAD: the rows show '$($rows -join "', '")', A measured '$($of -join "', '")'" }
             Nav-Shot 'fa_mp2_b_rooms' | Out-Null
             Go ''                                            # the first one
         }

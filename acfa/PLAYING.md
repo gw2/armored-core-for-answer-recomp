@@ -152,7 +152,8 @@ There is no Xbox Live. MULTIPLAYER's ONLINE plays over the internet without it.
     everybody, so there is nothing to type. For another one, type its address or
     choose it in SERVER LIST: the game keeps it from then on. QUICK MATCH takes a room
     that is listed there, CUSTOM MATCH shows the ones that meet the conditions
-    you set. Anyone can run a server of their own: it is the one in the [Armored Core 4
+    you set, each with the ping of its host to the server ("-": the host plays
+    an older version of the port). Anyone can run a server of their own: it is the one in the [Armored Core 4
     port's repository](https://github.com/gw2/armored-core-4-recomp/tree/main/server), and one server does for both games.
     The address is a name (mygame.duckdns.org) or an IP address. **Nobody who plays has to
     forward a port:** the server brings the players together, and passes the

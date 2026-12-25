@@ -11,6 +11,7 @@
 #   -Kind four      the same with four copies and 4 PILOTS, for the other leaderboard
 #   -Kind private   the first makes a PRIVATE room and is shown its password; the second finds it marked PRIVATE on the list, is refused with a
 #                   wrong password, and enters with the right one, typed with the pad. The host's port (5013) is taken by this test all along:
+#                   (the list shows the ping of the room's host to the server, and "-" for a second room, whose host sends none)
 #                   the room has to be on a free one, by itself, and the other has to come in all the same
 #   -Kind messages  what ONLINE tells the players about finding a room: the first makes a room while this address has all the listings the server
 #                   gives it (three PRIVATE ones, made here and taken away again), and is told it is not on the list; once there is space it is
@@ -19,7 +20,7 @@
 #   powershell -File tools\run_tests.ps1 -Ranked        (this file is run by it, once for each kind; -Messages for the kind messages)
 #   ... -Count   prints how many results it gives, and runs nothing
 param([ValidateSet('duel', 'four', 'private', 'messages', 'address', 'points')][string]$Kind = 'duel', [string]$Pair = '1,2,3,4', [string]$Server = 'acmp.duckdns.org', [switch]$Count, [int]$Worker = 0, [int]$CopyPid = 0)
-$Declared = @{ duel = 13; four = 11; private = 8; messages = 8; address = 10; points = 11 }[$Kind]
+$Declared = @{ duel = 13; four = 11; private = 10; messages = 8; address = 10; points = 11 }[$Kind]
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 $Players = if ($Kind -eq 'four') { 4 } else { 2 }
@@ -123,12 +124,20 @@ try {
         if (-not $listed -or -not $shown) { throw 'no private room' }
         $password = $shown.Groups[1].Value; $room = $listed.Groups[1].Value
         Clear-Note 1 5
+        # (a second room, as an older game lists it: without its host's ping)
+        $script:older = try { (Invoke-RestMethod -Method Post -Uri "https://$Server/v1/matches" -Headers @{ 'X-Key' = (Key-Of 2) } -ContentType 'application/json' -TimeoutSec 15 -Body '{"port": 5013, "version": "5", "game": "acfa", "private": true, "relay": true, "sealed": 2, "max_players": 2}').id } catch { "  the second room: $_" | Write-Host }
         # --- the other: CUSTOM MATCH, the room, a wrong password, the right one ---
         Use-Copy 2 $id[2]
         Go '1B76'; Fa-Form 'connect' $Server; Start-Sleep -Seconds 5
         Nav-Keys 'up'; Start-Sleep -Milliseconds 500; Go '' @('1BA8') 20
         $rooms = Last-In 2 'online: the list has (\d+) rooms, (\d+) of them private'
         Result 'the other copy''s list has it, as a private one' ($rooms -and [int]$rooms.Groups[2].Value -ge 1) "$($rooms.Value)"
+        $null = Wait-In 2 "online: list of rooms, row 1: " 5
+        $rows = @{}; Select-String -LiteralPath (Log-Of 2) -Pattern "online: list of rooms, row (\d+): '(.*)' '([^']*)'(.*)$" | ForEach-Object { $g = $_.Matches[0].Groups; $rows[[int]$g[1].Value] = @($g[2].Value, "$($g[3].Value)$($g[4].Value)") }
+        $of = @(Select-String -LiteralPath (Log-Of 1) -Pattern "server: this host's ping to it is (\d+) ms" | ForEach-Object { "$($_.Matches[0].Groups[1].Value) ms" })
+        $says = @($rows.Keys | Sort-Object | ForEach-Object { "row $_ '$($rows[$_][0])' '$($rows[$_][1])'" }) -join ', '
+        Result 'its row shows the ping its host measured to the server' ($rows[0] -and $of -contains $rows[0][1]) "$says; the host measured $($of -join ', ')"
+        Result 'a room whose host sends no ping is shown with -' ($script:older -and $rows[1] -and $rows[1][1] -ceq '-') $says
         Nav-Shot 'ranked\private_list' | Out-Null
         # (rooms of others may be on the list too: down it until the one chosen is this test's)
         function Type-Password([string]$text) {
@@ -303,6 +312,7 @@ try {
     }
 } catch { "stopped: $_"; foreach ($n in $all) { if ($id[$n]) { $env:NAV_PID = "$($id[$n])"; Nav-Shot "ranked\${Kind}_stuck$n" | Out-Null } } } finally {
     if ($taken) { $taken.Close() }
+    if ($script:older) { try { $null = Invoke-RestMethod -Method Delete -Uri "https://$Server/v1/matches/$($script:older)" -Headers @{ 'X-Key' = (Key-Of 2) } -TimeoutSec 15 } catch { "  the second room was not taken away: $_" } }
     foreach ($n in $all) { Copy-Item (Log-Of $n) "$work\${Kind}_copy$n.log" -ErrorAction SilentlyContinue }
     Fa-StopTests $names; Nav-PadsStop
     # (a pilot signed up by this run: its key is kept, for Armored Core 4's test of the same name too)

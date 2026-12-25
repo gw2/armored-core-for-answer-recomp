@@ -219,8 +219,9 @@ std::string AcfaServerMatches(const std::string& server, std::vector<AcfaListedM
   for (const std::string& o : Objects(r.body, 0, 50)) {
     AcfaListedMatch m;
     m.id = Value(o, "id");
+    if (!Value(o, "host_ping").empty()) m.ping = Number(o, "host_ping");
     if (!m.id.empty() && Value(o, "private") == "true") {
-      locked->push_back({m.id, Value(o, "host_name"), Number(o, "players"), Number(o, "max_players"), Value(o, "rules") == kPartner});
+      locked->push_back({m.id, Value(o, "host_name"), Number(o, "players"), Number(o, "max_players"), Value(o, "rules") == kPartner, m.ping});
     } else if (!m.id.empty()) {
       out->push_back(std::move(m));
       keys.push_back(Value(o, "key"));  // (what the match is sealed with: tunnel_core.h)
@@ -397,13 +398,23 @@ void AcfaServerListRoom(const AcfaListing& listing, std::function<AcfaRoomState(
       told_player = true;
       for (int i = 0; i < kTicks && current(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(500));
     };
+    // This copy's ping to the server, for the others' lists of rooms: measured when the room is listed, and whenever that is renewed while
+    // others can join.
+    std::string host_ping;
+    auto measure = [&] {
+      const int ms = server_http::Ping(Address(server));
+      if (ms < 0) return;
+      host_ping = ", \"host_ping\": " + std::to_string(ms);
+      REXLOG_INFO("[acfa] server: this host's ping to it is {} ms", ms);
+    };
     while (current()) {
+      measure();
       AcfaRoomState room = look();
       std::string key, error;
       const Reply r = WithKey("POST", server, "/v1/matches",
                            "{\"port\": " + std::to_string(listing.port) + ", \"version\": \"" + kProtocol + "\", \"game\": \"" + kGame +
                                "\", " + (ranked.empty() ? "\"rematch\": true" : "\"ranked\": \"" + ranked + "\"") + ", \"vouches\": true" + (listing.locked ? ", \"private\": true" : "") +
-                               (listing.partner ? std::string(", \"rules\": \"") + kPartner + "\"" : "") + ", \"relay\": true, \"sealed\": 2, \"max_players\": " + std::to_string(room.max_players) + "}",
+                               (listing.partner ? std::string(", \"rules\": \"") + kPartner + "\"" : "") + ", \"relay\": true, \"sealed\": 2, \"max_players\": " + std::to_string(room.max_players) + host_ping + "}",
                            &key, &error);
       if (key.empty()) {
         failed(error);
@@ -443,9 +454,10 @@ void AcfaServerListRoom(const AcfaListing& listing, std::function<AcfaRoomState(
       bool gone = false;   // (the server was started again and knows nothing of the room: it is listed anew)
       for (int quiet = 0; !gone && current(); ++quiet) {
         room = look();
+        if (quiet >= kTicks && room.open) measure();
         if (quiet >= kTicks || room.players != told.players || room.open != told.open) {
           const Reply kept = Http("PUT", server, "/v1/matches/" + id, key,
-                                  "{\"players\": " + std::to_string(room.players) + ", \"open\": " + (room.open ? "true" : "false") + "}");
+                                  "{\"players\": " + std::to_string(room.players) + ", \"open\": " + (room.open ? "true" : "false") + host_ping + "}");
           gone = kept.status == 401 || kept.status == 404 || kept.status == 410;
           told = room;
           quiet = 0;

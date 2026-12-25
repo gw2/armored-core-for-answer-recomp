@@ -131,6 +131,7 @@ server (acmp.duckdns.org over HTTPS).
       name another). Test: `menus: pad: title menu and the ONLINE forms`, with the one server there is; several servers only in `server`
 - [x] The server for everybody is acmp.duckdns.org (decided 2026-12-24): every ONLINE form and LEADERBOARDS start with it, and a
       player who types another, or picks one from SERVER LIST, keeps that one. Test: `default-server`
+- [ ] The list of matches shows, for each match, its host's ping to the server (decided 2026-12-25)
 
 ### Private matches (For Answer's PRIVATE setting; decided 2026-12-15)
 

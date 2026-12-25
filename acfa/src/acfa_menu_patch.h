@@ -18,7 +18,9 @@ struct AcfaFileRedirect {
 //   bind\scene.bnd                  the System menu's script gets VIDEO OPTIONS
 //   bind\lang\<language>\menu.bnd   the System menu gets the rows VIDEO OPTIONS
 //                                   and QUIT TO DESKTOP (QUIT GAME becomes QUIT
-//                                   TO TITLE) and the VIDEO OPTIONS dialog
+//                                   TO TITLE) and the VIDEO OPTIONS dialog; the
+//                                   rows of ONLINE's two lists of rooms get a
+//                                   place for the host's ping (acfa_online.cpp)
 // Returns which game files to read from those copies; the caller swaps them
 // in. The game folder on disk is only read. An archive that is not laid out as
 // expected is left out (and logged), and the game then shows its own menu.
