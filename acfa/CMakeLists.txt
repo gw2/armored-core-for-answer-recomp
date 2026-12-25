@@ -34,6 +34,7 @@ set(ACFA_SOURCES
     src/acfa_mouse_menu.cpp
     src/acfa_test_input.cpp
     src/acfa_test_pad.cpp
+    src/acfa_match_watch.cpp
     src/acfa_net_checks.cpp
     src/acfa_netlog.cpp
     src/acfa_perf_overlay.cpp
@@ -50,6 +51,7 @@ set(ACFA_SOURCES
     src/tunnel.cpp
     src/tunnel_core.cpp
     src/match_crypto.cpp
+    src/match_watch.cpp
     src/relay_core.cpp
     src/acfa_frameprof.cpp
     src/acfa_players.cpp
@@ -65,11 +67,11 @@ rexglue_setup_target(acfa GPU_PLUGINS xenos)
 
 target_compile_definitions(acfa PRIVATE ACFA_RECOMP_VERSION="${ACFA_RECOMP_VERSION}")
 
-# Testing: a copy that damages what other players send it (src/acfa_net_fuzz.cpp). Not for playing.
+# Testing: a copy that damages what other players send it (src/acfa_net_fuzz.cpp), or cheats (src/acfa_cheat_test.cpp). Not for playing.
 option(ACFA_NET_FUZZ "Build the test of the game's network code in" OFF)
 if(ACFA_NET_FUZZ)
-    target_sources(acfa PRIVATE src/acfa_net_fuzz.cpp)
-    set_property(SOURCE src/acfa_net_checks.cpp APPEND PROPERTY COMPILE_DEFINITIONS ACFA_NET_FUZZ)
+    target_sources(acfa PRIVATE src/acfa_net_fuzz.cpp src/acfa_cheat_test.cpp)
+    set_property(SOURCE src/acfa_net_checks.cpp src/acfa_match_watch.cpp APPEND PROPERTY COMPILE_DEFINITIONS ACFA_NET_FUZZ)
 endif()
 
 if(WIN32)

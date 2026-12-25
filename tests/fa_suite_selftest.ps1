@@ -184,7 +184,7 @@ $rt = "$root\tools\run_tests.ps1"
 $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"   # (never the files of a run going on)
 $env:RUN_TESTS_CHANGED = '-'   # (these checks do not depend on what this branch changes: tests\menu_scope_selftest.ps1 checks Short / Full)
 $all = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -List | Where-Object { $_ -notmatch '^menu suite:' })
-Check 'run_tests with no switch runs every test (34)' ($all.Count -eq 34) ($all -join ' | ')
+Check 'run_tests with no switch runs every test (36)' ($all.Count -eq 36) ($all -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Menus runs the menu suite only, on copies of the shared queue''s (no -NoBoot)' ($one.Count -eq 1 -and $one[0] -match '^menus\s+powershell -File tools\\fa_menu_suite.ps1 \s*$') ($one -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Garage -List | Where-Object { $_ -notmatch '^menu suite:' })
@@ -420,7 +420,8 @@ Remove-Item Env:TEST_GAMES_DIR; if ($wasLogs) { $env:RUN_TESTS_LOGS = $wasLogs }
 Remove-Item $fb -Recurse -Force -ErrorAction SilentlyContinue
 # (and no test is left out: every script that starts the game, or names a build of it, asks for the fixed folder)
 $notFixed = @(Get-ChildItem "$root\tools\*.ps1", "$root\tests\*.ps1" | Where-Object { $_.Name -notin 'test_build.ps1', 'fa_suite_selftest.ps1', 'fuzz_build.ps1', 'stack_dump.ps1', 'boot_test.ps1', 'download_timing.ps1', 'stall_test.ps1' } | Where-Object {   # (the builder, a reader of symbols, and three run by hand)
-    $l = @(Get-Content $_.FullName | Where-Object { $_ -notmatch '^\s*#' }); @($l -match 'Start-Process.*(@launch|\$exe\b|\$script:Build)|out\\build\\[^"]*\\acfa\.exe').Count -and -not @($l -match '\bTest-Build ').Count } | ForEach-Object { $_.Name })
+    $l = @(Get-Content $_.FullName | Where-Object { $_ -notmatch '^\s*#' }); (@($l -match 'Start-Process.*(@launch|\$exe\b|\$script:Build)|out\\build\\[^"]*\\acfa\.exe').Count -and -not @($l -match '\bTest-Build ').Count) -or @(for ($i = 0; $i -lt $l.Count; $i++) { if ($l[$i] -match 'Start-Process.*"\$script:Build' -and -not (@($l[[math]::Max(0, $i - 3)..$i]) -match '\bTest-Build ')) { $i } }).Count } | ForEach-Object { $_.Name })
+# (and it asks right before the start: the helpers, read in again, name the build's own folder again)
 Check 'every test that starts the game runs it from the fixed folder' ($notFixed.Count -eq 0) "not in $($notFixed -join ', ')"
 $branchNow = git -C $root rev-parse --abbrev-ref HEAD; $treesNow = @(git -C "$root\..\ac4_gh" worktree list --porcelain 2>$null); $atNow = [array]::IndexOf($treesNow, "branch refs/heads/$branchNow")
 $otherBuild = "$(if ($atNow -ge 2) { $treesNow[$atNow - 2] -replace '^worktree ' } else { "$root\..\ac4_gh" })\tools\test_build.ps1"

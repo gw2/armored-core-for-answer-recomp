@@ -26,7 +26,20 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
 
 - The list of matches shows each host's ping to the server, in ms. The host's game measures it when the match is listed and every 20 seconds
   while others can join. A host with an older version of the port is shown with "-", and PARTNERSHIP's list shows it too.
-- Tests: `online`, `private-room` (10 results now) and `messages-partner`, through the real menus and the real server. Passed 2026-12-25.
+- Long names of hosts are drawn smaller where they would run into the ping, with every letter.
+- Tests: `online`, `private-room` (12 results now) and `messages-partner`, through the real menus and the real server. Passed 2026-12-25.
+
+## Not released yet (branch match-cheat-check)
+
+- ONLINE, cheat detection inside the match: each game watches what the others' games say of their ACs. It sees AP above what the AC has or
+  going up, hits that take no AP (matches of two), a speed no AC reaches, a game that runs too fast, a false result from the host, tuning
+  above the limit, and blade hits from far away. The match then does not count for anybody in it, its players are told why, and the
+  server writes it down (`server/ac4_admin.py caught` of the Armored Core 4 repository). Nobody is banned by it.
+- It does not see aiming aids, endless energy, small changes, shields in matches of more than two pilots, or forbidden parts.
+- Test: `cheats` (new), two copies through the real menus and the real server: a match for each of seven cheats in one room, each noticed, told to
+  both players and written down, and not counted. Passed 2026-12-25 with every ONLINE, SYSTEM LINK and damaged-data test; honest matches
+  accuse nobody. (The first full run accused honest pilots of a far blade hit in matches of three or more: the distance was measured to the wrong
+  pilot. Fixed.)
 
 ## Not released yet (branch default-server)
 

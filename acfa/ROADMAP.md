@@ -121,7 +121,9 @@ server (acmp.duckdns.org over HTTPS).
       Test: `samesave-online`
 - [x] Reports cross-checked: match length and AP. Test: `ranked`, `online-4` (reports that agree count), `server` (others do not)
 - [x] Admin tools: ban a pilot, remove a result, reset a lost key. Test: `server`; each used on the running server 2026-12-23
-- [ ] Cheat detection in the match itself (there is none today)
+- [x] Cheat detection in the match itself: the others' games notice a cheat, the match does not count, and the server writes it down.
+      Test: `cheats` (seven cheats, a match for each), `watch` (the judging alone); the honest matches of `online`, `online-3`,
+      `online-4`, `ranked` and `ranked-4` accuse nobody
 
 ### Servers
 

@@ -263,13 +263,14 @@ function Nav-GameArgs([int]$n) {
     $sets = @("$env:NAV_GAME_ARGS" -split '\|'); $set = if ($sets.Count -eq 1) { $sets[0] } elseif ($n -le $sets.Count) { $sets[$n - 1] } else { '' }
     @($set -split '\s+' | Where-Object { $_ })
 }
+. "$PSScriptRoot\keep_logs.ps1"
 function Nav-Launch([string[]]$GameArgs = @()) {
     # Every copy a test starts listens to one virtual pad of its own (tools\pads.ps1), never to every controller: other
     # games' tests can then run at the same time, and the player's own pad is left out. No copy is started without one.
     if (@($GameArgs | Where-Object { $_ -match "^--$($script:Game)_test_pad" }).Count) { throw 'the pad is given by Nav-Launch, not in its arguments' }
     Nav-Stop
     Start-Sleep -Milliseconds 500
-    Remove-Item "$script:Root\$script:Game\run.log" -ErrorAction SilentlyContinue
+    Clear-OldLog "$script:Root\$script:Game\run.log"
     # ($script:LaunchPads = 2, tools\fa_pad2.ps1: player 2 has one too)
     $slots = @(Nav-PadsStart $(if ($script:LaunchPads) { $script:LaunchPads } else { 1 }))
     $env:NAV_PAD = '1'

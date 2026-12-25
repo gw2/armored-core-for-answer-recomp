@@ -38,6 +38,7 @@ if ($Worker) {   # --- one copy's way to ONLINE's PLAYER MATCH, all copies at th
 $script:results = 0; $script:fails = 0
 function Result([string]$name, [bool]$ok, [string]$why = '') { $script:results++; if ($ok) { "PASS  $name" } else { $script:fails++; "FAIL  $name$(if ($why) { " : $why" })" } }
 . "$root\tools\fa_nav.ps1"
+. "$root\tools\fa_match_check.ps1"
 $Room = 4; $all = 1..$Players; $id = @{}; $names = @($all | ForEach-Object { "team$_" })
 $missing = $Players -lt $Room; $rest = if ($missing) { $Players } else { 0 }   # (what the list says with everybody in: how many, or 0, not offered)
 $work = "$root\work\team"; New-Item -ItemType Directory -Force $work | Out-Null
@@ -131,7 +132,8 @@ try {
     Result 'the results fit each other: one winner and the others beaten, or a draw; and shots decided it' ($res.Count -eq $Players -and ($won -eq 1 -and -not $drew -or $drew -eq $Players) -and ($res.Kills | Measure-Object -Sum).Sum -ge 1 -and ($res.Kills | Measure-Object -Sum).Sum -le ($res.Deaths | Measure-Object -Sum).Sum) "$($res.Outcome -join ', '); kills $($res.Kills -join ', '), deaths $($res.Deaths -join ', ')"
     $end = (Get-Date).AddSeconds(40)
     do { $told = @(foreach ($n in $all) { "$(Select-String -LiteralPath (Log-Of $n) -Pattern 'server: \w+ reported for room .*$' | Select-Object -Last 1 | ForEach-Object { $_.Matches[0].Value })" }); if (@($told | Where-Object { $_ }).Count -eq $Players) { break }; Start-Sleep -Milliseconds 500 } while ((Get-Date) -lt $end)
-    Result 'every copy reports it, and the server counts it once' (@($told -match ' 200 ').Count -eq $Players -and @($told -match '"counted"').Count -eq 1) ($told -join ' | ')
+    $watch = @(foreach ($n in $all) { Fa-JudgeWatch (Log-Of $n) "copy $n" })   # (the cheat detection, on honest pilots)
+    Result 'every copy reports it, and the server counts it once' (@($told -match ' 200 ').Count -eq $Players -and @($told -match '"counted"').Count -eq 1 -and -not $watch.Count) (($told + $watch) -join ' | ')
     $knows = @($all | ForEach-Object { Select-String -LiteralPath (Log-Of $_) -Pattern "server: it knows the $Players pilots of match \d+: 200" | Select-Object -Last 1 }).Count; $saw = @($all | Where-Object { "$(Select-String -LiteralPath (Log-Of $_) -Pattern 'match over: the others: ' | Select-Object -Last 1 | ForEach-Object Line)" -match "match over: the others: (win|loss|draw) \d+(, (win|loss|draw) \d+){$($Players - 2)}\s*$" })
     Result 'the host tells the server who plays, and every copy says what it saw of the others' ($knows -eq 1 -and $saw.Count -eq $Players) "copies that told the server: $knows; copies that saw all the others: $($saw -join ', ')"
     foreach ($n in $all) { $env:NAV_PID = "$($id[$n])"; Nav-Shot "team\p${Players}_copy$n" | Out-Null }

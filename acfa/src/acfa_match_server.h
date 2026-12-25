@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "acfa_keyboard.h"
+#include "acfa_match_watch.h"
 #include "tunnel_core.h"
 
 // All of these wait for the server: never call them on a game thread. `server` is as the player typed it (server_http.h).
@@ -85,6 +86,7 @@ struct AcfaMatchResult {
   uint32_t shots = 0;                // for the statistics: rounds fired, and what was flown
   std::vector<std::string> parts;
   std::string schematic;
+  AcfaWatched watched;  // cheating this copy saw
 };
-// Sends this copy's result, if its room is one the server knows.
+// Sends this copy's result, if its room is one the server knows. The player is told if it does not count because cheating was seen.
 void AcfaServerReport(const AcfaMatchResult& result);

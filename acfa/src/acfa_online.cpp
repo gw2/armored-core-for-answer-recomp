@@ -1434,6 +1434,7 @@ REX_HOOK_RAW(sub_826CADD0) {
     g_battle_pilots = n;
     g_battle_at = now;
   }
+  AcfaWatchMatch(ctx, base, judge);
   if (!REXCVAR_GET(acfa_log_state)) return;
   const AcfaKeepRegisters keep(ctx);
   const uint32_t pilots = Load32(base, judge + 0x5C);
@@ -1597,6 +1598,12 @@ REX_HOOK_RAW(sub_823A7268) {
     REXLOG_INFO("[acfa] match over: the others: {}", seen);
     ctx = keep.saved;
     WhatWasFlown(ctx, base, match, i, &mine);
+    std::vector<AcfaWatchedResult> ends;
+    for (uint32_t k = 0; k < pilots; ++k) {
+      const uint32_t one = results + kRecords + k * kRecordSize;
+      ends.push_back({Load32(base, one + kOutcome), std::clamp(int32_t(Load32(base, one + kAp)), 0, 999999)});
+    }
+    mine.watched = AcfaWatchOver(base, ends, mine.seconds, match, i);
     std::string parts;
     for (const std::string& p : mine.parts) parts += (parts.empty() ? "" : ", ") + p;
     REXLOG_INFO("[acfa] match over: flown '{}', {} shots, {} parts: {}", mine.schematic, mine.shots, mine.parts.size(), parts);
