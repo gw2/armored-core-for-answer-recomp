@@ -199,6 +199,12 @@ function Nav-PadHold([int]$Pad, [string]$State, [string[]]$Logs = @(), [string]$
     if ($InMatch) { $argv += '-State', "`"$State`"", '-InMatch', "`"$script:InMatch`"" }
     Start-Process powershell -WindowStyle Hidden -ArgumentList $argv | Out-Null
 }
+# Whether the pads of the folder are really there. (Their slots.txt alone says nothing: pads ended by force leave it, and their numbers are given to another
+# test's pads: two copies then listened to one controller, 2026-12-25)
+function Nav-PadsAlive {
+    if (-not (Test-Path "$script:PadsDir\slots.txt")) { return $false }
+    return [bool]@(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -and $_.CommandLine -match 'pads\.ps1"' -and $_.CommandLine.Contains("-Dir `"$script:PadsDir`"") }).Count
+}
 function Nav-PadConnect {
     if ($env:NAV_PAD) { $script:Pad = 'pads'; return }
     # (a copy started by these tools listens to its own pad only: a pad of this script's own would not be heard)
@@ -208,7 +214,7 @@ function Nav-PadConnect {
     if ($script:Pad) { return }
     if (Nav-PadServerAlive) { $script:Pad = 'server'; return }
     # (a script that made no pads of its own: one private controller, until the script ends)
-    if (-not (Test-Path "$script:PadsDir\slots.txt")) { Nav-PadsStart 1 | Out-Null }
+    if (-not (Nav-PadsAlive)) { Nav-PadsStart 1 | Out-Null }
     $env:NAV_PAD = '1'; $script:Pad = 'pads'
 }
 function Nav-PadDisconnect {
