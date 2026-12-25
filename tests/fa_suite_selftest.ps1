@@ -420,7 +420,8 @@ Remove-Item Env:TEST_GAMES_DIR; if ($wasLogs) { $env:RUN_TESTS_LOGS = $wasLogs }
 Remove-Item $fb -Recurse -Force -ErrorAction SilentlyContinue
 # (and no test is left out: every script that starts the game, or names a build of it, asks for the fixed folder)
 $notFixed = @(Get-ChildItem "$root\tools\*.ps1", "$root\tests\*.ps1" | Where-Object { $_.Name -notin 'test_build.ps1', 'fa_suite_selftest.ps1', 'fuzz_build.ps1', 'stack_dump.ps1', 'boot_test.ps1', 'download_timing.ps1', 'stall_test.ps1' } | Where-Object {   # (the builder, a reader of symbols, and three run by hand)
-    $l = @(Get-Content $_.FullName | Where-Object { $_ -notmatch '^\s*#' }); @($l -match 'Start-Process.*(@launch|\$exe\b|\$script:Build)|out\\build\\[^"]*\\acfa\.exe').Count -and -not @($l -match '\bTest-Build ').Count } | ForEach-Object { $_.Name })
+    $l = @(Get-Content $_.FullName | Where-Object { $_ -notmatch '^\s*#' }); (@($l -match 'Start-Process.*(@launch|\$exe\b|\$script:Build)|out\\build\\[^"]*\\acfa\.exe').Count -and -not @($l -match '\bTest-Build ').Count) -or @(for ($i = 0; $i -lt $l.Count; $i++) { if ($l[$i] -match 'Start-Process.*"\$script:Build' -and -not (@($l[[math]::Max(0, $i - 3)..$i]) -match '\bTest-Build ')) { $i } }).Count } | ForEach-Object { $_.Name })
+# (and it asks right before the start: the helpers, read in again, name the build's own folder again)
 Check 'every test that starts the game runs it from the fixed folder' ($notFixed.Count -eq 0) "not in $($notFixed -join ', ')"
 $branchNow = git -C $root rev-parse --abbrev-ref HEAD; $treesNow = @(git -C "$root\..\ac4_gh" worktree list --porcelain 2>$null); $atNow = [array]::IndexOf($treesNow, "branch refs/heads/$branchNow")
 $otherBuild = "$(if ($atNow -ge 2) { $treesNow[$atNow - 2] -replace '^worktree ' } else { "$root\..\ac4_gh" })\tools\test_build.ps1"
