@@ -6,7 +6,7 @@
 #   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
 # $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
 param([switch]$Count)
-$Declared = 356
+$Declared = 357
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -437,6 +437,11 @@ $muteFor | Stop-Process -Force -ErrorAction SilentlyContinue
 $muteEnd = (Get-Date).AddSeconds(10); while ((Mute-Helper) -and (Get-Date) -lt $muteEnd) { Start-Sleep -Milliseconds 300 }
 Check 'the mute helper takes two copies and stays while they run' ($muteUp -eq 1) "$muteUp helpers running after 4 s"
 Check 'and it ends once both are gone' ((Mute-Helper) -eq 0) 'it still runs'
+
+# --- a leftover slots.txt is no controller (Nav-PadsAlive): pads ended by force leave it, and another test's pads get their number ---
+$sp = Start-Process powershell -PassThru -Wait -WindowStyle Hidden -RedirectStandardOutput "$root\work\stale_pads.txt" -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', "`"`$env:NAV_PADS_DIR = '$root\work\pads_selftest_stale'; `$env:NAV_PAD = ''; `$env:NAV_PADS_OWNER = ''; New-Item -ItemType Directory -Force `$env:NAV_PADS_DIR | Out-Null; Set-Content `$env:NAV_PADS_DIR\slots.txt 98; . '$root\tools\nav.ps1'; `$script:Game = 'no_such_game'; `$was = Nav-PadsAlive; Nav-PadConnect; `$now = Nav-PadsAlive; `$n = Get-Content `$env:NAV_PADS_DIR\slots.txt; Nav-PadsStop; 'before ' + `$was + ', after ' + `$now + ', number ' + `$n`""
+$said = "$(Get-Content "$root\work\stale_pads.txt" -ErrorAction SilentlyContinue)"; Remove-Item "$root\work\stale_pads.txt", "$root\work\pads_selftest_stale" -Recurse -Force -ErrorAction SilentlyContinue
+Check 'a number left over from pads that are gone is not used: new pads are made' ($said -match 'before False, after True, number (?!98)[1-9]\d$') $said
 
 ""
 "$checks checks, $fails failed"
