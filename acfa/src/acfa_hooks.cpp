@@ -32,6 +32,7 @@
 #include "acfa_hooks.h"
 #include "acfa_input_menu.h"
 #include "acfa_keyboard.h"
+#include "acfa_mission_log.h"
 #include "acfa_mouse_menu.h"
 #include "acfa_online.h"
 #include "acfa_userdata.h"
@@ -1061,6 +1062,8 @@ REX_HOOK_RAW(sub_82736DB0) {
     ctx = keep.saved;
     AcfaKeyboardFilterPad(base, user, state);  // while the on-screen keyboard is up, the pad is its own
     if (user == 0) AcfaOnlineTick(ctx, base);
+    ctx = keep.saved;
+    if (user == 0) AcfaMissionLogTick(ctx, base);
     ctx = keep.saved;
     if (user == 0 && !AcfaKeyboardActive()) AcfaMouseMenuTick(ctx, base);  // also from here: the router is not called while a prompt is up
   }

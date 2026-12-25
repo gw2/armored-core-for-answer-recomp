@@ -1,6 +1,6 @@
 # Flies one test copy's AC in a two-pilot match until the match is over: turns to the other pilot, goes near, and fires, through the copy's own
 # test controller (tools\pads.ps1, its .hold file), as a player does with the picture. What the picture would show comes from the copy's log
-# (acfa_log_state, acfa\src\acfa_online.cpp): "sight: <metres> <degrees>", five times a second, the other pilot's distance and how far to the
+# (acfa_log_state, acfa\src\acfa_online.cpp): "sight: <metres> <degrees>" (in a co-op mission also "<metres above> <degrees looked up>", acfa_mission_log.cpp), five times a second, the other pilot's distance and how far to the
 # right (or left, negative) of straight ahead they are; and "state: match AP <own> <other>".
 # (Until 2026-12-19 the pads were held the same way all through a match. In For Answer the pilots start on a ring, anywhere on it, looking at
 # its middle: they passed each other, pushed walls or left the battlefield, and no shot was ever fired.)
@@ -10,12 +10,16 @@
 #     -Near, -Far   metres: it goes on until nearer than Near, and again when farther than Far     -Boost  the left trigger held on a long way
 #     -Wait    seconds after it is in range for the first time before it fires     -Stop  ... after which it stands there and fires no more
 #     -Behind  how long the log was, in bytes, before this match (another one in the same log)
+#     -Shots   how often it fires at most (0: no limit), for guns whose shots cost more than the mission pays
+#     -Hitless how long it fires at one place without a hit before it goes round (8 s)
 #     -Every   seconds from one shot to the next, for a heavy gun (0: pressed and let go all the time)
 #     -Finish  this pilot is the one who wins. Both must be hit and one must win, whatever the ACs: so each pilot stops firing once it has
 #              hit the other, until it has been hit too; then only this one goes on. (Two equal ACs firing freely destroy each other at
 #              once, a draw, or the first hit of a heavy gun ends the match.)     -Alone  the other does not fire: no order of fire
 # What it does goes to <dir>\duel<Pad>.log.
-param([int]$Pad, [string]$Log, [string]$PadsDir, [string]$Fire = 'A', [string]$First = '', [double]$Every = 0, [switch]$Finish, [switch]$Alone, [int]$Near = 80, [int]$Far = 160, [switch]$Boost, [double]$Wait = 0, [double]$Stop = 0, [long]$Behind = 0, [int]$Seconds = 330, [switch]$Library)
+param([int]$Pad, [string]$Log, [string]$PadsDir, [string]$Fire = 'A', [string]$First = '', [double]$Every = 0, [switch]$Finish, [switch]$Alone, [int]$Near = 80, [int]$Far = 160, [switch]$Boost, [int]$Shots = 0, [double]$Hitless = 8, [double]$Wait = 0, [double]$Stop = 0, [long]$Behind = 0, [int]$Seconds = 330, [switch]$Library)
+# The same up and down (right stick), slower: only a co-op mission's log says it.
+function Duel-Tilt([double]$deg) { if ([math]::Abs($deg) -le 2) { 0 } else { [int]([math]::Sign($deg) * [math]::Min(32767, 14000 + 500 * [math]::Abs($deg))) } }
 # How the sticks are held for an angle: the turn, 0 when the other pilot is about straight ahead.
 function Duel-Turn([double]$deg) {
     $a = [math]::Abs($deg)
@@ -28,12 +32,22 @@ function Say([string]$t) { Add-Content $said "$(Get-Date -Format HH:mm:ss.fff) $
 function Hold([int]$lx, [int]$ly, [int]$rx, [int]$lt, [string]$buttons = '') {
     $rt = 0; $b = @($buttons -split ',' | Where-Object { $_ })   # (LT and RT among the buttons are the triggers)
     if ($b -contains 'LT') { $lt = 255 }; if ($b -contains 'RT') { $rt = 255 }; $b = @($b | Where-Object { $_ -notin 'LT', 'RT' }) -join ','
-    $s = "$lx $ly $rx 0 $lt $rt$(if ($b) { " $b" })"
+    $s = "$lx $ly $rx $(Duel-Tilt $script:tilt) $lt $rt$(if ($b) { " $b" })"
     if ($s -ne $script:held) { try { Set-Content $file $s -ErrorAction Stop; $script:held = $s } catch {} }   # (the pads' own program reads it now and then: the next look writes it)
 }
+# (stuck at the same place again, whichever way: first off to one side, longer each time and the other side the next time)
+$offUntil = Get-Date; $offSide = 1; $offAt = -1.0; $offTimes = 0
+function Off-Side {
+    if (-not $script:legs) { return }
+    if ([math]::Abs($script:dist - $script:offAt) -lt 20) { $script:offTimes++; $script:offSide = -$script:offSide; $script:offUntil = (Get-Date).AddSeconds([math]::Min(9, 1 + 2 * $script:offTimes)); Say "stuck at $script:dist m again: off to one side" } else { $script:offTimes = 0 }
+    $script:offAt = $script:dist
+}
+$legs = $null; $leg = 0; $legsLeft = 0   # (the way round something in a co-op mission: along one of the ground's axes, then the other)
+$tilt = 0.0   # (how much higher than the middle of the picture the target is, degrees)
+$guns = @($Fire -split '\|'); $gun = 0; $above = 0.0; $climb = $null; $climbFrom = 0.0; $climbUntil = Get-Date   # ('|' in -Fire: one after the other)
 $script:held = ''; $pos = $Behind; $dist = -1.0; $deg = 0.0; $rate = 0.0; $at = 0.0; $seen = $null; $over = $false; $ap = $null
 $begun = $null; $inRange = $null; $closing = $true; $pressed = $false; $aside = $null; $side = 1
-$full = $null; $shotAt = [datetime]::MinValue; $mark = $null; $markDist = 0.0; $hitAp = -1; $hitAt = $null; $firstLeft = [bool]$First
+$full = $null; $shotAt = [datetime]::MinValue; $mark = $null; $markDist = 0.0; $hitAp = -1; $hitAt = $null; $firstLeft = [bool]$First; $fired = 0
 Say "watching $Log, fires $Fire$(if ($Every) { " every $Every s" })$(if ($Finish) { ', to win' })"
 # It ends too when the pads it was started for are gone (their slots.txt is another one or none): a match that never began left it holding, and it
 # pressed through the menus of the next copies on a pad with the same number (2026-12-20).
@@ -50,13 +64,16 @@ for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over
         } finally { $s.Close() }
         $whole = if ($n) { [Array]::LastIndexOf($buf, [byte]10, $n - 1) + 1 } else { 0 }
         foreach ($l in ([Text.Encoding]::UTF8.GetString($buf, 0, $whole) -split "`n")) {
-            if ($l -match '^\S+ (\d+):(\d+):([\d.]+)\].*\[acfa\] sight: (\d+) (-?\d+)') {
-                $t = 3600 * [int]$Matches[1] + 60 * [int]$Matches[2] + [double]$Matches[3]; $d = [double]$Matches[4]; $deg = [double]$Matches[5]; $seen = Get-Date
+            if ($l -match '^\S+ (\d+):(\d+):([\d.]+)\].*\[acfa\] sight: (\d+) (-?\d+)(?: (-?\d+) (-?\d+) (\d+) (-?\d+) (\d+) (-?\d+))?') {
+                $t = 3600 * [int]$Matches[1] + 60 * [int]$Matches[2] + [double]$Matches[3]; $d = [double]$Matches[4]; $deg = [double]$Matches[5]; $above = if ($Matches[6]) { [double]$Matches[6] } else { 0.0 }; $tilt = if ($Matches[7]) { [math]::Atan2($above, [math]::Max(1, $d)) * 57.3 - [double]$Matches[7] } else { 0.0 }; $legs = if ($Matches[8]) { @([double]$Matches[8], [double]$Matches[9], [double]$Matches[10], [double]$Matches[11]) } else { $null }; $seen = Get-Date
                 if ($dist -ge 0 -and $t -gt $at) { $rate = 0.5 * $rate + 0.5 * ($dist - $d) / ($t - $at) }   # (how fast they come nearer, m/s)
                 $dist = $d; $at = $t
             }
             elseif ($l -match 'state: match AP (-?\d+) (-?\d+)') { $ap = @([int]$Matches[1], [int]$Matches[2]); if (-not $full) { $full = $ap }; Say "AP $($ap -join ' / ')" }
-            elseif ($l -match 'match over') { $over = $true }
+            # (a co-op mission: this pilot's AP, and how many targets are left instead of the other pilot's AP; its end is the mission's)
+            elseif ($l -match 'state: mission AP (-?\d+) (-?\d+) targets (\d+) \(this copy flies (\d+)\)') { $ap = @([int]$Matches[1 + ([int]$Matches[4] - 1000)], [int]$Matches[3]); if (-not $full) { $full = $ap }; Say "AP $($ap[0]), targets $($ap[1])" }
+            elseif ($l -match 'match over|state: mission (result|over)') { $over = $true }
+            elseif ($l -match 'state: mission begins') { $over = $false; $full = $null }   # (an earlier one was over: NEW GAME's training)
         }
         $pos += $whole
     } catch {}
@@ -66,14 +83,38 @@ for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over
     if (-not $begun) { $begun = $now; $mark = $now; $markDist = $dist; Say "the battle has begun: $dist m, $deg degrees" }
     if ($firstLeft -and ($now - $begun).TotalSeconds -gt 2) { Hold 0 0 0 0 $First; Start-Sleep -Milliseconds 150; Hold 0 0 0 0; $firstLeft = $false; continue }
     # something is in the way: up and to one side for a moment, the other side the next time
+    if ($aside -and $legs -and $now -lt $offUntil) {
+        $a = ($legs[$(if ($legs[0] -gt $legs[2]) { 1 } else { 3 })] + 90 * $offSide) / 57.3   # (across the longer way)
+        Hold ([int](32767 * [math]::Sin($a))) ([int](32767 * [math]::Cos($a))) (Duel-Turn $deg) $(if ($above -gt 12 -and $now.Second % 3 -lt 2) { 255 } else { 0 }); $aside = $now.AddSeconds(4); continue
+    }
+    if ($aside -and $legs) {
+        if ($now -lt $aside -and $legs[2 * $leg] -gt 12) {
+            $a = $legs[2 * $leg + 1] / 57.3
+            Hold ([int](32767 * [math]::Sin($a))) ([int](32767 * [math]::Cos($a))) (Duel-Turn $deg) $(if ($above -gt 12 -and $now.Second % 3 -lt 2) { 255 } else { 0 }); continue
+        }
+        $leg = 1 - $leg; $legsLeft--; if ($legsLeft -gt 0) { $aside = $now.AddSeconds(4); continue }
+        $leg = 1 - $leg; $aside = $null; $mark = $now; $markDist = $dist; $hitAt = $now   # (the other one first, the next time)
+    }
     if ($aside) { if ($now -lt $aside) { Hold (32767 * $side) 20000 0 255; continue }; $aside = $null; $side = -$side; $mark = $now; $markDist = $dist; $hitAt = $now }
+    # (a target far above, on a bridge: stand still until the energy is back, then straight up, past its height; when it gets no higher,
+    # something is overhead: out to one side, straight, and again)
+    if ($above -gt 40 -and $dist -le 600 -or $climb) {
+        if (-not $climb) { $climb = 'rest'; $climbUntil = $now.AddSeconds(2.5); Say "$above m below the target: up" }
+        $mark = $now; $markDist = $dist
+        if ($climb -eq 'rest') { if ($now -ge $climbUntil) { $climb = 'up'; $climbUntil = $now.AddSeconds(1.5); $climbFrom = $above }; Hold 0 0 (Duel-Turn $deg) 0; continue }
+        if ($climb -eq 'out') { if ($now -ge $climbUntil) { $climb = 'rest'; $climbUntil = $now.AddSeconds(2.5) }; Hold 32767 0 0 0; continue }
+        if ($above -lt -25) { $climb = $null; Say "up: $above" }
+        elseif ([Math]::Abs($climbFrom - $above) -gt 8) { $climbUntil = $now.AddSeconds(1.5); $climbFrom = $above; Hold 0 0 (Duel-Turn $deg) 255; continue }
+        elseif ($now -ge $climbUntil) { Say "no higher at $above m below: out from under it"; $climb = 'out'; $climbUntil = $now.AddSeconds(3); continue }
+        else { Hold 0 0 (Duel-Turn $deg) 255; continue }
+    }
     $closing = if ($closing) { $dist -gt $near } else { $dist -gt $far }
     $ahead = [math]::Abs($deg) -le 25
     if ($closing -and $ahead) {
         if ([math]::Abs($dist - $markDist) -gt 25) { $mark = $now; $markDist = $dist }
-        elseif (($now - $mark).TotalSeconds -gt 4) { Say "no nearer for 4 s at $dist m: round it"; $aside = $now.AddSeconds(2); continue }
+        elseif (($now - $mark).TotalSeconds -gt 4) { Say "no nearer for 4 s at $dist m: round it"; $aside = $now.AddSeconds($(if ($legs) { 4 } else { 2 })); $legsLeft = 2; Off-Side; continue }
     } else { $mark = $now; $markDist = $dist }
-    $shoot = $dist -le $far -and [math]::Abs($deg) -le [math]::Min(12, [math]::Max(4, 600 / [math]::Max(1, $dist)))   # (near enough to the middle to hit an AC, some 16 m wide)
+    $shoot = $dist -le $far -and [math]::Abs($tilt) -le 5 -and [math]::Abs($deg) -le [math]::Min(12, [math]::Max(4, 600 / [math]::Max(1, $dist)))   # (near enough to the middle to hit an AC, some 16 m wide)
     if ($shoot -and -not $inRange) { $inRange = $now; Say "in range: $dist m, $deg degrees" }
     if ($Stop -and $inRange -and ($now - $inRange).TotalSeconds -ge $Stop) { Hold 0 0 0 0; continue }
     $shoot = $shoot -and (-not $Wait -or ($inRange -and ($now - $inRange).TotalSeconds -ge $Wait))
@@ -84,13 +125,15 @@ for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over
         # (the shots do nothing: a wall or a hill is between)
         if ($ap -and $ap[1] -ne $hitAp) { $hitAp = $ap[1]; $hitAt = $now }
         if (-not $hitAt) { $hitAt = $now }
-        if (($now - $hitAt).TotalSeconds -gt 8) { Say "8 s of fire without a hit at $dist m: round it"; $aside = $now.AddSeconds(2); continue }
+        if (($now - $hitAt).TotalSeconds -gt $Hitless) { Say "$Hitless s of fire without a hit at $dist m: round it"; $aside = $now.AddSeconds($(if ($legs) { 4 } else { 2 })); $legsLeft = 2; Off-Side; continue }
     }
-    $pressed = $shoot -and -not $pressed -and ($now - $shotAt).TotalSeconds -ge $Every
-    if ($pressed) { $shotAt = $now }
+    $pressed = $shoot -and -not $pressed -and (-not $Shots -or $fired -lt $Shots) -and ($now - $shotAt).TotalSeconds -ge $Every
+    if ($pressed) { $shotAt = $now; $fired++ }
     # (an AC glides on for a second or two: it brakes in time, with the stick back, or the two pass each other)
     $go = if (-not $ahead) { 0 } elseif ($rate -gt 40 -and $dist - 1.5 * $rate -lt $near) { -32767 } elseif ($closing) { 32767 } elseif ($dist -lt $near / 2) { -32767 } else { 0 }
-    Hold 0 $go (Duel-Turn $deg) $(if ($Boost -and $go -gt 0 -and $dist -gt 500) { 255 } else { 0 }) $(if ($pressed) { $Fire } else { '' })
+    # (a co-op mission's targets can be up on something: it rises until it is as high)
+    if ($pressed) { $gun = ($gun + 1) % $guns.Count }
+    Hold 0 $go (Duel-Turn $deg) $(if ($above -lt 40 -and ($Boost -and $go -gt 0 -and $dist -gt 500 -or $above -gt 12) -and $now.Second % 5 -lt 3) { 255 } else { 0 }) $(if ($pressed) { $guns[$gun] } else { '' })
 }
 for ($i = 0; $i -lt 20; $i++) { try { Set-Content $file '0 0 0 0 0 0' -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 100 } }
 Say "ended$(if ($over) { ': the match is over' }), AP $($ap -join ' / ')"

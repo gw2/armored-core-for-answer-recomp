@@ -6,7 +6,7 @@
 #   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
 # $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
 param([switch]$Count)
-$Declared = 359
+$Declared = 360
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -184,13 +184,15 @@ $rt = "$root\tools\run_tests.ps1"
 $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"   # (never the files of a run going on)
 $env:RUN_TESTS_CHANGED = '-'   # (these checks do not depend on what this branch changes: tests\menu_scope_selftest.ps1 checks Short / Full)
 $all = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -List | Where-Object { $_ -notmatch '^menu suite:' })
-Check 'run_tests with no switch runs every test (36)' ($all.Count -eq 36) ($all -join ' | ')
+Check 'run_tests with no switch runs every test (41)' ($all.Count -eq 41) ($all -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Menus runs the menu suite only, on copies of the shared queue''s (no -NoBoot)' ($one.Count -eq 1 -and $one[0] -match '^menus\s+powershell -File tools\\fa_menu_suite.ps1 \s*$') ($one -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Garage -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Garage runs the garage test only (2026-12-22: a switch the script did not count as one started every test)' ($one.Count -eq 1 -and $one[0] -match '^garage\s') ($one -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -DefaultServer -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -DefaultServer runs the default-server test only' ($one.Count -eq 1 -and $one[0] -match '^default-server\s') ($one -join ' | ')
+$one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Coop -List | Where-Object { $_ -notmatch '^menu suite:' })
+Check 'run_tests -Coop runs the five co-op tests only' ($one.Count -eq 5 -and -not @($one | Where-Object { $_ -notmatch '^coop-(win|failure|lost|story|private)\s' }).Count) ($one -join ' | ')
 $m = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Mouse -Keyboard -Copies 2 -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Mouse -Keyboard hand those to the menu suite; -Copies is the shared queue''s' ($m[0] -match '-Mouse -Keyboard\s*$') ($m -join ' | ')
 $sh = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Short -List)

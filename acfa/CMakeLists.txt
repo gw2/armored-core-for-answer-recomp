@@ -35,6 +35,7 @@ set(ACFA_SOURCES
     src/acfa_test_input.cpp
     src/acfa_test_pad.cpp
     src/acfa_match_watch.cpp
+    src/acfa_mission_log.cpp
     src/acfa_net_checks.cpp
     src/acfa_netlog.cpp
     src/acfa_perf_overlay.cpp
