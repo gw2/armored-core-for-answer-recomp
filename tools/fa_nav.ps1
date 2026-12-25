@@ -188,9 +188,10 @@ function Fa-Form([ValidateSet('host', 'connect')][string]$Kind, [string]$Server,
         [void](Fa-OverlayPress 'space')
         if ((Fa-FormServer) -cne $Server) { throw "the form does not have the server that was typed ($(Fa-Overlay))" }
     }
+    # (whatever comes after it, the form again with what went wrong, may be there at once: the line since START counts, not the last one)
+    $had = Fa-LogCount
     Nav-Keys 'enter' | Out-Null
-    $end = (Get-Date).AddSeconds(5); while ((Get-Date) -lt $end -and (Fa-Overlay) -notmatch '^closed') { Start-Sleep -Milliseconds 100 }
-    if ((Fa-Overlay) -notmatch '^closed \(accepted\)') { throw "START did not take the $Kind form ($(Fa-Overlay))" }
+    if (-not (Fa-WaitLog 'overlay: closed \(accepted\)' 5 $had)) { throw "START did not take the $Kind form ($(Fa-Overlay))" }
     "  the $Kind form taken with START, server $Server"
 }
 # The log's mouse-menu and state lines after the last line matching $After.

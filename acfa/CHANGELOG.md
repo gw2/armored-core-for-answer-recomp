@@ -27,7 +27,7 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
 - ONLINE starts with a server: acmp.duckdns.org, the server for everybody, is on every form that asks for one, and LEADERBOARDS shows its ranking,
   so a new player types nothing. Before, SERVER was empty and somebody had to give the player an address. A server typed, or chosen in
   SERVER LIST, stays the player's from then on, as before, and `acfa_online_server` in `acfa.toml` still comes before both.
-- Test: `default-server`, one copy through the real menus and the real server, started three times (new). Not run yet.
+- Test: `default-server`, one copy through the real menus and the real server, started three times (new). Passed 2026-12-25, with the ONLINE tests this touches.
 
 ## Not released yet (branch menu-ready-wait)
 
