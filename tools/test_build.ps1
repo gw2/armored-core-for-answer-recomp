@@ -1,0 +1,54 @@
+# Every test runs the game from the same few fixed folders (this file is the same in both games). Windows' firewall asks about a program once
+# for each place it lies in, and each piece of work builds the game in a folder of its own: run from there, every one of them was a new
+# program to Windows, and the user was asked again each time.
+#   Test-Build <folder>   the folder a build was made in (the build for playing, the damaged-data test's, a release). Copies the program and its
+#                         libraries to a fixed folder, unless they are there already, and returns that folder: the game is started from it.
+# The fixed folders are work\test_games\<ac4 or acfa>\1 to 4, beside the repositories' folders, the same for all of them. Four, because at most
+# four copies of a game run at once, so there is one for every build that can be running. The lowest free one is taken.
+# No test ever runs another build than its own: a folder is only used when its files are, by their contents, the ones asked for, and it is only
+# written over when nobody uses it. The test holds the folder's in_use.lock open for as long as it runs (Windows closes it with the test, however
+# that ends), and a copy still running from the folder counts too.
+# Only for tests run by tools\run_tests.ps1 (it gives each RUN_TESTS_LOGS): a copy started by hand runs from where it was built.
+# ($global:TestBuildHeld, @{ Id; Dir; Lock }: the folder this program uses now, for every script in it, so the lock is held to its end)
+function Build-Files([string]$Dir) { @(Get-ChildItem -LiteralPath $Dir -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.exe', '.dll' } | Sort-Object Name) }
+# What a build is, by its files' names and contents.
+function Build-Id([string]$Dir) { @(Build-Files $Dir | ForEach-Object { "$($_.Name) $((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256 -ErrorAction Stop).Hash)" }) -join '; ' }
+function Test-Build([string]$From, [int]$Seconds = 900) {
+    if (-not $env:RUN_TESTS_LOGS) { return $From }
+    $From = [IO.Path]::GetFullPath($From).TrimEnd('\')
+    $all = if ($env:TEST_GAMES_DIR) { $env:TEST_GAMES_DIR } else { "$(Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)\test_games" }   # (TEST_GAMES_DIR: the self-tests' own)
+    if ("$From\".StartsWith("$all\", [StringComparison]::OrdinalIgnoreCase)) { return $From }   # (a fixed folder already)
+    $game = @('ac4', 'acfa' | Where-Object { Test-Path -LiteralPath "$From\$_.exe" }) | Select-Object -First 1
+    if (-not $game) { throw "there is no build of the game in $From" }
+    $id = Build-Id $From
+    if ($global:TestBuildHeld -and $global:TestBuildHeld.Id -eq $id) { return $global:TestBuildHeld.Dir }
+    if ($global:TestBuildHeld) { $global:TestBuildHeld.Lock.Dispose(); $global:TestBuildHeld = $null }   # (built again since)
+    $one = New-Object Threading.Mutex $false, "Local\ac_test_games_$(("$all\$game".ToLowerInvariant()) -replace '[^a-z0-9]', '_')"
+    $end = (Get-Date).AddSeconds($Seconds); $said = $false
+    while ($true) {
+        $mine = $false
+        try {
+            try { $mine = $one.WaitOne(120000) } catch [Threading.AbandonedMutexException] { $mine = $true }   # (a test was stopped while it had it: what it left is checked below)
+            if (-not $mine) { throw "the fixed folders of the tests ($all\$game) were busy for 2 minutes" }
+            $take = { param($dir) $global:TestBuildHeld = @{ Id = $id; Dir = $dir; Lock = [IO.File]::Open("$dir\in_use.lock", 'OpenOrCreate', 'Read', 'Read') }; $dir }
+            foreach ($n in 1..4) { $dir = "$all\$game\$n"; if ((Test-Path -LiteralPath "$dir\$game.exe") -and (Build-Id $dir) -eq $id) { return (& $take $dir) } }
+            $up = @(Get-CimInstance Win32_Process -Filter "Name='$game.exe'" -ErrorAction Stop | ForEach-Object { "$($_.ExecutablePath)" })
+            foreach ($n in 1..4) {
+                $dir = "$all\$game\$n"
+                if (@($up | Where-Object { $_.StartsWith("$dir\", [StringComparison]::OrdinalIgnoreCase) }).Count) { continue }
+                New-Item -ItemType Directory -Force $dir -ErrorAction Stop | Out-Null
+                try { $alone = [IO.File]::Open("$dir\in_use.lock", 'OpenOrCreate', 'ReadWrite', 'None') } catch [IO.IOException] { continue }   # (a test uses it)
+                try {
+                    Build-Files $dir | Remove-Item -Force -ErrorAction Stop
+                    Build-Files $From | Copy-Item -Destination $dir -ErrorAction Stop
+                    if ((Build-Id $dir) -ne $id) { throw "the build in $From was not copied whole to $dir (was it being built?)" }
+                } finally { $alone.Dispose() }
+                "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $n <- $From" | Add-Content -LiteralPath "$all\$game\builds.log" -Encoding UTF8 -ErrorAction SilentlyContinue
+                return (& $take $dir)
+            }
+        } finally { if ($mine) { $one.ReleaseMutex() } }
+        if ((Get-Date) -gt $end) { throw "all four fixed folders of the tests ($all\$game) were in use by other builds for $Seconds s" }
+        if (-not $said) { $said = $true; "  waiting for a free folder to run the game from ($all\$game)" | Out-Host }
+        Start-Sleep -Seconds 1
+    }
+}

@@ -109,7 +109,7 @@ if ($Phase) {
         exit 0
     } catch { "$_"; exit 1 }
 }
-$dir = Split-Path $exe
+. "$PSScriptRoot\test_build.ps1"; $dir = Test-Build (Split-Path $exe); $exe = "$dir\acfa.exe"   # (tests run it from a fixed folder: tools\test_build.ps1)
 $profB = "$env:USERPROFILE\acfa_prof_b"
 $saved = "$env:USERPROFILE\Saved Games\Armored Core For Answer"
 # Only the copies this script started last time are stopped, never a game the player has open.

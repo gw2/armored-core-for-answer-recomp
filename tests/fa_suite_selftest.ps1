@@ -6,7 +6,7 @@
 #   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
 # $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
 param([switch]$Count)
-$Declared = 347
+$Declared = 356
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -381,6 +381,50 @@ $ms | Where-Object { $_ -match '^(ok|FAIL|  )' }
 $script:checks += @($ms | Where-Object { $_ -match '^(ok|FAIL)' }).Count
 $script:fails += @($ms | Where-Object { $_ -match '^FAIL' }).Count
 
+
+# --- every test runs the game from the same fixed folders, so Windows' firewall asks about them once (tools\test_build.ps1, the same in both games) ---
+$fb = "$root\work\run_tests_selftest_builds"; Remove-Item $fb -Recurse -Force -ErrorAction SilentlyContinue
+$wasLogs = $env:RUN_TESTS_LOGS; $env:TEST_GAMES_DIR = "$fb\games"; $env:RUN_TESTS_LOGS = "$fb\logs"
+foreach ($n in 1..5) { New-Item -ItemType Directory -Force "$fb\branch$n" | Out-Null; Set-Content "$fb\branch$n\acfa.exe" "game of branch $n"; Set-Content "$fb\branch$n\rt.dll" 'the same library'; Set-Content "$fb\branch$n\acfa.pdb" 'symbols' }
+# (a test of its own, in a program of its own, that uses a build until it is stopped)
+$users = @{}
+function Use-Build([int]$n) {
+    $p = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput "$fb\use$n.txt" -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', "`". '$root\tools\test_build.ps1'; Test-Build '$fb\branch$n' 5; Start-Sleep 120`""
+    $script:users[$n] = $p; $end = (Get-Date).AddSeconds(30); while (-not "$(Get-Content "$fb\use$n.txt" -ErrorAction SilentlyContinue)" -and -not $p.HasExited -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100 }
+    "$(Get-Content "$fb\use$n.txt" -ErrorAction SilentlyContinue)"
+}
+function End-Use([int]$n) { Stop-Process -Id $script:users[$n].Id -Force; $script:users[$n].WaitForExit() }
+function In-Folder([int]$n) { "$(Get-Content "$fb\games\acfa\$n\acfa.exe" -ErrorAction SilentlyContinue)" }
+$one = Use-Build 1
+Check 'fixed folder: a build goes to the first one, the program and its library' ($one -eq "$fb\games\acfa\1" -and (In-Folder 1) -eq 'game of branch 1' -and ((Get-ChildItem $one | Sort-Object Name | ForEach-Object { $_.Name }) -join ' ') -eq 'acfa.exe in_use.lock rt.dll') $one
+$two = Use-Build 2
+Check 'fixed folder: another branch''s build at the same time gets the next one, and the first stays as it is' ($two -eq "$fb\games\acfa\2" -and (In-Folder 2) -eq 'game of branch 2' -and (In-Folder 1) -eq 'game of branch 1') $two
+End-Use 1; $again = Use-Build 3
+Check 'fixed folder: once the test is over, however it ended, a new build is run from the same place' ($again -eq $one -and (In-Folder 1) -eq 'game of branch 3') $again
+. "$root\tools\test_build.ps1"
+Check 'fixed folder: a test of the same build shares it, and one given a fixed folder keeps it' ((Test-Build "$fb\branch3") -eq $one -and (Test-Build $one) -eq $one)
+$global:TestBuildHeld.Lock.Dispose(); $global:TestBuildHeld = $null
+$null = Use-Build 4; $null = Use-Build 5; $new = "$fb\branch6"; New-Item -ItemType Directory -Force $new | Out-Null; Set-Content "$new\acfa.exe" 'game of branch 6'
+$why = try { Test-Build $new 2 6>$null } catch { "$_" }
+Check 'fixed folder: with all four in use a fifth build waits, then says so, and never runs another''s' ($why -match '^all four fixed folders .* were in use' -and ((1..4 | ForEach-Object { In-Folder $_ }) -join ',') -eq 'game of branch 3,game of branch 2,game of branch 4,game of branch 5') $why
+foreach ($n in 2..5) { End-Use $n }
+# (a copy still running from a folder, whose test is gone: a harmless program under the game's name)
+$ping = "$fb\ping"; New-Item -ItemType Directory -Force $ping | Out-Null; Copy-Item "$env:SystemRoot\System32\PING.EXE" "$ping\acfa.exe"
+$at = Test-Build $ping; $global:TestBuildHeld.Lock.Dispose(); $global:TestBuildHeld = $null
+$copy = Start-Process "$at\acfa.exe" -PassThru -WindowStyle Hidden -ArgumentList '-n', '60', '127.0.0.1'; Start-Sleep -Milliseconds 500; $up = -not $copy.HasExited
+$next = Test-Build $new; Stop-Process -Id $copy.Id -Force -ErrorAction SilentlyContinue; $global:TestBuildHeld.Lock.Dispose(); $global:TestBuildHeld = $null
+Check 'fixed folder: a copy still running from one keeps it from being written over' ($up -and $at -eq $one -and $next -eq $two) "running: $up, $at, $next"
+Remove-Item Env:RUN_TESTS_LOGS
+Check 'fixed folder: a copy started outside a test runs from where it was built' ((Test-Build $new) -eq $new)
+Remove-Item Env:TEST_GAMES_DIR; if ($wasLogs) { $env:RUN_TESTS_LOGS = $wasLogs }
+Remove-Item $fb -Recurse -Force -ErrorAction SilentlyContinue
+# (and no test is left out: every script that starts the game, or names a build of it, asks for the fixed folder)
+$notFixed = @(Get-ChildItem "$root\tools\*.ps1", "$root\tests\*.ps1" | Where-Object { $_.Name -notin 'test_build.ps1', 'fa_suite_selftest.ps1', 'fuzz_build.ps1', 'stack_dump.ps1', 'boot_test.ps1', 'download_timing.ps1', 'stall_test.ps1' } | Where-Object {   # (the builder, a reader of symbols, and three run by hand)
+    $l = @(Get-Content $_.FullName | Where-Object { $_ -notmatch '^\s*#' }); @($l -match 'Start-Process.*(@launch|\$exe\b|\$script:Build)|out\\build\\[^"]*\\acfa\.exe').Count -and -not @($l -match '\bTest-Build ').Count } | ForEach-Object { $_.Name })
+Check 'every test that starts the game runs it from the fixed folder' ($notFixed.Count -eq 0) "not in $($notFixed -join ', ')"
+$branchNow = git -C $root rev-parse --abbrev-ref HEAD; $treesNow = @(git -C "$root\..\ac4_gh" worktree list --porcelain 2>$null); $atNow = [array]::IndexOf($treesNow, "branch refs/heads/$branchNow")
+$otherBuild = "$(if ($atNow -ge 2) { $treesNow[$atNow - 2] -replace '^worktree ' } else { "$root\..\ac4_gh" })\tools\test_build.ps1"
+Check 'test_build.ps1 is the same in both games' (-not (Test-Path $otherBuild) -or ((Get-Content $otherBuild -Raw) -replace "`r") -eq ((Get-Content "$root\tools\test_build.ps1" -Raw) -replace "`r")) $otherBuild
 
 # --- muting: the helper of a test with two copies takes both and stays while they run (2026-12-14 to 20 it quit at once: two copies were never muted) ---
 $muteFor = @(1..2 | ForEach-Object { Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 60' })
