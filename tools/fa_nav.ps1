@@ -361,8 +361,7 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
     }
     # (a kept folder of a match's pilot can still have the port Armored Core 4's test copies host on: a host of each game at once, and one of them has none)
     if ($Copy -like 'team*' -and (Test-Path "$dir\online.txt")) { (Get-Content "$dir\online.txt") -replace '^port=\d+$', 'port=5013' | Set-Content "$dir\online.txt" -Encoding ascii }
-    Remove-Item "$dir\run.log" -ErrorAction SilentlyContinue   # (a kept folder: the boot reads a log of this launch only)
-    if (Test-Path "$dir\run.log") { throw "the last log of copy $Copy is still held by another program: $dir\run.log" }
+    Clear-OldLog "$dir\run.log"   # (a kept folder: the boot reads a log of this launch only)
     $log = "$dir\run.log"
     New-Item -ItemType Directory -Force "$script:Root\work\input_$Copy" | Out-Null
     # (the graphics settings For Answer needs are not given here: the game writes them to the copy's own settings file, as it does for a player;
@@ -371,6 +370,8 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
               '--video_mode_width=1280', '--video_mode_height=720',
               '--acfa_log_state=true', '--acfa_log_mouse_menu=true', '--acfa_log_pad=true',
               "--user_data_root=$dir", "--log_file=$($log -replace '\\', '/')", "--acfa_test_pad=$slot") + @(if (-not $env:NAV_NO_TEST_INPUT) { "--acfa_test_input=`"$("$script:Root\work\input_$Copy" -replace '\\', '/')`"" }) + $GameArgs   # (test_input: the copy's own mouse and keyboard, tools\nav.ps1 Nav-Input; NAV_NO_TEST_INPUT: the control copy of tests\fa_test_input_check.ps1 only)
+    $script:Build = Test-Build $script:Build   # (tests run it from a fixed folder: tools\test_build.ps1)
+    Start-Turn   # (never two in the same moment: tools\test_build.ps1)
     $p = Start-Process -FilePath "$script:Build\acfa.exe" -WorkingDirectory $script:Build -PassThru -ArgumentList $argv
     Set-Content $pidFile $p.Id
     Keep-Log $log $Copy $p.Id   # (a failed test's logs are kept: tools\keep_logs.ps1)

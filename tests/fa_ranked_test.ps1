@@ -57,6 +57,7 @@ if ($Worker) {   # --- one copy's way to ONLINE's menu, all copies at the same t
 $script:results = 0; $script:fails = 0
 function Result([string]$name, [bool]$ok, [string]$why = '') { $script:results++; if ($ok) { "PASS  $name" } else { $script:fails++; "FAIL  $name$(if ($why) { " : $why" })" } }
 . "$root\tools\fa_nav.ps1"
+. "$root\tools\fa_match_check.ps1"
 $all = 1..$Players; $id = @{}; $names = @($all | ForEach-Object { "$crew$_" })
 $work = "$root\work\ranked"; New-Item -ItemType Directory -Force $work | Out-Null
 function Last-In([int]$n, [string]$rx) { Select-String -LiteralPath (Log-Of $n) -Pattern $rx | Select-Object -Last 1 | ForEach-Object { $_.Matches[0] } }
@@ -259,8 +260,9 @@ try {
         $knows = @($all | ForEach-Object { Last-In $_ "server: it knows the $Players pilots of match \d+: 200" }).Count; $saw = @($all | Where-Object { (Last-In $_ 'match over: the others: (.*)$').Value -match "^match over: the others: (win|loss|draw) \d+(, (win|loss|draw) \d+){$($Players - 2)}\s*$" })
         Result 'the host tells the server who plays, and every copy says what it saw of the others' ($knows -eq 1 -and $saw.Count -eq $Players) "copies that told the server: $knows; copies that saw all the others: $($saw -join ', ')"
         $told = @(foreach ($n in $all) { "$((Wait-In $n 'server: \w+ reported for room .*$' 40).Value)" })
+        $watch = @(foreach ($n in $all) { Fa-JudgeWatch (Log-Of $n) "copy $n" })   # (the cheat detection, on honest pilots)
         $counts = if ($Kind -eq 'address') { '"counted, but not rated: pilots on one address"' } else { '"counted"' }
-        Result "every copy reports it, and the server counts it once$(if ($Kind -eq 'address') { ', but does not rate it: the pilots are on one address' })" (@($told -match ' 200 ').Count -eq $Players -and @($told -match $counts).Count -eq 1) ($told -join ' | ')
+        Result "every copy reports it, and the server counts it once$(if ($Kind -eq 'address') { ', but does not rate it: the pilots are on one address' })" (@($told -match ' 200 ').Count -eq $Players -and @($told -match $counts).Count -eq 1 -and -not $watch.Count) (($told + $watch) -join ' | ')
         $after = @{ $board = (Sums $board); $other = (Sums $other) }; "  results on the server after: $board $($after[$board] -join ' '), $other $($after[$other] -join ' ')"
         if ($Kind -eq 'address') {
             $now = Points; "  points before: $points"; "  points after:  $now"

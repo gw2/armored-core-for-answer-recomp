@@ -16,6 +16,7 @@ $script:Root = Split-Path $PSScriptRoot -Parent
 # Drives Armored Core: For Answer (NAV_GAME names the project folder and program; default: acfa).
 $script:Game = if ($env:NAV_GAME) { $env:NAV_GAME } else { 'acfa' }
 $script:Build = "$script:Root\$script:Game\out\build\win-amd64-relwithdebinfo"
+. "$PSScriptRoot\test_build.ps1"
 Add-Type -AssemblyName System.Drawing
 if (-not ('Drv' -as [type])) {
 Add-Type @"
@@ -198,6 +199,12 @@ function Nav-PadHold([int]$Pad, [string]$State, [string[]]$Logs = @(), [string]$
     if ($InMatch) { $argv += '-State', "`"$State`"", '-InMatch', "`"$script:InMatch`"" }
     Start-Process powershell -WindowStyle Hidden -ArgumentList $argv | Out-Null
 }
+# Whether the pads of the folder are really there. (Their slots.txt alone says nothing: pads ended by force leave it, and their numbers are given to another
+# test's pads: two copies then listened to one controller, 2026-12-25)
+function Nav-PadsAlive {
+    if (-not (Test-Path "$script:PadsDir\slots.txt")) { return $false }
+    return [bool]@(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -and $_.CommandLine -match 'pads\.ps1"' -and $_.CommandLine.Contains("-Dir `"$script:PadsDir`"") }).Count
+}
 function Nav-PadConnect {
     if ($env:NAV_PAD) { $script:Pad = 'pads'; return }
     # (a copy started by these tools listens to its own pad only: a pad of this script's own would not be heard)
@@ -207,7 +214,7 @@ function Nav-PadConnect {
     if ($script:Pad) { return }
     if (Nav-PadServerAlive) { $script:Pad = 'server'; return }
     # (a script that made no pads of its own: one private controller, until the script ends)
-    if (-not (Test-Path "$script:PadsDir\slots.txt")) { Nav-PadsStart 1 | Out-Null }
+    if (-not (Nav-PadsAlive)) { Nav-PadsStart 1 | Out-Null }
     $env:NAV_PAD = '1'; $script:Pad = 'pads'
 }
 function Nav-PadDisconnect {
@@ -256,13 +263,14 @@ function Nav-GameArgs([int]$n) {
     $sets = @("$env:NAV_GAME_ARGS" -split '\|'); $set = if ($sets.Count -eq 1) { $sets[0] } elseif ($n -le $sets.Count) { $sets[$n - 1] } else { '' }
     @($set -split '\s+' | Where-Object { $_ })
 }
+. "$PSScriptRoot\keep_logs.ps1"
 function Nav-Launch([string[]]$GameArgs = @()) {
     # Every copy a test starts listens to one virtual pad of its own (tools\pads.ps1), never to every controller: other
     # games' tests can then run at the same time, and the player's own pad is left out. No copy is started without one.
     if (@($GameArgs | Where-Object { $_ -match "^--$($script:Game)_test_pad" }).Count) { throw 'the pad is given by Nav-Launch, not in its arguments' }
     Nav-Stop
     Start-Sleep -Milliseconds 500
-    Remove-Item "$script:Root\$script:Game\run.log" -ErrorAction SilentlyContinue
+    Clear-OldLog "$script:Root\$script:Game\run.log"
     # ($script:LaunchPads = 2, tools\fa_pad2.ps1: player 2 has one too)
     $slots = @(Nav-PadsStart $(if ($script:LaunchPads) { $script:LaunchPads } else { 1 }))
     $env:NAV_PAD = '1'
@@ -274,8 +282,10 @@ function Nav-Launch([string[]]$GameArgs = @()) {
         New-Item -ItemType Directory -Force $in | Out-Null
         $GameArgs = @($GameArgs) + "--$($script:Game)_test_input=`"$($in -replace '\\', '/')`""   # (quoted: the folder's path has a space)
     }
+    $script:Build = Test-Build $script:Build   # (tests run it from a fixed folder: tools\test_build.ps1)
     $launch = @{ FilePath = "$script:Build\$script:Game.exe"; WorkingDirectory = $script:Build }
     if ($GameArgs.Count) { $launch.ArgumentList = $GameArgs }
+    Start-Turn   # (never two in the same moment: tools\test_build.ps1)
     $game = Start-Process @launch -PassThru
     Nav-Mute $game.Id
 }

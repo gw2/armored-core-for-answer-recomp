@@ -23,14 +23,17 @@
 #   ... -Ready                  then READY on both: the match, or the mission, starts (-Fight: the two fight, tools\pad_duel.ps1, on DESERT with unlimited bullets)
 #                               -Result (with -Fight): waits for both results, then for both copies back in the lobby, and says MATCH OK, or MATCH BAD and why (tools\fa_match_check.ps1)
 #                               -Again (with -Result): then a second match in the same room, until both have fired: their shots must count from 0 again
-#   ... -Exe <acfa.exe> [-GameArgsB <options>]   another build of the game for both copies, and options for B alone (the damaged-data test)
+#   ... -Exe <acfa.exe> [-GameArgsA <options>] [-GameArgsB <options>]   another build of the game for both copies, and options for one alone (the damaged-data and cheat tests)
+#   ... -Shooter A|B            (with -Fight) only this one flies and fires; the other stands there (-Late <seconds>: and
+#                                flies too, and fires once that long has passed in range; the first one stops then)
+#   fa_mp2.ps1 -Next -Online -Ready -Fight    another match of the two copies that are up, in the room they are in (the results are behind them)
 #   ... -Mouse                  the old way, with the mouse, for tests of the mouse: do not touch it meanwhile
 #
 # Logs: A acfa\run.log, B %USERPROFILE%\acfa_prof_b\b.log. The windows are
 # 1152x648 (game area), A and B in the test layout's For Answer row (Fa-PlaceTest), and need not be in front. To drive one copy
 # afterwards: $env:NAV_PID / $env:NAV_LOG (printed at the end), then dot-source
 # tools\fa_nav.ps1.
-param([switch]$Invite, [switch]$NoDrive, [switch]$Lan, [switch]$PilotNames, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [string]$LoadOnly = '', [switch]$SameId, [switch]$Type, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [switch]$Result, [switch]$Again, [int]$JoinWait = 30, [string]$ViaB = '', [string]$Exe = '', [string[]]$GameArgsB = @(), [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
+param([switch]$Next, [double]$Late = 0, [switch]$Invite, [switch]$NoDrive, [switch]$Lan, [switch]$PilotNames, [switch]$Create, [switch]$Join, [switch]$TypeAddress, [switch]$Online, [switch]$Quick, [string]$Server = '', [switch]$Load, [string]$LoadOnly = '', [switch]$SameId, [switch]$Type, [int]$JoinPort = 5003, [string[]]$GameArgs = @(), [switch]$Mouse, [switch]$Coop, [switch]$Ready, [switch]$Trust, [switch]$Fight, [switch]$Result, [switch]$Again, [int]$JoinWait = 30, [string]$ViaB = '', [string]$Exe = '', [string[]]$GameArgsB = @(), [string[]]$GameArgsA = @(), [string]$Shooter = '', [string]$Phase = '', [string]$Copy = '', [int]$CopyPid = 0)
 if ($Join) { $Create = $true }
 if ($Lan) { $SameId = $true }   # (two PCs: both profiles have the SDK's one ID)
 $root = Split-Path $PSScriptRoot -Parent
@@ -109,7 +112,8 @@ if ($Phase) {
         exit 0
     } catch { "$_"; exit 1 }
 }
-$dir = Split-Path $exe
+if (-not $Next) {   # --- the two copies are started
+. "$PSScriptRoot\test_build.ps1"; $dir = Test-Build (Split-Path $exe); $exe = "$dir\acfa.exe"   # (tests run it from a fixed folder: tools\test_build.ps1)
 $profB = "$env:USERPROFILE\acfa_prof_b"
 $saved = "$env:USERPROFILE\Saved Games\Armored Core For Answer"
 # Only the copies this script started last time are stopped, never a game the player has open.
@@ -122,7 +126,8 @@ if (-not (Test-Path "$profB\B13EBABEBABEBABF")) {
     New-Item -ItemType Directory -Force $profB | Out-Null
     Copy-Item "$saved\B13EBABEBABEBABE" "$profB\B13EBABEBABEBABF" -Recurse
 }
-Remove-Item "$root\acfa\run.log", "$profB\b.log", "$profB\acfa.toml", "$env:USERPROFILE\acfa_prof_a\acfa.toml" -ErrorAction SilentlyContinue
+. "$PSScriptRoot\keep_logs.ps1"; Clear-OldLog "$root\acfa\run.log", "$profB\b.log"
+Remove-Item "$profB\acfa.toml", "$env:USERPROFILE\acfa_prof_a\acfa.toml" -ErrorAction SilentlyContinue
 $common = @('--fullscreen=false', '--window_width=1152', '--window_height=648', '--acfa_log_net=true', '--acfa_log_state=true',
             '--acfa_log_mouse_menu=true', '--acfa_log_pad=true') + $GameArgs
 $peers = if ($Lan) { @() } else { @('--acfa_net_peers=127.0.0.4,127.0.0.5') }
@@ -149,11 +154,13 @@ if ($Online) {
 $alone = @('--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput', '--video_mode_width=1280', '--video_mode_height=720')
 # (No option twice: the game then takes none of them, and starts on the player's own folder.)
 $onlineA += $alone + "--user_data_root=$dirA" + "--log_file=`"$($root -replace '\\','/')/acfa/run.log`""
+$onlineA += $GameArgsA
 # Each copy has a virtual pad of its own and listens to no other controller, -Mouse too (2026-12-15: every test does so).
 . "$PSScriptRoot\nav.ps1"
 $slots = Nav-PadsStart 2   # (also with -Mouse: every copy a test starts listens to its own pad only)
 # (each copy its own mouse and keyboard too, --acfa_test_input: it ignores the real ones; tools\nav.ps1 Nav-Input)
 foreach ($c in 'a', 'b') { New-Item -ItemType Directory -Force "$root\work\input_mp2$c" | Out-Null }
+Start-Turn   # (never two in the same moment: tools\test_build.ps1)
 $a = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList ($common + $peers + $onlineA + "--acfa_net_ip=$ipA" + "--acfa_test_pad=$($slots[0])" + "--acfa_test_input=`"$("$root\work\input_mp2a" -replace '\\', '/')`"")
 $argsB = $common + $alone + @("--user_data_root=$profB", "--log_file=$($profB -replace '\\','/')/b.log", "--acfa_net_ip=$ipB")
 if ($SameId) {   # (two players' PCs: both profiles have the SDK's one ID)
@@ -166,6 +173,7 @@ $argsB += "--acfa_test_pad=$($slots[1])", "--acfa_test_input=`"$("$root\work\inp
 # -ViaB a.b.c.d:port: B's UDP for the matchmaking server goes there instead (tests\tunnel\path_proxy.py: somebody on the way;
 # the test setting AC_TEST_SERVER_VIA, read by tunnel.cpp, for B only)
 if ($ViaB) { $env:AC_TEST_SERVER_VIA = $ViaB }
+Start-Turn   # (never two in the same moment: tools\test_build.ps1)
 $b = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList $argsB
 Remove-Item Env:AC_TEST_SERVER_VIA -ErrorAction SilentlyContinue
 . "$PSScriptRoot\keep_logs.ps1"; Keep-Log "$root\acfa\run.log" 'A' $a.Id; Keep-Log "$profB\b.log" 'B' $b.Id   # (a failed test's logs are kept)
@@ -180,6 +188,11 @@ Set-Content "$root\work\mp2_pids.txt" $a.Id, $b.Id -ErrorAction SilentlyContinue
 . "$PSScriptRoot\fa_nav.ps1"; Fa-PlaceTest $a.Id 'A'; Fa-PlaceTest $b.Id 'B'   # (A on the left, B right of it: the test layout's For Answer row)
 Nav-Mute $a.Id, $b.Id
 if ($NoDrive) { return }
+} else {   # (-Next: they are up already)
+    $profB = "$env:USERPROFILE\acfa_prof_b"; . "$PSScriptRoot\fa_nav.ps1"
+    $a, $b = @(Get-Content "$root\work\mp2_pids.txt" | ForEach-Object { Get-Process -Id ([int]$_) -ErrorAction SilentlyContinue })
+    if (-not $a -or -not $b) { throw 'the two copies are not both running' }
+}
 function Use-Copy([string]$which) {
     if ($which -eq 'A') { $env:NAV_PID = "$($a.Id)"; $env:NAV_LOG = "$root\acfa\run.log"; $env:NAV_PAD = 1 }
     else { $env:NAV_PID = "$($b.Id)"; $env:NAV_LOG = "$profB\b.log"; $env:NAV_PAD = 2 }
@@ -225,6 +238,7 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
     # The connect form comes up over the page, as every player gets it: with the server of the last time, or the one for everybody (-Type). If -Server is another
     # it is typed on the on-screen keys; START accepts it (Fa-Form, tools\fa_nav.ps1).
     function Accept-Form([string]$name) { try { "${which}:"; Fa-Form $(if ($name -eq 'host') { 'host' } else { 'connect' }) $Server } catch { Nav-Shot "fa_mp2_form_$name" | Out-Null; throw "${which}: $_ (work\fa_mp2_form_$name.png)" } }
+    if (-not $Next) {   # --- from the title menu to the lobby
     if (-not (Both 'boot')) { return }
     if (-not $Create) { return }
     $which = 'A'; . Use-Pad 'A'
@@ -238,7 +252,9 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
     "A: in the lobby"
     # (the server takes only so many new rooms a minute from one address, and both games' tests share this one: the game says 429 and lists the room 20 s later)
     if ($Online -and -not $Trust -and -not (Fa-WaitLog 'server: room listed as' 60 0)) { throw 'A: the room was not listed on the server in 60 s' }
-    if ($Join) {
+    }
+    if ($Join -or $Next) {
+        if (-not $Next) {   # --- B joins, and the rules
         $which = 'B'; . Use-Pad 'B'
         if (-not $Online) { Start-Sleep -Seconds 2; Go '1B78' @('1B8A') 45 }   # ENTER MATCH
         elseif ($Quick -and -not $Coop) { Go '1B7A'; Accept-Form 'search' }
@@ -289,17 +305,19 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
             }
             "map: DESERT"
         }
+        } else { foreach ($which in 'A', 'B') { . Use-Pad $which; if ((Fa-Focus) -notin '1B8A', '1B94', '1B95') { throw "${which}: not in the lobby (highlight on $(Fa-Focus))" }; "${which}: in the lobby" } }
         if ($Ready) {
+            $behind = @("$root\acfa\run.log", "$profB\b.log" | ForEach-Object { (Get-Item -LiteralPath $_).Length })   # (another match in these logs is told apart by it)
             if (-not (Both 'ready')) { return }
             $which = 'A'; . Use-Pad 'A'; Start-Sleep -Seconds 3; "both ready (A focus $(Fa-Focus))"
             if ($Fight) {   # (from now tools\pad_duel.ps1 flies each copy: it turns to the other pilot, goes near and fires, until the match is over)
                 # (the buttons that fire: the standard KEY TYPE's A and X, the left shoulder weapon chosen first (the left hand is empty). Both are
                 # hit, then A wins: -Finish. The test save's pilot, -Load, has REGULAR-B, with a heavy gun on each shoulder button, and one shot of
                 # it destroys a whole AC: there only one fires, A over SYSTEM LINK and B over ONLINE, so that each way is seen; the other stands)
-                foreach ($n in $(if (-not $Load) { 1, 2 } elseif ($Online) { 2 } else { 1 })) {
+                foreach ($n in $(if ($Shooter -and $Late) { 1, 2 } elseif ($Shooter) { 'AB'.IndexOf($Shooter) + 1 } elseif (-not $Load) { 1, 2 } elseif ($Online) { 2 } else { 1 })) {
                     $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\pad_duel.ps1`"", '-Pad', "$n", '-PadsDir', "`"$script:PadsDir`"",
                               '-Log', "`"$(if ($n -eq 1) { "$root\acfa\run.log" } else { "$profB\b.log" })`"") +
-                            $(if ($Load) { '-Fire', 'RightShoulder', '-Every', '2.5', '-Boost', '-Alone', '-Near', '22', '-Far', '45' } else { '-Fire', 'A,X', '-First', 'LeftShoulder' }) + $(if ($n -eq 1) { '-Finish' })
+                            $(if ($Load) { '-Fire', 'RightShoulder', '-Every', '2.5', '-Boost', '-Alone', '-Near', '22', '-Far', '45' } else { '-Fire', 'A,X', '-First', 'LeftShoulder' }) + $(if ($Shooter -and -not $Load) { '-Alone' }) + @('-Behind', "$($behind[$n - 1])") + $(if ($Late) { $(if ($Shooter -eq 'AB'[$n - 1]) { '-Stop' } else { '-Wait' }), "$Late" }) + $(if ($n -eq 1) { '-Finish' })
                     Start-Process powershell -WindowStyle Hidden -ArgumentList $argv | Out-Null
                 }
                 "both pilots fight"

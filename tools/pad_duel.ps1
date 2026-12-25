@@ -8,12 +8,14 @@
 #   pad_duel.ps1 -Pad 1 -Log <this copy's log> -PadsDir <dir> -Fire A,X [-First LeftShoulder] [-Wait 5] [-Seconds 330]
 #     -Fire    the buttons that fire (pressed and let go over and over; LT, RT: the triggers)     -First  a button pressed once when the battle begins
 #     -Near, -Far   metres: it goes on until nearer than Near, and again when farther than Far     -Boost  the left trigger held on a long way
+#     -Wait    seconds after it is in range for the first time before it fires     -Stop  ... after which it stands there and fires no more
+#     -Behind  how long the log was, in bytes, before this match (another one in the same log)
 #     -Every   seconds from one shot to the next, for a heavy gun (0: pressed and let go all the time)
 #     -Finish  this pilot is the one who wins. Both must be hit and one must win, whatever the ACs: so each pilot stops firing once it has
 #              hit the other, until it has been hit too; then only this one goes on. (Two equal ACs firing freely destroy each other at
 #              once, a draw, or the first hit of a heavy gun ends the match.)     -Alone  the other does not fire: no order of fire
 # What it does goes to <dir>\duel<Pad>.log.
-param([int]$Pad, [string]$Log, [string]$PadsDir, [string]$Fire = 'A', [string]$First = '', [double]$Every = 0, [switch]$Finish, [switch]$Alone, [int]$Near = 80, [int]$Far = 160, [switch]$Boost, [int]$Seconds = 330, [switch]$Library)
+param([int]$Pad, [string]$Log, [string]$PadsDir, [string]$Fire = 'A', [string]$First = '', [double]$Every = 0, [switch]$Finish, [switch]$Alone, [int]$Near = 80, [int]$Far = 160, [switch]$Boost, [double]$Wait = 0, [double]$Stop = 0, [long]$Behind = 0, [int]$Seconds = 330, [switch]$Library)
 # How the sticks are held for an angle: the turn, 0 when the other pilot is about straight ahead.
 function Duel-Turn([double]$deg) {
     $a = [math]::Abs($deg)
@@ -29,7 +31,7 @@ function Hold([int]$lx, [int]$ly, [int]$rx, [int]$lt, [string]$buttons = '') {
     $s = "$lx $ly $rx 0 $lt $rt$(if ($b) { " $b" })"
     if ($s -ne $script:held) { try { Set-Content $file $s -ErrorAction Stop; $script:held = $s } catch {} }   # (the pads' own program reads it now and then: the next look writes it)
 }
-$script:held = ''; $pos = 0L; $dist = -1.0; $deg = 0.0; $rate = 0.0; $at = 0.0; $seen = $null; $over = $false; $ap = $null
+$script:held = ''; $pos = $Behind; $dist = -1.0; $deg = 0.0; $rate = 0.0; $at = 0.0; $seen = $null; $over = $false; $ap = $null
 $begun = $null; $inRange = $null; $closing = $true; $pressed = $false; $aside = $null; $side = 1
 $full = $null; $shotAt = [datetime]::MinValue; $mark = $null; $markDist = 0.0; $hitAp = -1; $hitAt = $null; $firstLeft = [bool]$First
 Say "watching $Log, fires $Fire$(if ($Every) { " every $Every s" })$(if ($Finish) { ', to win' })"
@@ -73,6 +75,8 @@ for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over
     } else { $mark = $now; $markDist = $dist }
     $shoot = $dist -le $far -and [math]::Abs($deg) -le [math]::Min(12, [math]::Max(4, 600 / [math]::Max(1, $dist)))   # (near enough to the middle to hit an AC, some 16 m wide)
     if ($shoot -and -not $inRange) { $inRange = $now; Say "in range: $dist m, $deg degrees" }
+    if ($Stop -and $inRange -and ($now - $inRange).TotalSeconds -ge $Stop) { Hold 0 0 0 0; continue }
+    $shoot = $shoot -and (-not $Wait -or ($inRange -and ($now - $inRange).TotalSeconds -ge $Wait))
     $iHit = $ap -and $ap[1] -lt $full[1]; $wasHit = $ap -and $ap[0] -lt $full[0]
     $shoot = $shoot -and ($Alone -or -not $iHit -or ($wasHit -and $Finish))
     if (-not $shoot) { $hitAt = $now }

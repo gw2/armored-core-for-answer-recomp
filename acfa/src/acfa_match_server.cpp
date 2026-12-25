@@ -21,6 +21,7 @@
 
 #include "acfa_online.h"
 #include "acfa_userdata.h"
+#include "match_watch.h"
 #include "server_http.h"
 #include "tunnel.h"
 
@@ -528,11 +529,23 @@ void AcfaServerReport(const AcfaMatchResult& result) {
   flown += "]";
   for (size_t i = 0; i < result.others.size(); ++i) flown += (i ? ", [\"" : ", \"others\": [[\"") + result.others[i].first + "\", " + std::to_string(result.others[i].second) + "]";
   if (!result.others.empty()) flown += "]";
+  if (result.watched.place >= 0) flown += ", \"place\": " + std::to_string(result.watched.place);
+  for (size_t i = 0; i < result.watched.caught.size(); ++i)
+    flown += (i ? ", [" : ", \"caught\": [[") + std::to_string(result.watched.caught[i].first) + ", \"" + result.watched.caught[i].second + "\"]";
+  if (!result.watched.caught.empty()) flown += "]";
   std::thread([room, result, flown] {
-    const Reply r = Http("POST", room.server, "/v1/matches/" + room.id + "/result", room.key,
-                         "{\"outcome\": \"" + result.outcome + "\", \"kills\": " + std::to_string(result.kills) +
-                             ", \"deaths\": " + std::to_string(result.deaths) + ", \"seconds\": " + std::to_string(result.seconds) +
-                             ", \"ap\": " + std::to_string(result.ap) + ", \"players\": " + std::to_string(result.players) + flown + "}");
-    REXLOG_INFO("[acfa] server: {} reported for room {}: {} {}", result.outcome, room.id, r.status, r.body);
+    // (the server asks a game to say it again while the others' reports are not in, so that everybody hears how the match was counted)
+    for (int i = 0; i < 6; ++i) {
+      if (i) std::this_thread::sleep_for(std::chrono::seconds(4));
+      const Reply r = Http("POST", room.server, "/v1/matches/" + room.id + "/result", room.key,
+                           "{\"outcome\": \"" + result.outcome + "\", \"kills\": " + std::to_string(result.kills) +
+                               ", \"deaths\": " + std::to_string(result.deaths) + ", \"seconds\": " + std::to_string(result.seconds) +
+                               ", \"ap\": " + std::to_string(result.ap) + ", \"players\": " + std::to_string(result.players) + flown + "}");
+      if (i) REXLOG_INFO("[acfa] server: asked again about room {}: {} {}", room.id, r.status, r.body);
+      else REXLOG_INFO("[acfa] server: {} reported for room {}: {} {}", result.outcome, room.id, r.status, r.body);
+      if (const std::string cheat = match_watch::InWords(Value(r.body, "caught")); !cheat.empty())
+        AcfaOnlineNotice("This match does not count: cheating was seen.\n" + std::string(Value(r.body, "who") == "you" ? "By your game, the others say: " : "By another pilot's game: ") + cheat + ".");
+      if (r.status != 200 || Value(r.body, "again").empty()) break;
+    }
   }).detach();
 }
