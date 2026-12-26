@@ -720,7 +720,7 @@ void HostLeaves() {
     RoomNet r({40, 25, 60});
     CHECK(r[1]->Meets(r[2]->address()) && r[2]->Meets(r[1]->address()) && r[3]->Meets(r[1]->address()) && r[3]->Meets(r[2]->address()));
     CHECK(r.AllTalk(0));
-    for (size_t i = 1; i <= 3; ++i) CHECK(r[i]->RankOf(r[2]->address()) == 0 && r[i]->RankOf(r[1]->address()) == 1 && r[i]->RankOf(r[3]->address()) == 2);
+    for (size_t i = 1; i <= 3; ++i) CHECK(r[i]->RankOf(r[2]->address(), r.net.now) == 1 && r[i]->RankOf(r[1]->address(), r.net.now) == 2 && r[i]->RankOf(r[3]->address(), r.net.now) == 3);
     if (how == 0) r[0]->HostOver(r.net.now);
     if (how == 1) r[0]->Close();
     if (how > 0) r.Gone(0);
@@ -729,6 +729,7 @@ void HostLeaves() {
     r[2]->HostNow(r.net.now);
     r.net.Run(1000);
     CHECK(r.AllTalk(1));
+    CHECK(r[1]->RankOf(r[2]->address(), r.net.now) == 0 && r[3]->RankOf(r[2]->address(), r.net.now) == 0);  // (a game that chooses late)
     CHECK(r[1]->NameOf(r[3]->address()) == u"P3" && r[1]->NameOf(r[2]->address()) == u"P2");
     // a newcomer reaches the new host, and through it the others
     Game game = kGame;
@@ -745,7 +746,7 @@ void HostLeaves() {
     CHECK(Says(r[3], 6001, "hello there", late->address()));
     // and the next host leaves too: the list is the new host's by now
     r.net.Run(4000);
-    CHECK(r[1]->RankOf(r[1]->address()) == 0 && r[3]->RankOf(r[1]->address()) == 0);
+    CHECK(r[1]->RankOf(r[1]->address(), r.net.now) == 1 && r[3]->RankOf(r[1]->address(), r.net.now) == 1);
   }
 }
 
@@ -792,7 +793,7 @@ void NobodyElseHosts() {
   r.net.wire.push_back({r.at[2], r.at[0], r[3]->SealedFor(r[1]->address(), 16, order, r.net.now)});
   r.net.Run(100);
   CHECK(!Says(r[1], 6001, "lie", from));
-  CHECK(r[1]->RankOf(r[2]->address()) == 0 && r[1]->Meets(r[3]->address()));
+  CHECK(r[1]->RankOf(r[2]->address(), r.net.now) == 1 && r[1]->Meets(r[3]->address()));
   // a stranger (no key from the server) gets no session with a player
   Copy evil(r.net, kEvilAt, false);
   evil->SetHosts({r.at[0]}, r.net.now);

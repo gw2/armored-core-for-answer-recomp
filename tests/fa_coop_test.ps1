@@ -76,7 +76,7 @@ function Time-Of([int]$n, [string]$pattern) { $m = Said $n "^\[\S+ ([\d:.]+)\].*
 # The room as the server's list has it now, for anybody who asks (with a test pilot's key: copy 2's): its line, or nothing.
 function On-List { $m = Select-String -LiteralPath (Log-Of 1) -Pattern 'server: room listed as (\w+) on' | Select-Object -Last 1; if (-not $m) { return }
     $key = [regex]::Match((Get-Content "$(Fa-TestFolder 'coop2')\online_key.txt" -Raw), '[A-Za-z0-9_-]{32}').Value
-    Invoke-RestMethod -Uri "https://$Server/v1/matches?version=5&game=acfa" -Headers @{ 'X-Key' = $key } -TimeoutSec 15 | ForEach-Object { $_ } | Where-Object { $_.id -eq $m.Matches[0].Groups[1].Value } }
+    Invoke-RestMethod -Uri "https://$Server/v1/matches?version=6&game=acfa" -Headers @{ 'X-Key' = $key } -TimeoutSec 15 | ForEach-Object { $_ } | Where-Object { $_.id -eq $m.Matches[0].Groups[1].Value } }
 function Wait-List([int]$want) { $end = (Get-Date).AddSeconds(15); do { $o = On-List; if ($(if ($want) { $o -and $o.players -eq $want } else { -not $o })) { break }; Start-Sleep -Milliseconds 500 } while ((Get-Date) -lt $end); $o }
 function Json($o) { "the list has: $($o | ConvertTo-Json -Compress)" }
 function Save-Of([int]$n) { @(Get-ChildItem "$(Fa-TestFolder "coop$n")\B13EBABEBABEBABE" -Recurse -File -Filter *.DAT | ForEach-Object { "$($_.Name) $((Get-FileHash $_.FullName).Hash)" }) -join '; ' }

@@ -51,7 +51,7 @@ void HostNow();
 bool TakeRoom(const std::string& id, const std::string& room_key);
 // This copy's game has left the room it hosted.
 void HostOver();
-// Which place the copy known by `address` has among those who host next, by their pings, from 0 (kNoRank: not known).
+// Which place the copy known by `address` has among those who host next, by their pings, from 1 (0: it is the host already; kNoRank: not known).
 uint32_t RankOf(uint32_t address);
 // This copy's ping to the matchmaking server, in milliseconds: the others' host is told it, and who has the best one hosts next.
 void SetServerPing(uint32_t ms);

@@ -256,7 +256,7 @@ void Ready(const Step& step) {
 }
 
 // The game's ports: 10001 to 10003 for searches and joining, the 6000s in a match.
-const tunnel::Game kTunnelGame{{'A', 'F', 'T', '4'}, {10001, 10002, 10003, 6001, 6003, 6004, 6005}};
+const tunnel::Game kTunnelGame{{'A', 'F', 'T', '4'}, {10001, 10002, 10003, 6001, 6003, 6004, 6005}, false, true};
 bool OpenTunnel(uint16_t port, bool host, std::string* error) {
   tunnel::NeverDirect(!REXCVAR_GET(acfa_online_direct));
   return tunnel::Open(kTunnelGame, port, host, REXCVAR_GET(acfa_online_bind), error);
@@ -337,6 +337,8 @@ void ChooseServer(std::function<void()> again) {
   }).detach();
 }
 
+std::atomic<bool> g_private{false};  // the room this copy makes, or is in, is PRIVATE
+
 // The form was answered for a search: it goes to every room the server lists. Asking the server waits for the network, so it is done aside.
 void Search(const AcfaConnectResult& form, const Step& step, bool asked = false) {
   AcfaConnectResult keep = LoadSettings();  // (a search sets the server; the host's port stays)
@@ -347,6 +349,7 @@ void Search(const AcfaConnectResult& form, const Step& step, bool asked = false)
     return;
   }
   AcfaServerLeaveRoom();
+  g_private = false;
   std::thread([form, step] {
     std::vector<Target> targets;
     std::string error;
@@ -383,11 +386,9 @@ struct Hosting {
   std::string server;   // "" : not listed
   std::string ranked;   // a ranked match: the ticket it is listed with
   bool partner = false;  // COOPERATION's
-  bool taken_over = false;  // the host left and the game made this player the host: newcomers cannot reach the room
 };
 std::mutex g_hosting_mutex;
 Hosting g_hosting;
-std::atomic<bool> g_private{false};  // the room being made is PRIVATE
 std::atomic<bool> g_ranked{false};  // the room this copy is in, or on its way to, is a ranked match
 
 // The form was answered for a host.
@@ -537,6 +538,7 @@ void Ranked(const AcfaConnectResult& form, uint32_t scene) {
     }
     g_ranked_pilots = uint32_t(form.pilots);
     g_ranked = true;
+    g_private = false;
     if (!found.host) {
       SetTargets({{found.match.at, found.match.id}}, form.server);
       Ready({EnterRankedRoom, scene});
@@ -871,6 +873,30 @@ REX_HOOK_RAW(sub_82690110) {
   __imp__sub_82690110(ctx, base);
 }
 
+// The host has left, and the matching library chooses the next one among the players (sub_829F04F0, on each copy by itself): the one with
+// the lowest hardware address, which it reads from each player's record (sub_829D20F8: record, out: an XNADDR). While it chooses, that
+// address begins with the player's place in the list the host kept (tunnel::RankOf), so every copy takes the one with the best ping.
+REX_EXTERN(__imp__sub_829F04F0);
+REX_EXTERN(__imp__sub_829D20F8);
+thread_local bool t_choosing_host = false;
+REX_HOOK_RAW(sub_829F04F0) {
+  t_choosing_host = g_online.load();
+  if (t_choosing_host) REXLOG_INFO("[acfa] online: the room has no host: the next one is chosen");
+  __imp__sub_829F04F0(ctx, base);
+  t_choosing_host = false;
+}
+REX_HOOK_RAW(sub_829D20F8) {
+  constexpr uint32_t kHardwareAddress = 0x0A;
+  const uint32_t out = ctx.r4.u32;
+  __imp__sub_829D20F8(ctx, base);
+  if (!t_choosing_host) return;
+  const uint32_t address = Load32(base, out), rank = tunnel::RankOf(address);
+  REXLOG_INFO("[acfa] online: next host: {} is {}", tunnel::AddressText(address), rank == tunnel::kNoRank ? "not on the list" : rank == 0 ? "the host already" : "number " + std::to_string(rank));
+  base[out + kHardwareAddress] = rank == tunnel::kNoRank ? 0xFF : 0;
+  base[out + kHardwareAddress + 1] = uint8_t(std::min<uint32_t>(rank, 0xFF));
+  Store32(base, out + kHardwareAddress + 2, address);
+}
+
 REX_HOOK_RAW(sub_82A002A0) {
   const uint32_t service = ctx.r3.u32;
   __imp__sub_82A002A0(ctx, base);
@@ -880,25 +906,30 @@ REX_HOOK_RAW(sub_82A002A0) {
     std::lock_guard<std::mutex> lock(g_hosting_mutex);
     hosting = g_hosting;
   }
-  // (no port: the host left and the game made this player the host. The others cannot reach this copy, so it is not listed.)
+  // (no port: the host left and the game made this player the host. The others are connected to this copy already.)
+  const bool take_over = hosting.port == 0;
+  if (take_over) {
+    hosting = {LoadSettings().port, "", "", g_partner.load()};
+    {
+      std::lock_guard<std::mutex> lock(g_targets_mutex);
+      hosting.server = g_targets_server;
+    }
+    std::lock_guard<std::mutex> lock(g_hosting_mutex);
+    g_hosting = hosting;
+  }
+  tunnel::HostNow();
   const bool locked = g_private.load() && hosting.ranked.empty();
   REXLOG_INFO("[acfa] online: hosting on port {}{}{}{}", hosting.port, hosting.server.empty() ? "" : ", listed on " + hosting.server,
               hosting.ranked.empty() ? "" : ", a ranked match", locked ? ", private" : "");
-  if (hosting.port == 0) {
-    {
-      std::lock_guard<std::mutex> lock(g_hosting_mutex);
-      g_hosting.taken_over = true;
-    }
-    AcfaOnlineNotice("The host left, and the room is yours now.\nNobody else can join it: make a room of your own for that.");
-    return;
-  }
+  if (take_over) AcfaOnlineNotice("The host left.\nYou are the host now.");
   tunnel::SetRoom([base, service] { return Load32(base, service + kServiceCount); });
   if (hosting.server.empty()) return;
-  AcfaServerListRoom({hosting.server, hosting.port, hosting.ranked, locked, hosting.partner}, [base, service] {
+  AcfaServerListRoom({hosting.server, hosting.port, hosting.ranked, locked, hosting.partner, take_over, take_over && g_ranked.load()}, [base, service] {
     AcfaRoomState room;
     room.max_players = int(Load32(base, service + kServiceMost));
     room.players = int(Load32(base, service + kServiceCount));
     room.open = base[service + kServiceOpen] != 0;
+    room.battles = g_battle.load();
     if (Milliseconds() - g_battle_at.load() < 1000) {
       room.battle = g_battle.load();
       room.pilots = int(g_battle_pilots.load());
@@ -911,6 +942,7 @@ REX_HOOK_RAW(sub_829FF500) {
   if (g_online.load()) {
     AcfaServerUnlistRoom();
     tunnel::SetRoom(nullptr);
+    tunnel::HostOver();
   }
   __imp__sub_829FF500(ctx, base);
 }
@@ -1109,6 +1141,7 @@ void AskPassword(const AcfaLockedMatch& room, const std::string& server, const S
         return;
       }
       SetTargets({{found.at, found.id, room.ping}}, server, true);
+      g_private = true;
       Ready(enter);
     }).detach();
   });
@@ -1372,8 +1405,7 @@ void Invite() {
     hosting = g_hosting;
   }
   std::string how;
-  if (hosting.taken_over) how = "The host left, and nobody else can join this room.\nMake a room of your own for that.";
-  else if (hosting.port == 0) how = "Friends find this room with CUSTOM MATCH,\non the server you joined it through.";
+  if (hosting.port == 0) how = "Friends find this room with CUSTOM MATCH,\non the server you joined it through.";
   else if (const std::string password = AcfaServerRoomPassword(); !password.empty())
     how = "Friends find this room with CUSTOM MATCH on\n" + hosting.server + ".\nIts password is  " + password;
   else if (hosting.server.empty()) how = "No matchmaking server is set:\nnobody can join this room.";

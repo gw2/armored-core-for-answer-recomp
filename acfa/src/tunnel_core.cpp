@@ -592,9 +592,10 @@ void Core::OrderNext(uint64_t now) {
   for (auto& [secret, s] : sessions_) TellOrder(secret, s, now);
 }
 
-uint32_t Core::RankOf(uint32_t address) const {
+uint32_t Core::RankOf(uint32_t address, uint64_t now) const {
+  if (const auto s = ByAddress(address); !hosting_ && s != sessions_.end() && s->second.at == hub_ && !HostIsGone(now)) return 0;
   const auto it = std::find(order_.begin(), order_.end(), address);
-  return it == order_.end() ? kNoRank : uint32_t(it - order_.begin());
+  return it == order_.end() ? kNoRank : uint32_t(it - order_.begin()) + 1;
 }
 
 bool Core::Meets(uint32_t address) const {
@@ -622,6 +623,7 @@ void Core::Meet(const std::vector<Endpoint>& members, uint64_t now) {
 }
 
 void Core::Leave(uint64_t now) {
+  for (auto& [secret, s] : sessions_) s.over = false;  // (a host that left its room may have another one by now)
   const size_t calls = std::erase_if(calls_, [](const auto& c) { return c.second.member; });
   size_t met = 0;
   for (auto it = sessions_.begin(); it != sessions_.end();) {
@@ -642,7 +644,11 @@ void Core::Leave(uint64_t now) {
 }
 
 void Core::HostNow(uint64_t now) {
-  if (!game_.meets || hosting_) return;
+  if (!game_.meets) return;
+  if (hosting_) {  // (another room of its own, after the last one)
+    over_since_ = 0;
+    return;
+  }
   log_("this copy is the host now, with " + std::to_string(std::count_if(sessions_.begin(), sessions_.end(), [](const auto& s) { return s.second.member; })) +
        " other player(s) connected");
   hosting_ = true;

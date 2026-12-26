@@ -173,8 +173,10 @@ class Core {
   // The game has made this copy the host of the room it is in; or it hosted a room and has left it.
   void HostNow(uint64_t now);
   void HostOver(uint64_t now);
-  // Which place the copy with this address has among those who host next, from 0 (kNoRank: the host has not said).
-  uint32_t RankOf(uint32_t address) const;
+  // Which place the copy with this address has among those who host next, from 1 (kNoRank: the host has not said). 0: it is the host already.
+  // (The games do not all choose at the same moment: one that is a little late, when the new host has said so and sent a list of its own,
+  // must choose that host too. 2026-12-25: it chose the first of the new list, and the room had two hosts.)
+  uint32_t RankOf(uint32_t address, uint64_t now) const;
   void SetServerPing(std::optional<uint32_t> ms) { server_ping_ = ms; }  // this copy's, by which it is chosen
   bool Meets(uint32_t address) const;  // there is a session with this other player of the room
   void Join(uint32_t address);  // what cannot be sent to a player directly goes through this host from now on

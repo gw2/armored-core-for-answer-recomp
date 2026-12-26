@@ -337,7 +337,7 @@ void HostOver() {
 
 uint32_t RankOf(uint32_t address) {
   std::lock_guard<std::mutex> lock(g_mutex);
-  return g_core ? g_core->RankOf(address) : kNoRank;
+  return g_core ? g_core->RankOf(address, Now()) : kNoRank;
 }
 
 void SetServerPing(uint32_t ms) {
