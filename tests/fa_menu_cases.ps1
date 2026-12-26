@@ -693,6 +693,145 @@ $leftArrow = 476; $rightArrow = 1058
     }
 )
 
+# --- scroll bars, the arrows at the ends of a list, sliders, APPLY DECAL's view, the pause menu's button (Input = 'Mouse') ---
+# The bar and the arrows are found by the same code for every list (acfa_mouse_menu.cpp, ScrollParts), so each kind of list is tried here
+# once: a click at the bar's foot goes to the last row, a drag with the button held to its top goes back to the first, and each arrow is
+# one row. "the scroll bar of list <id> to row <n> of <of>" is the mouse code's word, the "state:" line the game's own list.
+$barEnd = { param($id) "the scroll bar of list $id to row (\d+) of \1\b" }
+$barTop = { param($id) "the scroll bar of list $id to row 1 of \d+" }
+foreach ($l in @(
+        @{ Name = 'SAVE GAME'; Id = '23F0'; X = 1200; Top = 141; Foot = 599; Up = '628,140'; Down = '628,600'; Say = 'state: list 23F0 row'
+           Enter = "$toSystem; click 250,133 4000"; Leave = 'hover 1240,400 300; right 3000; right 4000'; Back = '02C8' }
+        @{ Name = 'LOAD GAME'; Id = '23F0'; X = 1200; Top = 141; Foot = 599; Up = '628,140'; Down = '628,600'; Say = 'state: list 23F0 row'
+           Enter = "$toSystem; click 250,180 4000"; Leave = 'hover 1240,400 300; right 3000; right 4000'; Back = '02C8' }
+        @{ Name = 'DELETE GAME'; Id = '23F0'; X = 1200; Top = 141; Foot = 599; Up = '628,140'; Down = '628,600'; Say = 'state: list 23F0 row'
+           Enter = "$toSystem; click 250,227 4000"; Leave = 'hover 1240,400 300; right 3000; right 4000'; Back = '02C8' }
+        @{ Name = 'KEY ASSIGN'; Id = '238C'; X = 80; Top = 149; Foot = 497; Up = '378,147'; Down = '378,499'; Say = 'state: grid 238C selected 0,'
+           Enter = "$toAcsis; click 200,462 7000; click 200,295 6000; click 218,201 6000"; Leave = 'hover 640,695 300; right 5000; right 5000; right 5000; right 5000'; Back = '02C6' }
+        @{ Name = 'the sort list'; Id = '04B0'; X = 484; Top = 199; Foot = 586; Up = '639,198'; Down = '639,587'; Say = 'state: grid 04B0 selected 0,'
+           Enter = "$toAcsis; click 200,133 8000; hover 640,690 500; side 2500"; Leave = 'hover 640,690 300; right 2500; right 6000; right 5000'; Back = '02C6' }
+        @{ Name = 'DESIGN'; Id = '1388'; X = 1200; Top = 169; Foot = 622; Up = '629,168'; Down = '629,623'; Say = 'state: grid 1388 selected 0,'; UpFromFoot = $true
+           Enter = "$toAcsis; click 200,368 8000; click 1014,136 2000"; Leave = 'hover 640,695 300; right 6000; right 5000'; Back = '02C6' }
+    )) {
+    @{
+        Input = 'Mouse'; Name = "scroll bar: $($l.Name)"; New = $true
+        Enter = $l.Enter; EnterFocus = $l.Id; Leave = $l.Leave; LeaveFocus = $l.Back
+        Cases = @(
+            @{ Name = 'a click at the foot of the bar goes to the last row'; Steps = "click $($l.X),$($l.Foot) 900"; LogRx = (& $barEnd $l.Id), "$($l.Say) *[1-9]"; Shot = "bar_$($l.Name -replace '\W', '_')" }
+            @{ Name = 'the bar dragged to its top goes back to the first row, by the rows between'; Steps = "drag $($l.X),$($l.Foot) $($l.X),$($l.Top) 900"; LogRx = (& $barTop $l.Id), "(?s)$($l.Say) *[1-9].*$($l.Say) *0\b" }
+            @{ Name = 'the drag goes on with the pointer beside the bar'; Steps = "drag $($l.X),$($l.Top) 640,$($l.Foot) 900"; LogRx = (& $barEnd $l.Id); After = "drag $($l.X),$($l.Foot) $($l.X),$($l.Top) 900" }
+            @{ Name = 'the arrow under the list is one row on'; Steps = "click $($l.Down) 900"; LogRx = "last arrow of list $($l.Id)", "$($l.Say) *1\b" }
+            # (DESIGN shows this arrow only when there are rows above the ones shown: it is tried from the last row)
+            $(if ($l.UpFromFoot) { @{ Name = 'the arrow over the list is one row back, from the last row'; Steps = "click $($l.X),$($l.Foot) 900; click $($l.Up) 900"; LogRx = "(?s)to row (\d+) of \1\b.*first arrow of list $($l.Id).*$($l.Say) *[1-9]" } }
+              else { @{ Name = 'the arrow over the list is one row back'; Steps = "click $($l.Up) 900"; LogRx = "first arrow of list $($l.Id)", "$($l.Say) *0\b" } })
+            @{ Name = 'pointing at the bar and the arrows changes nothing'; Steps = "hover $($l.X),$($l.Foot) 600; hover $($l.Down) 600"; NoLogRx = 'the scroll bar of', 'arrow of list'; After = 'hover 1270,700 300' }
+        )
+    }
+}
+@{
+    Input = 'Mouse'; Name = 'scroll bar: the slots past the fourth'; New = $true
+    Enter = "$toSystem; click 250,133 4000"; EnterFocus = '23F0'
+    Leave = 'hover 1240,400 300; right 3000; right 4000'; LeaveFocus = '02C8'
+    Cases = @(
+        @{ Name = 'the last slot, reached with the bar, is asked for by a click'; Steps = 'click 1200,599 900; click 640,530 2500'; LogRx = '(?s)to row (\d+) of \1\b.*click on list 23F0 row ([5-9]|\d\d)'; Focus = '0001'; Shot = 'bar_last_slot'
+           After = 'click 745,383 2500'; AfterFocus = '23F0' }
+    )
+}
+@{
+    Input = 'Mouse'; Name = 'slot row arrows: ASSEMBLE'; New = $true
+    Enter = "$toAcsis; click 200,133 8000; hover 640,690 500"
+    Leave = 'hover 640,690 300; right 6000; right 5000'; LeaveFocus = '02C6'
+    Cases = @(
+        @{ Name = 'the arrow at the right end of the slots is one slot on'; Steps = 'click 688,164 1500'; LogRx = "the part strip's right arrow", '(?s)grid [0-9A-F]+ selected'; Shot = 'asm_arrow_on' }
+        @{ Name = 'the arrow at the left end is one slot back'; Steps = 'click 88,164 1500'; LogRx = "the part strip's left arrow", 'grid [0-9A-F]+ selected'; Shot = 'asm_arrow_back' }
+    )
+}
+# GAME SETTINGS: the bar of a row (505 to 1024 across) is 0 to 100; the script puts each value into use as it does for a pad's step.
+$sliders = @(@('BRIGHTNESS', '2332', 148), @('MUSIC', '233D', 201), @('SOUND EFFECTS', '233E', 254), @('VOICE', '233F', 307), @('VIBRATION', '2338', 360))
+@{
+    Input = 'Mouse'; Name = 'GAME SETTINGS: the sliders and OK, DEFAULT'; New = $true; NextFresh = $true
+    Enter = "$toSystem; click 250,321 4000; hover 640,690 500"
+    Leave = 'hover 640,690 300; right 4000'; LeaveFocus = '02C8'
+    Cases = @($sliders | ForEach-Object {
+            @{ Name = "$($_[0]): a click in the middle of its bar sets it"; Steps = "click 900,$($_[2]) 900; click 764,$($_[2]) 1200"; LogRx = "the slider of row $($_[1]) taken at (49|50|51)", "state: slider [0-9A-F]+ value (49|50|51)\b"; Focus = $_[1]; Shot = "slider_$($_[1])" }
+            @{ Name = "$($_[0]): dragged to its right end, and on past it, it is full"; Steps = "drag 764,$($_[2]) 1100,$($_[2]) 1200"; LogRx = '(?s)state: slider [0-9A-F]+ value 100\b(?!.*state: slider [0-9A-F]+ value (?!100\b))'; Focus = $_[1] }
+            @{ Name = "$($_[0]): dragged to its left end it is 0"; Steps = "drag 900,$($_[2]) 495,$($_[2]) 1200"; LogRx = '(?s)state: slider [0-9A-F]+ value 0\b(?!.*state: slider [0-9A-F]+ value (?!0\b))'; Focus = $_[1] }
+        }) + @(
+        @{ Name = 'MUSIC: its right arrow and its left one still step it'; Steps = "click $rightArrow,201 900; click $leftArrow,201 900"; LogRx = '(?s)right arrow of 233D.*slider [0-9A-F]+ value 1\b.*left arrow of 233D.*slider [0-9A-F]+ value 0\b' }
+        @{ Name = 'DEFAULT asks, and CANCEL keeps the values'; Steps = 'click 386,431 2500'; LogRx = 'press 233A'; Focus = '0001'; After = 'click 745,383 2500'; AfterFocus = '233A'; Shot = 'gs_default' }
+        @{ Name = 'DEFAULT and OK put them back'; Steps = 'click 386,431 2500; click 535,383 2500'; LogRx = 'press 0001', 'state: slider [0-9A-F]+ value [1-9]'; Focus = '233A' }
+        @{ Name = 'OK keeps the settings and closes them'; Steps = 'click 764,201 1200; click 175,431 4000'; LogRx = 'press 2339'; Focus = '232B' }
+        @{ Name = 'opened again MUSIC is where it was put (its right arrow goes one on)'; Steps = "click 250,321 4000; click $rightArrow,201 900"; LogRx = 'slider [0-9A-F]+ value (50|51|52)\b'; After = 'click 386,431 2500; click 535,383 2500; click 175,431 4000'; AfterFocus = '232B' }
+    )
+}
+# APPLY DECAL with INPUT DEVICE and MOUSE LOOK as they come (off): "decal view turned to" is the view's own matrix, "moved to" its place.
+@{
+    Input = 'Mouse'; Name = 'PAINT: DECAL, the view on APPLY DECAL'; New = $true
+    Enter = "$toAcsis; click 200,274 8000; click 200,295 5000"; EnterFocus = '2AF8'
+    Leave = 'hover 640,695 300; right 3000; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
+    Cases = @(
+        @{ Name = 'APPLY DECAL opens'; Steps = 'click 190,133 4000; click 208,440 3000; click 504,266 4000; click 228,172 5000'; LogRx = 'APPLY DECAL is up', 'decal size 128,128' }
+        @{ Name = 'moving the mouse right turns the part'; Steps = 'turn 200,0 800'; LogRx = 'decal view turned to'; NoLogRx = 'decal view moved to'; Shot = 'decal_turned' }
+        @{ Name = 'and left turns it back'; Steps = 'turn -200,0 800'; LogRx = 'decal view turned to' }
+        @{ Name = 'moving it down tilts the part'; Steps = 'turn 0,120 800'; LogRx = 'decal view turned to'; After = 'turn 0,-120 800' }
+        @{ Name = 'with Shift held it moves the part'; Steps = 'with shift turn 150,60 800'; LogRx = 'decal view moved to'; NoLogRx = 'decal view turned to'; Shot = 'decal_moved'; After = 'with shift turn -150,-60 800' }
+        @{ Name = 'Shift and the wheel roll the part, and leave the decal''s size'; Steps = 'with shift wheel 3 900'; LogRx = 'the part rolled by', 'decal view turned to'; NoLogRx = 'decal size'; Shot = 'decal_rolled' }
+        @{ Name = 'the other way it rolls back'; Steps = 'with shift wheel -3 900'; LogRx = 'the part rolled by -', 'decal view turned to'; NoLogRx = 'decal size' }
+        @{ Name = 'Ctrl and the wheel change its width alone'; Steps = 'with ctrl wheel -2 900'; LogRx = 'decal size 120,128' }
+        @{ Name = 'Alt and the wheel change its height alone'; Steps = 'with alt wheel -4 900'; LogRx = 'decal size 120,112' }
+        @{ Name = 'the wheel stops at the game''s own largest size, 256'; Steps = 'wheel 40 900; wheel 5 900'; LogRx = 'decal size 256,256'; NoLogRx = 'decal size (25[7-9]|2[6-9]\d|[3-9]\d\d)' }
+        @{ Name = 'the right button goes back to the layers'; Steps = 'right 3000'; LogRx = 'APPLY DECAL is over'; Focus = '2B02' }
+    )
+}
+# The pause menu by the forward side button, in AC TEST and in a mission (in a mission START asks whether to leave it, with CANCEL first).
+@{
+    Input = 'Mouse'; Name = 'the forward side button: AC TEST''s menu'; New = $true
+    Enter = "$toAcsis; click 200,415 12000"
+    Leave = 'click 640,434 3000; click 498,383 10000; hover 640,690 300; right 5000'; LeaveFocus = '02C6'
+    Cases = @(
+        @{ Name = 'it opens the menu'; Steps = 'forward 2500'; LogRx = 'forward side button \(START\) in a mission', 'key 5814 given'; Focus = '2774'; Shot = 'forward_actest' }
+        @{ Name = 'it closes the menu again, as START does'; Steps = 'forward 2500'; LogRx = 'key 5814 given', 'dialog 00000000 focus 0000' }
+        @{ Name = 'the other buttons open nothing there'; Steps = 'side 800; middle 800; right 800'; NoLogRx = 'state: opened dialog', 'key 58\d\d given' }
+        @{ Name = 'and it opens the menu once more'; Steps = 'forward 2500'; Focus = '2774' }
+    )
+}
+@{
+    Input = 'Mouse'; Name = 'the forward side button: a mission, and its questions'; New = $true
+    Enter = 'wait 1000; hover 400,132 500'; EnterFocus = '02BC'
+    Leave = 'restart'; LeaveFocus = '02BC'
+    Cases = @(
+        @{ Name = 'a click on the first mission plays its briefing'; Steps = 'click 400,132 3000'; LogRx = 'movie open: .*brf_' }
+        @{ Name = 'a click skips the briefing, and a click on OK starts the mission'; Steps = 'click 900,600 1000; waitlog focus 0001; wait 2500; click 535,383 1000; waitlog picture: gameplay'; LogRx = 'press 0001', 'picture: gameplay'; Shot = 'mission_accept' }
+        @{ Name = 'it asks whether to leave the mission (CANCEL first)'; Steps = 'wait 4000; forward 2500'; LogRx = 'key 5814 given'; Focus = '0002'; Shot = 'forward_mission' }
+        @{ Name = 'pause: OK under the pointer'; Steps = 'hover 535,409 600'; Focus = '0001' }
+        @{ Name = 'pause: CANCEL under the pointer'; Steps = 'hover 745,409 600'; Focus = '0002' }
+        @{ Name = 'pause: a click on CANCEL goes on with the mission'; Steps = 'click 745,409 2000'; LogRx = 'press 0002', 'dialog 00000000 focus 0000' }
+        @{ Name = 'pause: a right click goes on with it too'; Steps = 'forward 2500; hover 640,695 300; right 2000'; LogRx = '(?s)focus 0002.*key 5800 given.*dialog 00000000 focus 0000' }
+        @{ Name = 'pause: a click on OK abandons it: MISSION FAILED asks whether to try again'; Steps = 'forward 2500; click 535,409 1000; waitlog focus 02FB; wait 1500'; LogRx = 'press 0001'; Focus = '02FB'; Shot = 'mission_failed'; After = 'hover 3,3 600; hover 640,695 300' }
+    )
+}
+# The title menu, NEW GAME and MULTIPLAYER with the mouse alone (the game is started again afterwards).
+@{
+    Input = 'Mouse'; Name = 'MAP: title menu, NEW GAME'; New = $true
+    Enter = "$toSystem"; EnterFocus = '2328'
+    Leave = 'restart'; LeaveFocus = '02BC'
+    Cases = @(
+        @{ Name = 'QUIT TO TITLE and OK: a click at PRESS START brings up the title menu'; Steps = 'click 250,509 2500; click 535,383 9000; click 640,360 3500'; LogRx = 'PRESS START taken'; Focus = '01F4'; Shot = 'map_title'; After = 'hover 3,3 600' }
+        @{ Name = 'MULTIPLAYER asks'; Steps = 'hover 640,600 300; wheel -1 500; wheel -1 500'; Focus = '01F6'; Shot = 'map_title2' }
+    )
+}
+@{
+    Input = 'Mouse'; Name = 'MAP: FREE PLAY'; New = $true
+    Enter = 'wait 1000; click 1050,267 5000'
+    Leave = 'hover 640,695 300; right 5000'
+    Cases = @(
+        @{ Name = 'FREE PLAY'; Steps = 'wait 500'; Shot = 'map_free'; After = 'hover 3,3 600' }
+        @{ Name = 'FREE PLAY first'; Steps = 'click 300,133 4000'; Shot = 'map_free2'; After = 'hover 3,3 600' }
+        @{ Name = 'FREE PLAY foot'; Steps = 'click 80,383 900'; Shot = 'map_free3'; After = 'hover 640,695 300; right 3000' }
+    )
+}
+
+
 # NOT covered yet (so "every control on every screen" is not reached; see
 # acfa\ROADMAP.md): the title menu and the boot prompts beyond the boot itself;
 # NEW GAME's screens; a mission's briefing, sortie and pause menus; the slots

@@ -11,7 +11,6 @@
 // its own mouse stick is switched off by setting mnk_sensitivity to 0.
 
 #include "acfa_mouse_look.h"
-#include "acfa_test_input.h"
 
 #include "acfa_mouse_menu.h"
 #ifdef _WIN32
@@ -109,15 +108,8 @@ class MouseLookDriver final : public InputDriver, public rex::ui::WindowInputLis
     if (out_state) {
       std::memset(out_state, 0, sizeof(*out_state));
       out_state->packet_number = packet_;
-      // On DECAL's APPLY DECAL screen, with Shift held, the movement is the
-      // left stick (it moves the part) and not the right one (which turns it).
-      if (to_left_) {
-        out_state->gamepad.thumb_lx = rx_;
-        out_state->gamepad.thumb_ly = ry_;
-      } else {
-        out_state->gamepad.thumb_rx = rx_;
-        out_state->gamepad.thumb_ry = ry_;
-      }
+      out_state->gamepad.thumb_rx = rx_;
+      out_state->gamepad.thumb_ry = ry_;
     }
     return X_ERROR_SUCCESS;
   }
@@ -136,7 +128,7 @@ class MouseLookDriver final : public InputDriver, public rex::ui::WindowInputLis
   // The SDK's emulation must be on and capturing the mouse, and mouse look switched on.
   static bool Enabled() {
     return REXCVAR_GET(mnk_mode) && REXCVAR_GET(mnk_mouse) && REXCVAR_GET(acfa_mouse_look) &&
-           rex::input::mnk::IsMouseLookActive();
+           rex::input::mnk::IsMouseLookActive() && !AcfaMouseMenuApplyDecal();  // (there the mouse turns the part by itself)
   }
 
   // The movement since the last poll becomes a stick position. `dt` is the time it took, in seconds.
@@ -167,13 +159,7 @@ class MouseLookDriver final : public InputDriver, public rex::ui::WindowInputLis
     if (REXCVAR_GET(acfa_log_mouse) && (ox != 0 || oy != 0)) {
       REXLOG_INFO("[acfa] mouse look: moved {:.1f},{:.1f} in {:.1f} ms -> stick {},{}", dx_log, dy_log, dt * 1000.0, ox, oy);
     }
-#ifdef _WIN32
-    const bool to_left = AcfaMouseMenuApplyDecal() && AcfaKeyHeld(VK_SHIFT);
-#else
-    const bool to_left = false;
-#endif
-    if (ox != rx_ || oy != ry_ || to_left != to_left_) ++packet_;
-    to_left_ = to_left;
+    if (ox != rx_ || oy != ry_) ++packet_;
     rx_ = ox;
     ry_ = oy;
   }
@@ -183,7 +169,6 @@ class MouseLookDriver final : public InputDriver, public rex::ui::WindowInputLis
   float dx_ = 0.0f, dy_ = 0.0f;  // movement since the last poll
   std::chrono::steady_clock::time_point last_poll_{};
   int16_t rx_ = 0, ry_ = 0;
-  bool to_left_ = false;  // the stick position is the left stick's (see GetDeviceState)
   uint32_t packet_ = 1;
 };
 
