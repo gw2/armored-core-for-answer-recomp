@@ -10,7 +10,7 @@
 #   -Kind unfinished   PARTNERSHIP and a pilot who has finished the first mission alone (a NEW GAME, flown and won): a room for a later mission is on the
 #                  list, but the game does not let them in, and says why; the room for the mission they have finished lets them in
 #   -Kind regulation   PARTNERSHIP and two pilots with different regulations: copy 1 has the console's regulation save (as tests\fa_regulation_test.ps1),
-#                  copy 2 has not. A room with a regulation copy 2 lacks does not let it in, and the game says why; one with a regulation both have does
+#                  copy 2 has not. A room with a regulation copy 2 lacks does not let it in, and the game says why; nor does one with a regulation both have, since the game compares the files
 #
 #   powershell -File tools\run_tests.ps1 -Rooms        (this file is run by it, once for each)
 #   ... -Count   prints how many results it gives, and runs nothing
@@ -262,7 +262,9 @@ try {
         $c = Choose-Room $s; Result "the game does not let the pilot without regulation $only in, and says that the regulations differ" ('50090' -in $c.Said -and -not $c.In -and $c.Now -ne '1B8A') $c.Says
         $l = Wait-List 1; Result 'the room has its one player again' ($l -and $l.players -eq 1) (Json $l)
         Leave-Room 1; To-Page 1 '1B71'; Host-Mission 0 $both; $null = Wait-List 1; $s = Find-Partner $both; if ($me -notin $s.Hosts) { throw "the room with $both is not on the list ($($s.Says))" }
-        $c = Choose-Room $s; Result "a room with regulation $both, which both have, lets them in" $c.In $c.Says
+        # (the game compares the version of the two regulations files, not the room's regulation: sub_82363DA8, the partner's number (sub_821D5618) against
+        # the host's in the room. So the copy without the file is kept out here too, with the same message)
+        $c = Choose-Room $s; Result "a room with regulation $both, which both have, does not let it in either: the game compares the regulations files" ('50090' -in $c.Said -and -not $c.In -and $c.Now -ne '1B8A') $c.Says
     }
     Result 'neither copy closed or crashed' (-not @($all | Where-Object { -not (Get-Process -Id $id[$_] -ErrorAction SilentlyContinue) -or (Select-String -LiteralPath (Log-Of $_) -Pattern '\[acfa\] crash:' -Quiet) }).Count)
 } catch { "stopped: $_"; Shot 'stuck' } finally {

@@ -28,7 +28,8 @@ function Win-First([int]$Pad) {
     if (-not (Fa-WaitLog 'state: mission AP [1-9]\d* ' 60 $f)) { throw 'the mission did not begin' }
     # (as in tests\fa_new_game_test.ps1)
     Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\tools\pad_duel.ps1`"", '-Pad', "$Pad", '-PadsDir', "`"$script:PadsDir`"", '-Log', "`"$script:FaLog`"", '-Fire', '"A|X"', '-Boost', '-Alone', '-Every', '1.2', '-Hitless', '6', '-Near', '110', '-Far', '400', '-Bridges', '-Seconds', '700'
-    if (-not (Fa-WaitLog 'state: mission result \w+' 700 $f)) { throw 'the first mission did not end in 700 s' }
+    $ended = Fa-WaitLog 'state: mission result \w+' 700 $f; Copy-Item "$script:PadsDir\duel$Pad.log" "$root\work\first_mission_pilot.log" -ErrorAction SilentlyContinue   # (the pads' folder is emptied at the end)
+    if (-not $ended) { throw 'the first mission did not end in 700 s' }
     if (-not (Fa-WaitLog 'state: mission result success' 1 $f)) { throw 'the first mission was not won' }
     if (-not (Fa-WaitLog 'state: mission results: ' 60 $f)) { throw "no page after the mission (highlight on $(Fa-Focus))" }
     for ($i = 0; $i -lt 14 -and (Fa-Focus) -ne '02BC'; $i++) { if ((Fa-Focus) -in '02FD', '02F8', '0000', '0001') { Nav-Keys 'space' }; $null = Fa-WaitFocus @('02BC') 4 }

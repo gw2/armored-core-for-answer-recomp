@@ -768,15 +768,33 @@ bool SceneWithOwnDialog(uint32_t owner_class) {
 }
 std::vector<NotedDialog> g_noted;  // the newest last (guarded by g_dialog_mutex)
 
+// The dialog on top of a list (0: none).
+uint32_t TopOfList(const uint8_t* base, uint32_t list) {
+  if (list < 0x10000 || list >= 0xF0000000u) return 0;
+  const uint32_t n = GuestWord(base, list + 0x84);
+  if (n == 0 || n > 32) return 0;
+  const uint32_t dialog = GuestWord(base, list + 4 + (n - 1) * 4);
+  return dialog >= 0x10000 && dialog < 0xF0000000u ? dialog : 0;
+}
+
+// The list with the dialog on top (0: none has one). A message or question
+// (class 0x8206D238) stands over every other list's dialogs, also when a
+// screen behind it is opened after it: ONLINE's lobby is made anew just after
+// "Trade completed successfully." has come up.
+uint32_t ListOnTop(const uint8_t* base) {
+  uint32_t first = 0;
+  for (auto list = g_lists.rbegin(); list != g_lists.rend(); ++list) {
+    const uint32_t dialog = TopOfList(base, *list);
+    if (dialog == 0) continue;
+    if (GuestWord(base, dialog) == 0x8206D238u) return *list;
+    if (first == 0) first = *list;
+  }
+  return first;
+}
+
 uint32_t AcfaTopDialog(const uint8_t* base) {
   std::lock_guard<std::mutex> lock(g_dialog_mutex);
-  for (auto list = g_lists.rbegin(); list != g_lists.rend(); ++list) {
-    if (*list < 0x10000 || *list >= 0xF0000000u) continue;
-    const uint32_t n = GuestWord(base, *list + 0x84);
-    if (n == 0 || n > 32) continue;
-    const uint32_t dialog = GuestWord(base, *list + 4 + (n - 1) * 4);
-    if (dialog >= 0x10000 && dialog < 0xF0000000u) return dialog;
-  }
+  if (const uint32_t list = ListOnTop(base)) return TopOfList(base, list);
   for (auto noted = g_noted.rbegin(); noted != g_noted.rend(); ++noted) {
     if (GuestWord(base, noted->dialog) != noted->dialog_class || GuestWord(base, noted->dialog + 8) != noted->owner ||
         GuestWord(base, noted->owner) != noted->owner_class) {
@@ -836,15 +854,12 @@ void AcfaNoteDialog(const uint8_t* base, uint32_t dialog) {
 std::vector<uint32_t> AcfaTopDialogs(const uint8_t* base) {
   std::lock_guard<std::mutex> lock(g_dialog_mutex);
   std::vector<uint32_t> all;
-  for (auto list = g_lists.rbegin(); list != g_lists.rend(); ++list) {
-    if (*list < 0x10000 || *list >= 0xF0000000u) continue;
-    const uint32_t n = GuestWord(base, *list + 0x84);
-    if (n == 0 || n > 32) continue;
-    for (uint32_t i = 0; i < n; ++i) {
-      const uint32_t dialog = GuestWord(base, *list + 4 + i * 4);
-      if (dialog >= 0x10000 && dialog < 0xF0000000u) all.push_back(dialog);
-    }
-    if (!all.empty()) return all;
+  const uint32_t list = ListOnTop(base);
+  if (list == 0) return all;
+  const uint32_t n = GuestWord(base, list + 0x84);
+  for (uint32_t i = 0; i < n; ++i) {
+    const uint32_t dialog = GuestWord(base, list + 4 + i * 4);
+    if (dialog >= 0x10000 && dialog < 0xF0000000u) all.push_back(dialog);
   }
   return all;
 }
@@ -1036,6 +1051,13 @@ REX_HOOK_RAW(sub_82736DB0) {
     const int64_t ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     const int64_t before = last_read.exchange(ms);
     if (before && ms - before >= 1000) REXLOG_INFO("[acfa] stall: the game read no controller for {} ms", ms - before);
+  }
+  // (testing, acfa_log_pad: the game told that player 1 has no controller, and that there is one again. Without this line a test's pilot that
+  // is cut off looks the same in the log as one that holds still)
+  if (user == 0 && state && REXCVAR_GET(acfa_log_pad)) {
+    static std::atomic<uint32_t> last_result{0};
+    const uint32_t result = ctx.r3.u32;
+    if (last_result.exchange(result) != result) REXLOG_INFO("[acfa] controller 1: {} (result {})", result ? "the game is told there is none" : "there", result);
   }
   // (testing, acfa_log_pad: what player 1's controller, the keyboard emulation included, gives the game, one line for each change; the
   // sticks as -1, 0 or 1, the triggers as 0 or 1. As Armored Core 4's ac4_log_pad. Not a "state:" line: the pad steps of the tests take

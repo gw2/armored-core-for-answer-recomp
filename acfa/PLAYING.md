@@ -60,7 +60,10 @@ second pad is player 2: it presses START on the SPLIT SCREEN page to join.
 | Wheel | Up and down |
 | Middle button | Y |
 | Side button, back | X |
-| Side button, forward | START |
+| Side button, forward | START; in a mission or AC TEST it opens the pause menu |
+
+A list's scroll bar can be clicked or dragged, and the small arrows at the ends
+of a list go one row on. The sliders of GAME SETTINGS can be clicked or dragged.
 
 In ASSEMBLE and SHOP, pointing at a part selects it and a click on the selected
 part equips or buys it; a click on a slot along the top goes to that slot.
@@ -89,9 +92,9 @@ Shift + wheel to turn it, click a colour, middle or side button to flip it,
 and click OK (or Back) in the list of keys.
 
 DECAL: choose a part, a layer, SELECT and an image. On APPLY DECAL there is no
-pointer: moving the mouse turns the part, Shift + moving moves it, the wheel
-sizes the decal (Ctrl: width, Alt: height), the left button applies and the
-right button goes back.
+pointer: moving the mouse turns the part, Shift + moving moves it, Shift +
+wheel rolls it, the wheel sizes the decal (Ctrl: width, Alt: height), the left
+button applies and the right button goes back. MOUSE LOOK need not be on.
 
 DESIGN: point at a schematic and click for its menu (the wheel scrolls the
 list), click a folder's tab (ALL, USER 01, ...) to see that folder, and click

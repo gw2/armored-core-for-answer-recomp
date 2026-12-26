@@ -232,6 +232,18 @@ function Run-Steps([string]$steps, [string]$kind) {
             'wheel' { if ($p.Count -gt 2) { $settle = [int]$p[2] }; Fa-Wheel ([int]$p[1]) }
             'middle' { if ($p.Count -gt 1) { $settle = [int]$p[1] }; Fa-MiddleClick }
             'side' { if ($p.Count -gt 1) { $settle = [int]$p[1] }; Fa-SideClick 1 }
+            'forward' { if ($p.Count -gt 1) { $settle = [int]$p[1] }; Fa-SideClick 2 }
+            'turn' { $xy = $p[1] -split ','; if ($p.Count -gt 2) { $settle = [int]$p[2] }; Fa-Turn ([int]$xy[0]) ([int]$xy[1]) }
+            'with' {   # (with shift wheel 2 [ms]: the key held on the copy's own keyboard)
+                $key = @{ shift = 'Left Shift'; ctrl = 'Left Ctrl'; alt = 'Left Alt' }[$p[1]]
+                if (-not $key) { throw "with: no key '$($p[1])'" }
+                if ($p.Count -gt 4) { $settle = [int]$p[4] }
+                Nav-Input @("keydown $key", 'wait 100')
+                try {
+                    if ($p[2] -eq 'wheel') { Fa-Wheel ([int]$p[3]) } elseif ($p[2] -eq 'turn') { $xy = $p[3] -split ','; Fa-Turn ([int]$xy[0]) ([int]$xy[1]) } else { throw "with: no step '$($p[2])'" }
+                    Start-Sleep -Milliseconds 300   # (the screen takes the wheel and the movement a frame or more later, with the key still held)
+                } finally { Nav-Input @("keyup $key", 'wait 50') }
+            }
             'drag' { $a = $p[1] -split ','; $b = $p[2] -split ','; if ($p.Count -gt 3) { $settle = [int]$p[3] }; Fa-Drag ([double]$a[0]) ([double]$a[1]) ([double]$b[0]) ([double]$b[1]) }
             'wait' { $settle = [int]$p[1] }
             default { throw "unknown step '$s'" }

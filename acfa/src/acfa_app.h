@@ -150,7 +150,10 @@ class AcfaApp : public rex::ReXApp {
             REXLOG_INFO("[acfa] input: the window lost focus; the controller stays active");
           }
         }
-        return !imgui_drawer() || !imgui_drawer()->GetIO().WantCaptureMouse;
+        const bool active = !imgui_drawer() || !imgui_drawer()->GetIO().WantCaptureMouse;
+        static std::atomic<bool> was{true};
+        if (was.exchange(active) != active) REXLOG_INFO("[acfa] input: the controller is {}", active ? "active again" : "off, the overlay has the mouse");
+        return active;
       });
     }
   }
@@ -581,6 +584,8 @@ class AcfaApp : public rex::ReXApp {
     AcfaMouseMenuSetHost({[this]() -> std::pair<uint32_t, uint32_t> {
       return window() ? std::make_pair(window()->GetActualPhysicalWidth(), window()->GetActualPhysicalHeight())
                       : std::make_pair(0u, 0u);
+    }, [this](bool on) {
+      app_context().CallInUIThread([this, on] { if (window()) window()->SetRelativeMouseMode(on); });
     }});
     AcfaKeysSetHost({
         [this](std::function<void(std::string)> done) { key_capture_.Request(std::move(done)); },

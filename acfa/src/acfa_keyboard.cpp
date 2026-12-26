@@ -513,6 +513,8 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
     // is just the text field and the PC keyboard types into it (names go to the SDK's own text box, see the hook below).
     const bool compact = (ses.callback || (ses.is_connect && ses.view == 1)) && REXCVAR_GET(acfa_keyboard_only);
     if (compact) pad.clear();
+    // The right button is B in everything shown here, as in the game's menus.
+    if (ImGui::IsMouseClicked(1)) pad.push_back(kPadB);
     // The connect form's own rows. R is the number of field rows (MODE, ADDRESS, PORT; hosting: PORT only).
     // Fields: 1 SERVER (the matchmaking server: a name or an IP address), 2 PORT (hosting only: the port this copy listens on).
     // Every match goes through the server: a search shows SERVER; hosting SERVER and PORT, and the room is always listed.

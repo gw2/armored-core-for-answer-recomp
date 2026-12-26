@@ -149,7 +149,7 @@ if ($fa) {
     }
     . "$root\tools\fa_suite_rules.ps1"
     Check 'sweep and until are pad steps' ((Get-StepInput 'sweep left 60 state: x') -eq 'Pad' -and (Get-StepInput 'until right 9 x') -eq 'Pad')
-    Check 'the mouse groups are untouched (25) and have no short set' (@($groups | Where-Object Input -eq 'Mouse').Count -eq 25 -and -not @(Select-ShortGroups @($groups | Where-Object Input -eq 'Mouse')).Count)
+    Check 'the mouse groups are untouched (42) and have no short set' (@($groups | Where-Object Input -eq 'Mouse').Count -eq 42 -and -not @(Select-ShortGroups @($groups | Where-Object Input -eq 'Mouse')).Count)
     $suiteArgs = ''; $suite = 'tools\\fa_menu_suite.ps1'
 } else {
     $groups = @(& "$root\tests\menu_cases.ps1")
