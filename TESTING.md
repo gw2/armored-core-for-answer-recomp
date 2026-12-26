@@ -42,8 +42,8 @@ server. Do not attach files of the game.
   each player has, and what the log's `[tunnel]` lines say ("reached directly" or only "through the server"). No earlier
   ONLINE test counts: they ran on one PC, not as players play (marked invalid on 2026-12-15). The matchmaking server is the Armored Core 4 port's:
   [how to run it](https://github.com/gw2/armored-core-4-recomp/blob/main/server/README.md).
-- **Four or more players, and team matches.** What two players who joined have
-  for each other goes through the host.
+- **Four or more players, and team matches.** The players of a room are
+  connected to each other, so they stay together when the host leaves.
 - Everybody in an ONLINE match needs the same version, 0.5.30 or later: earlier
   ones do not find it.
 
@@ -71,8 +71,6 @@ server. Do not attach files of the game.
 
 - RANKED MATCH is not available: its classes and seasons were kept on Xbox Live.
 - There is no voice chat.
-- When the host leaves a room, the next player gets it, but nobody new can join it, and with three or more the
-  others lose each other.
 
 ## The tests there are
 
