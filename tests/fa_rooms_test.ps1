@@ -10,7 +10,7 @@
 #   powershell -File tools\run_tests.ps1 -Rooms        (this file is run by it, once for each)
 #   ... -Count   prints how many results it gives, and runs nothing
 param([ValidateSet('rooms', 'lobby', 'coop')][string]$Kind = 'rooms', [string]$Server = 'acmp.duckdns.org', [switch]$Count, [int]$Worker = 0, [int]$CopyPid = 0)
-$Declared = @{ rooms = 8; lobby = 7; coop = 5 }[$Kind]
+$Declared = @{ rooms = 8; lobby = 8; coop = 5 }[$Kind]
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 function Log-Of([int]$n) { "$env:USERPROFILE\acfa_test_$Kind$n\run.log" }
@@ -81,6 +81,10 @@ function On-List { $m = Select-String -LiteralPath (Log-Of 1) -Pattern 'server: 
     $key = [regex]::Match((Get-Content $file -Raw), '[A-Za-z0-9_-]{32}').Value
     Invoke-RestMethod -Uri "https://$Server/v1/matches?version=6&game=acfa" -Headers @{ 'X-Key' = $key } -TimeoutSec 15 | ForEach-Object { $_ } | Where-Object { $_.id -eq $m.Matches[0].Groups[1].Value } }
 function Wait-List([int]$want) { $end = (Get-Date).AddSeconds(15); do { $o = On-List; if ($(if ($want) { $o -and $o.players -eq $want } else { -not $o })) { break }; Start-Sleep -Milliseconds 500 } while ((Get-Date) -lt $end); $o }
+$gives = @{ 1 = 'FROM ONE'; 2 = 'FROM TWO' }
+function Doc-Of([int]$n) { "$(Fa-TestFolder $names[$n - 1])\B13EBABEBABEBABE\465307DA\00000001\ASSMBLY0000\DESDOC.DAT" }
+# The names of the schematics in a copy's save: their number at 4, then 0x5ED8 bytes each from 0x148 on, the name first.
+function Schematics-Of([int]$n) { $b = [IO.File]::ReadAllBytes((Doc-Of $n)); for ($i = 0; $i -lt (256 * $b[4] + $b[5]); $i++) { [Text.Encoding]::BigEndianUnicode.GetString($b, 0x148 + 0x5ED8 * $i, 48).Split([char]0)[0] } }
 function Json($o) { "the list has: $($o | ConvertTo-Json -Compress)" }
 # Right on the row the highlight is on: what the row says now ('' if it said nothing).
 function Turn-Row { $f = Fa-LogCount; Nav-Keys 'right'; if (Fa-WaitLog 'state: value ' 1.2 $f) { "$(@(New-Lines $f) -match 'state: value ' | Select-Object -Last 1)" -replace '^.*state: value \w+ ', '' } else { '' } }
@@ -107,6 +111,10 @@ try {
     Nav-PadsStart 2 | Out-Null
     foreach ($n in $all) {
         Remove-Item "$(Fa-TestFolder $names[$n - 1])\B13EBABEBABEBABE" -Recurse -Force -ErrorAction SilentlyContinue   # (a fresh copy of the test save; the pilot's key stays)
+        if ($Kind -eq 'lobby') {   # (the test save's schematic under a name of the copy's own, 24 letters at 0x148: one the other pilot has already would not show)
+            New-Item -ItemType Directory -Force (Fa-TestFolder $names[$n - 1]) | Out-Null; Copy-Item "$script:FaSeed\B13EBABEBABEBABE" "$(Fa-TestFolder $names[$n - 1])\B13EBABEBABEBABE" -Recurse
+            $file = Doc-Of $n; $bytes = [IO.File]::ReadAllBytes($file); [Array]::Clear($bytes, 0x148, 48); $letters = [Text.Encoding]::BigEndianUnicode.GetBytes($gives[$n]); [Array]::Copy($letters, 0, $bytes, 0x148, $letters.Length); [IO.File]::WriteAllBytes($file, $bytes)
+        }
         $p = Fa-LaunchTest -Copy $names[$n - 1] -Pad $n -Spot 'AB'[$n - 1] -KeepData -GameArgs @("--acfa_online_name=$(@{ rooms = 'Rooms'; lobby = 'Lobby'; coop = 'Asked' }[$Kind])$n", '--acfa_log_net=true', "--acfa_net_ip=127.0.0.$(3 + $n)"); $id[$n] = $p.Id
     }
     $run = @(foreach ($n in $all) { $w = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput "$work\${Kind}_boot$n.txt" -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Kind', $Kind, '-Worker', $n, '-CopyPid', $id[$n]; $null = $w.Handle; $w })
@@ -131,20 +139,20 @@ try {
         Result 'PARTNERSHIP''s search does not show the versus room' ($me -notin $s.Hosts -and $s.Focus -in '1BA8', '0001', '0006') $s.Says
         # --- CUSTOM MATCH with another number of players, then with the same
         To-Page 2 '1B6D'; Go '1B76'; Fa-Form 'connect' $Server; $null = Fa-WaitFocus @('1BB2', '1BB7', '1BB8', '1B80', '1B83') 20; Start-Sleep -Seconds 1; "  CUSTOM MATCH opens on $(Fa-Focus)"
-        $seen = @(); for ($i = 0; $i -lt 14; $i++) { Nav-Keys 'down'; Start-Sleep -Milliseconds 500; $at = Fa-Focus; if ($at -in $seen) { break }; $seen += $at; if ($at -ne '1BB2') { $say = Turn-Row; "  CUSTOM MATCH, row ${at}: '$say'"; if ($say) { Nav-Keys 'left'; Start-Sleep -Milliseconds 500 } } }
+        $seen = @(); for ($i = 0; $i -lt 14; $i++) { Nav-Keys 'down'; Start-Sleep -Milliseconds 500; $at = Fa-Focus; if ($at -in $seen) { break }; $seen += $at; if ($at -ne '1BB3') { $say = Turn-Row; "  CUSTOM MATCH, row ${at}: '$say'"; if ($say) { Nav-Keys 'left'; Start-Sleep -Milliseconds 500 } } }
         Shot 'custom'
         if (-not (Fa-FocusTo $players)) { throw "copy 2: PLAYERS could not be reached (highlight on $(Fa-Focus))" }
         $said = ''; for ($i = 0; $i -lt 6 -and $said -notmatch '^8 PLAYERS'; $i++) { $said = Turn-Row }
-        $s = Search-Now '1BB2'; Shot 'other'
+        $s = Search-Now '1BB3'; Shot 'other'
         Result 'CUSTOM MATCH for 8 PLAYERS does not find it' ($said -match '^8 PLAYERS' -and $me -notin $s.Hosts) "PLAYERS says '$said'; $($s.Says)"
-        if ((Fa-Focus) -in '0001', '0006') { Nav-Keys 'space' } else { Nav-Keys 'backspace' }; $null = Fa-WaitFocus (@('1BB2') + $seen) 10; Start-Sleep -Seconds 1; "  back on the conditions: highlight on $(Fa-Focus)"
+        if ((Fa-Focus) -in '0001', '0006') { Nav-Keys 'space' } else { Nav-Keys 'backspace' }; $null = Fa-WaitFocus (@('1BB3') + $seen) 10; Start-Sleep -Seconds 1; "  back on the conditions: highlight on $(Fa-Focus)"
         if (-not (Fa-FocusTo $players)) { throw "copy 2: PLAYERS could not be reached again (highlight on $(Fa-Focus))" }
         $said = ''; for ($i = 0; $i -lt 6 -and $said -notmatch '^4 PLAYERS'; $i++) { $said = Turn-Row }
-        $s = Search-Now '1BB2'
+        $s = Search-Now '1BB3'
         Result 'for 4 PLAYERS it does' ($said -match '^4 PLAYERS' -and $me -in $s.Hosts) "PLAYERS says '$said'; $($s.Says)"
         # --- the host leaves; a room for 2, which is full with the other one in it
         Leave-Room 1; To-Page 1 '1B6D'; Open-Create; $l = $null; $f = Fa-LogCount; Go '1BB2' @('1B8A') 30 'up'; $null = Fa-WaitLog 'server: room listed as' 60 $f; $l = Wait-List 1; $two = $l -and $l.max_players -eq 2
-        To-Page 2 '1B6D'; Go '1B76'; Fa-Form 'connect' $Server; $null = Fa-WaitFocus @('1BB2', '1B80', '1B83') 20; Start-Sleep -Seconds 1; $s = Search-Now '1BB2'
+        To-Page 2 '1B6D'; Go '1B76'; Fa-Form 'connect' $Server; $null = Fa-WaitFocus @('1BB3', '1B80', '1B83') 20; Start-Sleep -Seconds 1; $s = Search-Now '1BB3'
         if ($s.Focus -ne '1BA8') { throw "copy 2: no list of rooms ($($s.Says))" }
         for ($i = 0; $i -lt [array]::IndexOf($s.Hosts, $me); $i++) { Nav-Keys 'down'; Start-Sleep -Milliseconds 600 }
         Go '' @('1B8A') 45; $l = Wait-List 0
@@ -152,7 +160,7 @@ try {
         # --- a partnership room, which CUSTOM MATCH does not show
         Leave-Room 2; Leave-Room 1
         To-Page 1 '1B71'; Go '1B77'; Fa-Form 'host' $Server; $null = Fa-WaitFocus @('1BB7') 20; Start-Sleep -Seconds 1; $f = Fa-LogCount; Go '1BB7' @('1B8A') 30; $null = Fa-WaitLog 'server: room listed as' 60 $f; $l = Wait-List 1
-        To-Page 2 '1B6D'; Go '1B76'; Fa-Form 'connect' $Server; $null = Fa-WaitFocus @('1BB2', '1B80', '1B83') 20; Start-Sleep -Seconds 1; $s = Search-Now '1BB2'
+        To-Page 2 '1B6D'; Go '1B76'; Fa-Form 'connect' $Server; $null = Fa-WaitFocus @('1BB3', '1B80', '1B83') 20; Start-Sleep -Seconds 1; $s = Search-Now '1BB3'
         Result 'CUSTOM MATCH does not show a partnership room' ($l -and $me -notin $s.Hosts) "$(Json $l); $($s.Says)"
     }
     if ($Kind -eq 'lobby') {
@@ -160,24 +168,46 @@ try {
         function Clear-Note([int]$n, [int]$Seconds) { Use-Copy $n $id[$n]; if (Fa-WaitFocus @('0001', '0006') $Seconds) { Start-Sleep -Milliseconds 700; Nav-Keys 'space'; $null = Fa-WaitFocus @('1B8A', '1B94', '1B95', '1B96', '1B8D', '1B8E', '1B8F', '1B93') 10; return $true }; $false }
         # (each pilot's first schematic under a name of its own, so that it can be told apart in the other's save)
         To-Page 1 '1B6D'; Open-Create; Go '1BB2' @('1B8A') 30 'up'; $null = Fa-WaitLog 'server: room listed as' 60 0; $null = Wait-List 1
-        To-Page 2 '1B6D'; Go '1B76'; Fa-Form 'connect' $Server; $null = Fa-WaitFocus @('1BB2', '1B80', '1B83') 20; Start-Sleep -Seconds 1; $s = Search-Now '1BB2'
+        To-Page 2 '1B6D'; Go '1B76'; Fa-Form 'connect' $Server; $null = Fa-WaitFocus @('1BB3', '1B80', '1B83') 20; Start-Sleep -Seconds 1; $s = Search-Now '1BB3'
         if ($s.Focus -ne '1BA8' -or $me -notin $s.Hosts) { throw "copy 2: the room was not found ($($s.Says))" }
         for ($i = 0; $i -lt [array]::IndexOf($s.Hosts, $me); $i++) { Nav-Keys 'down'; Start-Sleep -Milliseconds 600 }
         Go '' @('1B8A') 45; $null = Wait-List 0; Start-Sleep -Seconds 2
         # --- RULES: every row of it, and every match type
         Use-Copy 1 $id[1]; Go '1B95' @('1B81') 15; $seen = @(); $types = @(); $changed = @()
-        for ($i = 0; $i -lt 10; $i++) { $say = Turn-Row; if ($say -in $types -or -not $say) { break }; $types += $say }; "  TYPE goes through: $($types -join ', ')"
+        for ($i = 0; $i -lt 10; $i++) { $say = Turn-Row; if ($say -in $types -or -not $say) { break }; $types += $say }
+        Result 'RULES: TYPE goes through the match types' ($types.Count -ge 2) "types: $($types -join ', ')"; "  TYPE goes through: $($types -join ', ')"
         for ($i = 0; $i -lt 12; $i++) { $at = Fa-Focus; if ($at -in $seen) { break }; $seen += $at; if ($at -notin '1B81', '1BB4') { $say = Turn-Row; "  RULES, row ${at}: '$say'"; if ($say) { $changed += "$at $say" } }; Nav-Keys 'down'; Start-Sleep -Milliseconds 500 }
         Shot 'rules'
         $from2 = @(Get-Content (Log-Of 2)).Count; Go '1BB4'
         $told = (Clear-Note 1 15) -and (Clear-Note 2 15)
-        Result 'RULES: every row takes a change, and both players are told of the new rules' ($told -and $changed.Count -ge 3) "changed: $($changed -join '; '); told: $told"
-        Shot 'rules_told'; "  copy 2 says since then:"; Lines-After 2 $from2 | Select-Object -Last 12 | ForEach-Object { "    $_" }
-        # --- MEMBERS, TRADE
-        Use-Copy 1 $id[1]; Go '1B96' @('1B8D', '1B8E', '1B8F', '1B93') 15; $has = @(Fa-Focus); for ($i = 0; $i -lt 4; $i++) { Nav-Keys 'down'; Start-Sleep -Milliseconds 500; $has += Fa-Focus }; "  MEMBERS: $(@($has | Select-Object -Unique) -join ', ')"
-        $f1 = Fa-LogCount; $f2 = @(Get-Content (Log-Of 2)).Count
-        if (Fa-FocusTo '1B8D') { Nav-Keys 'space'; Start-Sleep -Seconds 2; Shot 'trade_1'; Nav-Keys 'down'; Start-Sleep -Seconds 1; Nav-Keys 'space'; Start-Sleep -Seconds 3; Shot 'trade_2' }
-        "  copy 1 says:"; Lines-After 1 $f1 | ForEach-Object { "    $_" }; "  copy 2 says:"; Lines-After 2 $f2 | ForEach-Object { "    $_" }
+        Result 'every other row takes a change, and both players are told of the new rules' ($told -and $changed.Count -ge 3) "changed: $($changed -join '; '); told: $told"
+        "  copy 2 says since then:"; Lines-After 2 $from2 | Where-Object { $_ -match 'message: |state: value' } | Select-Object -First 14 | ForEach-Object { "    $_" }
+        # --- MEMBERS, TRADE: copy 1 chooses the other pilot, who is asked and says YES
+        $f2 = @(Get-Content (Log-Of 2)).Count; $lobby = '1B8A', '1B94', '1B95', '1B96', '1B8D', '1B8E', '1B8F', '1B93'
+        Use-Copy 1 $id[1]; if ((Fa-Focus) -ne '1B8D') { Go '1B96' @('1B8D', '1B8E', '1B8F', '1B93') 15 }; Go '1B8D'; Start-Sleep -Seconds 1; Nav-Keys 'down'; Start-Sleep -Milliseconds 800; "  copy 1 after TRADE and down (to the other pilot): highlight on $(Fa-Focus)"; Shot 'trade_choose'
+        Nav-Keys 'space'; Use-Copy 2 $id[2]; $asked = Fa-WaitLog "message: 50064 'You've been invited to trade" 20 $f2; $null = Fa-WaitFocus @('0001', '0002', '0006', '0007') 10
+        Start-Sleep -Milliseconds 700; "  copy 2 is asked: $asked, highlight on $(Fa-Focus)"; Shot 'trade_asked'; if ((Fa-Focus) -in '0002', '0007') { Nav-Keys 'left'; Start-Sleep -Milliseconds 500 }; Nav-Keys 'space'
+        $met = $true; foreach ($n in $all) { Use-Copy $n $id[$n]; if (-not (Fa-WaitFocus @('1BF2') 30)) { $met = $false }; "  copy ${n}: highlight on $(Fa-Focus)" }; Shot 'trade_met'
+        Result 'TRADE asks the player chosen in MEMBERS, and YES brings both to the trade screen' ($asked -and $met) "asked: $asked, both there: $met"; if (-not $met) { throw 'no trade to go on with' }
+        foreach ($n in $all) {
+            Use-Copy $n $id[$n]; Start-Sleep -Seconds 2; Go '1BF2' @('1BF9') 10; Go '1BF9'; Start-Sleep -Seconds 2; "  copy $n in the list: highlight on $(Fa-Focus)"; Shot "trade_list$n"
+            Nav-Keys 'space'; $null = Fa-WaitFocus @('1BF2', '1BF3', '1BF6') 8; Start-Sleep -Seconds 1; "  copy $n has offered: highlight on $(Fa-Focus)"
+        }
+        Shot 'trade_offers'; $f = @{}
+        foreach ($n in $all) { Use-Copy $n $id[$n]; $f[$n] = Fa-LogCount; Go '1BF6'; $null = Fa-WaitFocus @('0001', '0002', '0006', '0007') 5; Start-Sleep -Milliseconds 700; "  copy $n after OK: highlight on $(Fa-Focus)"; if ((Fa-Focus) -in '0002', '0007') { Nav-Keys 'left'; Start-Sleep -Milliseconds 500 }; Nav-Keys 'space' }
+        $done = $true; foreach ($n in $all) { Use-Copy $n $id[$n]; if (-not (Fa-WaitLog "message: 50071 'Trade completed" 30 $f[$n])) { $done = $false } }; Shot 'trade_done'
+        # (back to the lobby: A on each message, B out of the trade screen, whose "Cancel trade?" is answered with YES)
+        foreach ($n in $all) { Use-Copy $n $id[$n]; for ($i = 0; $i -lt 14 -and (Fa-Focus) -notin $lobby; $i++) { switch -Regex (Fa-Focus) { '^000[16]$' { Nav-Keys 'space' } '^000[27]$' { Nav-Keys 'left' } '^1BF' { Nav-Keys 'backspace' } }; Start-Sleep -Milliseconds 1500 }; "  copy ${n}: highlight on $(Fa-Focus)" }
+        $has = @{}; foreach ($n in $all) { $has[$n] = @(Schematics-Of $n) }
+        Result 'after the trade each pilot has the other''s schematic beside its own, in its save' ($done -and -not @($all | Where-Object { $gives[3 - $_] -cnotin $has[$_] -or $gives[$_] -cnotin $has[$_] }).Count) "completed on both: $done; copy 1 has $($has[1] -join ', '); copy 2 has $($has[2] -join ', ')"
+        $l = Wait-List 0; $in = @($all | Where-Object { Use-Copy $_ $id[$_]; (Fa-Focus) -in $lobby }); Result 'and both are in the lobby again' ($in.Count -eq 2) "in it: $($in -join ', ')"
+        # --- KICK OUT
+        $f2 = @(Get-Content (Log-Of 2)).Count; $f1 = @(Get-Content (Log-Of 1)).Count
+        Use-Copy 1 $id[1]; if ((Fa-Focus) -notin '1B8D', '1B8E', '1B8F', '1B93') { Go '1B96' @('1B8D', '1B8E', '1B8F', '1B93') 15 }; Go '1B8F'; Start-Sleep -Seconds 1; Nav-Keys 'down'; Start-Sleep -Milliseconds 800; Shot 'kick_choose'
+        Nav-Keys 'space'; if (Fa-WaitFocus @('0001', '0002', '0006', '0007') 5) { Start-Sleep -Milliseconds 700; if ((Fa-Focus) -in '0002', '0007') { Nav-Keys 'left'; Start-Sleep -Milliseconds 500 }; Nav-Keys 'space' }
+        Use-Copy 2 $id[2]; $out = Fa-WaitLog "message: 50024 'You have been kicked out" 25 $f2; Shot 'kicked'; $l = Wait-List 1
+        "  copy 1 says:"; Lines-After 1 $f1 | Where-Object { $_ -match 'message: |state: dialog' } | Select-Object -Last 8 | ForEach-Object { "    $_" }
+        Result 'KICK OUT: the player is told and is out of the room, which is offered again with one player' ($out -and $l -and $l.players -eq 1) "told: $out; $(Json $l)"
     }
     if ($Kind -eq 'coop') {
         function Host-Mission([int]$Row) {   # (CREATE, the mission $Row rows down MISSION SELECT's list, OK)
