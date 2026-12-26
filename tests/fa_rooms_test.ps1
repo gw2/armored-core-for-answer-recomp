@@ -111,8 +111,10 @@ try {
     Nav-PadsStart 2 | Out-Null
     foreach ($n in $all) {
         Remove-Item "$(Fa-TestFolder $names[$n - 1])\B13EBABEBABEBABE" -Recurse -Force -ErrorAction SilentlyContinue   # (a fresh copy of the test save; the pilot's key stays)
+        # (each pilot under a name of their own, at 0x7B0C of the save, two bytes a letter: the list of rooms shows the host's)
+        New-Item -ItemType Directory -Force (Fa-TestFolder $names[$n - 1]) | Out-Null; Copy-Item "$script:FaSeed\B13EBABEBABEBABE" "$(Fa-TestFolder $names[$n - 1])\B13EBABEBABEBABE" -Recurse
+        foreach ($save in Get-ChildItem "$(Fa-TestFolder $names[$n - 1])\B13EBABEBABEBABE" -Recurse -Filter 'APGD.DAT') { $bytes = [IO.File]::ReadAllBytes($save.FullName); $letters = [Text.Encoding]::BigEndianUnicode.GetBytes("$(@{ rooms = 'Rooms'; lobby = 'Lobby'; coop = 'Asked' }[$Kind])$n$([char]0)"); [Array]::Copy($letters, 0, $bytes, 0x7B0C, $letters.Length); [IO.File]::WriteAllBytes($save.FullName, $bytes) }
         if ($Kind -eq 'lobby') {   # (the test save's schematic under a name of the copy's own, 24 letters at 0x148: one the other pilot has already would not show)
-            New-Item -ItemType Directory -Force (Fa-TestFolder $names[$n - 1]) | Out-Null; Copy-Item "$script:FaSeed\B13EBABEBABEBABE" "$(Fa-TestFolder $names[$n - 1])\B13EBABEBABEBABE" -Recurse
             $file = Doc-Of $n; $bytes = [IO.File]::ReadAllBytes($file); [Array]::Clear($bytes, 0x148, 48); $letters = [Text.Encoding]::BigEndianUnicode.GetBytes($gives[$n]); [Array]::Copy($letters, 0, $bytes, 0x148, $letters.Length); [IO.File]::WriteAllBytes($file, $bytes)
         }
         $p = Fa-LaunchTest -Copy $names[$n - 1] -Pad $n -Spot 'AB'[$n - 1] -KeepData -GameArgs @("--acfa_online_name=$(@{ rooms = 'Rooms'; lobby = 'Lobby'; coop = 'Asked' }[$Kind])$n", '--acfa_log_net=true', "--acfa_net_ip=127.0.0.$(3 + $n)"); $id[$n] = $p.Id
@@ -144,8 +146,9 @@ try {
         if (-not (Fa-FocusTo $players)) { throw "copy 2: PLAYERS could not be reached (highlight on $(Fa-Focus))" }
         $said = ''; for ($i = 0; $i -lt 6 -and $said -notmatch '^8 PLAYERS'; $i++) { $said = Turn-Row }
         $s = Search-Now '1BB3'; Shot 'other'
-        Result 'CUSTOM MATCH for 8 PLAYERS does not find it' ($said -match '^8 PLAYERS' -and $me -notin $s.Hosts) "PLAYERS says '$said'; $($s.Says)"
-        if ((Fa-Focus) -in '0001', '0006') { Nav-Keys 'space' } else { Nav-Keys 'backspace' }; $null = Fa-WaitFocus (@('1BB3') + $seen) 10; Start-Sleep -Seconds 1; "  back on the conditions: highlight on $(Fa-Focus)"
+        Result 'CUSTOM MATCH for 8 PLAYERS does not find it' ($said -match '^8 PLAYERS' -and $s.Focus -in '1BA8', '0001', '0006' -and $me -notin $s.Hosts) "PLAYERS says '$said'; $($s.Says)"
+        # (from the list, or the message that there is none, the way leads back to PLAYER MATCH: the conditions are opened again)
+        To-Page 2 '1B6D'; Go '1B76'; Fa-Form 'connect' $Server; $null = Fa-WaitFocus @('1BB3', '1B80', '1B83') 20; Start-Sleep -Seconds 1
         if (-not (Fa-FocusTo $players)) { throw "copy 2: PLAYERS could not be reached again (highlight on $(Fa-Focus))" }
         $said = ''; for ($i = 0; $i -lt 6 -and $said -notmatch '^4 PLAYERS'; $i++) { $said = Turn-Row }
         $s = Search-Now '1BB3'
