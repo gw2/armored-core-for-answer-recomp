@@ -27,7 +27,10 @@ function Saves { @(Get-ChildItem "$(Fa-TestFolder 'newgame')\B13EBABEBABEBABE" -
 function Money { $f = Fa-LogCount; if (-not (Fa-Goto 'SYSTEM')) { throw "SYSTEM: $script:FaWhy" }; if (-not (Fa-WaitLog 'state: money -?\d+' 8 $f)) { throw 'SYSTEM said no money' }; Start-Sleep -Seconds 1; [int](Said $f 'state: money (-?\d+)').Groups[1].Value }
 # The first mission of the list: its briefing. Returns the briefing's movie.
 function Briefing {
-    if (-not (Fa-Goto 'MISSION') -or -not (Fa-MoveTo '02BC')) { throw "the first mission: $script:FaWhy" }
+    if (-not (Fa-Goto 'MISSION')) { throw "the mission menu: $script:FaWhy" }
+    # (left goes to the row beside SYSTEM, which is the second one once there are two missions: up from there)
+    if ((Fa-Focus) -notmatch '^02B[C-F]$') { Nav-Keys 'left'; $null = Fa-WaitFocus @('02BC', '02BD', '02BE', '02BF') 5; Start-Sleep -Milliseconds 500 }
+    if (-not (Fa-FocusTo '02BC' 'up')) { throw "the first mission was not reached (highlight on $(Fa-Focus))" }
     Start-Sleep -Seconds 1; $f = Fa-LogCount; Nav-Keys 'space'
     if (-not (Fa-WaitLog 'movie open: .*brf_' 15 $f)) { throw "no briefing (highlight on $(Fa-Focus))" }
     (Said $f "movie open: .*?(brf_\w+)").Groups[1].Value
