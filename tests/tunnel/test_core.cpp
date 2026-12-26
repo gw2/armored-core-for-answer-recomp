@@ -542,7 +542,7 @@ void ManInTheMiddle() {
   CHECK(a->sessions() == 0 && b->sessions() == 0);
   // and who is not let in gets nothing
   Net net2;
-  Copy shut(net2, kHostAt, true, kGame, 0, [](const Endpoint&) { return Core::Trust{false, std::nullopt}; }), c(net2, kAt1, false);
+  Copy shut(net2, kHostAt, true, kGame, 0, [](const Endpoint&) { return Core::Trust{.allowed = false}; }), c(net2, kAt1, false);
   Connect(net2, c);
   CHECK(c->sessions() == 0 && shut->sessions() == 0);
 }
@@ -665,6 +665,145 @@ void WhoIsInBattle() {
   CHECK(host->InBattle(net.now).empty());
 }
 
+// A room as the server makes one: every two copies have an address for each other there, and a key.
+constexpr uint32_t kRoomIp = 0xCB007100;
+struct RoomNet {
+  Net net;
+  Endpoint host_at{kRoomIp, 5003}, at[4] = {{kRoomIp + 1, 1}, {kRoomIp + 2, 1}, {kRoomIp + 3, 1}, {kRoomIp + 4, 1}};
+  std::vector<std::unique_ptr<Copy>> copies;  // 0 the host, then the players
+  Core::KeyFor Keys() {
+    return [](const Endpoint& e) -> Core::Trust {
+      crypto::Key key;
+      key.fill(0x77);
+      if ((e.ip & 0xFFFFFF00u) != kRoomIp) return {.allowed = false};
+      return {true, key, "player" + std::to_string(e.ip & 255), true};
+    };
+  }
+  explicit RoomNet(const std::vector<uint32_t>& pings) {
+    Game game = kGame;
+    game.meets = true;
+    copies.push_back(std::make_unique<Copy>(net, host_at, true, game, 0, Keys()));
+    (*copies[0])->SetName(u"Host", net.now);
+    for (size_t i = 0; i < pings.size(); ++i) {
+      copies.push_back(std::make_unique<Copy>(net, at[i], false, game, 0, Keys()));
+      Copy& c = *copies.back();
+      c->SetName(std::u16string(u"P") + char16_t(u'1' + i), net.now);
+      if (pings[i]) c->SetServerPing(pings[i]);
+      c->SetHosts({host_at}, net.now);
+      Search(net, c);
+      net.Run(500);
+      c->Join((*copies[0])->address());
+      c->Meet(std::vector<Endpoint>(at, at + i), net.now);
+      net.Run(500);
+    }
+    net.Run(3000);
+  }
+  Copy& operator[](size_t i) { return *copies[i]; }
+  void Gone(size_t i) { net.at.erase(i ? at[i - 1] : host_at); }  // (its PC is off: no goodbye)
+  bool AllTalk(size_t from) {
+    bool good = true;
+    for (size_t a = from; a < copies.size(); ++a)
+      for (size_t b = from; b < copies.size(); ++b) {
+        if (a == b) continue;
+        Say(net, *copies[a], (*copies[b])->address(), "still here");
+        net.Run(100);
+        const bool heard = Says(*copies[b], 6001, "still here", (*copies[a])->address());
+        if (!heard) std::printf("  %zu does not hear %zu\n", b, a);
+        good &= heard;
+      }
+    return good;
+  }
+};
+
+void HostLeaves() {
+  for (int how = 0; how < 3; ++how) {  // its game leaves the room; its copy is closed; its PC is off
+    RoomNet r({40, 25, 60});
+    CHECK(r[1]->Meets(r[2]->address()) && r[2]->Meets(r[1]->address()) && r[3]->Meets(r[1]->address()) && r[3]->Meets(r[2]->address()));
+    CHECK(r.AllTalk(0));
+    for (size_t i = 1; i <= 3; ++i) CHECK(r[i]->RankOf(r[2]->address()) == 0 && r[i]->RankOf(r[1]->address()) == 1 && r[i]->RankOf(r[3]->address()) == 2);
+    if (how == 0) r[0]->HostOver(r.net.now);
+    if (how == 1) r[0]->Close();
+    if (how > 0) r.Gone(0);
+    r.net.Run(how == 2 ? 6000 : 200);
+    CHECK(r.AllTalk(1));
+    r[2]->HostNow(r.net.now);
+    r.net.Run(1000);
+    CHECK(r.AllTalk(1));
+    CHECK(r[1]->NameOf(r[3]->address()) == u"P3" && r[1]->NameOf(r[2]->address()) == u"P2");
+    // a newcomer reaches the new host, and through it the others
+    Game game = kGame;
+    game.meets = true;
+    Copy late(r.net, {kRoomIp + 9, 1}, false, game, 0, r.Keys());
+    late->SetHosts({r.at[1]}, r.net.now);
+    Search(r.net, late);
+    r.net.Run(500);
+    late->Join(r[2]->address());
+    Say(r.net, late, r[2]->address(), "hello host");
+    Say(r.net, late, r[3]->address(), "hello there");
+    r.net.Run(300);
+    CHECK(Says(r[2], 6001, "hello host", late->address()));
+    CHECK(Says(r[3], 6001, "hello there", late->address()));
+    // and the next host leaves too: the list is the new host's by now
+    r.net.Run(4000);
+    CHECK(r[1]->RankOf(r[1]->address()) == 0 && r[3]->RankOf(r[1]->address()) == 0);
+  }
+}
+
+void MeetingOnBadNetworks() {
+  {  // the players cannot hear each other: through the host, as before
+    RoomNet r({40, 25});
+    CHECK(r[1]->Meets(r[2]->address()));
+    r.net.middle = [&](Datagram& d) { return !((d.from == r.at[0] && d.to == r.at[1]) || (d.from == r.at[1] && d.to == r.at[0])); };
+    r.net.Run(8000);
+    CHECK(r.AllTalk(0));
+  }
+  {  // both call each other at once, with much lost
+    RoomNet r({40, 25});
+    r[1]->Close();
+    r[2]->Close();
+    r.net.lose = 30;
+    for (size_t i : {1, 2}) {
+      r[i]->SetHosts({r.host_at}, r.net.now);
+      r[i]->Meet({r.at[2 - i]}, r.net.now);
+    }
+    r.net.Run(15000);
+    r.net.lose = 0;
+    r.net.Run(1000);
+    CHECK(r[1]->Meets(r[2]->address()) && r[2]->Meets(r[1]->address()));
+    CHECK(r.AllTalk(0));
+  }
+}
+
+void NobodyElseHosts() {
+  RoomNet r({40, 25, 60});
+  // while the host is there, a player who says so is not the host, and speaks for nobody else
+  const auto now = r[3]->SealedFor(r[1]->address(), 17, {}, r.net.now);
+  CHECK(!now.empty());
+  r.net.wire.push_back({r.at[2], r.at[0], now});
+  std::vector<uint8_t> body(13, 0);
+  const uint32_t from = r[2]->address(), to = r[1]->address();
+  for (int i = 0; i < 4; ++i) body[1 + i] = uint8_t(from >> (24 - 8 * i)), body[5 + i] = uint8_t(to >> (24 - 8 * i));
+  body[9] = body[11] = 6001 >> 8;
+  body[10] = body[12] = 6001 & 255;
+  body.insert(body.end(), {'l', 'i', 'e'});
+  r.net.wire.push_back({r.at[2], r.at[0], r[3]->SealedFor(r[1]->address(), 6, body, r.net.now)});
+  std::vector<uint8_t> order{0xFF, 0xFF, 0xFF, 0xFF, 1};
+  for (int i = 0; i < 4; ++i) order.push_back(uint8_t(r[3]->address() >> (24 - 8 * i)));
+  r.net.wire.push_back({r.at[2], r.at[0], r[3]->SealedFor(r[1]->address(), 16, order, r.net.now)});
+  r.net.Run(100);
+  CHECK(!Says(r[1], 6001, "lie", from));
+  CHECK(r[1]->RankOf(r[2]->address()) == 0 && r[1]->Meets(r[3]->address()));
+  // a stranger (no key from the server) gets no session with a player
+  Copy evil(r.net, kEvilAt, false);
+  evil->SetHosts({r.at[0]}, r.net.now);
+  r.net.Run(2000);
+  CHECK(evil->sessions() == 0);
+  // who searches again has left the room: the others let go of them
+  Search(r.net, r[3]);
+  r.net.Run(300);
+  CHECK(!r[1]->Meets(r[3]->address()) && !r[3]->Meets(r[1]->address()) && r[1]->Meets(r[2]->address()));
+}
+
 int main() {
   const struct {
     const char* name;
@@ -675,7 +814,10 @@ int main() {
                {"tampering", Tampering}, {"forgery", Forgery}, {"man in the middle", ManInTheMiddle}, {"bad shares", BadShares},
                {"a lost search is sent again", LostSearch},
                {"a new connection's datagrams are made sure", SureEarly},
-               {"who is in the battle", WhoIsInBattle}};
+               {"who is in the battle", WhoIsInBattle},
+               {"the host leaves: the others keep each other", HostLeaves},
+               {"players who cannot hear each other, or call at once", MeetingOnBadNetworks},
+               {"nobody else makes themselves the host", NobodyElseHosts}};
   for (const auto& t : tests) {
     const int before = g_failed;
     t.run();

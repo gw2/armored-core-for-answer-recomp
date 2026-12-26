@@ -188,7 +188,7 @@ struct Player {
     });
     core->SetKeys([this](const Endpoint& at) -> Core::Trust {
       const auto key = paths->KeyOf(at);
-      return {key.has_value(), key};
+      return {key.has_value(), key, paths->PlayerAt(at), paths->Came(at)};
     });
     box->in = [this](const Datagram& d) {
       Endpoint from;

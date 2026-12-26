@@ -39,9 +39,16 @@ class Paths {
   // Rooms to reach, each with the key the server's list gave for it. Their stand-in addresses, in the same order (the same room keeps
   // its address).
   std::vector<Endpoint> Call(const std::vector<std::pair<Match, crypto::Key>>& rooms, uint64_t now);
+  // This player's own room, by which the others in the room it has joined reach it; or a room whose host has left and which this copy hosts
+  // now: the key that goes with the id.
+  void AddRoomKey(const Match& room, const crypto::Key& key);
+  // The called room at this stand-in address is that of this player (an id in hex digits, as PlayerAt gives it).
+  void SetPlayer(const Endpoint& e, const Token& player);
+  // The player at this stand-in address was brought here by the server (this copy did not call them).
+  bool Came(const Endpoint& e) const;
   // The key of the match with the player at this stand-in address (none: not known, and nobody may have a session there).
   std::optional<crypto::Key> KeyOf(const Endpoint& e) const;
-  // A host's: the id by which the server told of the player at this stand-in address, in hex digits ("": none is known there).
+  // The id by which the server told of the player at this stand-in address, in hex digits ("": none is known there).
   std::string PlayerAt(const Endpoint& e) const;
 
   // A datagram from the real network. Not for here: false. Else true, and if it carries something for tunnel_core.h, *from and *data
@@ -77,7 +84,7 @@ class Paths {
     Key key{}, punch{};        // the server's, to pass datagrams on; the punch key
     crypto::Key match_key{};   // what the match's keys are made of
     bool keyed = false;
-    Token player{};            // (a host's) the server's id of the other
+    Token player{};            // the server's id of the other (zeros: a called room's host, which the server does not name)
     uint8_t side = 0;
     std::vector<Endpoint> told, tries;  // where the other may be reached directly: as the server said, and with what was seen since
     uint64_t punching_since = 0, punched = 0;
@@ -99,6 +106,7 @@ class Paths {
   Endpoint server_{}, local_{};
   Token token_{};
   std::optional<crypto::Key> room_key_;
+  std::map<Match, crypto::Key> more_keys_;  // (AddRoomKey)
   std::array<uint8_t, 8> nonce_{}, cookie_{};
   uint64_t here_tried_ = 0, seen_at_ = 0;
   std::map<uint32_t, Path> paths_;  // by stand-in address

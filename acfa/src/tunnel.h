@@ -39,6 +39,23 @@ bool ServerAnswers();
 // or no key).
 std::vector<Endpoint> SetRooms(const std::vector<std::string>& ids, const std::vector<std::string>& keys, uint32_t wait_ms);
 
+// The other players of the room this copy has joined, as the server named them (Game::meets): this copy and they stay connected when the
+// host leaves. own_room and own_key: by which those who join later reach this copy. (Nothing waits here.)
+struct Member {
+  std::string room, key, player;
+};
+void Meet(const std::string& own_room, const std::string& own_key, const std::vector<Member>& members);
+// The host has left, and the game has made this copy the host: the others hear it, and this copy answers those who come.
+void HostNow();
+// The room is this copy's on the server too: by this key newcomers reach it.
+bool TakeRoom(const std::string& id, const std::string& room_key);
+// This copy's game has left the room it hosted.
+void HostOver();
+// Which place the copy known by `address` has among those who host next, by their pings, from 0 (kNoRank: not known).
+uint32_t RankOf(uint32_t address);
+// This copy's ping to the matchmaking server, in milliseconds: the others' host is told it, and who has the best one hosts next.
+void SetServerPing(uint32_t ms);
+
 // The game is about to connect to the copy with this address: what cannot be sent to a player directly goes through it from now on.
 void Join(uint32_t address);
 // Where a copy known by `address` is (ip 0: there is no connection to it, or only through the host).
