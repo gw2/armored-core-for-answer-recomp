@@ -72,7 +72,7 @@ target_compile_definitions(acfa PRIVATE ACFA_RECOMP_VERSION="${ACFA_RECOMP_VERSI
 option(ACFA_NET_FUZZ "Build the test of the game's network code in" OFF)
 if(ACFA_NET_FUZZ)
     target_sources(acfa PRIVATE src/acfa_net_fuzz.cpp src/acfa_cheat_test.cpp)
-    set_property(SOURCE src/acfa_net_checks.cpp src/acfa_match_watch.cpp APPEND PROPERTY COMPILE_DEFINITIONS ACFA_NET_FUZZ)
+    set_property(SOURCE src/acfa_net_checks.cpp src/acfa_match_watch.cpp src/acfa_online.cpp APPEND PROPERTY COMPILE_DEFINITIONS ACFA_NET_FUZZ)
 endif()
 
 if(WIN32)
