@@ -61,6 +61,7 @@ std::string AcfaServerPilot(const std::string& server, const std::string& name, 
 struct AcfaRoomState {
   int players = 1, max_players = 2;
   bool open = true;
+  int battles = 0;             // how many matches this copy has played since the game was started
   int battle = 0, pilots = 0;  // a match is being played: its number, from 1 (0: none is), and how many are in it
 };
 struct AcfaListing {
@@ -69,6 +70,8 @@ struct AcfaListing {
   std::string ranked;     // the ticket of the ranked match this copy hosts ("": another room). It is on no list, and over after one match.
   bool locked = false;    // a PRIVATE room: the server makes a password for it, which the player is told
   bool partner = false;   // COOPERATION's
+  bool take_over = false;    // the host has left the room this copy is in, and the game has made this copy its host: the listing goes on as this copy's
+  bool ranked_room = false;  // ... which is a ranked match's
 };
 void AcfaServerListRoom(const AcfaListing& listing, std::function<AcfaRoomState()> look);
 std::string AcfaServerRoomPassword();  // the password of the PRIVATE room this copy hosts ("": none)

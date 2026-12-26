@@ -9,7 +9,7 @@ namespace tunnel {
 namespace {
 
 enum Type : uint8_t { kHello = 1, kChallenge, kJoin, kWelcome, kRefused, kSealed };
-enum Inner : uint8_t { kData = 6, kName, kRoom, kAlive, kBye, kSure, kSureAck };
+enum Inner : uint8_t { kData = 6, kName, kRoom, kAlive, kBye, kSure, kSureAck, kPing, kPong, kScore, kOrder, kHostNow, kHostOver };
 enum Reason : uint8_t { kFull = 1, kAddressTaken };
 constexpr uint8_t kPartnerFlag = 1;
 
@@ -174,7 +174,8 @@ std::optional<std::pair<crypto::Key, crypto::Key>> Core::Keys(const crypto::Exch
 }
 
 void Core::OnHello(const uint8_t* p, size_t size, const Endpoint& at, uint64_t now) {
-  if (!hosting_ || size != kHelloSize) return;
+  if (size != kHelloSize) return;
+  if (!hosting_ && !(game_.meets && keys_ && keys_(at).comes)) return;
   Nonce nonce;
   std::memcpy(nonce.data(), p + kNonceAt, nonce.size());
   const Secret cookie = Cookie(at, nonce, now / kCookieMs);
@@ -193,7 +194,7 @@ void Core::OnChallenge(const uint8_t* p, size_t size, const Endpoint& at, uint64
 }
 
 void Core::OnJoin(const uint8_t* p, size_t size, const Endpoint& at, uint64_t now) {
-  if (!hosting_ || size != kJoinSize) return;
+  if (size != kJoinSize || (!hosting_ && !(game_.meets && keys_ && keys_(at).comes))) return;
   Nonce nonce;
   std::memcpy(nonce.data(), p + kNonceAt, nonce.size());
   if (!CookieIsGood(at, nonce, p + kCookieAt, now)) return;
@@ -205,8 +206,17 @@ void Core::OnJoin(const uint8_t* p, size_t size, const Endpoint& at, uint64_t no
   if (const auto it = ByAddress(address); it != sessions_.end()) {
     if (it->second.at == at && it->second.nonce == nonce && crypto::Same(it->second.share.data(), p + kShareAt, 64))
       return Welcome(it->first, it->second);  // (the first WELCOME was lost)
-    if (it->second.at.ip != at.ip) return Refuse(at, nonce, kAddressTaken);
+    // (the same player on another way: they left the room, came again, and their goodbye was lost)
+    const bool same_player = !trust.player.empty() && trust.player == it->second.player && (hosting_ || Away(it->second, now));
+    if (it->second.at.ip != at.ip && !same_player) return Refuse(at, nonce, kAddressTaken);
     sessions_.erase(it);  // the same player again, whose goodbye was lost
+  }
+  if (!hosting_ && !trust.player.empty()) {  // (two players who call each other at the same time: one of the calls is enough)
+    const auto mine = std::find_if(calls_.begin(), calls_.end(), [&](const auto& c) { return c.second.member && keys_(c.first).player == trust.player; });
+    if (mine != calls_.end()) {
+      if (address_ < address) return;
+      calls_.erase(mine);
+    }
   }
   const auto same = std::count_if(sessions_.begin(), sessions_.end(), [&](const auto& s) { return s.second.at.ip == at.ip; });
   if (sessions_.size() >= kMostSessions || size_t(same) >= kMostSessionsPerIp) return Refuse(at, nonce, kFull);
@@ -228,7 +238,9 @@ void Core::OnJoin(const uint8_t* p, size_t size, const Endpoint& at, uint64_t no
   s.at = at;
   s.nonce = nonce;
   s.address = address;
-  s.heard = s.told = now;
+  s.heard = s.told = s.since = now;
+  s.player = trust.player;
+  s.member = !hosting_;
   s.out = std::move(out);
   s.in = std::move(in);
   std::memcpy(s.share.data(), p + kShareAt, 64);
@@ -250,7 +262,11 @@ void Core::OnWelcome(const uint8_t* p, size_t size, const Endpoint& at, uint64_t
   const auto it = calls_.find(at);
   if (size != kWelcomeSize || it == calls_.end() || !it->second.challenged || std::memcmp(it->second.nonce.data(), p + kNonceAt, 8) != 0) return;
   const uint32_t address = Get32(p + kAddressAt);
-  if (!IsAddress(address) || address == address_ || ByAddress(address) != sessions_.end()) return;
+  if (!IsAddress(address) || address == address_) return;
+  if (ByAddress(address) != sessions_.end()) {
+    if (it->second.member) calls_.erase(it);  // (they have met already)
+    return;
+  }
   const Trust trust = keys_ ? keys_(at) : Trust{};
   if (!trust.allowed) return;
   Secret secret;
@@ -270,7 +286,10 @@ void Core::OnWelcome(const uint8_t* p, size_t size, const Endpoint& at, uint64_t
   s.at = at;
   s.nonce = it->second.nonce;
   s.address = address;
-  s.heard = now;
+  s.heard = s.since = now;
+  s.player = trust.player;
+  s.member = it->second.member && !hosting_;
+  s.proved = true;
   s.out = std::move(out);
   s.in = std::move(in);
   const std::vector<uint8_t> search = std::move(it->second.search);
@@ -284,6 +303,10 @@ void Core::OnRefused(const uint8_t* p, size_t size, const Endpoint& at) {
   const auto it = calls_.find(at);
   if (size != kRefusedSize || it == calls_.end() || !it->second.challenged || std::memcmp(it->second.nonce.data(), p + kNonceAt, 8) != 0) return;
   log_(Text(at) + (p[kCookieAt] == kFull ? " has no room for another connection" : " knows another copy by this one's address"));
+  if (it->second.member) {  // (they may still know this copy from the last time: tried again)
+    it->second.challenged = false;
+    return;
+  }
   calls_.erase(it);
 }
 
@@ -359,8 +382,13 @@ void Core::OnData(Session& from, const uint8_t* p, size_t size, uint64_t now) {
   const uint32_t source = Get32(p + kBody + 1), to = Get32(p + kBody + 5);
   const uint16_t from_port = Get16(p + kBody + 9), to_port = Get16(p + kBody + 11);
   if (!IsGamePort(from_port) || !IsGamePort(to_port)) return;
-  if (hosting_ ? source != from.address : source == address_ || !IsAddress(source)) return;
-  if (!hosting_ && source != from.address && ByAddress(source) != sessions_.end()) return;  // another host's address
+  if (hosting_ || from.member ? source != from.address : source == address_ || !IsAddress(source)) return;
+  if (from.member && to != address_) return;
+  if (!hosting_ && source != from.address) {  // the host passes it on: not for a copy this one hears itself
+    const auto known = ByAddress(source);
+    if (known != sessions_.end() &&
+        !(known->second.member && (!known->second.proved || Since(now, known->second.since) < kSettleMs || Away(known->second, now)))) return;
+  }
   if (!hosting_) from.data_heard = now;  // (an answer: its search is not sent to it again)
   if (to != kBroadcast) {  // (a connection's: see kSureForMs)
     const uint32_t key = uint32_t(to_port) << 16 | from_port;
@@ -394,7 +422,7 @@ void Core::OnName(Session& from, const uint8_t* p, size_t size, uint64_t now) {
   for (size_t i = 0; i < letters; ++i) name.push_back(char16_t(Get16(p + kNameHeader + i * 2)));
   name = Clean(name);
   if (address != from.address) {  // a host speaks for the others in its room too
-    if (hosting_ || address == address_ || !IsAddress(address) || ByAddress(address) != sessions_.end()) return;
+    if (hosting_ || from.member || address == address_ || !IsAddress(address) || ByAddress(address) != sessions_.end()) return;
     if (from.others.size() < kMostSessions || from.others.contains(address)) from.others[address] = name;
     return;
   }
@@ -442,6 +470,7 @@ void Core::Arrived(const uint8_t* p, size_t size, const Endpoint& at, uint64_t n
   }
   if (++s.count > kMostPerSecond) return;
   s.heard = now;
+  s.proved = true;
   if (!(s.at == at)) {  // (a router gave the player another port or address: only the player can know the secret)
     log_(AddressText(s.address) + " is now at " + Text(at));
     if (hub_ == s.at) hub_ = at;
@@ -469,7 +498,28 @@ void Core::Arrived(const uint8_t* p, size_t size, const Endpoint& at, uint64_t n
       return;
     case kName: return OnName(s, p, size, now);
     case kRoom:
-      if (!hosting_ && size == kRoomSize) s.pilots = p[kBody];
+      if (!hosting_ && !s.member && size == kRoomSize) s.pilots = p[kBody];
+      return;
+    case kPing: return TellShort(it->first, s, kPong, now);
+    case kPong: return;  // (heard: that is all)
+    case kScore: {
+      if (!hosting_ || size != kBody + 2) return;
+      const uint16_t server = Get16(p + kBody);
+      s.to_server = server == 0xFFFF ? std::nullopt : std::optional<uint32_t>(server);
+      return;
+    }
+    case kOrder: return OnOrder(s, p, size, now);
+    case kHostOver:
+      if (hosting_ || !(s.at == hub_)) return;
+      if (!s.over) log_("the host " + AddressText(s.address) + " has left the room");
+      s.over = true;
+      return;
+    case kHostNow:  // (while the host is there, nobody else is)
+      if (hosting_ || !s.member || !HostIsGone(now)) return;
+      log_(AddressText(s.address) + " is the host now");
+      hub_ = s.at;
+      s.member = false;
+      gone_since_ = 0;
       return;
     case kBye:
       log_(AddressText(s.address) + " is gone");
@@ -479,7 +529,187 @@ void Core::Arrived(const uint8_t* p, size_t size, const Endpoint& at, uint64_t n
   }
 }
 
+// --- a room whose players know each other ----------------------------------------------------------------------------------------------
+
+bool Core::HostIsGone(uint64_t now) const {
+  if (hosting_ || hub_.ip == 0) return false;
+  const auto it = std::find_if(sessions_.begin(), sessions_.end(), [this](const auto& s) { return s.second.at == hub_; });
+  return it == sessions_.end() || it->second.over || Away(it->second, now);
+}
+
+void Core::TellShort(const Secret& secret, Session& s, uint8_t type, uint64_t now) {
+  std::vector<uint8_t> d = Start(type);
+  d.resize(kBody);
+  Tell(secret, s, std::move(d), now);
+}
+
+void Core::TellOrder(const Secret& secret, Session& s, uint64_t now) {
+  if (order_.empty()) return;
+  std::vector<uint8_t> d = Start(kOrder);
+  d.resize(kBody + 5 + order_.size() * 4);
+  Put32(&d[kBody], order_number_);
+  d[kBody + 4] = uint8_t(order_.size());
+  for (size_t i = 0; i < order_.size(); ++i) Put32(&d[kBody + 5 + i * 4], order_[i]);
+  Tell(secret, s, std::move(d), now);
+}
+
+void Core::OnOrder(Session& from, const uint8_t* p, size_t size, uint64_t now) {
+  if (hosting_ || size < kBody + 5) return;
+  const size_t count = p[kBody + 4];
+  if (count > kMostSessions || size != kBody + 5 + count * 4) return;
+  const uint32_t number = Get32(p + kBody);
+  // The host's word counts. When it is gone the players tell each other what they heard last, so that all of them go by the same list.
+  if (from.member ? !HostIsGone(now) || number <= order_number_ : !(from.at == hub_)) return;
+  order_number_ = number;
+  std::vector<uint32_t> order;
+  for (size_t i = 0; i < count; ++i) order.push_back(Get32(p + kBody + 5 + i * 4));
+  if (order == order_) return;
+  order_ = std::move(order);
+  std::string text;
+  for (const uint32_t a : order_) text += " " + AddressText(a) + (a == address_ ? " (this copy)" : "");
+  log_("who hosts next:" + text);
+}
+
+// (a host's) The best ping to the server first: the number the lists of rooms show for a host. Who has not said theirs comes last.
+void Core::OrderNext(uint64_t now) {
+  std::vector<const Session*> there;
+  for (const auto& [secret, s] : sessions_)
+    if (!s.over && !Away(s, now)) there.push_back(&s);
+  std::sort(there.begin(), there.end(), [](const Session* a, const Session* b) {
+    return std::pair(a->to_server.value_or(0xFFFF), a->address) < std::pair(b->to_server.value_or(0xFFFF), b->address);
+  });
+  std::vector<uint32_t> order;
+  std::string text;
+  for (const Session* s : there) {
+    order.push_back(s->address);
+    text += " " + AddressText(s->address) + " (" + (s->to_server ? std::to_string(*s->to_server) : std::string("?")) + " ms)";
+  }
+  if (order != order_) {
+    order_ = std::move(order);
+    ++order_number_;
+    if (!order_.empty()) log_("who hosts next:" + text);
+  }
+  for (auto& [secret, s] : sessions_) TellOrder(secret, s, now);
+}
+
+uint32_t Core::RankOf(uint32_t address, uint64_t now) const {
+  if (const auto s = ByAddress(address); !hosting_ && s != sessions_.end() && s->second.at == hub_ && !HostIsGone(now)) return 0;
+  const auto it = std::find(order_.begin(), order_.end(), address);
+  return it == order_.end() ? kNoRank : uint32_t(it - order_.begin()) + 1;
+}
+
+bool Core::Meets(uint32_t address) const {
+  const auto it = ByAddress(address);
+  return it != sessions_.end() && it->second.member && it->second.proved;
+}
+
+void Core::Meet(const std::vector<Endpoint>& members, uint64_t now) {
+  if (!game_.meets || hosting_) return;
+  for (const Endpoint& at : members) {
+    if (at.ip == 0 || calls_.contains(at) || calls_.size() >= kMostSessions) continue;
+    const std::string player = keys_ ? keys_(at).player : std::string();
+    if (std::any_of(sessions_.begin(), sessions_.end(), [&](const auto& s) {
+          return s.second.member && (s.second.at == at || (!player.empty() && s.second.player == player));
+        })) continue;
+    auto exchange = std::make_shared<crypto::Exchange>();
+    if (!exchange->ok()) return;
+    Call& call = calls_[at];
+    call.exchange = std::move(exchange);
+    call.member = true;
+    random_(call.nonce.data(), call.nonce.size());
+    call.wanted = now;
+    Try(at, call, now);
+  }
+}
+
+void Core::Leave(uint64_t now) {
+  for (auto& [secret, s] : sessions_) s.over = false;  // (a host that left its room may have another one by now)
+  const size_t calls = std::erase_if(calls_, [](const auto& c) { return c.second.member; });
+  size_t met = 0;
+  for (auto it = sessions_.begin(); it != sessions_.end();) {
+    if (!it->second.member) {
+      ++it;
+      continue;
+    }
+    TellShort(it->first, it->second, kBye, now);
+    it = sessions_.erase(it);
+    ++met;
+  }
+  if (calls + met == 0) return;
+  log_("left the other players of the last room (" + std::to_string(met) + ")");
+  hub_ = {};
+  order_.clear();
+  order_number_ = 0;
+  gone_since_ = 0;
+}
+
+void Core::HostNow(uint64_t now) {
+  if (!game_.meets) return;
+  if (hosting_) {  // (another room of its own, after the last one)
+    over_since_ = 0;
+    return;
+  }
+  log_("this copy is the host now, with " + std::to_string(std::count_if(sessions_.begin(), sessions_.end(), [](const auto& s) { return s.second.member; })) +
+       " other player(s) connected");
+  hosting_ = true;
+  std::erase_if(calls_, [](const auto& c) { return !c.second.member; });
+  for (auto it = sessions_.begin(); it != sessions_.end();) {  // (the hosts found by the search, and the one that left)
+    if (it->second.member) {
+      it->second.member = false;
+      ++it;
+      continue;
+    }
+    TellShort(it->first, it->second, kBye, now);
+    it = sessions_.erase(it);
+  }
+  hub_ = {};
+  hosts_.clear();
+  search_.clear();
+  order_.clear();
+  host_since_ = now;
+  gone_since_ = ordered_ = room_told_ = 0;
+  for (auto& [secret, s] : sessions_) {
+    TellShort(secret, s, kHostNow, now);
+    TellNames(secret, s, now);
+  }
+}
+
+void Core::HostOver(uint64_t now) {
+  if (!game_.meets || !hosting_) return;
+  over_since_ = now;
+  for (auto& [secret, s] : sessions_) TellShort(secret, s, kHostOver, now);
+}
+
+void Core::TickRoom(uint64_t now) {
+  for (auto& [secret, s] : sessions_) {
+    if (!(hosting_ || s.member || s.at == hub_) || Since(now, s.pinged) < kPingEveryMs) continue;
+    s.pinged = now;
+    TellShort(secret, s, kPing, now);
+    if (hosting_ || s.member) continue;
+    std::vector<uint8_t> d = Start(kScore);
+    d.resize(kBody + 2);
+    Put16(&d[kBody], server_ping_ ? uint16_t(std::min<uint32_t>(*server_ping_, 0xFFFE)) : 0xFFFF);
+    Tell(secret, s, std::move(d), now);
+  }
+  if (hosting_ && !over_since_ && Since(now, ordered_) >= kPingEveryMs) {
+    ordered_ = now;
+    OrderNext(now);
+  }
+  if (!HostIsGone(now)) gone_since_ = 0;
+  else if (!gone_since_) gone_since_ = now;
+  // What must not be lost, often for a while: who hosts now, that the host has left, and who was to host next.
+  constexpr uint64_t kOften = 500, kForMs = 30000;
+  if (Since(now, room_told_) < kOften) return;
+  room_told_ = now;
+  for (auto& [secret, s] : sessions_) {
+    if (over_since_ && Since(now, over_since_) < kForMs) TellShort(secret, s, kHostOver, now);
+    else if (host_since_ && !over_since_ && Since(now, host_since_) < kForMs) TellShort(secret, s, kHostNow, now);
+    else if (gone_since_ && s.member && Since(now, gone_since_) < kForMs) TellOrder(secret, s, now);
+  }
+}
+
 void Core::Tick(uint64_t now) {
+  if (game_.meets) TickRoom(now);
   if (refused_ != refused_told_ && Since(now, refused_at_) >= 10000) {
     log_(std::to_string(refused_ - refused_told_) + " sealed datagrams refused (changed on the way, sent again, or without the keys), " +
          std::to_string(refused_) + " in all");
@@ -523,7 +753,7 @@ void Core::Tick(uint64_t now) {
       if (s.data_heard < search_at_ && std::find(hosts_.begin(), hosts_.end(), s.at) != hosts_.end()) Tell(secret, s, search_, now);
   }
   for (auto it = calls_.begin(); it != calls_.end();) {
-    if (Since(now, it->second.wanted) > kSearchMs) {
+    if (Since(now, it->second.wanted) > (it->second.member ? kMeetForMs : kSearchMs)) {
       it = calls_.erase(it);
       continue;
     }
@@ -551,7 +781,7 @@ void Core::Close() {
 
 void Core::SetHosts(std::vector<Endpoint> hosts, uint64_t now) {
   if (hosting_) return;
-  std::erase_if(calls_, [&](const auto& c) { return std::find(hosts.begin(), hosts.end(), c.first) == hosts.end(); });
+  std::erase_if(calls_, [&](const auto& c) { return !c.second.member && std::find(hosts.begin(), hosts.end(), c.first) == hosts.end(); });
   for (const Endpoint& at : hosts) {
     if (at.ip == 0 || at.port == 0 || calls_.contains(at)) continue;
     if (std::any_of(sessions_.begin(), sessions_.end(), [&](const auto& s) { return s.second.at == at; })) continue;
@@ -578,7 +808,7 @@ void Core::Join(uint32_t address) {
   if (hosting_) return;
   // (in a room the game asks for the other players' addresses too: those are behind the host)
   const auto it = ByAddress(address);
-  if (it == sessions_.end() || hub_ == it->second.at) return;
+  if (it == sessions_.end() || it->second.member || hub_ == it->second.at) return;
   hub_ = it->second.at;
   log_("joining " + AddressText(address) + " at " + Text(hub_));
 }
@@ -599,6 +829,7 @@ void Core::SendData(uint16_t from_port, uint32_t to, uint16_t to_port, const uin
     for (auto& [secret, s] : sessions_)
       if (hosting_ || std::find(hosts_.begin(), hosts_.end(), s.at) != hosts_.end()) Tell(secret, s, d, now);
     if (hosting_) return;
+    Leave(now);
     search_ = d;
     search_at_ = search_again_ = now;
     SetHosts(std::vector<Endpoint>(hosts_), now);  // (calls those that did not answer, or are gone, again)
@@ -609,7 +840,10 @@ void Core::SendData(uint16_t from_port, uint32_t to, uint16_t to_port, const uin
     return;
   }
   auto it = ByAddress(to);
-  if (it == sessions_.end() && !hosting_) it = std::find_if(sessions_.begin(), sessions_.end(), [this](const auto& s) { return s.second.at == hub_; });
+  if (!hosting_ && (it == sessions_.end() || (it->second.member && (!it->second.proved || Away(it->second, now))))) {  // through the host
+    const auto hub = std::find_if(sessions_.begin(), sessions_.end(), [this](const auto& s) { return s.second.at == hub_; });
+    if (hub != sessions_.end()) it = hub;
+  }
   if (it == sessions_.end()) return;
   Session& s = it->second;
   if (to_port == kBattlePort) {

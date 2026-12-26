@@ -21,12 +21,15 @@
 #                 kept (tests\fa_default_server_test.ps1)
 #     -Regulation  regulations 1.30 and 1.40 from a console's regulation save: installed, chosen, kept, used (tests\fa_regulation_test.ps1)
 #     -MorePlayers  three copies, and four, ONLINE through the server in a room of that many PLAYERS (tests\fa_more_players_test.ps1): all four window spots
+#     -NewHost    four copies ONLINE through the server: the host leaves the lobby, and the next one is closed in the fight; each time the player with
+#                 the best ping to the server is the new host, and the others stay together (tests\fa_new_host_test.ps1): all four window spots
 #     -Ranked     RANKED MATCH through the server, 1 VS 1 and 4 PILOTS, to its leaderboard and the pilots' statistics; the same between
 #                 two players on one address, which is not rated; four matches against the same opponent, which give fewer points; and a PRIVATE room with its password (tests\fa_ranked_test.ps1)
 #     -Messages   what ONLINE tells the players about finding a room: a room that cannot be listed, and INVITE (tests\fa_ranked_test.ps1 -Kind messages);
 #                 INVITE in PARTNERSHIP's lobby (tools\fa_mp2.ps1 -Coop -Invite)
 #     -Coop       co-op (PARTNERSHIP) through the server: a mission won, one lost and the partner gone in the next, the connection broken off, and a
 #                 story mission won with a partner; and a PRIVATE room with its password (tests\fa_coop_test.ps1)
+#     -Voice      voice chat with two copies and made-up voices: the lobby, microphone OFF, a match, a co-op mission, and none over SYSTEM LINK (tests\fa_voice_test.ps1 -Kind)
 #     -Fuzz       damaged online data, from the inside: two copies of the test's own build (tools\fuzz_build.ps1, never the one for
 #                 playing) through ONLINE and the matchmaking server, B damaging what it receives, 3 matches (tests\fa_fuzz_test.ps1)
 #     -Cheats     cheating in a match is seen: two copies of the test's own build through ONLINE and the matchmaking server, one of them
@@ -55,7 +58,7 @@
 #
 # Every game copy these tests start listens to a virtual pad of its own (tools\pads.ps1), plays from copies of the
 # saves, writes its own log and is muted. The online tests go through the matchmaking server only.
-param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Startup, [switch]$DefaultServer, [switch]$Regulation, [switch]$MorePlayers, [switch]$Ranked, [switch]$Messages, [switch]$Coop, [switch]$Fuzz, [switch]$Cheats, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
+param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Startup, [switch]$DefaultServer, [switch]$Regulation, [switch]$MorePlayers, [switch]$NewHost, [switch]$Ranked, [switch]$Messages, [switch]$Coop, [switch]$Voice, [switch]$Fuzz, [switch]$Cheats, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
       [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [string]$Cheat = '', [string]$MenuOnly = '', [switch]$MenuRead, [switch]$Full, [switch]$Short, [switch]$Mouse, [switch]$Keyboard,
       [ValidateRange(1, 4)][int]$Copies = 4, [string]$ServerName = 'acmp.duckdns.org', [string]$GameArgs = '', [switch]$Garage, [switch]$List, [switch]$ShowTotals, [switch]$NoWindow, [switch]$Demo, [int]$DemoSeconds = 20)
 $root = Split-Path $PSScriptRoot -Parent
@@ -138,6 +141,7 @@ $tests = @(
     @{ Name = 'quick'; Row = 'Multiplayer'; On = $Online; File = 'tools\fa_mp2.ps1'; Args = @('-Online', '-Quick', '-Server', $ServerName, '-Join', '-Ready', '-Fight', '-Result'); Pass = $bothInLobby; Game = $true; Copies = 2; Rule = 'state'; Total = { 1 } }
     @{ Name = 'online-3'; Row = 'Multiplayer'; On = $MorePlayers; File = 'tests\fa_more_players_test.ps1'; Args = @('-Players', '3', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Total = { Count-Of 'tests\fa_more_players_test.ps1' } }
     @{ Name = 'online-4'; Row = 'Multiplayer'; On = $MorePlayers; File = 'tests\fa_more_players_test.ps1'; Args = @('-Players', '4', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Total = { Count-Of 'tests\fa_more_players_test.ps1' } }
+    @{ Name = 'new-host'; Row = 'Multiplayer'; On = $NewHost; File = 'tests\fa_new_host_test.ps1'; Args = @('-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Total = { Count-Of 'tests\fa_new_host_test.ps1' } }
     @{ Name = 'ranked'; Row = 'Multiplayer'; On = $Ranked; File = 'tests\fa_ranked_test.ps1'; Args = @('-Kind', 'duel', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_ranked_test.ps1' @('-Kind', 'duel') } }
     @{ Name = 'ranked-address'; Row = 'Multiplayer'; On = $Ranked; File = 'tests\fa_ranked_test.ps1'; Args = @('-Kind', 'address', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_ranked_test.ps1' @('-Kind', 'address') } }
     @{ Name = 'ranked-points'; Row = 'Multiplayer'; On = $Ranked; File = 'tests\fa_ranked_points_test.ps1'; Args = @('-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_ranked_points_test.ps1' } }
@@ -150,6 +154,12 @@ $tests = @(
     @{ Name = 'coop-lost'; Row = 'Multiplayer'; On = $Coop; File = 'tests\fa_coop_test.ps1'; Args = @('-Kind', 'lost', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_coop_test.ps1' @('-Kind', 'lost') } }
     @{ Name = 'coop-story'; Row = 'Multiplayer'; On = $Coop; File = 'tests\fa_coop_test.ps1'; Args = @('-Kind', 'story', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_coop_test.ps1' @('-Kind', 'story') } }
     @{ Name = 'coop-private'; Row = 'Multiplayer'; On = $Coop; File = 'tests\fa_coop_test.ps1'; Args = @('-Kind', 'private', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_coop_test.ps1' @('-Kind', 'private') } }
+    @{ Name = 'voice-lobby'; Row = 'Multiplayer'; On = $Voice; File = 'tests\fa_voice_test.ps1'; Args = @('-Kind', 'lobby', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_voice_test.ps1' @('-Kind', 'lobby') } }
+    @{ Name = 'voice-off'; Row = 'Multiplayer'; On = $Voice; File = 'tests\fa_voice_test.ps1'; Args = @('-Kind', 'off', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_voice_test.ps1' @('-Kind', 'off') } }
+    @{ Name = 'voice-fight'; Row = 'Multiplayer'; On = $Voice; File = 'tests\fa_voice_test.ps1'; Args = @('-Kind', 'fight', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_voice_test.ps1' @('-Kind', 'fight') } }
+    @{ Name = 'voice-coop'; Row = 'Multiplayer'; On = $Voice; File = 'tests\fa_voice_test.ps1'; Args = @('-Kind', 'coop', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_voice_test.ps1' @('-Kind', 'coop') } }
+    @{ Name = 'voice-link'; Row = 'Multiplayer'; On = $Voice; File = 'tests\fa_voice_test.ps1'; Args = @('-Kind', 'link', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_voice_test.ps1' @('-Kind', 'link') } }
+    @{ Name = 'voice-speech'; Row = 'Multiplayer'; On = $Voice; File = 'tests\fa_voice_test.ps1'; Args = @('-Kind', 'speech', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_voice_test.ps1' @('-Kind', 'speech') } }
     @{ Name = 'lan'; Row = 'Multiplayer'; On = $Lan; File = 'tools\fa_mp2.ps1'; Args = @('-Lan', '-Join', '-Ready', '-Fight', '-Result', '-Again'); Pass = $bothInLobby; Game = $true; Copies = 2; Rule = 'state'; Total = { 1 }
        Skip = { if (-not (Get-NetIPAddress -IPAddress 10.250.0.4 -ErrorAction SilentlyContinue)) { 'the test LAN adapter has no 10.250.0.3/.4 (For Answer''s addresses on the AC Test LAN adapter)' } } }
     @{ Name = 'samesave-lan'; Row = 'Multiplayer'; On = $SameSave; File = 'tools\fa_same_save_test.ps1'; Args = @('-Lan'); Pass = $passLines; Game = $true; Copies = 2; Rule = 'state'; Total = { 1 }

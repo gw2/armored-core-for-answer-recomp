@@ -22,6 +22,28 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch voice-chat)
+
+- ONLINE has voice chat, the game's own: in the lobbies, in a match and in a co-op mission, encrypted like the rest of the match and with no
+  port to forward. The game's speaking and muted icons in the lobbies work.
+- SYSTEM, NETWORK has two new rows. VOICE CHAT: OFF (as it starts; the microphone is never opened, the others are still heard), OPEN MIC, or
+  PUSH TO TALK. TALK BUTTON: the controller's button to hold for PUSH TO TALK (BACK at first).
+- BACK opens the game's MESSAGE window in the lobbies. While it is PUSH TO TALK's button, a tap opens the window and holding it only talks.
+- A pilot's record in the lobby (SHOW GAMER CARD) has MUTE. A muted pilot is not heard and, as in the original, does not hear you either. It is
+  kept until UNMUTE.
+- SYSTEM LINK has no voice chat: its traffic is not encrypted.
+- Tests: `voice-lobby`, `voice-off`, `voice-fight`, `voice-coop`, `voice-speech` through the real menus and the real server, `voice-link`, and
+  the NETWORK page's menu groups. They use made-up sounds and never open the PC's microphone, so a real microphone is not tested yet.
+
+## Not released yet (branch new-host)
+
+- When the host leaves an ONLINE room, the player with the best ping to the server is the new host. They are told so and have the host's
+  menus, the server keeps the same room under their name, and new players can join it. A fight goes on under the new host.
+- The players of a room are now connected to each other and not only to the host, so they no longer lose each other when the host leaves.
+- Everybody in a room needs this version: older ones do not find its rooms.
+- Test: `new-host` (`tools\run_tests.ps1 -NewHost`), four copies through the real menus and the real server.
+  It also checks that voice chat goes on under the new host, in the lobby and in a fight.
+
 ## Not released yet (branch coop-tests)
 
 - Tests for co-op (PARTNERSHIP) through the real menus and the real server, each mission played to its end by two copies: `coop-win`,

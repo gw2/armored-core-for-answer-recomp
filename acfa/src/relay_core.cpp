@@ -74,9 +74,23 @@ std::optional<crypto::Key> Paths::KeyOf(const Endpoint& e) const {
   return it->second.match_key;
 }
 
+void Paths::AddRoomKey(const Match& room, const crypto::Key& key) {
+  if (more_keys_.size() >= 32) more_keys_.clear();  // (rooms of long ago)
+  more_keys_[room] = key;
+}
+
+void Paths::SetPlayer(const Endpoint& e, const Token& player) {
+  if (const auto it = paths_.find(e.ip); IsStandIn(e) && it != paths_.end() && it->second.called) it->second.player = player;
+}
+
+bool Paths::Came(const Endpoint& e) const {
+  const auto it = paths_.find(e.ip);
+  return IsStandIn(e) && it != paths_.end() && it->second.keyed && !it->second.called;
+}
+
 std::string Paths::PlayerAt(const Endpoint& e) const {
   const auto it = paths_.find(e.ip);
-  if (!IsStandIn(e) || it == paths_.end() || !it->second.keyed || it->second.called) return "";
+  if (!IsStandIn(e) || it == paths_.end() || !it->second.keyed || it->second.player == Token{}) return "";
   std::string out;
   for (const uint8_t b : it->second.player) {
     out += "0123456789abcdef"[b >> 4];
@@ -166,7 +180,9 @@ void Paths::OnPeer(const uint8_t* p, uint64_t now) {
   std::memcpy(player.data(), p + kStart + 42, 16);  // (the player's id: a host's only)
   const uint32_t channel = Get32(p + kStart + 22);
   const uint8_t side = p[kStart + 58];
-  if (side > 1 || (side == 1 && !room_key_)) return;
+  const auto more = more_keys_.find(match);
+  const std::optional<crypto::Key> room_key = more != more_keys_.end() ? std::optional(more->second) : room_key_;
+  if (side > 1 || (side == 1 && !room_key)) return;
   // (side 0 called; the host, 1, hears of a player here for the first time)
   auto it = std::find_if(paths_.begin(), paths_.end(), [&](const auto& x) {
     return side == 0 ? x.second.called && x.second.match == match : !x.second.called && x.second.match == match && x.second.key == key;
@@ -179,7 +195,7 @@ void Paths::OnPeer(const uint8_t* p, uint64_t now) {
   }
   Path& path = it->second;
   if (side == 1) {
-    path.match_key = crypto::Hmac(room_key_->data(), room_key_->size(), player.data(), player.size());
+    path.match_key = crypto::Hmac(room_key->data(), room_key->size(), player.data(), player.size());
     std::copy(player.begin(), player.end(), path.player.begin());
     path.keyed = true;
   }

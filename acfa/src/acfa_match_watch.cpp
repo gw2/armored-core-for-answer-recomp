@@ -32,6 +32,7 @@ REX_EXTERN(__imp__sub_8228D8B0);  // what a hit takes (AC, hit)
 REX_EXTERN(__imp__sub_8228FF58);  // ... and takes it (AC, amount, only shown)
 #endif
 REX_EXTERN(__imp__sub_82679EC0);
+REX_EXTERN(__imp__sub_8267F2E8);  // the versus match: all is well with its session (every frame)
 REX_EXTERN(__imp__sub_8265D878);  // Match::ReceiveState(match, type, place, to, size)
 REX_EXTERN(sub_82658568);         // the reader: the AP the last message says
 REX_EXTERN(sub_82658B68);         // ... the position (to, reader)
@@ -59,6 +60,7 @@ struct Watch {
   double touched = -1e9;
 } g_watch;
 std::mutex g_mutex;
+uint32_t g_versus = 0;  // the versus match (its session is at +8)
 
 uint32_t Load32(const uint8_t* base, uint32_t a) { return uint32_t(base[a]) << 24 | uint32_t(base[a + 1]) << 16 | uint32_t(base[a + 2]) << 8 | base[a + 3]; }
 float LoadFloat(const uint8_t* base, uint32_t a) { return std::bit_cast<float>(Load32(base, a)); }
@@ -97,6 +99,15 @@ REX_HOOK_RAW(sub_8265D878) {
     g_watch.match = ctx.r3.u32;
   }
   __imp__sub_8265D878(ctx, base);
+}
+
+REX_HOOK_RAW(sub_8267F2E8) {
+  {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_versus = ctx.r3.u32;
+  }
+  __imp__sub_8267F2E8(ctx, base);
+  if (!ctx.r3.u32) REXLOG_INFO("[acfa] watch: the game ends the match itself: the connection to the others or to the host is gone");
 }
 
 REX_HOOK_RAW(sub_8267AA80) {
@@ -200,6 +211,9 @@ AcfaWatched AcfaWatchOver(uint8_t* base, const std::vector<AcfaWatchedResult>& r
       host_lies = host_lies || match_watch::HostLies(mine.outcome == 0 ? match_watch::Outcome::kWin : mine.outcome == 2 ? match_watch::Outcome::kDraw : match_watch::Outcome::kLoss,
                                                      mine.ap, seconds, g_watch.own_ap, g_watch.came_back, duel, pilot);
   }
+  // (the game ended the match itself, as after a lost connection: these results are nobody's, and no host has said them)
+  constexpr uint32_t kSession = 0x08, kNoResult = 0x1F428;
+  if (g_versus && g_versus + kSession == g_watch.match && Load32(base, g_versus + kNoResult)) host_lies = false;
   if (const auto it = g_watch.pilots.find(host); host_lies && it != g_watch.pilots.end()) it->second.Found(match_watch::Cheat::kResult);
 
   REXLOG_INFO("[acfa] watch: place {} of {}, the host is {}, own AP {}", out.place, players, host, g_watch.own_ap);

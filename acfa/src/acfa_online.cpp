@@ -59,6 +59,7 @@
 #include "server_http.h"
 #include "tunnel.h"
 #include "acfa_userdata.h"
+#include "acfa_voice.h"
 
 REXCVAR_DEFINE_BOOL(acfa_online_direct, true, "ACFA",
                     "Testing: false sends everything of a match through the matchmaking server, as between routers that let nothing through directly");
@@ -255,8 +256,8 @@ void Ready(const Step& step) {
   g_ready = step;
 }
 
-// The game's ports: 10001 to 10003 for searches and joining, the 6000s in a match.
-const tunnel::Game kTunnelGame{{'A', 'F', 'T', '4'}, {10001, 10002, 10003, 6001, 6003, 6004, 6005}};
+// The game's ports: 10001 to 10003 for searches and joining, 10004 for voice chat, the 6000s in a match.
+const tunnel::Game kTunnelGame{{'A', 'F', 'T', '4'}, {10001, 10002, 10003, 10004, 6001, 6003, 6004, 6005}, false, true};
 bool OpenTunnel(uint16_t port, bool host, std::string* error) {
   tunnel::NeverDirect(!REXCVAR_GET(acfa_online_direct));
   return tunnel::Open(kTunnelGame, port, host, REXCVAR_GET(acfa_online_bind), error);
@@ -337,6 +338,8 @@ void ChooseServer(std::function<void()> again) {
   }).detach();
 }
 
+std::atomic<bool> g_private{false};  // the room this copy makes, or is in, is PRIVATE
+
 // The form was answered for a search: it goes to every room the server lists. Asking the server waits for the network, so it is done aside.
 void Search(const AcfaConnectResult& form, const Step& step, bool asked = false) {
   AcfaConnectResult keep = LoadSettings();  // (a search sets the server; the host's port stays)
@@ -347,6 +350,7 @@ void Search(const AcfaConnectResult& form, const Step& step, bool asked = false)
     return;
   }
   AcfaServerLeaveRoom();
+  g_private = false;
   std::thread([form, step] {
     std::vector<Target> targets;
     std::string error;
@@ -383,11 +387,9 @@ struct Hosting {
   std::string server;   // "" : not listed
   std::string ranked;   // a ranked match: the ticket it is listed with
   bool partner = false;  // COOPERATION's
-  bool taken_over = false;  // the host left and the game made this player the host: newcomers cannot reach the room
 };
 std::mutex g_hosting_mutex;
 Hosting g_hosting;
-std::atomic<bool> g_private{false};  // the room being made is PRIVATE
 std::atomic<bool> g_ranked{false};  // the room this copy is in, or on its way to, is a ranked match
 
 // The form was answered for a host.
@@ -537,6 +539,7 @@ void Ranked(const AcfaConnectResult& form, uint32_t scene) {
     }
     g_ranked_pilots = uint32_t(form.pilots);
     g_ranked = true;
+    g_private = false;
     if (!found.host) {
       SetTargets({{found.match.at, found.match.id}}, form.server);
       Ready({EnterRankedRoom, scene});
@@ -871,6 +874,194 @@ REX_HOOK_RAW(sub_82690110) {
   __imp__sub_82690110(ctx, base);
 }
 
+// The host has left, and the matching library chooses the next one among the players (sub_829F04F0, on each copy by itself): the one with
+// the lowest hardware address, which it reads from each player's record (sub_829D20F8: record, out: an XNADDR). While it chooses, that
+// address begins with the player's place in the list the host kept (tunnel::RankOf), so every copy takes the one with the best ping.
+REX_EXTERN(__imp__sub_829F04F0);
+REX_EXTERN(__imp__sub_829D20F8);
+thread_local bool t_choosing_host = false;
+REX_HOOK_RAW(sub_829F04F0) {
+  t_choosing_host = g_online.load();
+  if (t_choosing_host) REXLOG_INFO("[acfa] online: the room has no host: the next one is chosen");
+  __imp__sub_829F04F0(ctx, base);
+  t_choosing_host = false;
+}
+REX_HOOK_RAW(sub_829D20F8) {
+  constexpr uint32_t kHardwareAddress = 0x0A;
+  const uint32_t out = ctx.r4.u32;
+  __imp__sub_829D20F8(ctx, base);
+  if (!t_choosing_host) return;
+  const uint32_t address = Load32(base, out), rank = tunnel::RankOf(address);
+  REXLOG_INFO("[acfa] online: next host: {} is {}", tunnel::AddressText(address), rank == tunnel::kNoRank ? "not on the list" : rank == 0 ? "the host already" : "number " + std::to_string(rank));
+  base[out + kHardwareAddress] = rank == tunnel::kNoRank ? 0xFF : 0;
+  base[out + kHardwareAddress + 1] = uint8_t(std::min<uint32_t>(rank, 0xFF));
+  Store32(base, out + kHardwareAddress + 2, address);
+}
+
+// The host has left in the fight. The match keeps the host's place from its start, and asks here in every frame whether that player is still
+// there: once the library has said that the host is gone, the answer is no and the game ends the match without a result (sub_8267F3E8). All
+// else in a match asks the library who the host is, each time. So the match gets the new host's place, and goes on. While the next host is
+// not known yet it waits; when there is none after all, it ends as before.
+REX_EXTERN(__imp__sub_8265DDF8);  // Match::HostIsThere(session)
+REX_EXTERN(sub_829BA9A8);         // the library's session is there
+REX_EXTERN(sub_829BA560);         // ... its host (out: a member, session)
+REX_EXTERN(sub_829B9648);         // a member: it is one
+REX_EXTERN(sub_829B9750);         // ... the same as another
+REX_EXTERN(sub_829B9B20);         // ... done with
+REX_EXTERN(sub_8265DC18);         // the match's members (list, slot)
+REX_EXTERN(sub_8265CF00);         // ... still connected (session, place)
+REX_HOOK_RAW(sub_8265DDF8) {
+  constexpr uint32_t kLibrarySession = 0x08, kMembers = 0xCC, kSlots = 0xDC, kPlaces = 0xF9E0, kHostPlace = 0xF9E8, kHostGone = 0xF9F4;
+  constexpr uint64_t kLongestChoice = 30000;
+  static uint32_t member = 0;
+  static uint64_t since = 0;
+  const uint32_t session = ctx.r3.u32;
+  __imp__sub_8265DDF8(ctx, base);
+  if (ctx.r3.u32 || !g_online.load()) {
+    since = 0;
+    return;
+  }
+  const uint64_t now = Milliseconds();
+  if (!since) since = now;
+  const PPCContext saved = ctx;  // (not AcfaKeepRegisters: that would put the old answer back at the end)
+  auto call = [&](PPCFunc* function, uint32_t a, uint32_t b = 0) {
+    ctx = saved;
+    ctx.r3.u64 = a;
+    ctx.r4.u64 = b;
+    function(ctx, base);
+    return ctx.r3.u32;
+  };
+  int place = -1;
+  if (call(sub_829BA9A8, session + kLibrarySession) & 0xFF) {
+    if (!member) member = REX_KERNEL_MEMORY()->SystemHeapAlloc(0x40);
+    call(sub_829BA560, member, session + kLibrarySession);
+    if (call(sub_829B9648, member) & 0xFF) {
+      const uint32_t places = std::min<uint32_t>(Load32(base, session + kPlaces), 8);
+      for (uint32_t i = 0; i < places && place < 0; ++i) {
+        if (!call(sub_8265CF00, session, i)) continue;
+        const uint32_t one = call(sub_8265DC18, session + kMembers, Load32(base, session + kSlots + 4 * i));
+        if (call(sub_829B9750, one, member) & 0xFF) place = int(i);
+      }
+    }
+    call(sub_829B9B20, member);
+  }
+  ctx = saved;
+  if (place >= 0) {
+    REXLOG_INFO("[acfa] online: the match goes on: its host is the pilot at {} now, before {}", place, int32_t(Load32(base, session + kHostPlace)));
+    Store32(base, session + kHostPlace, uint32_t(place));
+    Store32(base, session + kHostGone, 0);
+    since = 0;
+  } else if (now - since >= kLongestChoice) {
+    REXLOG_WARN("[acfa] online: the match ends: its host left, and there is no other");
+    return;
+  }
+  ctx.r3.u64 = 1;
+}
+
+// Who adds up the results after the fight is the host, and the game expects the host it began with:
+//  - the pilots' reports are marked "not here yet" at the match's start, on the host only (sub_8267F0D8). A new host's marks were never set, so
+//    it took all reports as here and read none: no kills and no deaths. So they are set when it begins to collect (sub_82680968).
+//  - it puts its own report in the order of the places, as the others do to send theirs, and then adds theirs up with it in the order of its
+//    own list. So the host's own stays in the order of its list.
+//  - the table of results (sub_8267F5E8) goes out in the order of the sender's own list of pilots, its own first, and is read by the pilots'
+//    places. Both are the same for the first host only (place 0): from a new host each result came to another pilot, the win too. So it goes
+//    out by places, and who brought down whom, which is kept by places, is looked up by them.
+namespace match_results {
+constexpr uint32_t kSession = 0x08, kSlots = 0xDC, kPlaces = 0xF9E0, kOwnPlace = 0xF9E4;            // (the last three: in the session)
+constexpr uint32_t kFirstFrame = 0x1F420, kTable = 0x1F434, kReports = 0x1F53C, kReportSize = 0x288, kReportRows = 0x08;  // (in the match; a report: by whom, +4: marks)
+constexpr uint32_t kTableSize = 0x108, kRows = 0x04, kRowSize = 0x20, kBroughtDownBy = 0x10;         // (the table: the number, then the rows)
+constexpr uint32_t kResultsMessage = 0x83;
+uint32_t g_match = 0;       // (while the game makes the table)
+uint32_t g_own_report = 0;  // (while the host collects: its own report's rows)
+
+// The own list's number of the pilot at each place. False: it is no order of all pilots, or the same as the places.
+bool Slots(const uint8_t* base, uint32_t match, std::vector<uint32_t>* slots) {
+  const uint32_t n = Load32(base, match + kSession + kPlaces);
+  if (n < 2 || n > 8) return false;
+  uint32_t seen = 0;
+  bool same = true;
+  for (uint32_t i = 0; i < n; ++i) {
+    slots->push_back(Load32(base, match + kSession + kSlots + 4 * i));
+    if (slots->back() >= n) return false;
+    seen |= 1u << slots->back();
+    same = same && slots->back() == i;
+  }
+  return !same && seen == (1u << n) - 1;
+}
+uint32_t PlaceOf(const std::vector<uint32_t>& slots, uint32_t slot) { return uint32_t(std::find(slots.begin(), slots.end(), slot) - slots.begin()); }
+}  // namespace match_results
+
+REX_EXTERN(sub_82681878);  // Match::IsHost(session)
+REX_EXTERN(__imp__sub_82680968);
+REX_HOOK_RAW(sub_82680968) {
+  using namespace match_results;
+  const uint32_t match = ctx.r3.u32;
+  if (g_online.load() && Load32(base, match + kFirstFrame)) {
+    const PPCContext saved = ctx;
+    ctx.r3.u64 = match + kSession;
+    sub_82681878(ctx, base);
+    const bool host = ctx.r3.u32 != 0;
+    ctx = saved;
+    const uint32_t n = std::min<uint32_t>(Load32(base, match + kSession + kPlaces), 8), own = Load32(base, match + kSession + kOwnPlace);
+    for (uint32_t i = 0; host && i < n; ++i) {
+      if (i == own) continue;
+      Store32(base, match + kReports + i * kReportSize, 0xFFFFFFFFu);
+      Store32(base, match + kReports + i * kReportSize + 4, 0);
+    }
+    if (host && own < n) g_own_report = match + kReports + own * kReportSize + kReportRows;
+  }
+  __imp__sub_82680968(ctx, base);
+  g_own_report = 0;
+}
+
+REX_EXTERN(__imp__sub_82680018);  // Match::ReportByPlaces(match, rows)
+REX_HOOK_RAW(sub_82680018) {
+  if (match_results::g_own_report && ctx.r4.u32 == match_results::g_own_report) return;
+  __imp__sub_82680018(ctx, base);
+}
+
+REX_EXTERN(__imp__sub_8267F5E8);
+REX_HOOK_RAW(sub_8267F5E8) {
+  match_results::g_match = g_online.load() ? ctx.r3.u32 : 0;
+  __imp__sub_8267F5E8(ctx, base);
+  match_results::g_match = 0;
+}
+
+REX_EXTERN(__imp__sub_826C7D68);  // Results::BroughtDownBy(table, pilot, by)
+REX_HOOK_RAW(sub_826C7D68) {
+  using namespace match_results;
+  if (std::vector<uint32_t> slots; g_match && ctx.r3.u32 == g_match + kTable && Slots(base, g_match, &slots) && ctx.r4.u32 < slots.size()) {
+    const uint32_t by = Load32(base, g_match + kReports + PlaceOf(slots, ctx.r4.u32) * kReportSize);
+    ctx.r5.u64 = by < slots.size() ? slots[by] : ctx.r4.u32;
+  }
+  __imp__sub_826C7D68(ctx, base);
+}
+
+// (Match::SendToAll: session, message, data, size)
+void AcfaResultsByPlaces(PPCContext& ctx, uint8_t* base) {
+  using namespace match_results;
+  if (std::vector<uint32_t> slots; g_match && ctx.r4.u32 == kResultsMessage && ctx.r5.u32 == g_match + kTable && ctx.r6.u32 == kTableSize && Slots(base, g_match, &slots)) {
+    static uint32_t by_places = 0;
+    if (!by_places) by_places = REX_KERNEL_MEMORY()->SystemHeapAlloc(kTableSize);
+    const uint32_t table = ctx.r5.u32;
+    std::memcpy(base + by_places, base + table, kTableSize);
+    for (uint32_t i = 0; i < slots.size(); ++i) {
+      const uint32_t row = by_places + kRows + i * kRowSize;
+      std::memcpy(base + row, base + table + kRows + slots[i] * kRowSize, kRowSize);
+      if (const uint32_t by = Load32(base, row + kBroughtDownBy); by < slots.size()) Store32(base, row + kBroughtDownBy, PlaceOf(slots, by));
+    }
+    ctx.r5.u64 = by_places;
+    REXLOG_INFO("[acfa] online: the results go out by the pilots' places: this host is not the one the match began with");
+  }
+}
+#ifndef ACFA_NET_FUZZ  // (the test's build has its own there, which calls this too: acfa_cheat_test.cpp)
+REX_EXTERN(__imp__sub_8265D040);
+REX_HOOK_RAW(sub_8265D040) {
+  AcfaResultsByPlaces(ctx, base);
+  __imp__sub_8265D040(ctx, base);
+}
+#endif
+
 REX_HOOK_RAW(sub_82A002A0) {
   const uint32_t service = ctx.r3.u32;
   __imp__sub_82A002A0(ctx, base);
@@ -880,25 +1071,30 @@ REX_HOOK_RAW(sub_82A002A0) {
     std::lock_guard<std::mutex> lock(g_hosting_mutex);
     hosting = g_hosting;
   }
-  // (no port: the host left and the game made this player the host. The others cannot reach this copy, so it is not listed.)
+  // (no port: the host left and the game made this player the host. The others are connected to this copy already.)
+  const bool take_over = hosting.port == 0;
+  if (take_over) {
+    hosting = {LoadSettings().port, "", "", g_partner.load()};
+    {
+      std::lock_guard<std::mutex> lock(g_targets_mutex);
+      hosting.server = g_targets_server;
+    }
+    std::lock_guard<std::mutex> lock(g_hosting_mutex);
+    g_hosting = hosting;
+  }
+  tunnel::HostNow();
   const bool locked = g_private.load() && hosting.ranked.empty();
   REXLOG_INFO("[acfa] online: hosting on port {}{}{}{}", hosting.port, hosting.server.empty() ? "" : ", listed on " + hosting.server,
               hosting.ranked.empty() ? "" : ", a ranked match", locked ? ", private" : "");
-  if (hosting.port == 0) {
-    {
-      std::lock_guard<std::mutex> lock(g_hosting_mutex);
-      g_hosting.taken_over = true;
-    }
-    AcfaOnlineNotice("The host left, and the room is yours now.\nNobody else can join it: make a room of your own for that.");
-    return;
-  }
+  if (take_over) AcfaOnlineNotice("The host left.\nYou are the host now.");
   tunnel::SetRoom([base, service] { return Load32(base, service + kServiceCount); });
   if (hosting.server.empty()) return;
-  AcfaServerListRoom({hosting.server, hosting.port, hosting.ranked, locked, hosting.partner}, [base, service] {
+  AcfaServerListRoom({hosting.server, hosting.port, hosting.ranked, locked, hosting.partner, take_over, take_over && g_ranked.load()}, [base, service] {
     AcfaRoomState room;
     room.max_players = int(Load32(base, service + kServiceMost));
     room.players = int(Load32(base, service + kServiceCount));
     room.open = base[service + kServiceOpen] != 0;
+    room.battles = g_battle.load();
     if (Milliseconds() - g_battle_at.load() < 1000) {
       room.battle = g_battle.load();
       room.pilots = int(g_battle_pilots.load());
@@ -911,6 +1107,7 @@ REX_HOOK_RAW(sub_829FF500) {
   if (g_online.load()) {
     AcfaServerUnlistRoom();
     tunnel::SetRoom(nullptr);
+    tunnel::HostOver();
   }
   __imp__sub_829FF500(ctx, base);
 }
@@ -1109,6 +1306,7 @@ void AskPassword(const AcfaLockedMatch& room, const std::string& server, const S
         return;
       }
       SetTargets({{found.at, found.id, room.ping}}, server, true);
+      g_private = true;
       Ready(enter);
     }).detach();
   });
@@ -1372,8 +1570,7 @@ void Invite() {
     hosting = g_hosting;
   }
   std::string how;
-  if (hosting.taken_over) how = "The host left, and nobody else can join this room.\nMake a room of your own for that.";
-  else if (hosting.port == 0) how = "Friends find this room with CUSTOM MATCH,\non the server you joined it through.";
+  if (hosting.port == 0) how = "Friends find this room with CUSTOM MATCH,\non the server you joined it through.";
   else if (const std::string password = AcfaServerRoomPassword(); !password.empty())
     how = "Friends find this room with CUSTOM MATCH on\n" + hosting.server + ".\nIts password is  " + password;
   else if (hosting.server.empty()) how = "No matchmaking server is set:\nnobody can join this room.";
@@ -1388,13 +1585,25 @@ REX_HOOK_RAW(sub_82361E08) {
   if (g_online.load()) Invite();
   else __imp__sub_82361E08(ctx, base);
 }
-// SHOW GAMER CARD opened the console's page of a player: here it is the pilot's record on the server.
+uint32_t AcfaOnlineAddressOf(const uint8_t* base, uint32_t player) {
+  const uint32_t record = player ? Load32(base, player) : 0, address = record ? Load32(base, record + kPlayerAddress) : 0;
+  return address == tunnel::LocalAddress() ? 0 : address;
+}
+std::string AcfaOnlinePilotOf(const uint8_t* base, uint32_t player) {
+  std::string name;
+  if (const uint32_t address = AcfaOnlineAddressOf(base, player))
+    for (char16_t c : tunnel::NameOf(address)) name += c < 128 ? char(c) : '?';
+  return name;
+}
+// SHOW GAMER CARD opened the console's page of a player: here it is the pilot's record on the server. The console's page was also where a
+// player was muted: so is this one.
 REX_HOOK_RAW(sub_829BB9E8) {
   const uint32_t player = Load32(base, ctx.r3.u32), address = player ? Load32(base, player + kPlayerAddress) : 0;
   if (!g_online.load()) {
     __imp__sub_829BB9E8(ctx, base);
     return;
   }
+  const std::string other = AcfaOnlinePilotOf(base, ctx.r3.u32);
   ctx.r3.u64 = 0;
   std::string name;
   for (char16_t c : tunnel::NameOf(address)) name += c < 128 ? char(c) : '?';
@@ -1403,10 +1612,11 @@ REX_HOOK_RAW(sub_829BB9E8) {
     AcfaOnlineNotice("A pilot's record is kept by a matchmaking server, and none is set.");
     return;
   }
-  std::thread([name, server] {
+  std::thread([name, other, server] {
     AcfaPilotStats stats;
     stats.total.name = name;
     const std::string error = AcfaServerPilot(server, name, &stats);
+    stats.mute = other;
     AcfaPilotRequest(std::move(stats), error, [](int) {});
   }).detach();
 }

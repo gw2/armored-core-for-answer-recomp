@@ -606,9 +606,9 @@ function Fa-WidestRoom([string]$Server, [string]$Rules = '') {
         New-Item -ItemType Directory -Force (Split-Path $kept) | Out-Null; Set-Content $kept "server=https://$Server`nkey=$($r.key)" -Encoding ascii
     }
     $headers = @{ 'X-Key' = "$(@(Get-Content $kept) -match '^key=' -replace '^key=', '')" }
-    $body = @{ port = 5013; version = '5'; game = 'acfa'; private = $true; relay = $true; sealed = 2; max_players = 2 }; if ($Rules) { $body.rules = $Rules }
+    $body = @{ port = 5013; version = '6'; game = 'acfa'; private = $true; relay = $true; sealed = 2; max_players = 2 }; if ($Rules) { $body.rules = $Rules }
     $id = (Invoke-RestMethod -Method Post -Uri "https://$Server/v1/matches" -Headers $headers -ContentType 'application/json' -TimeoutSec 15 -Body ($body | ConvertTo-Json)).id
-    $all = Invoke-RestMethod -Uri "https://$Server/v1/matches?game=acfa&version=5&private=1" -Headers $headers -TimeoutSec 15
+    $all = Invoke-RestMethod -Uri "https://$Server/v1/matches?game=acfa&version=6&private=1" -Headers $headers -TimeoutSec 15
     @{ Id = $id; Name = "$(@($all | Where-Object { $_.id -eq $id })[0].host_name)"; Headers = $headers; Server = $Server }
 }
 function Fa-EndRoom($room) { if ($room) { try { $null = Invoke-RestMethod -Method Delete -Uri "https://$($room.Server)/v1/matches/$($room.Id)" -Headers $room.Headers -TimeoutSec 15 } catch { "  the widest name's room was not taken away: $_" } } }

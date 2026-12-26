@@ -37,6 +37,7 @@
 #include "acfa_online.h"
 #include "acfa_userdata.h"
 #include "acfa_video_menu.h"
+#include "acfa_voice.h"
 
 REXCVAR_DECLARE(int32_t, video_mode_width);
 REXCVAR_DECLARE(int32_t, video_mode_height);
@@ -1025,6 +1026,11 @@ REX_HOOK_RAW(sub_82736DB0) {
   if (typing && user == 0 && state && ctx.r3.u32 != 0) {
     std::memset(base + state, 0, 16);
     ctx.r3.u64 = 0;
+  }
+  if (user == 0 && state && ctx.r3.u32 == 0) {
+    const uint16_t buttons = AcfaVoicePad(uint16_t(base[state + 4] << 8 | base[state + 5]));
+    base[state + 4] = uint8_t(buttons >> 8);
+    base[state + 5] = uint8_t(buttons);
   }
   // (diagnostic: did the game get player 2's buttons? Split-screen's SYSTEM page has not always closed on their B)
   if (user == 1 && state && ctx.r3.u32 == 0) {

@@ -40,6 +40,7 @@
 #include "acfa_input_menu.h"
 #include "acfa_port_menu.h"
 #include "acfa_video_menu.h"
+#include "acfa_voice.h"
 
 REXCVAR_DEFINE_BOOL(acfa_mouse_look, false, "ACFA",
                     "Mouse look: with the keyboard on, the mouse acts as the right stick");
@@ -442,9 +443,21 @@ std::string AcfaNetLocalAddressText();  // acfa_netlog.cpp
 
 namespace {
 
+// Voice chat over ONLINE (acfa_voice.cpp): the microphone, and what is held to talk.
+const std::vector<std::pair<const char*, const char*>> kMicrophone = {{"off", "OFF"}, {"open", "OPEN MIC"}, {"push", "PUSH TO TALK"}};
+const std::vector<std::pair<const char*, const char*>> kTalkButtons = {
+    {"back", "BACK"},        {"up", "D-PAD UP"},           {"down", "D-PAD DOWN"},          {"left", "D-PAD LEFT"}, {"right", "D-PAD RIGHT"},
+    {"lb", "LEFT BUMPER"},   {"rb", "RIGHT BUMPER"},       {"lstick", "LEFT STICK PRESS"},  {"rstick", "RIGHT STICK PRESS"}};
+int IndexOf(const std::vector<std::pair<const char*, const char*>>& all, const std::string& value) {
+  for (size_t i = 0; i < all.size(); ++i)
+    if (value == all[i].first) return int(i);
+  return 0;
+}
+
 struct NetSettings {
   bool by_address = false;
   std::string host;
+  int microphone = 0, talk = 0;
   bool operator==(const NetSettings&) const = default;
 };
 NetSettings g_net, g_net_at_open;
@@ -490,16 +503,18 @@ std::string AddressCharacter(std::string key) {
 AcfaMenuPage AcfaNetworkPage() {
   AcfaMenuPage page;
   page.title = "NETWORK";
-  page.buttons_help = "OK keeps these settings. DEFAULT is the local network. B leaves without keeping changes.";
+  page.buttons_help = "OK keeps these settings. DEFAULT: the local network, no voice chat. B leaves without keeping changes.";
   page.open = [] {
     const std::string peers = rex::cvar::GetFlagByName("acfa_net_peers");
     g_net.by_address = !peers.empty();
     g_net.host = !peers.empty() ? peers : rex::cvar::GetFlagByName("acfa_net_host");
+    g_net.microphone = IndexOf(kMicrophone, rex::cvar::GetFlagByName("acfa_voice_mic"));
+    g_net.talk = IndexOf(kTalkButtons, rex::cvar::GetFlagByName("acfa_voice_button"));
     g_net_at_open = g_net;
     g_typing = false;
   };
   page.rows = [] {
-    std::vector<AcfaMenuRow> rows(3);
+    std::vector<AcfaMenuRow> rows(5);
     rows[0].label = "FIND MATCHES";
     rows[0].value = [] { return std::string(g_net.by_address ? "BY ADDRESS" : "LOCAL NETWORK"); };
     rows[0].help = "Where SYSTEM LINK's ENTER MATCH looks: on your own network, or at the host's address below.";
@@ -526,6 +541,22 @@ AcfaMenuPage AcfaNetworkPage() {
     rows[2].label = "THIS PC";
     rows[2].value = [] { return AcfaNetLocalAddressText(); };
     rows[2].help = "This PC's address on your network: what a player there types to find a match you create.";
+    rows[3].label = "VOICE CHAT";
+    rows[3].value = [] { return std::string(kMicrophone[size_t(g_net.microphone)].second); };
+    rows[3].help = "ONLINE: your microphone. Off, on in every room, or on while the button below is held.";
+    rows[3].step = [](int d) {
+      StopTyping(true);
+      const int n = int(kMicrophone.size());
+      g_net.microphone = ((g_net.microphone + d) % n + n) % n;
+    };
+    rows[4].label = "TALK BUTTON";
+    rows[4].value = [] { return std::string(kTalkButtons[size_t(g_net.talk)].second); };
+    rows[4].help = "PUSH TO TALK: hold this to speak. On the keyboard it is the key KEY CONFIGURATION gives it.";
+    rows[4].step = [](int d) {
+      StopTyping(true);
+      const int n = int(kTalkButtons.size());
+      g_net.talk = ((g_net.talk + d) % n + n) % n;
+    };
     return rows;
   };
   page.poll = [] {
@@ -558,7 +589,13 @@ AcfaMenuPage AcfaNetworkPage() {
     rex::cvar::SetFlagByName("acfa_net_peers", g_net.by_address ? g_net.host : std::string());
     rex::cvar::SetFlagByName("acfa_net_host", g_net.host);
     AcfaSaveSettings({{"acfa_net_peers", "\"" + (g_net.by_address ? g_net.host : std::string()) + "\""},
-                      {"acfa_net_host", "\"" + g_net.host + "\""}});
+                      {"acfa_net_host", "\"" + g_net.host + "\""},
+                      {"acfa_voice_mic", "\"" + std::string(kMicrophone[size_t(g_net.microphone)].first) + "\""},
+                      {"acfa_voice_button", "\"" + std::string(kTalkButtons[size_t(g_net.talk)].first) + "\""}});
+    rex::cvar::SetFlagByName("acfa_voice_mic", kMicrophone[size_t(g_net.microphone)].first);
+    rex::cvar::SetFlagByName("acfa_voice_button", kTalkButtons[size_t(g_net.talk)].first);
+    AcfaVoiceApplySettings();
+    REXLOG_INFO("[acfa] voice: set to {}, talk with {}", kMicrophone[size_t(g_net.microphone)].second, kTalkButtons[size_t(g_net.talk)].second);
     REXLOG_INFO("[acfa] network: matches are looked for {}", g_net.by_address ? "at " + g_net.host : std::string("on the local network"));
     g_net_at_open = g_net;
     return false;
@@ -566,6 +603,7 @@ AcfaMenuPage AcfaNetworkPage() {
   page.defaults = [] {
     StopTyping(false);
     g_net.by_address = false;
+    g_net.microphone = g_net.talk = 0;
   };
   page.revert = [] {
     StopTyping(false);

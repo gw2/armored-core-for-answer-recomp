@@ -84,6 +84,7 @@ struct AcfaPilotStats {
   int rating_multi = 0;                    // (the leaderboard of matches with more than two pilots)
   int shots = 0, average_ap = 0;           // STATISTICS: shots fired, the AP left on an average win,
   std::vector<AcfaUsed> parts, schematics;  // what was flown most
+  std::string mute;                        // a pilot in this player's room: the page has MUTE for them (empty: it has not)
 };
 bool AcfaPilotRequest(AcfaPilotStats stats, const std::string& note, std::function<void(int)> done);
 

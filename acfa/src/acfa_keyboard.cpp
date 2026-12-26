@@ -6,6 +6,7 @@
 // A call with no overlapped record waits for the answer.
 
 #include "acfa_keyboard.h"
+#include "acfa_voice.h"
 
 #include "acfa_menu_patch.h"
 
@@ -394,7 +395,8 @@ void LogOverlayState(const Session& ses) {
   else if (ses.is_list || ses.is_board || ses.is_pilot || ses.is_trust)
     st = fmt::format("{}, row {}, button {}{}",
                      ses.is_trust ? "trust question" : ses.is_pilot ? (ses.show_statistics ? "pilot statistics" : "pilot page") : ses.is_board ? "leaderboard" : ses.list.title,
-                     ses.list_sel, ses.list_button, OverlayRows(ses));
+                     ses.list_sel, ses.list_button, OverlayRows(ses)) +
+         (ses.is_pilot && !ses.pilot.mute.empty() ? (AcfaVoiceMuted(ses.pilot.mute) ? ", muted" : ", not muted") : "");
   else
     st = fmt::format("keyboard, key {}, text '{}'", key, Narrow8(ses.text));
   if (st != g_overlay_state) REXLOG_INFO("[acfa] overlay: {}", st);
@@ -558,6 +560,10 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
     // The match list: up / down choose a row, A or START joins it, X refreshes, B goes back.
     auto list_pick = [&](int v) { ses.list_pick = v; ses.accepted = true; ses.done = true; };
     auto turn_page = [&] { ses.show_statistics = !ses.show_statistics; };  // (the pilot's page)
+    auto mute = [&] { if (!ses.pilot.mute.empty()) AcfaVoiceMute(ses.pilot.mute, !AcfaVoiceMuted(ses.pilot.mute)); };
+    const int pilot_buttons = ses.pilot.mute.empty() ? 2 : 3;  // BACK, STATISTICS and MUTE
+    auto pilot_step = [&](int d) { ses.list_button = std::clamp(std::max(ses.list_button, 0) + d, 0, pilot_buttons - 1); };
+    auto pilot_press = [&](int button) { if (button == 2) mute(); else if (button == 1) turn_page(); else list_pick(-1); };
     auto list_step = [&](int d) {
       const int n = int(ses.rows());
       ses.list_sel = std::clamp(ses.list_sel + d, 0, std::max(0, n - 1));
@@ -581,10 +587,11 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
     } else if (ses.is_list && ses.is_pilot) {
       for (int e : pad) {
         switch (e) {
-          case kPadLeft: ses.list_button = 0; break;
-          case kPadRight: ses.list_button = 1; break;
-          case kPadA: if (ses.list_button == 1) turn_page(); else list_pick(-1); break;
+          case kPadLeft: pilot_step(-1); break;
+          case kPadRight: pilot_step(1); break;
+          case kPadA: pilot_press(ses.list_button); break;
           case kPadX: turn_page(); break;
+          case kPadY: mute(); break;
           case kPadB: case kPadStart: list_pick(-1); break;
         }
       }
@@ -670,10 +677,9 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
       if (k_up) list_step(-1);
       if (k_down) list_step(1);
       // (a pilot's page has nothing to choose: Enter closes it, as the pad's A does)
-      if (k_left && ses.is_pilot) ses.list_button = 0;
-      if (k_right && ses.is_pilot) ses.list_button = 1;
-      if (k_enter && ses.is_pilot && ses.list_button == 1) turn_page();
-      else if (k_enter && ses.is_pilot) list_pick(-1);
+      if (k_left && ses.is_pilot) pilot_step(-1);
+      if (k_right && ses.is_pilot) pilot_step(1);
+      if (k_enter && ses.is_pilot) pilot_press(ses.list_button);
       else if (k_enter && ses.rows()) list_pick(ses.list_sel);
       if (ImGui::IsKeyPressed(ImGuiKey_F5, false) && !ses.is_pilot && (ses.is_board || ses.list.refresh)) list_pick(-2);
       if (k_back) list_pick(-1);
@@ -774,11 +780,11 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
       const AcfaPilotStats& ps = ses.pilot;
       const float btn_y = 214.0f + 7 * 48.0f + 18.0f;
       auto btn_rect = [&](int c) { return std::pair<ImVec2, ImVec2>(P(244.0f + c * 220.0f, btn_y), P(444.0f + c * 220.0f, btn_y + 50)); };
-      for (int c = 0; c < 2; ++c) {
+      for (int c = 0; c < pilot_buttons; ++c) {
         const auto r = btn_rect(c);
         if (io.MousePos.x < r.first.x || io.MousePos.x > r.second.x || io.MousePos.y < r.first.y || io.MousePos.y > r.second.y) continue;
         if (moved) ses.list_button = c;
-        if (ImGui::IsMouseClicked(0)) { if (c == 1) turn_page(); else list_pick(-1); }
+        if (ImGui::IsMouseClicked(0)) pilot_press(c);
       }
       dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(0, 0, 0, 170));
       const ImVec2 fa = P(220, 140), fb = P(1060, btn_y + 50 + 50);
@@ -845,18 +851,21 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
         }
         if (ps.recent.empty()) font.Draw(dl, fs, P(252, 374), grey, "No matches are recorded for this pilot yet.");
       }
-      for (int c = 0; c < 2; ++c) {
+      const bool muted = AcfaVoiceMuted(ps.mute);
+      for (int c = 0; c < pilot_buttons; ++c) {
         const auto r = btn_rect(c);
-        const bool sel = c == (ses.list_button == 1 ? 1 : 0);
+        const bool sel = c == std::max(ses.list_button, 0);
         const ImU32 top = sel ? IM_COL32(176, 112, 52, 255) : IM_COL32(58, 60, 66, 255), bottom = sel ? IM_COL32(96, 52, 22, 255) : IM_COL32(28, 29, 33, 255);
         dl->AddRectFilledMultiColor(r.first, r.second, top, top, bottom, bottom);
         dl->AddRect(r.first, r.second, sel ? IM_COL32(236, 160, 84, 255) : IM_COL32(130, 130, 135, 255), 0.0f, 0, 1.5f);
-        const char* label = c == 0 ? "BACK" : ses.show_statistics ? "MATCHES" : "STATISTICS";
+        const char* label = c == 0 ? "BACK" : c == 2 ? (muted ? "UNMUTE" : "MUTE") : ses.show_statistics ? "MATCHES" : "STATISTICS";
         const float bs = 24.0f * sc;
         const ImVec2 ts = font.CalcTextSizeA(bs, 1e9f, 0.0f, label);
         font.Draw(dl, bs, ImVec2((r.first.x + r.second.x - ts.x) * 0.5f, (r.first.y + r.second.y - bs) * 0.5f), white, label);
       }
-      font.Draw(dl, 18.0f * sc, P(244, btn_y + 62), grey, ses.show_statistics ? "A  SELECT     X  MATCHES     B  BACK" : "A  SELECT     X  STATISTICS     B  BACK");
+      const std::string help = std::string("A  SELECT     X  ") + (ses.show_statistics ? "MATCHES" : "STATISTICS") +
+                               (ps.mute.empty() ? "" : muted ? "     Y  UNMUTE" : "     Y  MUTE") + "     B  BACK";
+      font.Draw(dl, 18.0f * sc, P(244, btn_y + 62), grey, help.c_str());
       return;
     }
     if (ses.is_list) {
