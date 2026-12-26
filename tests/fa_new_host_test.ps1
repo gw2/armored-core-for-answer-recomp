@@ -9,7 +9,7 @@
 #   powershell -File tools\run_tests.ps1 -NewHost        (this file is run by it)
 #   ... -Count   prints how many results it gives, and runs nothing
 param([string]$Server = 'acmp.duckdns.org', [switch]$Count, [int]$Worker = 0, [int]$CopyPid = 0)
-$Declared = 18
+$Declared = 19
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 function Log-Of([int]$n) { "$env:USERPROFILE\acfa_test_team$n\run.log" }
@@ -165,6 +165,8 @@ try {
     Result 'the fight goes on for the three who are left: shots land after the host is gone' (@($left | Where-Object { @(Lines $_ $from[$_] | Select-String 'state: match AP').Count -ge 2 }).Count -eq 3) "last AP: $seen; still running: $($alive -join ', ')"
     $sec = $res.Seconds | Measure-Object -Minimum -Maximum; $won = @($res | Where-Object Outcome -eq 'win').Count; $drew = @($res | Where-Object Outcome -eq 'draw').Count
     Result 'and is played to its end on all three, in the same time, with one winner or a draw' ($res.Count -eq 3 -and $sec.Maximum - $sec.Minimum -le 2 -and ($won -eq 1 -and -not $drew -or $drew -eq 3)) "$($res.Count) results: $($res.Outcome -join ', '), seconds: $($res.Seconds -join ', '); last AP: $seen"
+    $said = @(foreach ($n in $left) { Told $n $mark[$n] | Where-Object { $_ -match 'cheating' } | ForEach-Object { "copy ${n}: $_" } })
+    Result 'nobody is told of cheating because the host left' (-not $said.Count) ($said -join ' | ')
     # --- back in the lobby together ---
     $end = (Get-Date).AddSeconds(60); $back = @()
     do { $back = @(foreach ($n in $left) { Use-Copy $n $id[$n]; $f = Fa-Focus; if ($f -in $lobby) { $n } else { Nav-Keys 'space'; Start-Sleep -Milliseconds 700 } }) } while ($back.Count -lt 3 -and (Get-Date) -lt $end)

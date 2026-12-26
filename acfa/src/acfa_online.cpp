@@ -897,6 +897,66 @@ REX_HOOK_RAW(sub_829D20F8) {
   Store32(base, out + kHardwareAddress + 2, address);
 }
 
+// The host has left in the fight. The match keeps the host's place from its start, and asks here in every frame whether that player is still
+// there: once the library has said that the host is gone, the answer is no and the game ends the match without a result (sub_8267F3E8). All
+// else in a match asks the library who the host is, each time. So the match gets the new host's place, and goes on. While the next host is
+// not known yet it waits; when there is none after all, it ends as before.
+REX_EXTERN(__imp__sub_8265DDF8);  // Match::HostIsThere(session)
+REX_EXTERN(sub_829BA9A8);         // the library's session is there
+REX_EXTERN(sub_829BA560);         // ... its host (out: a member, session)
+REX_EXTERN(sub_829B9648);         // a member: it is one
+REX_EXTERN(sub_829B9750);         // ... the same as another
+REX_EXTERN(sub_829B9B20);         // ... done with
+REX_EXTERN(sub_8265DC18);         // the match's members (list, slot)
+REX_EXTERN(sub_8265CF00);         // ... still connected (session, place)
+REX_HOOK_RAW(sub_8265DDF8) {
+  constexpr uint32_t kLibrarySession = 0x08, kMembers = 0xCC, kSlots = 0xDC, kPlaces = 0xF9E0, kHostPlace = 0xF9E8, kHostGone = 0xF9F4;
+  constexpr uint64_t kLongestChoice = 30000;
+  static uint32_t member = 0;
+  static uint64_t since = 0;
+  const uint32_t session = ctx.r3.u32;
+  __imp__sub_8265DDF8(ctx, base);
+  if (ctx.r3.u32 || !g_online.load()) {
+    since = 0;
+    return;
+  }
+  const uint64_t now = Milliseconds();
+  if (!since) since = now;
+  const AcfaKeepRegisters keep(ctx);
+  auto call = [&](PPCFunc* function, uint32_t a, uint32_t b = 0) {
+    ctx = keep.saved;
+    ctx.r3.u64 = a;
+    ctx.r4.u64 = b;
+    function(ctx, base);
+    return ctx.r3.u32;
+  };
+  int place = -1;
+  if (call(sub_829BA9A8, session + kLibrarySession) & 0xFF) {
+    if (!member) member = REX_KERNEL_MEMORY()->SystemHeapAlloc(0x40);
+    call(sub_829BA560, member, session + kLibrarySession);
+    if (call(sub_829B9648, member) & 0xFF) {
+      const uint32_t places = std::min<uint32_t>(Load32(base, session + kPlaces), 8);
+      for (uint32_t i = 0; i < places && place < 0; ++i) {
+        if (!call(sub_8265CF00, session, i)) continue;
+        const uint32_t one = call(sub_8265DC18, session + kMembers, Load32(base, session + kSlots + 4 * i));
+        if (call(sub_829B9750, one, member) & 0xFF) place = int(i);
+      }
+    }
+    call(sub_829B9B20, member);
+  }
+  ctx = keep.saved;
+  if (place >= 0) {
+    REXLOG_INFO("[acfa] online: the match goes on: its host is the pilot at {} now, before {}", place, int32_t(Load32(base, session + kHostPlace)));
+    Store32(base, session + kHostPlace, uint32_t(place));
+    Store32(base, session + kHostGone, 0);
+    since = 0;
+  } else if (now - since >= kLongestChoice) {
+    REXLOG_WARN("[acfa] online: the match ends: its host left, and there is no other");
+    return;
+  }
+  ctx.r3.u64 = 1;
+}
+
 REX_HOOK_RAW(sub_82A002A0) {
   const uint32_t service = ctx.r3.u32;
   __imp__sub_82A002A0(ctx, base);
