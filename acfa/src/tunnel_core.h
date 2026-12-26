@@ -7,6 +7,11 @@
 // (relay_core.h), so nobody forwards a port. The games let nobody connect by address alone (tunnel.cpp gives such a copy no Trust); this
 // file still can, for its tests.
 //
+// A game that wants its players to keep each other when the host leaves (Game::meets) has more: each two players of a room also have a
+// session of their own (Meet), which their datagrams for each other take. The matchmaking server brings those together too, and nobody
+// else may have one. They measure their pings to the server, tell the host, and the host tells everybody who is to host next, the best ping first
+// (OrderNext). Whom the game makes the host says so (HostNow), and is the one through which newcomers and names come from then on.
+//
 // The host's port is open to the whole internet, and the game's own network code was written for a living room. So nothing is taken
 // on trust:
 //   - Nobody reaches the game, or gets more out of the host than they put in, without showing first that they receive what is sent to
@@ -34,6 +39,13 @@
 //   8 ROOM       pilots in the host's room 1                                          host to player
 //   9 ALIVE      (nothing)                                                            either way, when there was nothing else to say
 //  10 BYE        (nothing)                                                            either way
+//  11 SURE, 12 SURE ACK: see kSureForMs
+//  13 PING       (nothing)                                                            either way: is somebody there?
+//  14 PONG       (nothing)                                                            the answer
+//  15 SCORE      the ping to the server 2 (ms; 0xFFFF: not known)                     player to host
+//  16 ORDER      number 4, how many 1, their addresses 4 each: who hosts next         host to player, and between players without a host
+//  17 HOST NOW   (nothing)                                                            the new host to the others
+//  18 HOST OVER  (nothing)                                                            a host whose game has left its room, to the others
 // The proof is WELCOME's tag, sealed with the host's key as datagram 0 (the session's own datagrams count from 1). The session's keys,
 // one for each way: HKDF-SHA256 of the exchange's secret, salt: the server's key (or zeros), info: "ONLINE keys", the letters, the
 // nonce, both shares, both addresses and the session.
@@ -72,6 +84,7 @@ struct Game {
   std::array<char, 4> letters{};        // what its datagrams start with: copies of different games or versions do not talk
   std::vector<uint16_t> ports;          // the game's own UDP ports
   bool host_answers_by_broadcast = false;  // a host's broadcast goes to everybody connected (else nowhere)
+  bool meets = false;                   // the players of a room have sessions with each other too, and one of them can host it next
 };
 
 constexpr uint32_t kBroadcast = 0xFFFFFFFFu;
@@ -104,7 +117,17 @@ constexpr uint64_t kSureAgainMs = 250, kSureForMs = 2000, kConnQuietMs = 5000;
 constexpr size_t kMostConns = 64;   // pairs of ports remembered for one session
 constexpr size_t kMostSure = 128;   // SUREs of one session not answered yet
 constexpr size_t kSureSeen = 128;   // numbers of SUREs taken, remembered for one session
+constexpr uint64_t kMeetForMs = 60000;     // another player of the room who does not answer is tried for this long
+constexpr uint64_t kPingEveryMs = 2000;    // between the copies of a room
+constexpr uint64_t kSilentMs = 5000;       // a copy of the room that has not even answered a PING for this long is not there
+constexpr uint64_t kSettleMs = 5000;       // what is still on its way through the host when two players have met
+constexpr uint32_t kNoRank = 0xFFFFFFFFu;
 constexpr uint64_t kCookieMs = 10000;      // a cookie is good for one to two of these
+
+// The time since then, never less than nothing: a time stored a moment ago may come from a later reading of the clock than the one a
+// caller passes in (the tunnel's sends read the clock themselves). now - then would then wrap around to a huge number: a path or a
+// session just used looked forgotten long ago and was dropped (2026-12-17: the match's channel through the server, gone at random).
+inline uint64_t Since(uint64_t now, uint64_t then) { return now > then ? now - then : 0; }
 
 class Core {
  public:
@@ -115,6 +138,8 @@ class Core {
   struct Trust {
     bool allowed = true;
     std::optional<crypto::Key> key;
+    std::string player;   // who it is, as the server knows them ("": not told)
+    bool comes = false;   // the server brought them to this player's own room: they may start a session with a copy that does not host
   };
   using KeyFor = std::function<Trust(const Endpoint&)>;
 
@@ -143,6 +168,17 @@ class Core {
   // Where a SURE sent again also goes (relay_core.h: through the matchmaking server, whatever way the first went): a direct way that
   // stopped working as a connection opened lost its handshake for the 2 s it takes to notice, and the game gave up (a 0:00 draw).
   void SetSureAlso(Send also) { sure_also_ = std::move(also); }
+  // The other players of the room this copy has joined, for a session with each. (A search ends them: who searches is in no room.)
+  void Meet(const std::vector<Endpoint>& members, uint64_t now);
+  // The game has made this copy the host of the room it is in; or it hosted a room and has left it.
+  void HostNow(uint64_t now);
+  void HostOver(uint64_t now);
+  // Which place the copy with this address has among those who host next, from 1 (kNoRank: the host has not said). 0: it is the host already.
+  // (The games do not all choose at the same moment: one that is a little late, when the new host has said so and sent a list of its own,
+  // must choose that host too. 2026-12-25: it chose the first of the new list, and the room had two hosts.)
+  uint32_t RankOf(uint32_t address, uint64_t now) const;
+  void SetServerPing(std::optional<uint32_t> ms) { server_ping_ = ms; }  // this copy's, by which it is chosen
+  bool Meets(uint32_t address) const;  // there is a session with this other player of the room
   void Join(uint32_t address);  // what cannot be sent to a player directly goes through this host from now on
 
   Endpoint Where(uint32_t address) const;
@@ -190,6 +226,12 @@ class Core {
     uint64_t sent = 0;                          // the number of the last datagram sealed
     crypto::Replay replay;
     crypto::Share share{};                      // (a host's) the player's half of the exchange
+    std::string player;                         // (Trust::player)
+    bool member = false;                        // another player of the room this copy has joined (not its host)
+    bool proved = false;                        // the other copy has the session too: something sealed has come
+    bool over = false;                          // it was the host, and its game has left the room
+    uint64_t since = 0, pinged = 0;
+    std::optional<uint32_t> to_server;          // (a host's) the player's SCORE
     std::vector<uint8_t> welcome;               // (a host's) WELCOME, again for a JOIN whose answer was lost
   };
   // A host this copy wants to reach, until there is a session.
@@ -197,6 +239,7 @@ class Core {
     Nonce nonce{};
     Secret cookie{};
     bool challenged = false;
+    bool member = false;  // (Meet)
     uint64_t wanted = 0, tried = 0;
     std::vector<uint8_t> search;  // the game's latest, sent as soon as there is a session
     std::shared_ptr<crypto::Exchange> exchange;
@@ -216,6 +259,14 @@ class Core {
   void OnJoin(const uint8_t* p, size_t size, const Endpoint& at, uint64_t now);
   void OnWelcome(const uint8_t* p, size_t size, const Endpoint& at, uint64_t now);
   void OnRefused(const uint8_t* p, size_t size, const Endpoint& at);
+  void OnOrder(Session& from, const uint8_t* p, size_t size, uint64_t now);
+  void OrderNext(uint64_t now);
+  void Leave(uint64_t now);          // the players met in the last room
+  void TellShort(const Secret& secret, Session& s, uint8_t type, uint64_t now);
+  void TellOrder(const Secret& secret, Session& s, uint64_t now);
+  void TickRoom(uint64_t now);
+  bool Away(const Session& s, uint64_t now) const { return Since(now, s.heard) > kSilentMs; }
+  bool HostIsGone(uint64_t now) const;
   void OnData(Session& from, const uint8_t* p, size_t size, uint64_t now);
   void OnName(Session& from, const uint8_t* p, size_t size, uint64_t now);
 
@@ -232,7 +283,7 @@ class Core {
   std::map<Secret, Session>::const_iterator ByAddress(uint32_t address) const;
 
   const Game game_;
-  const bool hosting_;
+  bool hosting_;
   const uint32_t address_;
   const Send send_;
   const Random random_;
@@ -250,13 +301,12 @@ class Core {
   std::vector<uint8_t> search_;  // (a player's) the game's latest search, and when it was sent and last sent again
   uint64_t search_at_ = 0, search_again_ = 0;
   Endpoint hub_{};  // the host this copy joined
+  std::optional<uint32_t> server_ping_;
+  uint32_t order_number_ = 0;    // who hosts next, and which such list it is: the later one is right
+  std::vector<uint32_t> order_;
+  uint64_t ordered_ = 0, host_since_ = 0, over_since_ = 0, gone_since_ = 0, room_told_ = 0;
   std::map<uint16_t, std::deque<Packet>> waiting_;
 };
-
-// The time since then, never less than nothing: a time stored a moment ago may come from a later reading of the clock than the one a
-// caller passes in (the tunnel's sends read the clock themselves). now - then would then wrap around to a huge number: a path or a
-// session just used looked forgotten long ago and was dropped (2026-12-17: the match's channel through the server, gone at random).
-inline uint64_t Since(uint64_t now, uint64_t then) { return now > then ? now - then : 0; }
 
 std::string Text(const Endpoint& e);
 std::string AddressText(uint32_t address);

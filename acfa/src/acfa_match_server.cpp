@@ -26,12 +26,13 @@
 #include "tunnel.h"
 
 REXCVAR_DEFINE_STRING(acfa_online_directory, server_http::kCentral, "ACFA", "ONLINE: the server that keeps the list of servers which SERVER LIST shows (a name or an IP address; empty: none)");
+REXCVAR_DEFINE_INT32(acfa_test_ping, 0, "ACFA", "Testing: this copy's ping to the server is this many milliseconds longer than measured");
 REXCVAR_DEFINE_STRING(acfa_online_name, "", "ACFA", "ONLINE: the name the matchmaking server knows this player by (1 to 24 letters, digits, space . _ -; empty: the pilot's name)");
 
 namespace {
 
 constexpr const char* kGame = "acfa";
-constexpr const char* kProtocol = "5";  // both sides of a match must run the same one (and speak the same tunnel_core.h): rooms are found by it
+constexpr const char* kProtocol = "6";  // both sides of a match must run the same one (and speak the same tunnel_core.h): rooms are found by it
 
 using server_http::Reply;
 using server_http::Trouble;
@@ -150,6 +151,12 @@ Reply WithKey(const std::string& method, const std::string& server, const std::s
   ForgetKey();
   *key = PlayerKey(server, error);
   return key->empty() ? Reply{} : Http(method, server, path, *key, body);
+}
+
+// This copy's ping to the server, in milliseconds (-1: it does not answer).
+int PingTo(const std::string& server) {
+  const int ms = server_http::Ping(Address(server));
+  return ms < 0 ? ms : ms + std::max(0, REXCVAR_GET(acfa_test_ping));
 }
 
 // The room this copy is in, as the server knows it.
@@ -379,13 +386,15 @@ std::string AcfaServerRoomPassword() {
 void AcfaServerListRoom(const AcfaListing& listing, std::function<AcfaRoomState()> look) {
   static int last = 0;
   int mine;
+  std::string room_id;  // the room to take over ("": none, or the server does not know it)
   {
     std::lock_guard<std::mutex> lock(g_room_mutex);
-    g_room = {};
+    room_id = listing.take_over ? g_room.id : "";
+    if (!listing.take_over) g_room = {};  // (else its results go on)
     g_password.clear();
     mine = g_listing = ++last;
   }
-  std::thread([listing, look = std::move(look), mine] {
+  std::thread([listing, look = std::move(look), mine, room_id] {
     const std::string &server = listing.server, &ranked = listing.ranked;
     auto current = [mine] {
       std::lock_guard<std::mutex> lock(g_room_mutex);
@@ -403,15 +412,40 @@ void AcfaServerListRoom(const AcfaListing& listing, std::function<AcfaRoomState(
     // others can join.
     std::string host_ping;
     auto measure = [&] {
-      const int ms = server_http::Ping(Address(server));
+      const int ms = PingTo(server);
       if (ms < 0) return;
       host_ping = ", \"host_ping\": " + std::to_string(ms);
       REXLOG_INFO("[acfa] server: this host's ping to it is {} ms", ms);
     };
+    bool take_over = !room_id.empty();
     while (current()) {
       measure();
       AcfaRoomState room = look();
-      std::string key, error;
+      std::string key, error, id, password;
+      int before = 0;  // the matches of the room that this copy's count does not have
+      const bool taken = take_over;
+      if (take_over) {
+        // The server gives the room to this copy once the old host has said that it left, or has been silent for long enough.
+        constexpr int kTries = 30;  // (one every two seconds)
+        Reply r;
+        for (int i = 0; i < kTries && current(); ++i) {
+          if (i) std::this_thread::sleep_for(std::chrono::seconds(2));
+          r = WithKey("POST", server, "/v1/matches/" + room_id + "/host", "{" + (host_ping.empty() ? "" : host_ping.substr(2)) + "}", &key, &error);
+          if (r.status != 409 && r.status != 429 && r.status != 0) break;
+        }
+        if (r.status != 200 && !current()) return;
+        take_over = false;
+        if (r.status == 200 && tunnel::TakeRoom(room_id, Value(r.body, "room_key"))) {
+          id = room_id;
+          password = Value(r.body, "password");
+          before = Number(r.body, "round") - look().battles;
+          REXLOG_INFO("[acfa] server: room {} is this copy's now", id);
+        } else {
+          REXLOG_INFO("[acfa] server: room {} cannot be taken over: {} {}", room_id, r.status, error);
+          if (listing.ranked_room) return;  // (its match has been played, or its pilots are gone)
+          continue;                         // listed anew
+        }
+      } else {
       const Reply r = WithKey("POST", server, "/v1/matches",
                            "{\"port\": " + std::to_string(listing.port) + ", \"version\": \"" + kProtocol + "\", \"game\": \"" + kGame +
                                "\", " + (ranked.empty() ? "\"rematch\": true" : "\"ranked\": \"" + ranked + "\"") + ", \"vouches\": true" + (listing.locked ? ", \"private\": true" : "") +
@@ -421,7 +455,7 @@ void AcfaServerListRoom(const AcfaListing& listing, std::function<AcfaRoomState(
         failed(error);
         continue;
       }
-      const std::string id = Value(r.body, "id");
+      id = Value(r.body, "id");
       if (!ranked.empty() && r.status >= 400 && r.status < 500) {  // (the others waited too long, or are gone: this ticket is worth nothing any more)
         REXLOG_INFO("[acfa] server: the ranked match was not taken: {}", Trouble(r));
         AcfaOnlineNotice("Your opponents are gone.\nLeave the lobby and choose RANKED MATCH again.");
@@ -431,7 +465,7 @@ void AcfaServerListRoom(const AcfaListing& listing, std::function<AcfaRoomState(
         failed(Trouble(r));
         continue;
       }
-      const std::string password = Value(r.body, "password");
+      password = Value(r.body, "password");
       if (listing.locked && password.empty()) {  // (a server that knows no private rooms has listed it for everybody)
         Http("DELETE", server, "/v1/matches/" + id, key, "");
         REXLOG_INFO("[acfa] server: {} knows no private rooms: not listed", server);
@@ -440,6 +474,7 @@ void AcfaServerListRoom(const AcfaListing& listing, std::function<AcfaRoomState(
       }
       REXLOG_INFO("[acfa] server: room listed as {} on {}{}", id, server, listing.locked ? ", private" : "");
       if (!current() || !tunnel::UseServer(Address(server), Value(r.body, "relay"), Value(r.body, "room_key"))) REXLOG_WARN("[acfa] server: nobody can join through the server");
+      }
       if (told_player) AcfaOnlineNotice("Your room is on the server's list now.");
       told_player = false;
       {
@@ -449,8 +484,9 @@ void AcfaServerListRoom(const AcfaListing& listing, std::function<AcfaRoomState(
           g_password = password;
         }
       }
-      if (listing.locked) AcfaOnlineNotice("The password of your room is  " + password + "\nGive it to those who may join. INVITE shows it again.");
+      if (!password.empty()) AcfaOnlineNotice("The password of your room is  " + password + "\nGive it to those who may join. INVITE shows it again.");
       AcfaRoomState told;  // (what the server takes a new listing for: one pilot, open)
+      if (taken) told.players = 0;  // (the server waits for the first word of the new host)
       int told_battle = look().battle;
       bool gone = false;   // (the server was started again and knows nothing of the room: it is listed anew)
       for (int quiet = 0; !gone && current(); ++quiet) {
@@ -469,8 +505,8 @@ void AcfaServerListRoom(const AcfaListing& listing, std::function<AcfaRoomState(
           if (int(playing.size()) + 1 == room.pilots) {
             std::string ids;
             for (const std::string& one : playing) ids += (ids.empty() ? "\"" : ", \"") + one + "\"";
-            const Reply said = Http("PUT", server, "/v1/matches/" + id, key, "{\"playing\": [" + ids + "], \"round\": " + std::to_string(room.battle) + "}");
-            REXLOG_INFO("[acfa] server: it knows the {} pilots of match {}: {}", room.pilots, room.battle, said.status);
+            const Reply said = Http("PUT", server, "/v1/matches/" + id, key, "{\"playing\": [" + ids + "], \"round\": " + std::to_string(room.battle + before) + "}");
+            REXLOG_INFO("[acfa] server: it knows the {} pilots of match {}: {}", room.pilots, room.battle + before, said.status);
             if (said.status == 200) told_battle = room.battle;
           }
         }
@@ -500,14 +536,39 @@ void AcfaServerJoinRoom(const std::string& server, const std::string& id) {
   }
   std::thread([server, id] {
     std::string key, error;
-    const Reply r = WithKey("POST", server, "/v1/matches/" + id + "/join", "", &key, &error);
+    const Reply r = WithKey("POST", server, "/v1/matches/" + id + "/join", "{\"meet\": true}", &key, &error);
     if (key.empty()) {
       REXLOG_INFO("[acfa] server: room {} not joined there: {}", id, error);
       return;
     }
     REXLOG_INFO("[acfa] server: joined room {} (status {})", id, r.status);
-    std::lock_guard<std::mutex> lock(g_room_mutex);
-    if (g_room.id == id) g_room.key = key;
+    {
+      std::lock_guard<std::mutex> lock(g_room_mutex);
+      if (g_room.id != id) return;
+      g_room.key = key;
+    }
+    // The other players there: this copy and they stay connected when the host leaves. And its ping to the server, measured as a host's is:
+    // the player with the best one hosts next.
+    if (const std::string own = Value(r.body, "own_room"); !own.empty()) {
+      std::vector<tunnel::Member> members;
+      const size_t from = r.body.find("\"members\"");
+      if (from != std::string::npos)
+        for (const std::string& o : Objects(r.body, from, 8)) members.push_back({Value(o, "room"), Value(o, "key"), Value(o, "player")});
+      tunnel::Meet(own, Value(r.body, "own_key"), members);
+    }
+    constexpr int kTicks = 40;  // of half a second
+    for (int i = 0;; i = (i + 1) % kTicks) {
+      {
+        std::lock_guard<std::mutex> lock(g_room_mutex);
+        if (g_room.id != id || g_listing) return;  // (left, or this copy's own by now)
+      }
+      if (i == 0)
+        if (const int ms = PingTo(server); ms >= 0) {
+          tunnel::SetServerPing(uint32_t(ms));
+          REXLOG_INFO("[acfa] server: this player's ping to it is {} ms", ms);
+        }
+      std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    }
   }).detach();
 }
 

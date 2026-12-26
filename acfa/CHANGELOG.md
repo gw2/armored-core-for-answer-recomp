@@ -34,6 +34,15 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
 - Tests: `voice-lobby`, `voice-off`, `voice-fight`, `voice-coop`, `voice-speech` through the real menus and the real server, `voice-link`, and
   the NETWORK page's menu groups. They use made-up sounds and never open the PC's microphone, so a real microphone is not tested yet.
 
+## Not released yet (branch new-host)
+
+- When the host leaves an ONLINE room, the player with the best ping to the server is the new host. They are told so and have the host's
+  menus, the server keeps the same room under their name, and new players can join it. A fight goes on under the new host.
+- The players of a room are now connected to each other and not only to the host, so they no longer lose each other when the host leaves.
+- Everybody in a room needs this version: older ones do not find its rooms.
+- Test: `new-host` (`tools\run_tests.ps1 -NewHost`), four copies through the real menus and the real server.
+  It also checks that voice chat goes on under the new host, in the lobby and in a fight.
+
 ## Not released yet (branch coop-tests)
 
 - Tests for co-op (PARTNERSHIP) through the real menus and the real server, each mission played to its end by two copies: `coop-win`,

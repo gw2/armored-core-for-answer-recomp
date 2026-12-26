@@ -183,8 +183,10 @@ There is no Xbox Live. MULTIPLAYER's ONLINE plays over the internet without it.
   - In the lobby, MEMBERS has TRADE (schematics and images), KICK OUT, and
     MEMBER STATS, where a click on a pilot shows their record on the server.
     INVITE tells you what your friends need to find the room.
-  - If the host leaves, the next player gets the room, but nobody new can join
-    it: make a new room for that.
+  - If the host leaves, the player with the best ping to the server is the new
+    host. The game tells them so, and they get the host's menus: RULES, KICK OUT,
+    INVITE and the start of the match. The others stay in the room, and new
+    players can still join it. A fight that is going on is played to its end.
   - *Voice chat:* you hear the others from the start; your own microphone is off
     until you turn it on. SYSTEM, NETWORK, VOICE CHAT: OFF, OPEN MIC (always on
     in a room) or PUSH TO TALK (on while TALK BUTTON, BACK at first, is held).

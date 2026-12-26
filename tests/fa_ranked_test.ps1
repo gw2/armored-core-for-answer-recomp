@@ -185,7 +185,7 @@ try {
         $held = @(); $headers = @{ 'X-Key' = (Key-Of 2) }
         try {
             for ($i = 0; $i -lt 3; $i++) {
-                try { $held += (Invoke-RestMethod -Method Post -Uri "https://$Server/v1/matches" -Headers $headers -ContentType 'application/json' -TimeoutSec 15 -Body '{"port": 5013, "version": "5", "game": "acfa", "private": true, "sealed": 2, "max_players": 2}').id } catch { "  listing $($i + 1): $_" }
+                try { $held += (Invoke-RestMethod -Method Post -Uri "https://$Server/v1/matches" -Headers $headers -ContentType 'application/json' -TimeoutSec 15 -Body '{"port": 5013, "version": "6", "game": "acfa", "private": true, "sealed": 2, "max_players": 2}').id } catch { "  listing $($i + 1): $_" }
             }
             "  listings held by this test: $($held.Count)"
             Use-Copy 1 $id[1]
@@ -228,9 +228,9 @@ try {
         for ($i = 0; $i -lt 6 -and (Fa-Focus) -notin '1B8A', '1B95', '1B96', '1B94'; $i++) { Nav-Keys 'backspace'; Start-Sleep -Milliseconds 900 }
         Go '1B94'; $end = (Get-Date).AddSeconds(20)
         while ((Get-Date) -lt $end -and (Fa-Focus) -notin '1B7A', '1B76', '1B77') { $f = Fa-Focus; if ($f -in '0002', '0007') { Nav-Keys 'left'; Start-Sleep -Milliseconds 400; Nav-Keys 'space' }; Start-Sleep -Milliseconds 700 }
-        Result 'the host leaves, and the other is told that the room is its own and closed to others' (Wait-Told 2 'The host left, and the room is yours now. / Nobody else can join it: make a room of your own for that.' 40) "copy 1 on $(Fa-Focus), told: $(@(Told 2) -join ' | ')"
+        Result 'the host leaves, and the other is told that it is the host now' (Wait-Told 2 'The host left. / You are the host now.' 40) "copy 1 on $(Fa-Focus), told: $(@(Told 2) -join ' | ')"
         Use-Copy 2 $id[2]; Clear-Note 2 5; Press-Invite
-        Result 'INVITE then says the same, not that friends can find it' (Wait-Told 2 'The host left, and nobody else can join this room. / Make a room of your own for that.' 10) "told: $(@(Told 2) -join ' | ')"
+        Result 'INVITE then tells the new host how friends find the room' (Wait-Told 2 "Friends find this room with CUSTOM MATCH on / $Server." 10) "told: $(@(Told 2) -join ' | ')"
         Nav-Shot 'ranked\invite_taken_over' | Out-Null
         $said = @(foreach ($n in $all) { Told $n }); $said | ForEach-Object { "  told: $_" }
         Result 'no message speaks of an address' ($said.Count -ge 4 -and -not @($said -replace 'too many listings from this address' -match '(?i)address|\bIP\b').Count) ($said -join ' | ')
@@ -247,7 +247,7 @@ try {
         $till = (Get-Date).AddSeconds(60); $in = @(foreach ($n in $all) { Use-Copy $n $id[$n]; if (Fa-WaitFocus @('1B8A') ([math]::Max(1, ($till - (Get-Date)).TotalSeconds))) { $n } })
         Result 'all are in the lobby, without choosing anything' ($in.Count -eq $Players) "in: $($in -join ', ')"
         $room = (Wait-In $hostCopy 'server: room listed as (\w+) on' 5).Groups[1].Value
-        $public = @(Ask '/v1/matches?version=5&game=acfa' | Where-Object { $_.id -eq $room })
+        $public = @(Ask '/v1/matches?version=6&game=acfa' | Where-Object { $_.id -eq $room })
         Result 'the room is on nobody else''s list' ($room -and -not $public.Count) "room '$room'"
         if ($in.Count -ne $Players) { throw 'not everybody is in the lobby' }
         # --- RULES: DESERT and unlimited bullets, as in the other fights; READY; the host's START ---

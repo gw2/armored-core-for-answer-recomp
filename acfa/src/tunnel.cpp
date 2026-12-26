@@ -140,9 +140,10 @@ bool Open(const Game& game, uint16_t port, bool host, const std::string& bind_to
   });
   // Only who the server brought, with the key it gave: nobody connects to a copy by its address.
   g_core->SetKeys([](const Endpoint& at) -> Core::Trust {
-    if (!Paths::IsStandIn(at)) return {false, std::nullopt};
+    if (!Paths::IsStandIn(at)) return {.allowed = false};
     const auto key = g_paths ? g_paths->KeyOf(at) : std::nullopt;
-    return {key.has_value(), key};
+    if (!key) return {.allowed = false};
+    return {true, key, g_paths->PlayerAt(at), g_paths->Came(at)};
   });
   g_core->SetPartner(g_partner);
   g_core->SetName(g_name, Now());
@@ -291,6 +292,57 @@ std::vector<Endpoint> SetRooms(const std::vector<std::string>& ids, const std::v
     if (e.ip) hosts.push_back(e);
   SetHosts(std::move(hosts));
   return out;
+}
+
+void Meet(const std::string& own_room, const std::string& own_key, const std::vector<Member>& members) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  const auto own = Paths::MatchFrom(own_room);
+  const auto key = Paths::KeyFrom(own_key);
+  if (!g_core || !g_paths || !own || !key) return;
+  g_paths->AddRoomKey(*own, *key);
+  std::vector<std::pair<Paths::Match, crypto::Key>> rooms;
+  std::vector<Paths::Token> players;
+  for (const Member& m : members) {
+    const auto room = Paths::MatchFrom(m.room);
+    const auto theirs = Paths::KeyFrom(m.key);
+    const auto player = Paths::TokenFrom(m.player);
+    if (!room || !theirs || !player) continue;
+    rooms.push_back({*room, *theirs});
+    players.push_back(*player);
+  }
+  const std::vector<Endpoint> at = g_paths->Call(rooms, Now());
+  for (size_t i = 0; i < at.size(); ++i) g_paths->SetPlayer(at[i], players[i]);
+  g_core->Meet(at, Now());
+  REXLOG_INFO("[tunnel] the room has {} other player(s) to connect to", at.size());
+}
+
+void HostNow() {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  if (g_core) g_core->HostNow(Now());
+}
+
+bool TakeRoom(const std::string& id, const std::string& room_key) {
+  const auto room = Paths::MatchFrom(id);
+  const auto key = Paths::KeyFrom(room_key);
+  std::lock_guard<std::mutex> lock(g_mutex);
+  if (!g_paths || !room || !key) return false;
+  g_paths->AddRoomKey(*room, *key);
+  return true;
+}
+
+void HostOver() {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  if (g_core) g_core->HostOver(Now());
+}
+
+uint32_t RankOf(uint32_t address) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  return g_core ? g_core->RankOf(address, Now()) : kNoRank;
+}
+
+void SetServerPing(uint32_t ms) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  if (g_core) g_core->SetServerPing(ms);
 }
 
 void Join(uint32_t address) {
