@@ -28,6 +28,7 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   port to forward. The game's speaking and muted icons in the lobbies work.
 - SYSTEM, NETWORK has two new rows. VOICE CHAT: OFF (as it starts; the microphone is never opened, the others are still heard), OPEN MIC, or
   PUSH TO TALK. TALK BUTTON: the controller's button to hold for PUSH TO TALK (BACK at first).
+- BACK opens the game's MESSAGE window in the lobbies. While it is PUSH TO TALK's button, a tap opens the window and holding it only talks.
 - A pilot's record in the lobby (SHOW GAMER CARD) has MUTE. A muted pilot is not heard and, as in the original, does not hear you either. It is
   kept until UNMUTE.
 - SYSTEM LINK has no voice chat: its traffic is not encrypted.

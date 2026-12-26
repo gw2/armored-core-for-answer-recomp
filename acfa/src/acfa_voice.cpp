@@ -431,7 +431,26 @@ void AcfaVoiceApplySettings() {
   g_held_at = 0;
 }
 
-void AcfaVoicePad(uint16_t buttons) { g_held_at = (buttons & g_button.load()) ? Milliseconds() : 0; }
+// BACK opens the game's MESSAGE window in the lobbies, so with PUSH TO TALK on it, held to talk, it would open that each time. ONLINE, the game is
+// not told of BACK while it is down: a tap reaches it when the button is let go, and one held for longer was for talking. Other talk buttons, and
+// BACK with any other setting, stay as they are.
+uint16_t AcfaVoicePad(uint16_t buttons) {
+  constexpr uint16_t kBack = 0x0020;
+  constexpr int64_t kTapMs = 300, kPressMs = 100;  // a tap is shorter than this; the game then gets a press this long
+  static std::atomic<int64_t> down_since{0}, press_until{0};
+  const int64_t now = Milliseconds();
+  g_held_at = (buttons & g_button.load()) ? now : 0;
+  if (g_mic.load() != Mic::kPush || g_button.load() != kBack || !tunnel::IsOpen()) {
+    down_since = press_until = 0;
+    return buttons;
+  }
+  if (buttons & kBack) {
+    if (!down_since.load()) down_since = now;
+    return buttons & ~kBack;
+  }
+  if (const int64_t since = down_since.exchange(0); since && now - since < kTapMs) press_until = now + kPressMs;
+  return now < press_until.load() ? buttons | kBack : buttons;
+}
 
 bool AcfaVoiceMuted(const std::string& pilot) {
   std::lock_guard lock(g_muted_mutex);

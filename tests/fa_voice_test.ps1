@@ -12,7 +12,7 @@
 #
 # Prints each check and "n checks, n failed" (work\fa_voice_test.txt); the exit code is the number of failures.
 param([ValidateSet('lobby', 'off', 'fight', 'coop', 'link', 'speech')][string]$Kind = 'lobby', [string]$Server = 'acmp.duckdns.org', [switch]$Count)
-$Declared = @{ lobby = 18; off = 8; fight = 8; coop = 9; link = 5; speech = 5 }[$Kind]
+$Declared = @{ lobby = 20; off = 8; fight = 8; coop = 9; link = 5; speech = 5 }[$Kind]
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 $logs = @{ A = "$root\acfa\run.log"; B = "$env:USERPROFILE\acfa_prof_b\b.log" }
@@ -93,10 +93,15 @@ switch ($Kind) {
     Check 'PUSH TO TALK, not pressed: B sends nothing' (-not (Lines 'B' 'voice: (this player is on|microphone level)') -and -not (Lines 'A' 'voice: heard level')) "A played: $(Heard 'A' 0)"
     . Copy-Is 'B'
     $from = Count 'A'; Start-Sleep -Seconds 3; $quiet = Loudest 'A' $from
+    $keys = Fa-LogCount
     $n = Talk 6; $talked = $loud
+    Check 'BACK held to talk opens nothing in the lobby' (-not (Fa-WaitLog 'state: opened dialog|focus 1C85' 1 $keys)) "highlight on $(Fa-Focus)"
     Check 'PUSH TO TALK, held: A plays B''s voice' ($n -ge 2) "played: $(Heard 'A' 0)"
     $from = Count 'A'; Start-Sleep -Seconds 4
     Check 'PUSH TO TALK, let go: A plays nothing more' (-not (Lines 'A' 'voice: heard level' $from)) "played: $(Heard 'A' $from)"
+    Nav-PadPress 'Back'; $opened = Fa-WaitFocus @('1C85') 5
+    Check 'BACK tapped opens the MESSAGE window, as in the original' $opened "highlight on $(Fa-Focus)"
+    if ($opened) { Start-Sleep -Milliseconds 700; Nav-PadPress 'B'; Start-Sleep -Seconds 1 }
     # MUTE, on the record of the other pilot.
     $w = Open-Record 'A'
     Check 'A: SHOW GAMER CARD opens B''s record, and it has MUTE' (-not $w) $w

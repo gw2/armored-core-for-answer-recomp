@@ -191,7 +191,8 @@ There is no Xbox Live. MULTIPLAYER's ONLINE plays over the internet without it.
     until you turn it on. SYSTEM, NETWORK, VOICE CHAT: OFF, OPEN MIC (always on
     in a room) or PUSH TO TALK (on while TALK BUTTON, BACK at first, is held).
     The PC's standard microphone is used. A sign beside a pilot in the lobby
-    shows who speaks. To silence somebody, choose the pilot in the lobby, SHOW
+    shows who speaks. In a lobby BACK also opens the game's MESSAGE window: with
+    PUSH TO TALK on BACK, tap it for that and hold it to talk. To silence somebody, choose the pilot in the lobby, SHOW
     GAMER CARD, then MUTE (Y): neither of you hears the other until UNMUTE.
     Tested with made-up sounds between copies on one PC, not with a real
     microphone yet. SYSTEM LINK has no voice chat.
