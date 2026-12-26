@@ -22,6 +22,15 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch coop-tests)
+
+- Tests for co-op (PARTNERSHIP) through the real menus and the real server, each mission played to its end by two copies: `coop-win`,
+  `coop-failure`, `coop-lost`, `coop-story` and `coop-private` (`tools\run_tests.ps1 -Coop`).
+- Fixed: when the only PARTNERSHIP rooms were PRIVATE ones, the partner was told there is no room instead of getting the list, and could
+  never enter them. Test: `coop-private`.
+- With `acfa_log_state` the log tells what happens in a mission: its start and end, both pilots' AP, the targets left, the results page, and the
+  pilot's money (`acfa_mission_log.cpp`).
+
 ## Not released yet (branch match-ping)
 
 - The list of matches shows each host's ping to the server, in ms. The host's game measures it when the match is listed and every 20 seconds

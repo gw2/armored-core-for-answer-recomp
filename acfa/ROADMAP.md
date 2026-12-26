@@ -141,7 +141,7 @@ server (acmp.duckdns.org over HTTPS).
 - [x] A PRIVATE match is listed on the server like any other, marked with an icon (or similar) so players can tell it apart. Test: `private-room`
 - [x] Creating one makes a one-time password, shown to the creator, who gives it to the player or players they want; a joiner has
       to type it to get in. Test: `private-room`
-- [ ] The same for a PARTNERSHIP room (built, no test, as PARTNERSHIP over ONLINE itself: see Co-op)
+- [x] The same for a PARTNERSHIP room. Test: `coop-private`
 
 ### Documents
 
@@ -244,10 +244,11 @@ repository).
 The missions for two players: PARTNERSHIP in the mission menu and COOPERATION
 in MULTIPLAYER's ONLINE.
 
-- [ ] PARTNERSHIP's two buttons (create, search) over ONLINE's connection, through the server (built, no test)
-- [ ] Two copies on one PC: a mission chosen, a partner found, the lobby, the sortie, the mission played to its end, its result screen, back to the lobby (built, tried before 2026-12-15 only; no test)
-- [ ] PARTNERSHIP beside the story's mission list (dark without an Xbox Live sign-in), and a story mission played with a partner (built, no test)
-- [ ] A co-op mission fought to a win (the one watched had its end forced)
+- [x] PARTNERSHIP's two buttons (create, search) over ONLINE's connection, through the server. Test: `coop-win`
+- [x] Two copies on one PC: a mission chosen, a partner found, the lobby, the sortie, the mission played to its end, its result screen, back to the lobby. Tests: `coop-win`, `coop-failure`
+- [x] A partner whose game closes, or whose connection breaks, in the middle of a mission: the other is told and goes on. Tests: `coop-failure`, `coop-lost`
+- [x] PARTNERSHIP beside the story's mission list (dark without an Xbox Live sign-in), and a story mission played with a partner, with the money and the progress it gives. Test: `coop-story`
+- [x] A co-op mission fought to a win (the one watched had its end forced). Tests: `coop-win`, `coop-story`
 - [ ] What the game asks of both players (the mission finished before, the same regulation) and what it says when that is missing
 - [ ] Co-op rooms and versus rooms do not get mixed up: a search says what it looks for, and only rooms of that kind answer (built, no test)
 - [ ] The mouse on the co-op screens (built, no test)
