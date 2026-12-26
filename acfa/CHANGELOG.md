@@ -34,8 +34,9 @@ The last things in the menus that needed the pad, with the mouse:
 - The forward side button of the mouse opens the pause menu in a mission and in AC TEST (START).
 - The right button is B on the port's own ONLINE forms, their keyboard, the list of servers, the rankings and the pilot's page too.
 - Fixed: after QUIT TO TITLE a click at PRESS START went to MULTI instead of the title menu.
+- Fixed: a message or question that stands over a screen opened after it takes the click ("Trade completed successfully." over ONLINE's lobby).
 - Mouse tests for the title menu, NEW GAME's screens, the pause questions in a mission, the ONLINE forms, CREATE MATCH, the lobby with its RULES
-  and MEMBERS, IMPORT DATA, and a whole ONLINE match with the mouse (`tools\run_tests.ps1 -MouseMatch`).
+  and MEMBERS, FREE PLAY, IMPORT DATA, and a whole ONLINE match with a TRADE in it (`tools\run_tests.ps1 -MouseMatch`).
 
 ## Not released yet (branch voice-chat)
 
