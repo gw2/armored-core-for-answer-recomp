@@ -34,7 +34,13 @@ try {
     Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $dir, $ac4 | Out-Null
     Copy-Item "$script:FaSeed\B13EBABEBABEBABE" "$dir\B13EBABEBABEBABE" -Recurse
     foreach ($d in 'PAINT0000', 'ASSMBLY0000') { Remove-Item "$own\$d" -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item "$dir\B13EBABEBABEBABE\465307DA\Headers\00000001\$d.header" -Force -ErrorAction SilentlyContinue; Copy-Item "$env:USERPROFILE\Saved Games\Armored Core 4\B13EBABEBABEBABE\465307D6\00000001\$d" "$ac4\$d" -Recurse }
-    $p = Paint-Of $ac4; $spots = 0x400, 0x800, 0x1000, 0x1800; foreach ($s in $spots) { $p[$s] = 1 }; [IO.File]::WriteAllBytes("$ac4\PAINT0000\PAINT.DAT", $p)
+    # (Armored Core 4's paint data gets a colour set, a colour and an image. PAINT.DAT: from 4 on 16 sets of six colours, from 388 on 36 colours, from
+    # 532 on 64 images of 132 bytes: a kind, then 16 layers of 8 bytes. A colour whose fourth byte is 0, and an image without a kind or with no layer whose
+    # second byte is set, count as none, and the import leaves them out)
+    $p = Paint-Of $ac4; $made = @{ 4 = [byte[]](@(200, 100, 50, 255) * 6); 388 = [byte[]](10, 20, 30, 255); 532 = [byte[]](@(2, 0, 0, 0, 1, 255, 3, 4, 5, 6, 7, 8) + @(0) * 120) }
+    foreach ($at in $made.Keys) { [Array]::Copy($made[$at], 0, $p, $at, $made[$at].Length) }; [IO.File]::WriteAllBytes("$ac4\PAINT0000\PAINT.DAT", $p)
+    # (the test pilot has 810 C, and the schematics are of parts to be bought: in this copy of the save the pilot has 50 million. The money is the four bytes at 0x7B50)
+    foreach ($g in Get-ChildItem $own -Filter 'GAMEDAT*' -Directory) { $b = [IO.File]::ReadAllBytes("$($g.FullName)\APGD.DAT"); $m = [BitConverter]::GetBytes([int]50000000); [Array]::Reverse($m); [Array]::Copy($m, 0, $b, 0x7B50, 4); [IO.File]::WriteAllBytes("$($g.FullName)\APGD.DAT", $b) }
     Fa-LaunchTest -Copy 'data' -Pad 1 -KeepData -GameArgs "--acfa_ac4_data_root=$("$dir\ac4" -replace '\\', '/')" | Out-Null
     $r = Fa-PadBoot; if ($r -ne 'at the mission menu') { throw $r }
     foreach ($k in @(@{ Page = 'PAINT'; At = '1F40'; Say = 'paint: no paint data yet; creating it without asking'; File = 'PAINT0000\PAINT.DAT' }, @{ Page = 'DESIGN'; At = '1388'; Say = 'design: no schematic data yet; creating it without asking'; File = 'ASSMBLY0000\DESDOC.DAT' })) {
@@ -70,14 +76,21 @@ try {
     }
     $after = Check-Import
     Result 'IMPORT DESIGN DATA: every schematic of Armored Core 4 is in the list' (-not $before.Ok -and $after.Ok) "$($after.Text), $($after.List)"
-    $mine = Paint-Of $own; Result 'IMPORT PAINT DATA: its paint data is For Answer''s' (-not @($spots | Where-Object { $mine[$_] -ne 1 }).Count) "at $($spots -join ', '): $(@($spots | ForEach-Object { $mine[$_] }) -join ', ')"
+    $mine = Paint-Of $own; Result 'IMPORT PAINT DATA: its colours and its image are For Answer''s' (-not @($made.Keys | Where-Object { ($mine[$_..($_ + $made[$_].Length - 1)] -join ' ') -ne ($made[$_] -join ' ') }).Count) "$(@($made.Keys | ForEach-Object { "at ${_}: $($mine[$_..($_ + 11)] -join ' ')" }) -join '; ')"
     if (-not (Fa-FocusTo '36B2')) { throw "IMPORT DATA: QUIT was not reached (highlight on $(Fa-Focus))" }; Go '' @('2350'); $script:FaAt = 'SYSTEM'
     # one of them, the first whose parts the pilot has, becomes the AC
     if (-not (Fa-Goto 'MISSION')) { throw "the mission menu: $script:FaWhy" }
     $was = AC-Name; if (-not (Fa-Goto 'DESIGN')) { throw "DESIGN: $script:FaWhy" }; Start-Sleep -Seconds 1; $loaded = $false
     for ($i = 0; $i -lt 12 -and -not $loaded; $i++) {
         $f = Fa-LogCount; Nav-Keys 'space'; Start-Sleep -Milliseconds 1200; "      schematic ${i}: menu on $(Fa-Focus)"
-        if ((Fa-FocusTo '1389' 's' 5)) { Nav-Keys 'space'; if (Fa-WaitFocus @('0001') 3) { Start-Sleep -Milliseconds 600; Nav-Keys 'space'; Start-Sleep -Seconds 3; "      ${i}: after LOAD and OK on $(Fa-Focus)"; $loaded = (Fa-Focus) -ne '0001'; if (-not $loaded) { Nav-Keys 'space'; Start-Sleep -Seconds 1 } } }
+        if (Fa-FocusTo '1389' 's' 5) {
+            # (LOAD asks up to four things, each on OK (0001) or YES (0006): the present AC is lost, tuning is discarded, parts are to be bought, and for how much)
+            Nav-Keys 'space'
+            for ($k = 0; $k -lt 8 -and (Fa-WaitFocus @('0001', '0006') 4); $k++) { Start-Sleep -Milliseconds 600; Nav-Keys 'space'; Start-Sleep -Milliseconds 900 }
+            # (what it says when it cannot: damaged, not read, parts it does not have or know, too little money)
+            $no = @((Lines $f) -match 'message: (17202|17203|17205|17207|17210|17221) ')
+            $loaded = $k -gt 0 -and -not $no.Count; "      ${i}: $k questions answered, now on $(Fa-Focus); $($no -replace '^.*message: ')"
+        }
         for ($k = 0; $k -lt 3 -and (Fa-Focus) -ne '1388'; $k++) { Nav-Keys 'backspace'; $null = Fa-WaitFocus @('1388') 3 }
         if (-not $loaded) { Nav-Keys 'down'; Start-Sleep -Milliseconds 500 }
     }

@@ -56,7 +56,7 @@ try {
     Result 'without the address the match is not found' (-not $found) "highlight on $(Fa-Focus)"; if ($found) { throw 'the address has nothing to show' }
     $end = (Get-Date).AddSeconds(45); while ((Get-Date) -lt $end -and (Fa-Focus) -notin '1B58', '1B59') { if ((Fa-Focus) -in '0001', '0006') { Nav-Keys 'space' } elseif ((Fa-Focus) -ne '0000') { Nav-Keys 'backspace' }; Start-Sleep -Milliseconds 1500 }
     # (MULTIPLAYER itself has no SYSTEM: the nearest one is ONLINE's)
-    Go '1B58' @('1B6C', '1B6D', '1B71') 40 'w'; Go '1B5C' @('2328') 20 'w'
+    Go '1B58' @('1B6C', '1B6D', '1B71') 40 'w'; Go '1B5C' @('2328', '2329') 20 'w'
     Go '2403' @('2410'); $f = Fa-LogCount; Nav-Keys 'right'
     if (-not (Fa-WaitLog "page 'NETWORK' .*BY ADDRESS" 5 $f)) { throw 'FIND MATCHES did not go to BY ADDRESS' }
     Go '2411'; Start-Sleep -Milliseconds 800
