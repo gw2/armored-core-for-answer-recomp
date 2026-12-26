@@ -1481,10 +1481,13 @@ REX_HOOK_RAW(sub_82361E08) {
   if (g_online.load()) Invite();
   else __imp__sub_82361E08(ctx, base);
 }
-std::string AcfaOnlinePilotOf(const uint8_t* base, uint32_t player) {
+uint32_t AcfaOnlineAddressOf(const uint8_t* base, uint32_t player) {
   const uint32_t record = player ? Load32(base, player) : 0, address = record ? Load32(base, record + kPlayerAddress) : 0;
+  return address == tunnel::LocalAddress() ? 0 : address;
+}
+std::string AcfaOnlinePilotOf(const uint8_t* base, uint32_t player) {
   std::string name;
-  if (address && address != tunnel::LocalAddress())
+  if (const uint32_t address = AcfaOnlineAddressOf(base, player))
     for (char16_t c : tunnel::NameOf(address)) name += c < 128 ? char(c) : '?';
   return name;
 }

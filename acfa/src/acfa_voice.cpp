@@ -567,6 +567,16 @@ REX_HOOK_RAW(sub_82A16B68) {
   __imp__sub_82A16B68(ctx, base);
 }
 
+// A player's console ID (player): only voice asks for it, to tell the talkers of a room apart and to find out which one is this player. The SDK
+// gives every PC the same ID, so with it everybody would be taken for this player, and at most one of the others be heard. Over ONLINE the
+// others get one each, made of their address in the match's connection; this player keeps the PC's.
+REX_EXTERN(__imp__sub_829C56F0);
+REX_HOOK_RAW(sub_829C56F0) {
+  const uint32_t address = tunnel::IsOpen() ? AcfaOnlineAddressOf(base, ctx.r3.u32) : 0;
+  __imp__sub_829C56F0(ctx, base);
+  if (address && ctx.r3.u64) ctx.r3.u64 = 0xB13E000000000000ull | address;
+}
+
 REX_HOOK_RAW(sub_829BBC80) {
   if (tunnel::IsOpen()) ctx.r3.u64 = AcfaVoiceMuted(AcfaOnlinePilotOf(base, ctx.r3.u32));
   else __imp__sub_829BBC80(ctx, base);

@@ -143,7 +143,7 @@ try {
     $end = (Get-Date).AddSeconds(15); do { Start-Sleep -Seconds 1; $o = On-List } while ($o -and (Get-Date) -lt $end)
     Result 'the player who left finds the room again and is in its lobby: the room is full' (-not $why -and -not $o) "$why; $(Json $o)"
     Result 'and hosts next, with the best ping of the others' (Wait-Next (1..4) 1 30) "next as each copy has it: $(@($all | ForEach-Object { Next-Of $_ }) -join ', '); copy 1 is $(Address-Of 1)"
-    $deaf = Deaf (1..4)
+    $deaf = Deaf (1..4); foreach ($n in $all) { $null = To-Lobby $n }
     Result 'voice chat under the new host: each of the four is heard by all the others' (-not $deaf) $deaf
     # --- the new host's RULES and START ---
     $null = To-Lobby 3; $rules = ''
@@ -193,7 +193,7 @@ try {
     do { $back = @(foreach ($n in $left) { Use-Copy $n $id[$n]; $f = Fa-Focus; if ($f -in $lobby) { $n } else { Nav-Keys 'space'; Start-Sleep -Milliseconds 700 } }) } while ($back.Count -lt 3 -and (Get-Date) -lt $end)
     $o = Wait-List { param($o) $o -and $o.host_name -eq 'Team1' -and $o.players -eq 3 } 45
     Result 'the three are in the lobby together again, and the server offers the room under its new host' ($back.Count -eq 3 -and $o -and $o.host_name -eq 'Team1' -and $o.players -eq 3) "in the lobby: $($back -join ', '); $(Json $o)"
-    $deaf = Deaf $left
+    $deaf = Deaf $left; foreach ($n in $left) { $null = To-Lobby $n }
     Result 'voice chat back in the lobby: each of the three is heard by the others' (-not $deaf) $deaf
     $m1 = Members 1
     Result 'who is the host since the fight has KICK OUT and INVITE' ('1B8F' -in $m1 -and '1B93' -in $m1) "MEMBERS on copy 1: $($m1 -join ', ')"

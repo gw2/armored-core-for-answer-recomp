@@ -62,7 +62,7 @@ function Talk([int]$seconds) {
     Nav-PadHold 2 '0 0 0 0 0 0 Back' -Seconds ($seconds + 10)
     Start-Sleep -Seconds $seconds
     Nav-PadHold 2 '0 0 0 0 0 0'
-    Start-Sleep -Milliseconds 700
+    Start-Sleep -Milliseconds 1500   # (what is on its way is played, and logged half a second at a time)
     $script:loud = Loudest 'A' $from
     @(Lines 'A' (Near $tone.B) $from).Count
 }
@@ -72,7 +72,7 @@ function Start-Two([string[]]$how, [string]$micA, [string]$micB) {
     $b = "--acfa_voice_test_tone=$($tone.B) --acfa_voice_test_listen=$($tone.A)"; if ($micB) { $b += " --acfa_voice_mic=$micB" }
     $a += $moreA; $b += $moreB
     $more = @{}; foreach ($h in $how) { $more[$h] = $true }
-    if ($Kind -ne 'link') { $more.Online = $true; $more.Server = $Server }
+    if ($Kind -ne 'link') { $more.Online = $true; $more.Server = $Server; $more.SameId = $true }   # (as on two PCs: the SDK gives every PC the same ID)
     $script:said = @(try { & "$root\tools\fa_mp2.ps1" @more -Join -GameArgs '--acfa_log_voice=true' -GameArgsA $a -GameArgsB $b 2>&1 | ForEach-Object { "$_" } } catch { "$_" })
     $said | ForEach-Object { "      $_" }
     $where = if ($Kind -eq 'link') { 'SYSTEM LINK' } else { 'ONLINE and the server' }
