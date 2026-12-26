@@ -66,7 +66,7 @@ function Off-Side {
 }
 $legs = $null; $leg = 0; $legsLeft = 0   # (the way round something in a co-op mission: along one of the ground's axes, then the other)
 $tilt = 0.0   # (how much higher than the middle of the picture the target is, degrees)
-$guns = @($Fire -split '\|'); $gun = 0; $above = 0.0; $climb = $null; $climbFrom = 0.0; $climbUntil = Get-Date; $noClimb = Get-Date; $climbs = 0; $climbHad = -1; $highAt = $null; $highHad = ''; $highWay = 0; $highSaid = $false; $outWay = 0; $outs = 0   # ('|' in -Fire: one after the other)
+$guns = @($Fire -split '\|'); $gun = 0; $above = 0.0; $climb = $null; $climbFrom = 0.0; $climbUntil = Get-Date; $noClimb = Get-Date; $climbs = 0; $climbHad = -1; $highAt = $null; $highHad = ''; $highWay = 0; $highSaid = $false; $outs = 0; $spot = $null; $outSpot = $null   # ('|' in -Fire: one after the other)
 $script:held = ''; $pos = $Behind; $dist = -1.0; $deg = 0.0; $rate = 0.0; $at = 0.0; $seen = $null; $over = $false; $ap = $null
 $begun = $null; $inRange = $null; $closing = $true; $pressed = $false; $aside = $null; $side = 1
 $full = $null; $shotAt = [datetime]::MinValue; $mark = $null; $markDist = 0.0; $hitAp = -1; $hitAt = $null; $firstLeft = [bool]$First; $fired = 0
@@ -87,7 +87,8 @@ for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over
         } finally { $s.Close() }
         $whole = if ($n) { [Array]::LastIndexOf($buf, [byte]10, $n - 1) + 1 } else { 0 }
         foreach ($l in ([Text.Encoding]::UTF8.GetString($buf, 0, $whole) -split "`n")) {
-            if ($l -match '^\S+ (\d+):(\d+):([\d.]+)\].*\[acfa\] sight: (\d+) (-?\d+)(?: (-?\d+) (-?\d+) (\d+) (-?\d+) (\d+) (-?\d+))?') {
+            if ($l -match '^\S+ (\d+):(\d+):([\d.]+)\].*\[acfa\] sight: (\d+) (-?\d+)(?: (-?\d+) (-?\d+) (\d+) (-?\d+) (\d+) (-?\d+))?(?: at (-?[\d.]+) -?[\d.]+ (-?[\d.]+))?') {
+                $spot = if ($Matches[12]) { @([double]$Matches[12], [double]$Matches[13]) } else { $null }   # (where it is on the ground)
                 $was = $deg; $t = 3600 * [int]$Matches[1] + 60 * [int]$Matches[2] + [double]$Matches[3]; $d = [double]$Matches[4]; $deg = [double]$Matches[5]; $above = if ($Matches[6]) { [double]$Matches[6] } else { 0.0 }; $tilt = if ($Matches[7]) { [math]::Atan2($above, [math]::Max(1, $d)) * 57.3 - [double]$Matches[7] } else { 0.0 }; $legs = if ($Matches[8]) { @([double]$Matches[8], [double]$Matches[9], [double]$Matches[10], [double]$Matches[11]) } else { $null }; $seen = Get-Date
                 if ($dist -ge 0 -and $t -gt $at) { $rate = 0.5 * $rate + 0.5 * ($dist - $d) / ($t - $at) }   # (how fast they come nearer, m/s)
                 if ($dist -ge 0 -and $t -gt $at) { $degRate = if ([math]::Abs($deg - $was) -lt 60) { 0.5 * $degRate + 0.5 * ($deg - $was) / ($t - $at) } else { 0.0 } }   # (degrees a second)
@@ -126,13 +127,13 @@ for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over
     # something is overhead: out to one side, straight, and again)
     # (never after one more than 400 m up: no flight reaches it. And four climbs without a target less: elsewhere for 20 s)
     if ($climb -and $above -gt 400) { $climb = $null; Say "$above m below the target: too high, left" }
-    if ($ap -and $ap[1] -ne $climbHad) { $climbHad = $ap[1]; $climbs = 0; $outs = 0 }
+    if ($ap -and $ap[1] -ne $climbHad) { $climbHad = $ap[1]; $climbs = 0 }
     if ($above -gt 40 -and $above -le 400 -and $dist -le 600 -and $now -ge $noClimb -and -not $Blade -or $climb) {
         if (-not $climb -and ++$climbs -gt 4) { $climbs = 0; $noClimb = $now.AddSeconds(20); Say "four climbs for nothing: elsewhere"; $aside = $now.AddSeconds(4); $legsLeft = 2; $script:offAt = $dist; Off-Side; continue }
         if (-not $climb) { $climb = 'rest'; $climbUntil = $now.AddSeconds(2.5); Say "$above m below the target: up" }
         $mark = $now; $markDist = $dist
         if ($climb -eq 'rest') { if ($now -ge $climbUntil) { $climb = 'up'; $climbUntil = $now.AddSeconds(1.5); $climbFrom = $above }; Hold 0 0 (Duel-Turn $deg) 0; continue }
-        if ($climb -eq 'out') { if ($now -ge $climbUntil) { $climb = 'rest'; $climbUntil = $now.AddSeconds(2.5) }; $w = @(@(32767, 0), @(-32767, 0), @(0, -32767), @(0, 32767))[$outWay % 4]; Hold $w[0] $w[1] 0 0; continue }
+        if ($climb -eq 'out') { if ($now -ge $climbUntil) { $climb = 'rest'; $climbUntil = $now.AddSeconds(2.5) }; $w = @(@(32767, 0), @(-32767, 0), @(0, -32767), @(0, 32767))[$outs]; Hold $w[0] $w[1] 0 0; continue }
         # (-Bridges: a target up there but not overhead: higher than it, then on over the ground until it is near, still in the air)
         $ground = if ($legs) { [math]::Sqrt($legs[0] * $legs[0] + $legs[2] * $legs[2]) } else { 0.0 }
         if ($climb -eq 'over') {
@@ -144,9 +145,11 @@ for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over
         elseif ($above -lt -25 -and -not ($Bridges -and $ground -gt 100)) { $climb = $null; Say "up: $above" }
         elseif ([Math]::Abs($climbFrom - $above) -gt 8) { $climbUntil = $now.AddSeconds(1.5); $climbFrom = $above; Hold 0 0 (Duel-Turn $deg) 255; continue }
         elseif ($now -ge $climbUntil) {
-            # (another way out each time: always to the right, it stood against the same wall for three minutes. And after four, elsewhere)
-            if (++$outs -gt 4) { $outs = 0; $climb = $null; $climbs = 0; $noClimb = $now.AddSeconds(20); Say "no higher at $above m below, four ways out tried: elsewhere"; $aside = $now.AddSeconds(4); $legsLeft = 2; $script:offAt = $dist; Off-Side; continue }
-            $outWay++; Say "no higher at $above m below: out from under it, way $($outWay % 4)"; $climb = 'out'; $climbUntil = $now.AddSeconds(3); continue
+            # (to the right; when that did not move it at all, it is stuck against something: left, back, ahead, and then elsewhere)
+            $stays = $spot -and $outSpot -and [math]::Abs($spot[0] - $outSpot[0]) + [math]::Abs($spot[1] - $outSpot[1]) -lt 5
+            $outs = if ($stays) { $outs + 1 } else { 0 }; $outSpot = $spot
+            if ($outs -gt 3) { $outs = 0; $outSpot = $null; $climb = $null; $climbs = 0; $noClimb = $now.AddSeconds(20); Say "no higher at $above m below, four ways out tried: elsewhere"; $aside = $now.AddSeconds(4); $legsLeft = 2; $script:offAt = $dist; Off-Side; continue }
+            Say "no higher at $above m below: out from under it$(if ($outs) { ", way $outs" })"; $climb = 'out'; $climbUntil = $now.AddSeconds(3); continue
         }
         else { Hold 0 0 (Duel-Turn $deg) 255; continue }
     }
