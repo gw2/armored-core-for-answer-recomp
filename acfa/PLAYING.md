@@ -238,6 +238,8 @@ In SPLIT-SCREEN each player has saves of their own. Player 1's are the ones
 the game always used; player 2's are in the folder `B13EBABEBABEBABF` beside
 player 1's `B13EBABEBABEBABE` in `Saved Games\Armored Core For Answer`.
 "Load P2 data?" lists player 2's game progress, and DESIGN for PLAYER 02 shows
-player 2's schematics. To give player 2 a save, copy a save folder there, or
+player 2's schematics. SPLIT-SCREEN itself only loads, as on the console: to
+play on, save, paint or make schematics as player 2, press START with the
+second controller at PRESS START. To give player 2 a save, copy a save folder there, or
 unpack saves copied off an Xbox 360 with
 `python tools\fa_console_save.py B13EBABEBABEBABF <GAMEDAT0000> <ASSMBLY0000> <PAINT0000>`.

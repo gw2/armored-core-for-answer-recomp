@@ -10,12 +10,14 @@
 //   state: mission AP <player> <partner> targets <n>      -1: not there. On every change, at most twice a second
 //   sight: <metres> <degrees> <metres above> <up> <x> <degrees> <z> <degrees>   the nearest target alive, its height counted, and how far it is over the ground (up: how many degrees this copy looks
 //                                                         up; x, z: how far it is along the ground's two axes, and where that way lies), from this copy's own AC (tools\pad_duel.ps1 flies by it)
+//   ... at <x> <y> <z>                                    and where in the world that AC is (metres; tests\fa_video_test.ps1 measures how fast it goes by it)
 //   state: mission enemy AP <n>                          of the nearest target, when it is an AC. On every change, at most twice a second
 //   state: mission result success | failure               the script has decided it
 //   state: mission results: ...                           what the page after a mission won shows
 //   state: partnership report: story | free, won | lost   PARTNERSHIP's page after it
 //   state: mission failed page                            the page after a mission lost
 //   state: money <COAM>                                the pilot's money, as SYSTEM's page shows it, each time it opens
+//   state: AC '<name>'                                  the name of the pilot's AC, with the money
 //   state: mission over                                   its script object is gone
 
 #include "acfa_mission_log.h"
@@ -43,6 +45,7 @@ REX_EXTERN(__imp__sub_823AE2F0);  // the page after a mission won opens (its num
 REX_EXTERN(__imp__sub_82363598);  // ... PARTNERSHIP's own such page (its scene)
 REX_EXTERN(__imp__sub_82365A08);  // PARTNERSHIP: the scene after a mission begins (scene)
 REX_EXTERN(__imp__sub_82645C68);  // a text of a page is written (page, its name, the text)
+REX_EXTERN(__imp__sub_82450F00);  // a text of a page is written (page, its name, the text)
 REX_EXTERN(__imp__sub_823AEDE8);  // the page after a mission lost opens (scene)
 REX_EXTERN(__imp__sub_826907A0);  // PARTNERSHIP: the room's conditions are taken for the lobby (lobby's, room's)
 REX_EXTERN(sub_821F71C0);         // the number of this copy's own player (the script's object)
@@ -167,6 +170,21 @@ REX_HOOK_RAW(sub_82645C68) {
   __imp__sub_82645C68(ctx, base);
 }
 
+// The same for a text the game keeps itself, in UTF-16 (page, the text's name, the game's string: its characters are where + 4 points).
+REX_HOOK_RAW(sub_82450F00) {
+  if (REXCVAR_GET(acfa_log_state) && Text(base, ctx.r4.u32) == "@SysTxAC") {
+    std::string name;
+    const uint32_t text = Load32(base, ctx.r5.u32 + 4);
+    for (uint32_t i = 0; Pointer(text) && i < 64; i += 2) {
+      const uint32_t c = uint32_t(base[text + i]) << 8 | base[text + i + 1];
+      if (!c) break;
+      name.push_back(c >= 32 && c < 127 ? char(c) : '?');
+    }
+    REXLOG_INFO("[acfa] state: AC '{}'", name);
+  }
+  __imp__sub_82450F00(ctx, base);
+}
+
 void AcfaMissionLogTick(PPCContext& ctx, uint8_t* base) {
   if (!REXCVAR_GET(acfa_log_state)) return;
   const uint32_t script = g_script.load();
@@ -214,7 +232,8 @@ void AcfaMissionLogTick(PPCContext& ctx, uint8_t* base) {
     degrees = angle(dx, dz);
     legs[0] = std::abs(dx), legs[1] = angle(dx, 0.0f), legs[2] = std::abs(dz), legs[3] = angle(0.0f, dz);
   }
-  if (nearest > 0.0f && own && (own_number == kPlayer ? ap[0] : ap[1]) > 0) REXLOG_INFO("[acfa] sight: {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f}", nearest, degrees, above, LookUp(base, own), legs[0], legs[1], legs[2], legs[3]);
+  if (nearest > 0.0f && own && (own_number == kPlayer ? ap[0] : ap[1]) > 0) REXLOG_INFO("[acfa] sight: {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} at {:.2f} {:.2f} {:.2f}", nearest, degrees, above, LookUp(base, own), legs[0], legs[1], legs[2], legs[3],
+                                                                                              own_place ? LoadFloat(base, own_place + 0x30) : 0.0f, own_place ? LoadFloat(base, own_place + 0x34) : 0.0f, own_place ? LoadFloat(base, own_place + 0x38) : 0.0f);
   // (only something that answers with the same method as the pilot's own AC has an AP to ask for)
   static int32_t s_enemy = -1;
   static std::string s_last;

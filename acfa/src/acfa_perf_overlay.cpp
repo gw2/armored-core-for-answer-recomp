@@ -94,7 +94,7 @@ REX_HOOK_RAW(sub_82753CC8) {
     const double elapsed = std::chrono::duration<double>(now - start).count();
     if (start == std::chrono::steady_clock::time_point{} || elapsed >= 1.0) {
       if (start != std::chrono::steady_clock::time_point{} && elapsed < 2.0) {
-        REXLOG_INFO("[acfa] fps: {:.1f} ({}){}", double(swaps - start_swaps) / elapsed, AcfaInGameplay() ? "mission" : "menu",
+        REXLOG_INFO("[acfa] fps: {:.1f} ({}) in {:.3f} s{}", double(swaps - start_swaps) / elapsed, AcfaInGameplay() ? "mission" : "menu", elapsed,
                     AcfaFrameProfile());
       }
       start = now;

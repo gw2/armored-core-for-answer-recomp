@@ -184,7 +184,7 @@ $rt = "$root\tools\run_tests.ps1"
 $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"   # (never the files of a run going on)
 $env:RUN_TESTS_CHANGED = '-'   # (these checks do not depend on what this branch changes: tests\menu_scope_selftest.ps1 checks Short / Full)
 $all = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -List | Where-Object { $_ -notmatch '^menu suite:' })
-Check 'run_tests with no switch runs every test (49)' ($all.Count -eq 49) ($all -join ' | ')
+Check 'run_tests with no switch runs every test but the clean build (60)' ($all.Count -eq 60 -and -not ($all -match '^cleanbuild ')) ($all -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Menus runs the menu suite only, on copies of the shared queue''s (no -NoBoot)' ($one.Count -eq 1 -and $one[0] -match '^menus\s+powershell -File tools\\fa_menu_suite.ps1 \s*$') ($one -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Garage -List | Where-Object { $_ -notmatch '^menu suite:' })

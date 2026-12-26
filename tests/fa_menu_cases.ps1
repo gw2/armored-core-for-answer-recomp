@@ -1036,6 +1036,7 @@ foreach ($s in $map) {
         @{ Short = $true; Name = 'the game is closed and started again (a planned restart)'; Steps = 'restart'; Focus = '02BC' }
         @{ Short = $true; Name = 'after the restart PERFORMANCE OVERLAY is still FPS (left turns it OFF)'; Steps = "goto VIDEO OPTIONS; focus 241A; step left"; LogRx = "(?m)state: page '[^']+' row 10 value OFF\s*$" }
     )
+    Leave = 'goto MISSION'; LeaveFocus = '02C8'   # (off the page: the next group on this copy may open the same one and expects its first row)
 }
 
 # --- one press is one step with VSYNC off, by pad ---

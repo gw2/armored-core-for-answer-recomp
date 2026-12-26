@@ -118,7 +118,9 @@ if ($fa) {
     Check 'the short suite is smaller than the full one, and not empty' ($nShort -gt 0 -and $nShort -lt $nFull)
     # (a group that leaves the mission menu, the title menu and the ONLINE forms, starts the game again afterwards: the full suite's only)
     $leaves = @($pad | Where-Object { $_.Name -match 'leaves the mission menu' })
-    Check 'every screen of the map has its group in the short suite (it opens there by goto)' (@($short | Where-Object Name -like 'pad: *').Count -eq (@($pad | Where-Object Name -like 'pad: *').Count - $leaves.Count)) "$($short.Count) of $($pad.Count - $leaves.Count)"
+    # (a screen's group is named "pad: ..."; VOICE CHAT on NETWORK is a second group of a screen that has one)
+    $lacks = @($pad | Where-Object { $_.Name -match '^pad: ' -and $_.Name -notmatch 'leaves the mission menu' -and $_.Name -notin @($short | ForEach-Object { $_.Name }) } | ForEach-Object { $_.Name })
+    Check 'every screen of the map has its group in the short suite (it opens there by goto)' (-not $lacks.Count) ($lacks -join ', ')
     Check 'the groups that leave the mission menu (title menu, ONLINE forms) are Full only' ($leaves.Count -ge 1 -and -not @($short | Where-Object { $_.Name -match 'leaves the mission menu' }).Count) "$($leaves.Count) such groups"
     $map = @(& "$root\tests\fa_menu_map.ps1")
     foreach ($m in $map) {

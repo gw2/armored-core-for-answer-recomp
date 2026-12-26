@@ -320,7 +320,16 @@ std::string OverlayRows(const Session& ses) {
   if (ses.is_trust) return "";
   if (ses.is_pilot) {
     std::string s = fmt::format(", '{}'", ses.pilot.total.name);
-    if (!ses.show_statistics) return s;
+    if (!ses.show_statistics) {  // (every number the page draws, for the test that compares them with the server's)
+      const AcfaBoardRow& t = ses.pilot.total;
+      s += fmt::format(", rank {}, rating {}, battles {}, wins {}, losses {}, draws {}, kills {}, deaths {}, seconds {}, best AP {}, rating of 3 or more {}, matches", t.rank, t.rating,
+                       t.battles, t.wins, t.losses, t.draws, t.kills, t.deaths, t.seconds, t.best_ap, ses.pilot.rating_multi);
+      for (size_t i = 0; i < 4 && i < ses.pilot.recent.size(); ++i) {
+        const AcfaPilotMatch& m = ses.pilot.recent[i];
+        s += fmt::format(" [vs '{}' {} {} {} {} {}]", m.opponent, m.outcome, m.kills, m.deaths, m.seconds, m.ap);
+      }
+      return ses.note.empty() ? s : s + fmt::format(", note '{}'", ses.note);
+    }
     s += fmt::format(", shots {}, average AP {}, parts", ses.pilot.shots, ses.pilot.average_ap);
     for (const AcfaUsed& u : ses.pilot.parts) s += fmt::format(" '{}' x{}", u.name, u.count);
     s += ", schematics";

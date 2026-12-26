@@ -338,7 +338,7 @@ function Fa-PadSlot([int]$Pad) {
 function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B')][string]$Spot = 'B', [string[]]$GameArgs = @(), [switch]$KeepData) {   # (-KeepData: the copy's folder as the last launch left it, for a planned restart)
     $slot = Fa-PadSlot $Pad
     if ($slot -lt 0) { throw "no copy is started without a pad of its own: pad $Pad has no slot in $script:PadsDir\slots.txt (Nav-PadsStart first)" }
-    if (@($GameArgs | Where-Object { $_ -match '^--acfa_test_pad' }).Count) { throw 'the pad is given by Fa-LaunchTest, not in -GameArgs' }
+    if (@($GameArgs | Where-Object { $_ -match '^--acfa_test_pad=' }).Count) { throw 'the pad is given by Fa-LaunchTest, not in -GameArgs' }
     # The copy this function started last time under this name, and no other game.
     $pidFile = "$script:Root\work\fa_test_$Copy.pid"
     Get-Content $pidFile -ErrorAction SilentlyContinue | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'acfa' | Stop-Process -Force }
