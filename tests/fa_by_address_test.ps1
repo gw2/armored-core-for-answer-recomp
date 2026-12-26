@@ -69,8 +69,8 @@ try {
     Go '1B59' @('1B78', '1B79') 20 'w'; Go '1B78'
     Result 'ENTER MATCH finds the match at that address' (Fa-WaitFocus @('1B8A') 45) "highlight on $(Fa-Focus)"
     Start-Sleep -Seconds 4
-    # MEMBERS on both: the list of the players
-    foreach ($n in $all) { Use-Copy $n $id[$n]; if ((Fa-Focus) -eq '1B8A') { Go '1B96' @('1B8D', '1B8E', '1B8F', '1B93') 15; Start-Sleep -Seconds 1; $env:NAV_PID = "$($id[$n])"; Nav-Shot "address\members$n" | Out-Null } }
+    # the host opens MEMBERS, the list of the players (the one who joined has only READY and LEAVE to choose in SYSTEM LINK)
+    foreach ($n in 1) { Use-Copy $n $id[$n]; if ((Fa-Focus) -eq '1B8A') { Go '1B96' @('1B8D', '1B8E', '1B8F', '1B93') 15; Start-Sleep -Seconds 1; $env:NAV_PID = "$($id[$n])"; Nav-Shot "address\members$n" | Out-Null } }
     $c1 = @(Called 1); $c2 = @(Called 2); "  copy 1 calls the players: $($c1 -join ', '); copy 2: $($c2 -join ', ')"
     Result 'each player has a name, and none is Unknown' ($c1.Count -eq 2 -and $c2.Count -eq 2 -and -not (@($c1 + $c2) -match '^(Unknown)?$')) "copy 1: $($c1 -join ', '); copy 2: $($c2 -join ', ')"
     Result 'and both copies have the same two' ((($c1 | Sort-Object) -join '|') -ceq (($c2 | Sort-Object) -join '|')) "copy 1: $($c1 -join ', '); copy 2: $($c2 -join ', ')"
