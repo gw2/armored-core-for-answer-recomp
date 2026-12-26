@@ -64,8 +64,9 @@ try {
     $before = Check-Import
     if (-not (Fa-Goto 'SYSTEM') -or -not (Fa-MoveTo '2350')) { throw "IMPORT DATA: $script:FaWhy" }
     Nav-Keys 'space'
-    for ($i = 0; $i -lt 6 -and -not (Fa-WaitFocus @('36B0') 4); $i++) { "      IMPORT DATA: on $(Fa-Focus)"; if ((Fa-Focus) -eq '0001') { Start-Sleep -Milliseconds 500; Nav-Keys 'space' } }
-    Result 'IMPORT DATA finds Armored Core 4''s data and offers it' ((Fa-Focus) -eq '36B0') "highlight on $(Fa-Focus)"
+    $offered = $false   # (seen once is enough: "Loading." stands over the menu a moment later)
+    for ($i = 0; $i -lt 6 -and -not ($offered = Fa-WaitFocus @('36B0') 4); $i++) { "      IMPORT DATA: on $(Fa-Focus)"; if ((Fa-Focus) -eq '0001') { Start-Sleep -Milliseconds 500; Nav-Keys 'space' } }
+    Result 'IMPORT DATA finds Armored Core 4''s data and offers it' ([bool]$offered) "highlight on $(Fa-Focus)"
     foreach ($id in '36B0', '36B1') {
         # (at the menu, with no notice left over: it reads the data for a second first, and a press then is lost)
         for ($i = 0; $i -lt 10; $i++) { $null = Fa-WaitFocus @('36B0', '36B1', '36B2') 5; $was = Fa-LogCount; Start-Sleep -Milliseconds 1500; if (-not ((Lines $was) -match 'state: dialog ')) { break } }
