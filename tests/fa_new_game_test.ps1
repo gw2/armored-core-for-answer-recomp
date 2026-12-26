@@ -84,8 +84,9 @@ try {
     if (-not (Fa-WaitLog 'state: mission results: ' 60 $f)) { throw "no page after the mission (highlight on $(Fa-Focus))" }
     $m = Said $f "mission results: player '(.*?)' partner '(.*?)' rank (-?\d+) basic (-?\d+) special (-?\d+) reward (-?\d+) ammo (-?\d+) \+ (-?\d+) repair (-?\d+) \+ (-?\d+) cost (-?\d+) total (-?\d+)"
     $v = @($m.Groups | Select-Object -Skip 4 | ForEach-Object { [int]$_.Value })   # (basic, special, reward, ammunition twice, repairs twice, cost, total)
-    Result 'its report names the pilot as typed, and its sums are right' ($m.Groups[1].Value -ceq $name -and $v[0] -gt 0 -and $v[2] -eq $v[0] + $v[1] -and $v[7] -eq $v[3] + $v[4] + $v[5] + $v[6] -and $v[8] -eq $v[2] - $v[7]) $m.Value
-    for ($i = 0; $i -lt 14 -and (Fa-Focus) -ne '02BC'; $i++) { if ((Fa-Focus) -in '02FD', '0000', '0001') { Nav-Keys 'space' }; $null = Fa-WaitFocus @('02BC') 4 }
+    # (the name on it is the craft's: a new pilot's is "Strayed")
+    Result 'its report names the pilot''s craft, and its sums are right' ($m.Groups[1].Value -ceq 'Strayed' -and $v[0] -gt 0 -and $v[2] -eq $v[0] + $v[1] -and $v[7] -eq $v[3] + $v[4] + $v[5] + $v[6] -and $v[8] -eq $v[2] - $v[7]) $m.Value
+    for ($i = 0; $i -lt 14 -and (Fa-Focus) -ne '02BC'; $i++) { if ((Fa-Focus) -in '02FD', '02F8', '0000', '0001') { Nav-Keys 'space' }; $null = Fa-WaitFocus @('02BC') 4 }
     if ((Fa-Focus) -ne '02BC') { throw "not back at the mission menu (highlight on $(Fa-Focus))" }
     Start-Sleep -Seconds 1; $script:FaAt = 'MISSION'
     $after = Money
@@ -94,7 +95,9 @@ try {
     Nav-Keys 'down'; Start-Sleep -Seconds 1; Go '' @('0001'); $f = Fa-LogCount; Nav-Keys 'space'
     if (-not (Fa-WaitLog 'focus 0001' 15 $f)) { throw 'no word that the game is saved' }
     Start-Sleep -Seconds 1; Nav-Keys 'space'; $null = Fa-WaitFocus @('23F0') 10; Start-Sleep -Seconds 1
-    Result 'the game is saved in an empty place, and the old save is as it was' ((Saves) -ne $saves -and -not @(($saves -split '; ' | Where-Object { $_ -match 'APGD' }) | Where-Object { (Saves) -notmatch [regex]::Escape($_) }).Count) (Saves)
+    # (the pilot's name is at 0x7B0C of a save, two bytes a letter)
+    $named = @(Get-ChildItem "$(Fa-TestFolder 'newgame')\B13EBABEBABEBABE" -Recurse -Filter 'APGD.DAT' | Where-Object { [Text.Encoding]::BigEndianUnicode.GetString([IO.File]::ReadAllBytes($_.FullName), 0x7B0C, 2 * $name.Length + 2) -ceq "$name$([char]0)" }).Count
+    Result 'the game is saved in an empty place under the name as typed, and the old save is as it was' ($named -eq 1 -and (Saves) -ne $saves -and -not @(($saves -split '; ' | Where-Object { $_ -match 'APGD' }) | Where-Object { (Saves) -notmatch [regex]::Escape($_) }).Count) "$named saves of $name; $(Saves)"
     $second = Briefing
     Result 'the story went on: another mission is the first of the list' ($second -ne $first) "$first, then $second"
     Copy-Item $script:FaLog "$root\work\new_game_1.log"
