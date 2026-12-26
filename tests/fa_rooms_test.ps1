@@ -199,6 +199,8 @@ try {
         Shot 'trade_offers'; $f = @{}
         foreach ($n in $all) { Use-Copy $n $id[$n]; $f[$n] = Fa-LogCount; Go '1BF6'; $null = Fa-WaitFocus @('0001', '0002', '0006', '0007') 5; Start-Sleep -Milliseconds 700; "  copy $n after OK: highlight on $(Fa-Focus)"; if ((Fa-Focus) -in '0002', '0007') { Nav-Keys 'left'; Start-Sleep -Milliseconds 500 }; Nav-Keys 'space' }
         $done = $true; foreach ($n in $all) { Use-Copy $n $id[$n]; if (-not (Fa-WaitLog "message: 50071 '" 30 $f[$n])) { $done = $false } }; Shot 'trade_done'
+        # ("Trade completed successfully." stands over the new lobby, whose button the log names already: A closes it)
+        if ($done) { Start-Sleep -Milliseconds 1500; foreach ($n in $all) { Use-Copy $n $id[$n]; Nav-Keys 'space'; Start-Sleep -Milliseconds 800 } }
         # (back to the lobby: A on each message, B out of the trade screen, whose "Cancel trade?" is answered with YES)
         foreach ($n in $all) { Use-Copy $n $id[$n]; for ($i = 0; $i -lt 14 -and (Fa-Focus) -notin $lobby; $i++) { switch -Regex (Fa-Focus) { '^000[16]$' { Nav-Keys 'space' } '^000[27]$' { Nav-Keys 'left' } '^1BF' { Nav-Keys 'backspace' } }; Start-Sleep -Milliseconds 1500 }; "  copy ${n}: highlight on $(Fa-Focus)" }
         $has = @{}; foreach ($n in $all) { $has[$n] = @(Schematics-Of $n) }
