@@ -2,7 +2,7 @@
 # controller, folder and pilot. The first makes the room, the second finds it, both take off, and the mission is played to its end (tools\pad_duel.ps1
 # flies them). What happened comes from both copies' logs (acfa_log_state, acfa\src\acfa_mission_log.cpp), their saves and the server's list.
 #
-#   -Kind win      a mission of the free mode won together (Attack on the Naval Port of Mimir, won by lasting 5 minutes): the same results on both,
+#   -Kind win      a mission of the free mode won together (Defeat Wonderful Body, won by beating one NEXT): the same results on both,
 #                  back in the lobby, nothing saved (the game says so: no rewards in the free mode), and the partner leaves the lobby
 #   -Kind failure  a mission lost together (Attack on Richland), another one from the same lobby, and the partner's game closed in the middle of it
 #   -Kind lost     the connection breaks in the middle of a mission (the host's game stands still for 40 s): both are told, and play together again
@@ -193,7 +193,7 @@ try {
     if (-not $there) { throw 'no way on' }
     $saved = @{}; foreach ($n in $all) { $saved[$n] = Save-Of $n }
     $money = @{}; if ($Kind -in 'win', 'story') { foreach ($n in $all) { $money[$n] = Money-Of $n } }
-    $row, $number = @{ win = 1, 2; failure = 3, 4; lost = 0, 1; story = -1, 1 }[$Kind]
+    $row, $number = @{ win = 5, 7; failure = 3, 4; lost = 0, 1; story = -1, 1 }[$Kind]
     if ($Kind -eq 'private') {
         function Wait-In([int]$n, [string]$rx, [int]$Seconds) { $end = (Get-Date).AddSeconds($Seconds); do { $m = Select-String -LiteralPath (Log-Of $n) -Pattern $rx | Select-Object -Last 1; if ($m) { return $m.Matches[0] }; Start-Sleep -Milliseconds 300 } while ((Get-Date) -lt $end) }
         function Type-Password([string]$text) {
@@ -244,7 +244,7 @@ try {
     Result 'the mission begins on both, with both pilots in it' $script:off (AP-Says)
     if (-not $script:off) { throw 'no mission' }
     if ($Kind -eq 'win') {
-        Fly @{ 1 = $guns; 2 = $guns }; Same-End 'success' 420; Result 'the mission is won on both, at the same time' $script:ended $script:endSays
+        Fly @{ 1 = $guns; 2 = $guns }; Same-End 'success' 240 90; Result 'the mission is won on both, at the same time' $script:ended $script:endSays
         $null = Wait-Said 'state: partnership report: free, won' 60; $null = Wait-Said 'state: mission results' 10; Shot 'page'
         Result 'the same results on both, and the sums are right' ((Same-Page) -and (Wait-Said 'state: partnership report: free, won' 1)) $script:pageSays
         $back = @(Leave-Page @('1B8A')); Result 'both are back in the lobby' ($back.Count -eq 2) "back: $($back -join ', ')"
