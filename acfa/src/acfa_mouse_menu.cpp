@@ -495,11 +495,14 @@ bool PromptWithoutButtons(const uint8_t* base, uint32_t dialog) {
 constexpr uint32_t kChildDialogClass = 0x82068E88;  // a control that holds a dialog of its own (see ChildDialog)
 constexpr uint32_t kSaveListClass = 0x820663E8;  // a save list (SAVE / LOAD / DELETE GAME): +0x34 the row selected
 constexpr uint32_t kSliderClass = 0x82068EE0;       // +0x34 least, +0x38 most, +0x3C value, +0x40 step, +0x44 the bar (four floats)
-// A panel's own dialog. The panel is 0x38 bytes long and points to it (+0x10, which the game draws it through). The two are made one
-// after the other and mostly lie next to each other in memory, but not when a gap of just the panel's size was free: then something
-// else follows the panel, so the place after it says nothing.
+// A panel's own dialog, as the game itself gets it (sub_82646C10, sub_82423A00): the panel (0x38 bytes long) has a view (+0x10), and the
+// view has the dialog (+0xC). The three are made one after the other, so the dialog mostly lies right after the panel in memory, but not
+// when a gap of just the panel's size was free: then something else follows the panel, and the place after it says nothing.
+constexpr uint32_t kDialogViewClass = 0x82067108;
 uint32_t ChildDialog(const uint8_t* base, uint32_t panel) {
-  const uint32_t dialog = Load32(base, panel + 0x10);
+  const uint32_t view = Load32(base, panel + 0x10);
+  if (!Pointer(view) || !Readable(base + view, 0x10) || Load32(base, view) != kDialogViewClass) return 0;
+  const uint32_t dialog = Load32(base, view + 0xC);
   return Pointer(dialog) && Readable(base + dialog, 0x70) ? dialog : 0;
 }
 // (x, y: in the dialog's own space; dx, dy: where that space starts in the menu's.)
