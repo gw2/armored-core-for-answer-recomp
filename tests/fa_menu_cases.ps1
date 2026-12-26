@@ -912,17 +912,11 @@ $toOnline = "$toMulti; click 218,133 5000"
     )
 }
 
-# NOT covered yet (so "every control on every screen" is not reached; see
-# acfa\ROADMAP.md): the title menu and the boot prompts beyond the boot itself;
-# NEW GAME's screens; a mission's briefing, sortie and pause menus; the slots
-# past the fourth in the save lists; saving and deleting for real; applying a
-# change with OK, DEFAULT, and the "abandon changes" question on the settings
-# pages; every value of every setting; KEY CONFIGURATION; typing a host address on NETWORK
-# (tools\fa_mp2.ps1 -Join -TypeAddress does that); GAME SETTINGS'
-# arrows; equipping a part in ASSEMBLE; SHOP with a save that has other parts than the test save's; a tuned value kept; DESIGN's LOAD answered with OK and its scroll bar, the test field of AC TEST itself,
-# the two NAME ENTRY keyboards of OPTION, OK and DEFAULT on its pages; the MULTI, SYSTEM LINK and LOBBY screens (driven by
-# tools\fa_mp2.ps1 and tools\fa_lobby.ps1 instead); the pad on each of these (tools\fa_goto.ps1 uses
-# it to boot).
+# NOT covered yet with the mouse (so "every control on every screen" is not reached; see acfa\ROADMAP.md): the boot prompts beyond the boot
+# itself; NEW GAME after GAME SETTINGS (the training, the name, the client); saving and deleting for real; every value of every setting;
+# KEY CONFIGURATION; equipping a part in ASSEMBLE; SHOP with a save that has other parts than the test save's; a tuned value kept; DESIGN's LOAD
+# answered with OK; the two NAME ENTRY keyboards of OPTION; the Mission Report; PARTNERSHIP's screens; SPLIT-SCREEN. The ONLINE match, the lobby
+# with another player in it and TRADE are tests\fa_mouse_match_test.ps1's.
 
 # --- the pad -----------------------------------------------------------------------------------------------------
 # One group for every screen of the menu map (tests\fa_menu_map.ps1), made from the map: the screen is reached by pad

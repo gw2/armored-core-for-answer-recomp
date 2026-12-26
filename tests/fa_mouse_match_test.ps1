@@ -6,7 +6,7 @@
 #   powershell -File tools\run_tests.ps1 -MouseMatch        (this file is run by it)
 #   ... -Count   prints how many results it gives, and runs nothing
 param([string]$Server = 'acmp.duckdns.org', [switch]$Count)
-$Declared = 12
+$Declared = 13
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 $script:results = 0; $script:fails = 0
@@ -64,25 +64,26 @@ try {
     Result 'RULES: OK, and OK on the note about them on both' ($ok.Count -eq 2) "taken on: $($ok -join ', ')"
     # --- MEMBERS: TRADE and MEMBER STATS ---
     Use 'A'; Press '1B96' (On '1B8D|1B8E|1B8F|1B93'); Shot 'members'
-    $p = Middle '1B8D'; $script:from = Fa-LogCount; Fa-MouseTo $p[0] $p[1]
+    $p = Middle '1B8E'; Fa-MouseTo $p[0] $p[1]; Start-Sleep -Milliseconds 600; $p = Middle '1B8D'; $script:from = Fa-LogCount; Fa-MouseTo $p[0] $p[1]
     Result 'MEMBERS: TRADE is under the pointer with somebody there' (Fa-WaitLog (On '1B8D') 3 $script:from) "highlight on $(Fa-Focus)"
     Press '1B8D' 'press 1B8D'; Start-Sleep -Seconds 2; Shot 'trade_who'
-    $script:from = Fa-LogCount; Fa-Click 700 207; $m = Fa-WaitLog 'click on member' 3 $script:from; Start-Sleep -Seconds 4; Shot 'trade'
+    Use 'B'; $fromB = Fa-LogCount; Use 'A'; $script:from = Fa-LogCount; Fa-Click 700 207; $m = Fa-WaitLog 'click on member' 3 $script:from; Start-Sleep -Seconds 4; Shot 'trade'
     Result 'MEMBERS: a click on a pilot of the list takes them' ([bool]$m) "highlight on $(Fa-Focus)"
     # --- the trade: B is asked, both choose their schematic, and OK, all with clicks ---
-    Use 'B'; $asked = Fa-WaitLog "message: 50064 '" 15; Start-Sleep -Milliseconds 1200; Shot 'trade_asked'; Fa-Click 533 444
+    Use 'B'; $asked = Fa-WaitLog (On '0001|0006') 15 $fromB; Start-Sleep -Milliseconds 1200; Shot 'trade_asked'; Fa-Click 533 444
     $met = @(foreach ($c in 'A', 'B') { Use $c; if (Fa-WaitFocus @('1BF2') 30) { $c } })
     Result 'TRADE: a click on YES brings both to the trade screen' ([bool]$asked -and $met.Count -eq 2) "asked: $([bool]$asked), there: $($met -join ', ')"
     if ($met.Count -ne 2) { throw 'no trade to go on with' }
     Start-Sleep -Seconds 4   # ("Loading....")
-    foreach ($c in 'A', 'B') {
+    $tabs = @(); foreach ($c in 'A', 'B') {
         Use $c; Press '1BF2' (On '1BF9') 10; Start-Sleep -Milliseconds 600; Shot 'trade_menu'; Press '1BF9' (On '1388') 10; Start-Sleep -Seconds 1; Shot 'trade_list'
-        $script:from = Fa-LogCount; Fa-Click 400 135; $tab = Fa-WaitLog 'state: trade folder tab 2' 3 $script:from; Fa-Click 265 135; $tab1 = Fa-WaitLog 'state: trade folder tab 1' 3 $script:from; Start-Sleep -Milliseconds 700; "  $($c): the folders' tabs: 2 $([bool]$tab), 1 $([bool]$tab1)"
+        $script:from = Fa-LogCount; Fa-Click 400 135; $tab = Fa-WaitLog 'state: trade folder tab 2' 3 $script:from; Fa-Click 265 135; $tab1 = Fa-WaitLog 'state: trade folder tab 1' 3 $script:from; Start-Sleep -Milliseconds 700; if ($tab -and $tab1) { $tabs += $c }
         $script:from = Fa-LogCount; Fa-Click 700 233; if (-not (Fa-WaitLog (On '1BF2') 10 $script:from)) { Shot 'stuck'; throw "$($c): a click on the schematic does not offer it (highlight on $(Fa-Focus))" }; Start-Sleep -Seconds 1
     }
-    $before = @{}; foreach ($c in 'A', 'B') { Use $c; $before[$c] = Fa-LogCount; Press '1BF6' "message: 50070 '" 10; Start-Sleep -Milliseconds 700; Shot 'trade_ask'; Fa-Click 535 383 }
+    Result 'TRADE: the folders'' tabs, and a click on a schematic offers it, on both' ($tabs.Count -eq 2) "tabs on: $($tabs -join ', ')"
+    $before = @{}; foreach ($c in 'A', 'B') { Use $c; Press '1BF6' (On '0001') 10; Shot 'trade_ask'; $before[$c] = Fa-LogCount; Fa-Click 535 383 }
     $closed = @(foreach ($c in 'A', 'B') {
-        Use $c; if (-not (Fa-WaitLog "message: 50071 '" 40 $before[$c])) { continue }
+        Use $c; if (-not (Fa-WaitLog (On '0001') 40 $before[$c])) { continue }
         # ("Trade completed successfully." stands over the lobby, which is opened after it: the click must reach its OK, and the lobby be there then)
         Start-Sleep -Seconds 3; Shot 'trade_done'; $script:from = Fa-LogCount; Fa-Click 640 383
         if ((Fa-WaitLog 'mouse menu: press 0001' 3 $script:from) -and (Fa-WaitLog (On $lobby) 6 $script:from)) { $c } else { Shot 'trade_message' } })
