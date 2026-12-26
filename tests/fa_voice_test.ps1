@@ -2,11 +2,17 @@
 # pad each). No microphone is opened: each copy speaks with a made-up tone of its own (--acfa_voice_test_tone, one second on, one off), and the
 # other copy's log says which tone its game played (acfa\src\acfa_voice.cpp, --acfa_log_voice: read where the voice library hands its mix on).
 #
-#   powershell -File tools\run_tests.ps1 -Voice     (this file is run by it)       ... -Count   prints how many checks it makes, and runs nothing
+#   -Kind lobby   A's microphone is OPEN MIC, B's PUSH TO TALK: who is heard and shown as speaking, the talk button, MUTE and UNMUTE on the pilot's record
+#   -Kind off     nothing chosen, as the game comes: B's microphone is OFF. B hears A, and nothing of B is sent, whatever is pressed
+#   -Kind fight   a match fought to its end: each hears the other in it, and again back in the lobby
+#   -Kind coop    a PARTNERSHIP mission: the co-op lobby's icons, and PUSH TO TALK in the mission
+#   -Kind link    SYSTEM LINK: no voice chat (nothing there is encrypted)
+#
+#   powershell -File tools\run_tests.ps1 -Voice     (this file is run by it, once for each)       ... -Count   prints how many checks it makes, and runs nothing
 #
 # Prints each check and "n checks, n failed" (work\fa_voice_test.txt); the exit code is the number of failures.
-param([string]$Server = 'acmp.duckdns.org', [switch]$Count)
-$Declared = 16
+param([ValidateSet('lobby', 'off', 'fight', 'coop', 'link')][string]$Kind = 'lobby', [string]$Server = 'acmp.duckdns.org', [switch]$Count)
+$Declared = @{ lobby = 18; off = 8; fight = 8; coop = 9; link = 5 }[$Kind]
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 $logs = @{ A = "$root\acfa\run.log"; B = "$env:USERPROFILE\acfa_prof_b\b.log" }
@@ -48,27 +54,45 @@ function Open-Record([string]$copy) {
     "no member's record has MUTE ($(Fa-Overlay))"
 }
 function Count([string]$copy) { @(Get-Content -LiteralPath $logs[$copy]).Count }
-# Holds B's talk button for some seconds and says how often A's game played B's tone meanwhile.
+# How loud the other's tone was at most in the sound given to the speakers, from line $from on (the music is in it too: compare).
+function Loudest([string]$copy, [int]$from) { [int](@(Lines $copy 'voice: speakers play' $from | ForEach-Object { [int][regex]::Match($_, ' at (\d+)').Groups[1].Value }) | Measure-Object -Maximum).Maximum }
+# Holds B's talk button for some seconds and says how often A's game played B's tone meanwhile ($script:loud: how loud A's speakers had it).
 function Talk([int]$seconds) {
     $from = Count 'A'
     Nav-PadHold 2 '0 0 0 0 0 0 Back' -Seconds ($seconds + 10)
     Start-Sleep -Seconds $seconds
     Nav-PadHold 2 '0 0 0 0 0 0'
     Start-Sleep -Milliseconds 700
+    $script:loud = Loudest 'A' $from
     @(Lines 'A' (Near $tone.B) $from).Count
 }
 Remove-Item "$env:USERPROFILE\acfa_prof_a\muted_pilots.txt", "$env:USERPROFILE\acfa_prof_b\muted_pilots.txt" -ErrorAction SilentlyContinue   # (the test copies' own folders)
-try {
-    $said = @(try { & "$root\tools\fa_mp2.ps1" -Online -Server $Server -Join -GameArgs '--acfa_log_voice=true' -GameArgsA "--acfa_voice_mic=open --acfa_voice_test_tone=$($tone.A)" -GameArgsB "--acfa_voice_mic=push --acfa_voice_test_tone=$($tone.B)" 2>&1 | ForEach-Object { "$_" } } catch { "$_" })
+function Start-Two([string[]]$how, [string]$micA, [string]$micB) {
+    $a = "--acfa_voice_test_tone=$($tone.A) --acfa_voice_test_listen=$($tone.B)"; if ($micA) { $a += " --acfa_voice_mic=$micA" }
+    $b = "--acfa_voice_test_tone=$($tone.B) --acfa_voice_test_listen=$($tone.A)"; if ($micB) { $b += " --acfa_voice_mic=$micB" }
+    $more = @{}; foreach ($h in $how) { $more[$h] = $true }
+    if ($Kind -ne 'link') { $more.Online = $true; $more.Server = $Server }
+    $script:said = @(try { & "$root\tools\fa_mp2.ps1" @more -Join -GameArgs '--acfa_log_voice=true' -GameArgsA $a -GameArgsB $b 2>&1 | ForEach-Object { "$_" } } catch { "$_" })
     $said | ForEach-Object { "      $_" }
-    Check 'both are in the lobby through ONLINE and the server' (($said -match '^A: in the lobby').Count -and ($said -match '^B: in the lobby').Count) (($said | Select-Object -Last 2) -join ' | ')
+    $where = if ($Kind -eq 'link') { 'SYSTEM LINK' } else { 'ONLINE and the server' }
+    Check "both are in the lobby through $where" (($said -match '^A: in the lobby').Count -and ($said -match '^B: in the lobby').Count) (($said | Select-Object -Last 2) -join ' | ')
+}
+# The lines of a copy between the first that says $first and the next that says $last (none: to the end).
+function Between([string]$copy, [string]$first, [string]$last) {
+    $in = $false; foreach ($l in @(Get-Content -LiteralPath $logs[$copy])) { if (-not $in) { $in = $l -match $first } elseif ($last -and $l -match $last) { return } else { $l } }
+}
+try {
+switch ($Kind) {
+'lobby' {
+    Start-Two @() 'open' 'push'
     foreach ($c in 'A', 'B') { Check "${c}: the game opened the headset" (Wait-Lines $c 'voice: headset of user \d+ opened' 10) (@(Lines $c 'voice: headset') -join ' | ') }
     # A: OPEN MIC. B: PUSH TO TALK, and its button is up.
     Check 'OPEN MIC: B plays A''s voice in the lobby' (Wait-Lines 'B' (Near $tone.A) 25 0 3) "played: $(Heard 'B' 0)"
     Check 'B shows that A speaks, and that A is silent, in turn' ((Wait-Lines 'B' 'versus lobby, row \w+: speaking icon on' 15 0 2) -and (Wait-Lines 'B' 'versus lobby, row \w+: speaking icon off' 5 0 1)) (@(Lines 'B' 'voice: versus lobby') -join ' | ')
     Check 'PUSH TO TALK, not pressed: B sends nothing' (-not (Lines 'B' 'voice: (this player is on|microphone level)') -and -not (Lines 'A' 'voice: heard level')) "A played: $(Heard 'A' 0)"
     . Copy-Is 'B'
-    $n = Talk 6
+    $from = Count 'A'; Start-Sleep -Seconds 3; $quiet = Loudest 'A' $from
+    $n = Talk 6; $talked = $loud
     Check 'PUSH TO TALK, held: A plays B''s voice' ($n -ge 2) "played: $(Heard 'A' 0)"
     $from = Count 'A'; Start-Sleep -Seconds 4
     Check 'PUSH TO TALK, let go: A plays nothing more' (-not (Lines 'A' 'voice: heard level' $from)) "played: $(Heard 'A' $from)"
@@ -79,14 +103,55 @@ try {
     Check 'A: Y mutes B' ((Fa-WaitLog 'overlay: pilot page.*, muted' 5 $from)) (Fa-Overlay)
     Nav-PadPress 'B'; Start-Sleep -Seconds 1
     Check 'A shows that B is muted' (Wait-Lines 'A' 'versus lobby, row \w+: muted icon on' 10) (@(Lines 'A' 'muted icon') -join ' | ')
-    $n = Talk 6
+    $n = Talk 6; $muted = $loud
     Check 'muted: A plays nothing of B' ($n -eq 0) "$n times"
+    Check 'A''s speakers get B''s voice' ($talked -ge 100 -and $talked -ge 3 * [math]::Max($quiet, 1)) "$talked while B talks, $quiet before"
+    Check 'A''s speakers get nothing of B while B is muted' ($talked -ge 3 * [math]::Max($muted, 1)) "$muted while B talks muted, $talked not muted"
     $from = Fa-LogCount; Nav-PadPress 'X'; [void](Fa-WaitLog 'overlay: pilot page' 15 $from); Start-Sleep -Milliseconds 700
     $from = Fa-LogCount; Nav-PadPress 'Y'
     Check 'A: Y again unmutes B' ((Fa-WaitLog 'overlay: pilot page.*, not muted' 5 $from)) (Fa-Overlay)
     Nav-PadPress 'B'; Start-Sleep -Seconds 1
     $n = Talk 6
     Check 'unmuted: A plays B''s voice again' ($n -ge 2) "$n times"
+}
+'off' {
+    Start-Two @() 'open' ''
+    foreach ($c in 'A', 'B') { Check "${c}: the game opened the headset" (Wait-Lines $c 'voice: headset of user \d+ opened' 10) (@(Lines $c 'voice: headset') -join ' | ') }
+    Check 'B, with the microphone OFF, still hears A' (Wait-Lines 'B' (Near $tone.A) 25 0 3) "played: $(Heard 'B' 0)"
+    . Copy-Is 'B'
+    $n = Talk 6
+    Check 'BACK held: nothing of B is sent' ($n -eq 0 -and -not (Lines 'B' 'voice: (this player is on|microphone level)') -and -not (Lines 'A' 'voice: heard level')) "A played: $(Heard 'A' 0)"
+    Check 'nobody shows B as speaking' (-not (Lines 'A' 'versus lobby, row 1: speaking icon on')) (@(Lines 'A' 'speaking icon on') -join ' | ')
+}
+'fight' {
+    Start-Two @('Ready', 'Fight', 'Result') 'open' 'open'
+    Check 'the match was fought to its end' (@($said -match '^MATCH OK').Count -gt 0) (@($said -match '^MATCH') -join ' | ')
+    foreach ($c in 'A', 'B') {
+        $other = if ($c -eq 'A') { 'B' } else { 'A' }
+        $in = @(Between $c 'state: match AP' 'match over')
+        $n = @($in -match (Near $tone[$other])).Count
+        Check "${c}: hears $other during the match" ($n -ge 3) "$n times in $($in.Count) lines"
+        $from = Count $c
+        Check "${c}: hears $other back in the lobby" (Wait-Lines $c (Near $tone[$other]) 15 $from 2) "played: $(Heard $c $from)"
+    }
+}
+'coop' {
+    Start-Two @('Coop', 'Load', 'Ready') 'open' 'push'
+    Check 'B shows that A speaks, in the co-op lobby' (Lines 'B' 'co-op lobby, row \d+: speaking icon on') (@(Lines 'B' 'icon') -join ' | ')
+    foreach ($c in 'A', 'B') { Check "${c}: the mission has begun, with both pilots" (Wait-Lines $c 'state: mission AP [1-9]\d* [1-9]\d* ' 60) (@(Lines $c 'state: mission') -join ' | ') }
+    $from = Count 'B'
+    Check 'B hears A in the mission' (Wait-Lines 'B' (Near $tone.A) 20 $from 3) "played: $(Heard 'B' $from)"
+    . Copy-Is 'B'
+    Check 'in the mission, B''s button up: A hears nothing' (-not (Lines 'A' 'voice: heard level')) "played: $(Heard 'A' 0)"
+    $n = Talk 6
+    Check 'in the mission, B''s button held: A hears B' ($n -ge 2) "$n times"
+}
+'link' {
+    Start-Two @('Lan') 'open' 'open'
+    Start-Sleep -Seconds 8
+    foreach ($c in 'A', 'B') { Check "${c}: SYSTEM LINK has no voice chat" (-not (Lines $c 'voice: (headset of user \d+ opened|this player is on|microphone level|heard level)')) (@(Lines $c 'voice:') -join ' | ') }
+}
+}
     foreach ($c in 'A', 'B') { Check "${c}: no real microphone was opened" (-not (Lines $c "voice: the PC's microphone")) (@(Lines $c "the PC's microphone") -join ' | ') }
 } finally {
     . "$root\tools\fa_nav.ps1"

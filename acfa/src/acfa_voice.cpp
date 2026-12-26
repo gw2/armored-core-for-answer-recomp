@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
@@ -54,6 +55,7 @@
 REXCVAR_DEFINE_STRING(acfa_voice_mic, "off", "ACFA", "Voice chat over ONLINE: the microphone (off: it is never opened; open: it is on in every room; push: it is on while acfa_voice_button is held)");
 REXCVAR_DEFINE_STRING(acfa_voice_button, "back", "ACFA", "Voice chat: PUSH TO TALK's button (back, up, down, left, right, lstick, rstick, lb, rb)");
 REXCVAR_DEFINE_INT32(acfa_voice_test_tone, 0, "ACFA", "Testing: a tone of this many Hz, one second on and one off, stands in for the microphone, which is never opened (0: off)");
+REXCVAR_DEFINE_INT32(acfa_voice_test_listen, 0, "ACFA", "Testing: log how loud a tone of about this many Hz is in the sound the game gives to the speakers (0: off)");
 REXCVAR_DEFINE_BOOL(acfa_log_voice, false, "ACFA", "Testing: log what voice chat takes in and plays");
 
 REX_EXTERN(__imp__sub_82A186E0);  // the voice library: the mix of the others' voices, 16-bit (local talker, sound, bytes)
@@ -348,6 +350,39 @@ Muted& TheMuted() {
 }
 std::mutex g_muted_mutex;
 
+// The SDK's own version of a console call that is defined anew here.
+PPCFunc* SdkFunction(const char* name) {
+  for (const wchar_t* dll : {L"rexruntime.dll", L"rexruntimerd.dll", L"rexruntimed.dll"})
+    if (HMODULE module = GetModuleHandleW(dll))
+      if (FARPROC f = GetProcAddress(module, name)) return reinterpret_cast<PPCFunc*>(f);
+  REXLOG_ERROR("[acfa] voice: the SDK's {} was not found", name);
+  return nullptr;
+}
+
+// Every half second: the strongest tone within 40 Hz of the one listened for, in the finished sound (48 kHz, frames of 256 samples for each of six
+// speakers, one speaker after the other), as loud as 16-bit sound counts it. The music and the menus' sounds are in there too.
+void Listen(const uint8_t* base, uint32_t frame, int wanted) {
+  constexpr int kSpeakers = 6, kFrame = 256, kOutputRate = 48000;
+  static std::vector<float> sound;
+  for (int i = 0; i < kFrame; ++i) {
+    float sum = 0;
+    for (int c = 0; c < kSpeakers; ++c) sum += std::bit_cast<float>(Get32(base, frame + uint32_t(c * kFrame + i) * 4));
+    sound.push_back(sum);
+  }
+  if (int(sound.size()) < kOutputRate / 2) return;
+  double best = 0;
+  int tone = 0;
+  for (int hz = wanted - 40; hz <= wanted + 40; hz += 4) {
+    const double k = 2 * std::cos(2 * 3.14159265358979 * hz / kOutputRate);
+    double a = 0, b = 0;
+    for (float s : sound) { const double c = s + k * a - b; b = a; a = c; }
+    const double power = a * a + b * b - k * a * b;
+    if (power > best) { best = power; tone = hz; }
+  }
+  REXLOG_INFO("[acfa] voice: speakers play {} Hz at {}", tone, int(2 * std::sqrt(best) / double(sound.size()) * 32767));
+  sound.clear();
+}
+
 }  // namespace
 
 void AcfaVoiceApplySettings() {
@@ -385,13 +420,7 @@ void AcfaVoiceMute(const std::string& pilot, bool muted) {
 REX_HOOK_RAW(__imp__XamUserCheckPrivilege) {
   constexpr uint32_t kCommunications = 0xFC;
   const uint32_t privilege = ctx.r4.u32, out = ctx.r5.u32;
-  static PPCFunc* const sdk = [] {
-    for (const wchar_t* dll : {L"rexruntime.dll", L"rexruntimerd.dll", L"rexruntimed.dll"})
-      if (HMODULE module = GetModuleHandleW(dll))
-        if (FARPROC f = GetProcAddress(module, "__imp__XamUserCheckPrivilege")) return reinterpret_cast<PPCFunc*>(f);
-    REXLOG_ERROR("[acfa] voice: the SDK's XamUserCheckPrivilege was not found");
-    return static_cast<PPCFunc*>(nullptr);
-  }();
+  static PPCFunc* const sdk = SdkFunction("__imp__XamUserCheckPrivilege");
   if (sdk) sdk(ctx, base);
   else { if (out) Put32(base, out, 0); ctx.r3.u64 = 0; }
   if (privilege != kCommunications || ctx.r3.u32 != 0 || !out || !tunnel::IsOpen()) return;
@@ -463,6 +492,14 @@ REX_HOOK_RAW(__imp__XamVoiceSubmitPacket) {
   GiveBack(base, packet, kPending);
   v.packets.push_back(packet);
   ctx.r3.u64 = 0;
+}
+
+// XAudioSubmitRenderDriverFrame(driver, the finished sound): what the speakers play, for the tests.
+REX_HOOK_RAW(__imp__XAudioSubmitRenderDriverFrame) {
+  static PPCFunc* const sdk = SdkFunction("__imp__XAudioSubmitRenderDriverFrame");
+  static const int listen = REXCVAR_GET(acfa_voice_test_listen);
+  if (listen > 0 && ctx.r4.u32) Listen(base, ctx.r4.u32, listen);
+  if (sdk) sdk(ctx, base);
 }
 
 REX_HOOK_RAW(sub_82A186E0) {
