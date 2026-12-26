@@ -8,7 +8,7 @@
 //   state: partnership mission <number> difficulty <n>   the room's mission, on the host as it makes it and on the partner as they enter it
 //   state: mission begins                                 its script object is made
 //   state: mission AP <player> <partner> targets <n>      -1: not there. On every change, at most twice a second
-//   sight: <metres> <degrees> <metres above> <up> <x> <degrees> <z> <degrees>   the nearest target alive (up: how many degrees this copy looks
+//   sight: <metres> <degrees> <metres above> <up> <x> <degrees> <z> <degrees>   the nearest target alive, its height counted, and how far it is over the ground (up: how many degrees this copy looks
 //                                                         up; x, z: how far it is along the ground's two axes, and where that way lies), from this copy's own AC (tools\pad_duel.ps1 flies by it)
 //   state: mission result success | failure               the script has decided it
 //   state: mission results: ...                           what the page after a mission won shows
@@ -191,7 +191,7 @@ void AcfaMissionLogTick(PPCContext& ctx, uint8_t* base) {
   }
   if (own && (!Ask(ctx, base, keep.saved, own, kPlaceMethod, &own_place) || !Pointer(own_place))) own_place = 0;
   uint32_t targets = 0;
-  float nearest = 0.0f, degrees = 0.0f, above = 0.0f, legs[4] = {};
+  float nearest = 0.0f, straight = 0.0f, degrees = 0.0f, above = 0.0f, legs[4] = {};
   const uint32_t first = Load32(base, things + kFirst), end = Load32(base, things + kEnd);
   for (uint32_t a = first; Pointer(first) && Pointer(end) && a < end && a - first < 4 * 4096; a += 4) {
     const uint32_t thing = Load32(base, a);
@@ -201,15 +201,16 @@ void AcfaMissionLogTick(PPCContext& ctx, uint8_t* base) {
     if (!own_place || !Ask(ctx, base, keep.saved, thing, kPlaceMethod, &place) || !Pointer(place)) continue;
     const float dx = LoadFloat(base, place + 0x30) - LoadFloat(base, own_place + 0x30), dz = LoadFloat(base, place + 0x38) - LoadFloat(base, own_place + 0x38);
     const float away = std::sqrt(dx * dx + dz * dz);
-    if (nearest > 0.0f && away >= nearest) continue;
-    nearest = std::max(away, 0.1f);
+    // (the nearest with its height: over the ground alone it was one two kilometres up a shaft, again and again)
+    const float up = LoadFloat(base, place + 0x34) - LoadFloat(base, own_place + 0x34), far = std::hypot(away, up);
+    if (nearest > 0.0f && far >= straight) continue;
+    nearest = std::max(away, 0.1f), straight = far, above = up;
     // (how far to the right of straight ahead a way over the ground lies)
     auto angle = [&](float x, float z) {
       return std::atan2(-(x * LoadFloat(base, own_place) + z * LoadFloat(base, own_place + 0x08)), -(x * LoadFloat(base, own_place + 0x20) + z * LoadFloat(base, own_place + 0x28))) * 57.29578f;
     };
     degrees = angle(dx, dz);
     legs[0] = std::abs(dx), legs[1] = angle(dx, 0.0f), legs[2] = std::abs(dz), legs[3] = angle(0.0f, dz);
-    above = LoadFloat(base, place + 0x34) - LoadFloat(base, own_place + 0x34);
   }
   if (nearest > 0.0f && own && (own_number == kPlayer ? ap[0] : ap[1]) > 0) REXLOG_INFO("[acfa] sight: {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f}", nearest, degrees, above, LookUp(base, own), legs[0], legs[1], legs[2], legs[3]);
   static std::string s_last;

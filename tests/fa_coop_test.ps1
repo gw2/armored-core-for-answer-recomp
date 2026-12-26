@@ -4,7 +4,7 @@
 #
 #   -Kind win      a mission of the free mode won together (Attack on the Naval Port of Mimir, won by lasting 5 minutes): the same results on both,
 #                  back in the lobby, nothing saved (the game says so: no rewards in the free mode), and the partner leaves the lobby
-#   -Kind failure  a mission lost together (Attack on B7), another one from the same lobby, and the partner's game closed in the middle of it
+#   -Kind failure  a mission lost together (Attack on Richland), another one from the same lobby, and the partner's game closed in the middle of it
 #   -Kind lost     the connection breaks in the middle of a mission (the host's game stands still for 40 s): both are told, and play together again
 #   -Kind story    a NEW GAME, and its first mission (Attack on Line Ark) played and won with a partner: rewards and progress on both, and saved
 #   -Kind private  a PRIVATE room: on the partner's list with its host's name, a wrong password refused, the right one taken, and the mission begins
@@ -120,11 +120,17 @@ function Fly([hashtable]$Fire, [int]$PartnerShots = 0) {
 }
 $guns = 'RightShoulder|LeftShoulder'   # (the test save's keys)
 # The end of the mission, on both, within 3 s.
-function Same-End([string]$How, [int]$Seconds) {
-    $null = Wait-Said 'state: mission result \w+' $Seconds; $t = @(foreach ($n in $all) { Time-Of $n 'state: mission result' })
+function Same-End([string]$How, [int]$Seconds, [int]$Stuck = 0) {
+    # (nothing lost and no target less for $Stuck s: the pilots are stuck, and it ends there instead of flying on)
+    $end = (Get-Date).AddSeconds($Seconds); $last = ''; $since = Get-Date; $script:stuck = ''
+    while ((Get-Date) -lt $end -and -not (Wait-Said 'state: mission result \w+' 1)) {
+        $ap = AP-Says; if ($ap -ne $last) { $last = $ap; $since = Get-Date }
+        if ($Stuck -and ((Get-Date) - $since).TotalSeconds -gt $Stuck) { $script:stuck = "the test pilots are stuck, nothing changed for $Stuck s; "; break }
+    }
+    $t = @(foreach ($n in $all) { Time-Of $n 'state: mission result' })
     $r = @(foreach ($n in $all) { "$(Said $n 'mission result \w+')" })
     $script:ended = $t.Count -eq 2 -and [math]::Abs(($t[0] - $t[1]).TotalSeconds) -le 3 -and -not @($r | Where-Object { $_ -ne "mission result $How" }).Count
-    $script:endSays = "copy 1: '$($r[0])', copy 2: '$($r[1])'; $(AP-Says)"
+    $script:endSays = "$($script:stuck)copy 1: '$($r[0])', copy 2: '$($r[1])'; $(AP-Says)"
 }
 # The numbers of the page after a mission won, of one copy.
 function Page-Of([int]$n) { $m = Said $n "mission results: player '(.*?)' partner '(.*?)' rank (-?\d+) basic (-?\d+) special (-?\d+) reward (-?\d+) ammo (-?\d+) \+ (-?\d+) repair (-?\d+) \+ (-?\d+) cost (-?\d+) total (-?\d+) share (-?\d+) partner's (-?\d+)"; if ($m) { , @($m.Groups | Select-Object -Skip 1 | ForEach-Object Value) } }
@@ -187,7 +193,7 @@ try {
     if (-not $there) { throw 'no way on' }
     $saved = @{}; foreach ($n in $all) { $saved[$n] = Save-Of $n }
     $money = @{}; if ($Kind -in 'win', 'story') { foreach ($n in $all) { $money[$n] = Money-Of $n } }
-    $row, $number = @{ win = 1, 2; failure = 6, 8; lost = 0, 1; story = -1, 1 }[$Kind]
+    $row, $number = @{ win = 1, 2; failure = 3, 4; lost = 0, 1; story = -1, 1 }[$Kind]
     if ($Kind -eq 'private') {
         function Wait-In([int]$n, [string]$rx, [int]$Seconds) { $end = (Get-Date).AddSeconds($Seconds); do { $m = Select-String -LiteralPath (Log-Of $n) -Pattern $rx | Select-Object -Last 1; if ($m) { return $m.Matches[0] }; Start-Sleep -Milliseconds 300 } while ((Get-Date) -lt $end) }
         function Type-Password([string]$text) {
@@ -249,7 +255,8 @@ try {
         Result 'the free mode gives nothing: saves and money as before' $same "money $($money[1]), $($money[2]) before, $($now[1]), $($now[2]) after"
     }
     if ($Kind -eq 'failure') {
-        Fly @{ 1 = $guns; 2 = $guns }; Same-End 'failure' 240; Result 'the mission is lost on both, at the same time' $script:ended $script:endSays
+        Fly @{ 1 = $guns; 2 = $guns }; Same-End 'failure' 240 60; Result 'the mission is lost on both, at the same time' $script:ended $script:endSays
+        if (-not $script:ended) { throw 'the mission did not end as it should' }
         $lost = Wait-Said 'state: partnership report: free, lost' 60
         $back = @(Leave-Page @('1B8A')); Result 'both are told it is lost, and are back in the lobby' ($lost -and $back.Count -eq 2) "told: $lost, back: $($back -join ', ')"
         Take-Off; Result 'another mission begins from the same lobby' $script:off (AP-Says)
@@ -274,7 +281,8 @@ try {
         Result 'they play together again: a new room, and its mission begins on both' $script:off (AP-Says)
     }
     if ($Kind -eq 'story') {
-        Fly @{ 1 = 'A|X'; 2 = $guns } 15; Same-End 'success' 700; Result 'the mission is won on both, at the same time' $script:ended $script:endSays
+        Fly @{ 1 = 'A|X'; 2 = $guns } 15; Same-End 'success' 700 100; Result 'the mission is won on both, at the same time' $script:ended $script:endSays
+        if (-not $script:ended) { throw 'the mission did not end as it should' }
         $null = Wait-Said 'state: partnership report: story, won' 60; $null = Wait-Said 'state: mission results' 10; Shot 'page'
         Result 'the same results on both, and the sums are right' ((Same-Page) -and (Wait-Said 'state: partnership report: story, won' 1)) $script:pageSays
         $v = Page-Of 1; $share = @{ 1 = [int]$v[12]; 2 = [int]$v[13] }
