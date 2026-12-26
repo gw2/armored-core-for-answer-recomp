@@ -113,12 +113,12 @@ function Take-Off([int[]]$who = @(2, 1)) {
     Mark-Logs; foreach ($n in $who) { Use-Copy $n $id[$n]; Go '1B8A' }
     $script:off = (Wait-Said 'state: mission begins' 60) -and (Wait-Said 'state: mission AP [1-9]\d* [1-9]\d* ' 30)
 }
-function AP-Says { "copy 1: '$(Said 1 'mission AP .*')', copy 2: '$(Said 2 'mission AP .*')'" }
-function Fly([hashtable]$Fire, [int]$PartnerShots = 0) {
+function AP-Says { "copy 1: '$(Said 1 'mission AP .*')', copy 2: '$(Said 2 'mission AP .*')'$(if ($e = Said 1 'mission enemy AP -?\d+') { ", $e" })" }
+function Fly([hashtable]$Fire, [int]$PartnerShots = 0, [switch]$Blade) {
     foreach ($n in $all) { Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\tools\pad_duel.ps1`"", '-Pad', "$n", '-PadsDir', "`"$script:PadsDir`"", '-Log', "`"$(Log-Of $n)`"",
-        '-Fire', "`"$($Fire[$n])`"", '-Shots', "$(if ($n -eq 2) { $PartnerShots } else { 0 })", '-Every', '1.2', '-Hitless', '4', '-Boost', '-Alone', '-Near', '110', '-Far', '400', '-Seconds', '700' | Out-Null }
+        '-Fire', "`"$($Fire[$n])`"", '-Shots', "$(if ($n -eq 2) { $PartnerShots } else { 0 })", '-Boost', '-Alone', '-Seconds', '700', $(if ($Blade) { '-Blade -Every 0.8 -Near 5 -Far 45' } else { '-Every 1.2 -Hitless 4 -Near 110 -Far 400' }) | Out-Null }
 }
-$guns = 'RightShoulder|LeftShoulder'   # (the test save's keys)
+$guns = 'RightShoulder|LeftShoulder'   # (the test save's keys: a Kojima blade in each hand, which reaches 4 m)
 # The end of the mission, on both, within 3 s.
 function Same-End([string]$How, [int]$Seconds, [int]$Stuck = 0) {
     # (nothing lost and no target less for $Stuck s: the pilots are stuck, and it ends there instead of flying on)
@@ -244,7 +244,7 @@ try {
     Result 'the mission begins on both, with both pilots in it' $script:off (AP-Says)
     if (-not $script:off) { throw 'no mission' }
     if ($Kind -eq 'win') {
-        Fly @{ 1 = $guns; 2 = $guns }; Same-End 'success' 240 90; Result 'the mission is won on both, at the same time' $script:ended $script:endSays
+        Fly @{ 1 = $guns; 2 = $guns } -Blade; Same-End 'success' 240 90; Result 'the mission is won on both, at the same time' $script:ended $script:endSays
         $null = Wait-Said 'state: partnership report: free, won' 60; $null = Wait-Said 'state: mission results' 10; Shot 'page'
         Result 'the same results on both, and the sums are right' ((Same-Page) -and (Wait-Said 'state: partnership report: free, won' 1)) $script:pageSays
         $back = @(Leave-Page @('1B8A')); Result 'both are back in the lobby' ($back.Count -eq 2) "back: $($back -join ', ')"

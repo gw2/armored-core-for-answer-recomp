@@ -10,6 +10,7 @@
 //   state: mission AP <player> <partner> targets <n>      -1: not there. On every change, at most twice a second
 //   sight: <metres> <degrees> <metres above> <up> <x> <degrees> <z> <degrees>   the nearest target alive, its height counted, and how far it is over the ground (up: how many degrees this copy looks
 //                                                         up; x, z: how far it is along the ground's two axes, and where that way lies), from this copy's own AC (tools\pad_duel.ps1 flies by it)
+//   state: mission enemy AP <n>                          of the nearest target, when it is an AC. On every change, at most twice a second
 //   state: mission result success | failure               the script has decided it
 //   state: mission results: ...                           what the page after a mission won shows
 //   state: partnership report: story | free, won | lost   PARTNERSHIP's page after it
@@ -171,7 +172,7 @@ void AcfaMissionLogTick(PPCContext& ctx, uint8_t* base) {
   if (!script) return;
   static std::chrono::steady_clock::time_point s_looked{}, s_told{};
   const auto now = std::chrono::steady_clock::now();
-  if (now - s_looked < std::chrono::milliseconds(200)) return;
+  if (now - s_looked < std::chrono::milliseconds(100)) return;
   s_looked = now;
   if (Load32(base, script) != kScriptClass) return;
   const uint32_t world = Load32(base, script + kWorld);
@@ -190,7 +191,7 @@ void AcfaMissionLogTick(PPCContext& ctx, uint8_t* base) {
     if (ac && own_number == kPlayer + i) own = ac;
   }
   if (own && (!Ask(ctx, base, keep.saved, own, kPlaceMethod, &own_place) || !Pointer(own_place))) own_place = 0;
-  uint32_t targets = 0;
+  uint32_t targets = 0, enemy = 0;
   float nearest = 0.0f, straight = 0.0f, degrees = 0.0f, above = 0.0f, legs[4] = {};
   const uint32_t first = Load32(base, things + kFirst), end = Load32(base, things + kEnd);
   for (uint32_t a = first; Pointer(first) && Pointer(end) && a < end && a - first < 4 * 4096; a += 4) {
@@ -204,7 +205,7 @@ void AcfaMissionLogTick(PPCContext& ctx, uint8_t* base) {
     // (the nearest with its height: over the ground alone it was one two kilometres up a shaft, again and again)
     const float up = LoadFloat(base, place + 0x34) - LoadFloat(base, own_place + 0x34), far = std::hypot(away, up);
     if (nearest > 0.0f && far >= straight) continue;
-    nearest = std::max(away, 0.1f), straight = far, above = up;
+    nearest = std::max(away, 0.1f), straight = far, above = up, enemy = thing;
     // (how far to the right of straight ahead a way over the ground lies)
     auto angle = [&](float x, float z) {
       return std::atan2(-(x * LoadFloat(base, own_place) + z * LoadFloat(base, own_place + 0x08)), -(x * LoadFloat(base, own_place + 0x20) + z * LoadFloat(base, own_place + 0x28))) * 57.29578f;
@@ -213,6 +214,15 @@ void AcfaMissionLogTick(PPCContext& ctx, uint8_t* base) {
     legs[0] = std::abs(dx), legs[1] = angle(dx, 0.0f), legs[2] = std::abs(dz), legs[3] = angle(0.0f, dz);
   }
   if (nearest > 0.0f && own && (own_number == kPlayer ? ap[0] : ap[1]) > 0) REXLOG_INFO("[acfa] sight: {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f}", nearest, degrees, above, LookUp(base, own), legs[0], legs[1], legs[2], legs[3]);
+  // (only something that answers with the same method as the pilot's own AC has an AP to ask for)
+  static int32_t s_enemy = -1;
+  static std::chrono::steady_clock::time_point s_enemy_told{};
+  auto method = [&](uint32_t thing) { const uint32_t table = Load32(base, thing); return table >= 0x82000000u && table < 0x83000000u ? Load32(base, table + kApMethod) : 0; };
+  if (uint32_t v = 0; enemy && own && method(enemy) == method(own) && Ask(ctx, base, keep.saved, enemy, kApMethod, &v) && int32_t(v) != s_enemy && now - s_enemy_told >= std::chrono::milliseconds(500)) {
+    s_enemy = int32_t(v);
+    s_enemy_told = now;
+    REXLOG_INFO("[acfa] state: mission enemy AP {}", s_enemy);
+  }
   static std::string s_last;
   const std::string line = fmt::format("{} {} targets {} (this copy flies {})", ap[0], ap[1], targets, own_number);
   if (line == s_last || now - s_told < std::chrono::milliseconds(500)) return;
