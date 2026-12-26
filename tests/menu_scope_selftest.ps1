@@ -118,7 +118,7 @@ if ($fa) {
     Check 'the short suite is smaller than the full one, and not empty' ($nShort -gt 0 -and $nShort -lt $nFull)
     # (a group that leaves the mission menu, the title menu and the ONLINE forms, starts the game again afterwards: the full suite's only)
     $leaves = @($pad | Where-Object { $_.Name -match 'leaves the mission menu' })
-    Check 'every screen of the map has its group in the short suite (it opens there by goto)' ($short.Count -eq ($pad.Count - $leaves.Count)) "$($short.Count) of $($pad.Count - $leaves.Count)"
+    Check 'every screen of the map has its group in the short suite (it opens there by goto)' (@($short | Where-Object Name -like 'pad: *').Count -eq (@($pad | Where-Object Name -like 'pad: *').Count - $leaves.Count)) "$($short.Count) of $($pad.Count - $leaves.Count)"
     Check 'the groups that leave the mission menu (title menu, ONLINE forms) are Full only' ($leaves.Count -ge 1 -and -not @($short | Where-Object { $_.Name -match 'leaves the mission menu' }).Count) "$($leaves.Count) such groups"
     $map = @(& "$root\tests\fa_menu_map.ps1")
     foreach ($m in $map) {
@@ -147,7 +147,7 @@ if ($fa) {
     }
     . "$root\tools\fa_suite_rules.ps1"
     Check 'sweep and until are pad steps' ((Get-StepInput 'sweep left 60 state: x') -eq 'Pad' -and (Get-StepInput 'until right 9 x') -eq 'Pad')
-    Check 'the mouse groups are untouched (25) and have no short set' (@($groups | Where-Object Input -eq 'Mouse').Count -eq 25 -and -not @(Select-ShortGroups @($groups | Where-Object Input -eq 'Mouse')).Count)
+    Check 'the mouse groups are untouched (42) and have no short set' (@($groups | Where-Object Input -eq 'Mouse').Count -eq 42 -and -not @(Select-ShortGroups @($groups | Where-Object Input -eq 'Mouse')).Count)
     $suiteArgs = ''; $suite = 'tools\\fa_menu_suite.ps1'
 } else {
     $groups = @(& "$root\tests\menu_cases.ps1")

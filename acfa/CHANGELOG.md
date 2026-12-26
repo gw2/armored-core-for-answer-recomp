@@ -22,6 +22,21 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch mouse-gaps)
+
+The last things in the menus that needed the pad, with the mouse:
+
+- Scroll bars: a click on one, or dragging it, moves the list, and so do the small arrows above and below it. In every list that has one: the
+  save lists, KEY ASSIGN, the sort list, DESIGN, PAINT's grids.
+- Sliders (GAME SETTINGS, OPTION, SOUND) can be dragged, and go on following the mouse beside the row until the button is let go.
+- PAINT's APPLY DECAL: moving the mouse turns the part without MOUSE LOOK being on, dragging moves the decal, and Shift with the wheel rolls the
+  part.
+- The forward side button of the mouse opens the pause menu in a mission and in AC TEST (START).
+- The right button is B on the port's own ONLINE forms, their keyboard, the list of servers, the rankings and the pilot's page too.
+- Fixed: after QUIT TO TITLE a click at PRESS START went to MULTI instead of the title menu.
+- Mouse tests for the title menu, NEW GAME's screens, the pause questions in a mission, the ONLINE forms, CREATE MATCH, the lobby with its RULES
+  and MEMBERS, IMPORT DATA, and a whole ONLINE match with the mouse (`tools\run_tests.ps1 -MouseMatch`).
+
 ## Not released yet (branch voice-chat)
 
 - ONLINE has voice chat, the game's own: in the lobbies, in a match and in a co-op mission, encrypted like the rest of the match and with no
@@ -492,7 +507,7 @@ sheet, its menu and FILE SETTINGS.
   selector 1399 value N" for FILE SETTINGS' CATEGORY, and the control dump
   shows more of each control.
 - Not tested: LOAD answered with OK (it would change the AC for the rest of
-  the suite). Not done: dragging the list's scroll bar; the second screen of
+  the suite). Not done: dragging the list's scroll bar (done since, branch mouse-gaps); the second screen of
   this kind (its commands are in the table at 0x82BA97E0: probably the
   schematic list of a match or of PLAYER 02), whose scene is another class,
   so its tabs do not take a click.
@@ -559,7 +574,7 @@ be made, set as the emblem and put on a part as a decal with the mouse alone.
   APPLY DECAL (the tests do not touch the keyboard; none of these was tried
   by hand either, except the plain wheel and drag); turning the part with
   the mouse on APPLY DECAL (it is the mouse look, which needs MOUSE LOOK on).
-  Not done: the part's roll there (the triggers) has nothing on the mouse.
+  Not done: the part's roll there (the triggers) has nothing on the mouse (done since, branch mouse-gaps: Shift and the wheel).
 - Found on the way: a helper that called itself made 0.5.17's last test
   builds stop at the title (never committed).
 

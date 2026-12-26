@@ -443,7 +443,7 @@ $leftArrow = 476; $rightArrow = 1058
     @{
         # DECAL: a part, a layer of it, an image for the layer, and APPLY DECAL, which has no dialog and no pointer:
         # the wheel sizes the decal ("state: decal size w,h"), the left button applies, the right one goes back.
-        # NOT tested: turning and moving the part there (the mouse look's sticks).
+        # (turning, moving and rolling the part there: the group "PAINT: DECAL, the view on APPLY DECAL")
         Input = 'Mouse'; Name = 'PAINT: DECAL'
         Enter = "$toAcsis; click 200,274 8000; click 200,295 5000"; EnterFocus = '2AF8'
         Leave = 'hover 640,695 300; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
