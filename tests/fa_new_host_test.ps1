@@ -55,7 +55,7 @@ function Marks { $m = @{}; foreach ($n in $all) { $m[$n] = (Lines $n).Count }; $
 # The room as the server's list has it now (with a test pilot's key): its line, or nothing.
 function On-List { $key = [regex]::Match((Get-Content "$(Fa-TestFolder 'team2')\online_key.txt" -Raw), '[A-Za-z0-9_-]{32}').Value
     try { Invoke-RestMethod -Uri "https://$Server/v1/matches?version=6&game=acfa" -Headers @{ 'X-Key' = $key } -TimeoutSec 15 | ForEach-Object { $_ } | Where-Object { $_.id -eq $script:room } } catch { "  asking for the list: $_" | Write-Host } }
-function Wait-List([scriptblock]$want, [int]$Seconds = 15) { $end = (Get-Date).AddSeconds($Seconds); do { $o = On-List; if (& $want $o) { break }; Start-Sleep -Milliseconds 500 } while ((Get-Date) -lt $end); $o }
+function Wait-List([scriptblock]$want, [int]$Seconds = 15) { $end = (Get-Date).AddSeconds($Seconds); do { $o = On-List; if (& $want $o) { break }; Start-Sleep -Seconds 1 } while ((Get-Date) -lt $end); $o }
 function Json($o) { "the list has: $($o | ConvertTo-Json -Compress)" }
 function Enter-Room([int]$n) {   # CUSTOM MATCH, OK on the conditions, the first room of the list
     Use-Copy $n $id[$n]; Go '1B76'; Fa-Form 'connect' $Server | Write-Host; Start-Sleep -Seconds 5
@@ -123,7 +123,7 @@ try {
     Result 'INVITE tells the new host how friends find the room' ($ok -and (Wait-Told 3 "Friends find this room with CUSTOM MATCH on / $Server." 10 $from)) "told: $(@(Told 3 $from) -join ' | ')"
     # --- the one who left comes back, as anybody may ---
     $why = ''; try { Enter-Room 1 } catch { $why = "$_" }
-    $end = (Get-Date).AddSeconds(15); do { $o = On-List } while ($o -and (Get-Date) -lt $end)
+    $end = (Get-Date).AddSeconds(15); do { Start-Sleep -Seconds 1; $o = On-List } while ($o -and (Get-Date) -lt $end)
     Result 'the player who left finds the room again and is in its lobby: the room is full' (-not $why -and -not $o) "$why; $(Json $o)"
     Result 'and hosts next, with the best ping of the others' (Wait-Next (1..4) 1 30) "next as each copy has it: $(@($all | ForEach-Object { Next-Of $_ }) -join ', '); copy 1 is $(Address-Of 1)"
     # --- the new host's RULES and START ---
