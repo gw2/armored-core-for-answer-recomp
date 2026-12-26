@@ -136,7 +136,7 @@ try {
             if (-not (Fa-WaitLog "state: value $($r[0]) $($r[1])" 1 $from)) { throw "RULES: $($r[1]) did not come up" }
         }
         Go '1BB4'
-        $heard = @(foreach ($n in $all) { Use-Copy $n $id[$n]; if (Fa-WaitFocus @('0001') 15) { $n; Start-Sleep -Milliseconds 700; Go '0001' @('1B8A', '1B95', '1B8F') 15 } })
+        $heard = @(foreach ($n in $all) { Use-Copy $n $id[$n]; if (Fa-WaitFocus @('0001') 15) { $n; Start-Sleep -Milliseconds 700; Go '0001' $lobby 15 } })
         if ($heard.Count -ne 4) { throw "told of the new rules: $($heard -join ', ')" }
     } catch { $rules = "$_" }
     Result 'the new host changes the RULES, and all four hear of it' (-not $rules) $rules
