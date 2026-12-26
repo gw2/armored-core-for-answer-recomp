@@ -1,9 +1,13 @@
 ﻿// Armored Core For Answer - each player's own saves.
 //
-// The SDK keeps one profile, player 1's, and its save-data calls ignore the
-// player number they are given: every player would read and write player 1's
-// saves. SPLIT-SCREEN asks "Load P2 data?" and then reads the saves of the
-// controller that joined as P2, so without this P2 got P1's.
+// The SDK keeps one profile, player 1's: it says that nobody else is signed in,
+// and its save-data calls ignore the player number they are given. SPLIT-SCREEN
+// then runs player 2 as a guest: their DESIGN and SYSTEM read and write player
+// 1's saves, and PLAYER 02 may not save at all.
+//
+// Here players 2 to 4 count as signed in on this console (not to Xbox Live),
+// each with a profile ID of their own, so the game itself asks for the right
+// player's saves, everywhere.
 //
 // As in the Armored Core 4 port (ac4_profiles.cpp), the save-data calls see
 // the asking player's profile ID for the length of the call: player 1 keeps
@@ -17,9 +21,11 @@
 //   sub_82735600  XamContentCreateEnumerator(user, device, type, flags, ...)
 //   sub_827355D8  XamContentDelete(user, content data, overlapped)
 //   sub_827355F8  XamContentGetCreator(user, content data, ...)
+//   sub_82737310  XamUserGetSigninState(user)
+//   sub_827374F8  XamUserGetXUID(user, 7, out)
+//   sub_82A5B270  XamUserGetSigninInfo(user, flags, out)
 
 #include <atomic>
-#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -32,6 +38,7 @@
 #include <rex/system/xam/user_profile.h>
 
 #include "acfa_ac4_saves.h"
+#include "acfa_keep_registers.h"
 
 REXCVAR_DEFINE_BOOL(acfa_player_saves, true, "ACFA",
                     "Players 2 to 4 keep saves of their own, in folders beside player 1's (false: everyone uses player 1's)");
@@ -42,6 +49,9 @@ REX_EXTERN(__imp__sub_82735570);
 REX_EXTERN(__imp__sub_82735600);
 REX_EXTERN(__imp__sub_827355D8);
 REX_EXTERN(__imp__sub_827355F8);
+REX_EXTERN(__imp__sub_82737310);
+REX_EXTERN(__imp__sub_827374F8);
+REX_EXTERN(__imp__sub_82A5B270);
 
 namespace {
 
@@ -50,11 +60,12 @@ constexpr uint64_t kPlayer1Xuid = 0xB13EBABEBABEBABE;
 // The profile's ID is a private member of the SDK's profile object; it is
 // found by value (acfa_xuid_offset, which acfa_netlog.cpp applies at boot,
 // has moved it by then).
+uint64_t Player1Xuid() { return kPlayer1Xuid + uint64_t(int64_t(REXCVAR_GET(acfa_xuid_offset))); }
 uint64_t* ProfileXuidField() {
   static uint64_t* field = []() -> uint64_t* {
     auto* state = REX_KERNEL_STATE();
     if (!state || !state->user_profile()) return nullptr;
-    const uint64_t want = kPlayer1Xuid + uint64_t(int64_t(REXCVAR_GET(acfa_xuid_offset)));
+    const uint64_t want = Player1Xuid();
     auto* bytes = reinterpret_cast<uint8_t*>(state->user_profile());
     for (size_t off = 0; off + 8 <= 256; off += 8) {
       uint64_t value;
@@ -68,22 +79,6 @@ uint64_t* ProfileXuidField() {
 }
 
 std::atomic<uint32_t> g_active_user{0};  // the player the game last opened or listed saves for
-std::atomic<bool> g_p2_question{false};      // inside SPLIT-SCREEN's "Load P2 data?" request call
-std::atomic<uint32_t> g_request_player{0};   // whose the save request in hand is (0 = player 1)
-
-std::atomic<uint32_t> g_design_player{0};    // whose DESIGN is open in SPLIT-SCREEN (0 = player 1's, or none)
-
-// The player a save-data call is for: the one the game names, or, as the game
-// only ever names the signed-in one, the one the request in hand belongs to,
-// or, for schematics and paint data (never game progress), the one
-// SPLIT-SCREEN's DESIGN is open for.
-uint32_t SavePlayer(uint32_t user, const std::string& name = {}) {
-  if (user) return user;
-  const uint32_t request = g_request_player.load();
-  if (request) return request;
-  if (name.rfind("ASSMBLY", 0) == 0 || name.rfind("PAINT", 0) == 0) return g_design_player.load();
-  return 0;
-}
 
 class AsPlayer {
  public:
@@ -130,12 +125,12 @@ REX_HOOK_RAW(sub_82735570) {
   const uint32_t user = ctx.r3.u32, data = ctx.r5.u32, flags = ctx.r6.u32, lr = uint32_t(ctx.lr);
   g_active_user.store(user);
   {
-    AsPlayer as(SavePlayer(user, ContentName(base, data)));
+    AsPlayer as(user);
     if (data) PublishSharedContent(Load32(base, data + 4));
     __imp__sub_82735570(ctx, base);
   }
   if (REXCVAR_GET(acfa_log_users)) {
-    REXLOG_INFO("[acfa] users: ContentOpen(user {}, '{}', flags {:X}) -> {:X} (lr {:08X})", SavePlayer(user, ContentName(base, data)), ContentName(base, data), flags,
+    REXLOG_INFO("[acfa] users: ContentOpen(user {}, '{}', flags {:X}) -> {:X} (lr {:08X})", user, ContentName(base, data), flags,
                 ctx.r3.u32, lr);
   }
 }
@@ -144,7 +139,7 @@ REX_HOOK_RAW(sub_82735600) {
   const uint32_t user = ctx.r3.u32, lr = uint32_t(ctx.lr);
   g_active_user.store(user);
   {
-    AsPlayer as(SavePlayer(user));
+    AsPlayer as(user);
     PublishSharedContent(ctx.r5.u32);
     __imp__sub_82735600(ctx, base);
   }
@@ -154,7 +149,7 @@ REX_HOOK_RAW(sub_82735600) {
 REX_HOOK_RAW(sub_827355D8) {
   const uint32_t user = ctx.r3.u32, data = ctx.r4.u32;
   {
-    AsPlayer as(SavePlayer(user <= 3 ? user : g_active_user.load(), ContentName(base, data)));
+    AsPlayer as(user <= 3 ? user : g_active_user.load());
     __imp__sub_827355D8(ctx, base);
   }
   if (REXCVAR_GET(acfa_log_users)) REXLOG_INFO("[acfa] users: ContentDelete(user {}, '{}') -> {:X}", user, ContentName(base, data), ctx.r3.u32);
@@ -162,20 +157,51 @@ REX_HOOK_RAW(sub_827355D8) {
 
 REX_HOOK_RAW(sub_827355F8) {
   const uint32_t user = ctx.r3.u32;
-  AsPlayer as(SavePlayer(user <= 3 ? user : g_active_user.load()));
+  AsPlayer as(user <= 3 ? user : g_active_user.load());
   __imp__sub_827355F8(ctx, base);
 }
 
-// --- The save scene's requests (each names the player, scene + 0x224). Every one starts a new request, which is
-// player 1's unless it is made from SPLIT-SCREEN's "Load P2 data?". With acfa_log_users they are logged. ---
+// --- players 2 to 4 are signed in ---
+
+namespace {
+bool OwnProfile(uint32_t user) { return REXCVAR_GET(acfa_player_saves) && user >= 1 && user <= 3; }
+
+void Store64(uint8_t* base, uint32_t addr, uint64_t value) {
+  for (int i = 0; i < 8; ++i) base[addr + i] = uint8_t(value >> (56 - 8 * i));
+}
+}  // namespace
+
+REX_HOOK_RAW(sub_82737310) {
+  const uint32_t user = ctx.r3.u32;
+  __imp__sub_82737310(ctx, base);
+  if (OwnProfile(user)) ctx.r3.u64 = 1;  // (1: on this console only; 2 would be Xbox Live)
+}
+
+// The profile's IDs. Player 1's is given here too: the SDK's own answer is another player's while a save-data call of
+// theirs runs on another thread (AsPlayer), and the game watches the IDs for a change of profile.
+REX_HOOK_RAW(sub_827374F8) {
+  const uint32_t user = ctx.r3.u32, out = ctx.r4.u32;
+  if (OwnProfile(user)) ctx.r3.u64 = 0;
+  __imp__sub_827374F8(ctx, base);
+  if (REXCVAR_GET(acfa_player_saves) && user <= 3 && ctx.r3.u32 == 0 && out) Store64(base, out, Player1Xuid() + user);
+}
+// (this one gives no ID to a player who is not on Xbox Live, if the Live ID is asked for: that stays)
+REX_HOOK_RAW(sub_82A5B270) {
+  const uint32_t user = ctx.r3.u32, out = ctx.r5.u32;
+  if (OwnProfile(user)) ctx.r3.u64 = 0;
+  __imp__sub_82A5B270(ctx, base);
+  if (REXCVAR_GET(acfa_player_saves) && user <= 3 && ctx.r3.u32 == 0 && out && (Load32(base, out) || Load32(base, out + 4))) Store64(base, out, Player1Xuid() + user);
+}
+
+// --- The save scene's requests (each names the player, scene + 0x224), logged with acfa_log_users ---
 #define ACFA_SAVE_REQUEST(addr, reg)                                                                                   \
   REX_EXTERN(__imp__sub_##addr);                                                                                       \
   REX_HOOK_RAW(sub_##addr) {                                                                                           \
-    g_request_player.store(g_p2_question.load() ? 1 : 0);                                                              \
-    if (REXCVAR_GET(acfa_log_users)) {                                                                                 \
-      REXLOG_INFO("[acfa] users: save request " #addr " for user {} (lr {:08X})", ctx.reg.u32, uint32_t(ctx.lr));     \
-    }                                                                                                                  \
+    const uint32_t user = ctx.reg.u32, lr = uint32_t(ctx.lr);                                                          \
     __imp__sub_##addr(ctx, base);                                                                                      \
+    if (REXCVAR_GET(acfa_log_users)) {                                                                                 \
+      REXLOG_INFO("[acfa] users: save request " #addr " for user {} -> {} (lr {:08X})", user, ctx.r3.u32, lr);         \
+    }                                                                                                                  \
   }
 ACFA_SAVE_REQUEST(826B7910, r4)
 ACFA_SAVE_REQUEST(826B7950, r4)
@@ -191,57 +217,65 @@ ACFA_SAVE_REQUEST(826B7B78, r4)
 ACFA_SAVE_REQUEST(826B7BB8, r4)
 ACFA_SAVE_REQUEST(826B82B8, r5)
 
-// --- SPLIT-SCREEN: "Load P2 data?" reads player 2's saves ---
+// --- A storage device for each player ---
 //
-// The game has one save player: the save manager (0x82D81670) keeps the
-// signed-in player's number at +0x20, and every request takes it from there
-// (sub_826B5D08), SPLIT-SCREEN's two questions too: on the console both
-// players pick from the one profile's saves. "Load P1 data?" and "Load P2
-// data?" both end in sub_821BFD38(data), which opens the LOAD GAME list for
-// the player's data object (P1's from sub_8238D440, P2's from sub_8238D488,
-// return address 0x8238D4A4) with one request (sub_826B7A48) that covers the
-// list, the choice and the load.
-//
-// Naming player 2 in that request does not work: the save library has a
-// storage device for the signed-in player only, and the request ends in
-// "Unable to load game progress." So the game keeps asking as player 1, and
-// the port remembers that the request in hand is player 2's: the save-data
-// calls the worker thread makes for it go to player 2's folder. The next
-// request of any kind ends that.
-REX_EXTERN(__imp__sub_821BFD38);
-REX_HOOK_RAW(sub_821BFD38) {
-  const bool p2 = REXCVAR_GET(acfa_player_saves) && uint32_t(ctx.lr) == 0x8238D4A4;
-  g_p2_question.store(p2);
-  g_design_player.store(0);
-  __imp__sub_821BFD38(ctx, base);
-  g_p2_question.store(false);
-  if (REXCVAR_GET(acfa_log_users)) REXLOG_INFO("[acfa] users: SPLIT-SCREEN opens the load list for {}", p2 ? "player 2" : "player 1");
+// The save manager (0x82D81670) works for one player at a time, whom the game names with sub_826B5E78(manager, pad):
+// SPLIT-SCREEN does so for "Load P1 data?", "Load P2 data?", DESIGN and SYSTEM. Each player has a storage device of
+// their own, and only player 1's is chosen (on the title screen, without the notice: acfa_hooks.cpp), so player 2's
+// first request came to "No storage device for saving game data is selected". There is only ever one device here and
+// its selector answers by itself, so it is chosen without that question, by the save scene's own step for it
+// (sub_826B7BF0, the title screen's), before the player's first request goes its way (sub_826B6FC8 sends each to its
+// first step).
+REX_EXTERN(__imp__sub_826B5E78);
+REX_HOOK_RAW(sub_826B5E78) {
+  const uint32_t manager = ctx.r3.u32, pad = ctx.r4.u32 & 0xFF, lr = uint32_t(ctx.lr);
+  __imp__sub_826B5E78(ctx, base);
+  if (REXCVAR_GET(acfa_log_users)) {
+    REXLOG_INFO("[acfa] users: the saves are now user {}'s (pad {}, guest {}, lr {:08X})", Load32(base, manager + 0x20), pad, Load32(base, manager + 0x1C), lr);
+  }
 }
 
-// SPLIT-SCREEN's DESIGN asks whose: PLAYER 01 (button 0x1C34) or PLAYER 02 (0x1C35), and then reads and writes that
-// player's schematics and paint data with requests that name the signed-in player like all the others. The press
-// itself does not come past the port, so it goes by the highlight (called every frame with the id of the control
-// the top dialog has it on, acfa_hooks.cpp): the button it was on last when the question went away is the one that
-// was chosen. Between the question and DESIGN the highlight is on the setup screen's DESIGN button for a moment
-// (the schematics are read just then), and it is there again after DESIGN is left, so the choice only stops
-// counting once the highlight has stayed on the setup screen's own buttons (START 0x1C2A, DESIGN, RULES, SYSTEM
-// 0x1C2D) for four seconds, or is on the MULTIPLAYER menu (0x1B58 to 0x1B5A) or the ACSIS menu (0x0385 to 0x038C).
-void AcfaPlayersOnHighlight(uint32_t id) {
-  if (!REXCVAR_GET(acfa_player_saves)) return;
-  static std::chrono::steady_clock::time_point on_setup{};
-  const uint32_t before = g_design_player.load();
-  uint32_t now = before;
-  const bool setup = id >= 0x1C2A && id <= 0x1C2D;
-  if (!setup) on_setup = {};
-  if (id == 0x1C35) now = 1;
-  else if (id == 0x1C34 || (id >= 0x1B58 && id <= 0x1B5A) || (id >= 0x0385 && id <= 0x038C)) now = 0;
-  else if (setup && before) {
-    const auto t = std::chrono::steady_clock::now();
-    if (on_setup == std::chrono::steady_clock::time_point{}) on_setup = t;
-    else if (t - on_setup > std::chrono::seconds(4)) now = 0;
+namespace {
+void Store32(uint8_t* base, uint32_t addr, uint32_t value) {
+  for (int i = 0; i < 4; ++i) base[addr + i] = uint8_t(value >> (24 - 8 * i));
+}
+bool g_device_chosen[4] = {};  // (these two: the save scene's own thread only)
+bool g_device_pending = false;
+}  // namespace
+
+REX_EXTERN(__imp__sub_826B6FC8);
+REX_EXTERN(sub_826B7BF0);
+REX_HOOK_RAW(sub_826B6FC8) {
+  const uint32_t scene = ctx.r3.u32, step = ctx.r4.u32;            // (step: which, whether it has just begun, its result; 3 = none yet)
+  const uint32_t request = Load32(base, scene + 42192), user = Load32(base, scene + 548);
+  constexpr uint32_t kChooseDevice = 0x80008, kFirstDeviceRequest = 0x80000;
+  if (request == kChooseDevice && user < 4) g_device_chosen[user] = true;
+  if (!REXCVAR_GET(acfa_player_saves) || !request || request >= kFirstDeviceRequest || user > 3 || g_device_chosen[user]) {
+    __imp__sub_826B6FC8(ctx, base);
+    return;
   }
-  if (now != before) {
-    g_design_player.store(now);
-    if (REXCVAR_GET(acfa_log_users)) REXLOG_INFO("[acfa] users: SPLIT-SCREEN's DESIGN is player {}'s", now + 1);
+  const bool begins = !g_device_pending;
+  if (begins) {
+    g_device_pending = true;
+    Store32(base, step + 4, 1);
+    Store32(base, step + 8, 3);
   }
+  {
+    // (the step looks up what to tell of its end by the request's kind: for the length of the call this is a request to choose a device)
+    const AcfaKeepRegisters keep(ctx);
+    Store32(base, scene + 42192, kChooseDevice);
+    sub_826B7BF0(ctx, base);
+    Store32(base, scene + 42192, request);
+  }
+  if (begins) Store32(base, step + 4, 0);
+  if (Load32(base, step) == 0) return;  // (still choosing)
+  g_device_pending = false;
+  const bool chosen = Load32(base, step) == 13;
+  REXLOG_INFO("[acfa] users: player {}'s storage device {}", user + 1, chosen ? "is chosen" : "could not be chosen");
+  if (!chosen) return;  // (the game says so)
+  g_device_chosen[user] = true;
+  Store32(base, step, 0);
+  Store32(base, step + 4, 0);
+  Store32(base, step + 8, 3);
+  __imp__sub_826B6FC8(ctx, base);
 }

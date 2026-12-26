@@ -1009,7 +1009,6 @@ void LogMenuState(const uint8_t* base) {
 
 // sub_82736DB0(user, state): XamInputGetState. wButtons is a big-endian word
 // at offset 4 of the state; X is 0x4000.
-void AcfaPlayersOnHighlight(uint32_t id);  // acfa_players.cpp
 void AcfaCrashLogInstall();
 
 REX_HOOK_RAW(sub_82736DB0) {
@@ -1064,7 +1063,6 @@ REX_HOOK_RAW(sub_82736DB0) {
   {
     const AcfaKeepRegisters keep(ctx);  // (the read's result is in r3)
     if (user == 0 && REXCVAR_GET(acfa_log_state)) LogMenuState(base);
-    if (user == 0) AcfaPlayersOnHighlight(TopDialogHighlight(base));
     ctx = keep.saved;
     AcfaKeyboardFilterPad(base, user, state);  // while the on-screen keyboard is up, the pad is its own
     if (user == 0) AcfaOnlineTick(ctx, base);

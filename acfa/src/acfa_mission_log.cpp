@@ -16,6 +16,7 @@
 //   state: partnership report: story | free, won | lost   PARTNERSHIP's page after it
 //   state: mission failed page                            the page after a mission lost
 //   state: money <COAM>                                the pilot's money, as SYSTEM's page shows it, each time it opens
+//   state: AC '<name>'                                  the name of the pilot's AC, with the money
 //   state: mission over                                   its script object is gone
 
 #include "acfa_mission_log.h"
@@ -164,6 +165,7 @@ REX_HOOK_RAW(sub_82365A08) {
 // A page writes one of its texts (page, the text's name, the text): SYSTEM's page has the pilot's money in the one it shows as COAM.
 REX_HOOK_RAW(sub_82645C68) {
   if (REXCVAR_GET(acfa_log_state) && Text(base, ctx.r4.u32) == "@SysTxCoam") REXLOG_INFO("[acfa] state: money {}", Text(base, ctx.r5.u32));
+  if (REXCVAR_GET(acfa_log_state) && Text(base, ctx.r4.u32) == "@SysTxAC") REXLOG_INFO("[acfa] state: AC '{}'", Text(base, ctx.r5.u32));
   __imp__sub_82645C68(ctx, base);
 }
 
