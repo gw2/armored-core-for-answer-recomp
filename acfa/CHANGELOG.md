@@ -22,6 +22,19 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch split-screen-p2)
+
+- SPLIT-SCREEN: player 2 counts as signed in, so the game itself asks for player 2's saves everywhere: "Load P2 data?", DESIGN and SYSTEM for
+  PLAYER 02. Before, the port guessed whose turn it was from the highlighted button.
+- Player 2 can play alone and save: START on the second controller at PRESS START makes them the player, as on the console. Their progress,
+  schematics and paint data go into their own folder.
+- Fixed: the small pictures of player 2's saves were written into player 1's folder.
+- Player 2's saves come up without "Please select a storage device": there is only one on a PC.
+- A mouse click on a row of player 2's LOAD GAME list loads it.
+- Test: `split` (`tools\run_tests.ps1 -Split`), one copy with two controllers through the real menus, up to a match with a schematic player 2
+  made; it compares both players' save folders before and after.
+- With `acfa_log_state` the log has the AC's name when SYSTEM opens.
+
 ## Not released yet (branch voice-chat)
 
 - ONLINE has voice chat, the game's own: in the lobbies, in a match and in a co-op mission, encrypted like the rest of the match and with no
