@@ -790,7 +790,7 @@ $sliders = @(@('BRIGHTNESS', '2332', 148), @('MUSIC', '233D', 201), @('SOUND EFF
     Leave = 'click 640,434 3000; click 498,383 10000; hover 640,690 300; right 5000'; LeaveFocus = '02C6'
     Cases = @(
         @{ Name = 'it opens the menu'; Steps = 'forward 2500'; LogRx = 'forward side button \(START\) in a mission', 'key 5814 given'; Focus = '2774'; Shot = 'forward_actest' }
-        @{ Name = 'it closes the menu again, as START does'; Steps = 'forward 2500'; LogRx = 'key 5814 given', 'dialog 00000000 focus 0000' }
+        @{ Name = 'over the open menu it is START, which the game takes no notice of there; a right click closes it'; Steps = 'forward 1500; right 1500'; LogRx = '(?s)key 5814 given.*key 5800 given.*dialog 00000000 focus 0000' }
         @{ Name = 'the other buttons open nothing there'; Steps = 'side 800; middle 800; right 800'; NoLogRx = 'state: opened dialog', 'key 58\d\d given' }
         @{ Name = 'and it opens the menu once more'; Steps = 'forward 2500'; Focus = '2774' }
     )
@@ -830,7 +830,7 @@ $toOnline = "$toMulti; click 218,133 5000"
         @{ Name = 'load game: NO, then YES, under the pointer'; Steps = 'hover 745,472 600; hover 535,472 600'; LogRx = '(?s)focus 0007.*focus 0006' }
         @{ Name = 'NO goes to MULTI'; Steps = 'click 745,472 3000'; LogRx = 'press 0007'; Focus = '1B58'; Shot = 'multi_menu' }
         @{ Name = 'MULTI: SYSTEM LINK, SPLIT-SCREEN and ONLINE under the pointer'; Steps = 'hover 218,186 600; hover 218,239 600; hover 218,133 600'; LogRx = '(?s)focus 1B59.*focus 1B5A.*focus 1B58' }
-        @{ Name = 'a right click goes back to the title, and a click brings up its menu again'; Steps = 'hover 640,640 300; right 9000; click 640,300 3500'; LogRx = 'PRESS START taken', '(?m)focus 01F[456]\s*$'; Shot = 'title_again' }
+        @{ Name = 'a right click asks whether to go back to the title, and a click on OK goes to the title menu'; Steps = 'hover 640,640 300; right 2000; click 535,383 6000'; LogRx = 'press 0001'; Focus = '01F6'; Shot = 'title_again' }
         @{ Name = 'NEW GAME starts with GAME SETTINGS'; Steps = 'click 640,440 8000'; LogRx = 'press 01F4'; Focus = '0001'; Shot = 'newgame_settings' }
         @{ Name = 'new game: OK closes the note'; Steps = 'click 640,383 2500'; LogRx = 'press 0001'; Focus = '2332' }
         @{ Name = 'new game: a slider answers there too'; Steps = 'click 764,201 1200'; LogRx = 'slider [0-9A-F]+ value (49|50|51)\b' }
@@ -876,22 +876,28 @@ $toOnline = "$toMulti; click 218,133 5000"
         @{ Name = 'rules: BULLETS and TIME under the pointer'; Steps = 'hover 420,322 600; hover 420,406 600'; LogRx = '(?s)focus 1B7E.*focus 1B86' }
         @{ Name = 'rules: TARGET, greyed out, is passed over'; Steps = 'hover 420,280 600'; NoLogRx = 'focus 1B89'; Focus = '1B86' }
         @{ Name = 'rules: a right click leaves them'; Steps = 'hover 1240,680 300; right 3000'; Focus = '1B95' }
-        @{ Name = 'MEMBERS opens its list, on KICK OUT (TRADE is greyed out with nobody else there)'; Steps = 'click 218,313 4000'; LogRx = 'press 1B96'; Focus = '1B8F'; Shot = 'lobby_members' }
-        @{ Name = 'members: TRADE is passed over'; Steps = 'hover 257,156 600'; Focus = '1B8F' }
+        @{ Name = 'MEMBERS opens its menu, on TRADE'; Steps = 'click 218,313 4000'; LogRx = 'press 1B96'; Focus = '1B8D'; Shot = 'lobby_members' }
+        @{ Name = 'members: MEMBER STATS, KICK OUT, INVITE and TRADE under the pointer'; Steps = 'hover 257,187 600; hover 257,230 600; hover 257,273 600; hover 257,145 600'; LogRx = '(?s)focus 1B8E.*focus 1B8F.*focus 1B93.*focus 1B8D' }
         @{ Name = 'members: a right click leaves them'; Steps = 'hover 1240,680 300; right 3000'; Focus = '1B96' }
-        @{ Name = 'a right click in the lobby asks, or leaves it'; Steps = 'hover 1240,680 300; right 5000'; NotFocus = '1B96'; Shot = 'lobby_left' }
+        @{ Name = 'a right click in the lobby asks whether to leave it, on CANCEL'; Steps = 'hover 1240,680 300; right 2500'; LogRx = 'key 5800 given'; Focus = '0002'; Shot = 'lobby_left' }
+        @{ Name = 'lobby: a click on OK leaves it'; Steps = 'click 535,383 5000'; LogRx = 'press 0001'; NotFocus = '1B96'; Shot = 'lobby_out' }
     )
 }
-# MAP (designing only, taken out again)
+# FREE PLAY: its three buttons, the list of missions (the medals beside it are the game's display of them, no buttons) and ORDER MATCH's.
 @{
-    Input = 'Mouse'; Name = 'MAP: free play'; New = $true
-    Enter = 'wait 1000; click 1050,267 5000'
-    Leave = 'restart'; LeaveFocus = '02BC'
+    Input = 'Mouse'; Name = 'FREE PLAY'; New = $true
+    Enter = 'wait 1000; click 1050,267 5000'; EnterFocus = '07D0'
+    Leave = 'hover 640,690 300; right 5000'; LeaveFocus = '02C7'
     Cases = @(
-        @{ Name = 'free'; Steps = 'wait 500'; Shot = 'map_free' }
-        @{ Name = 'free2'; Steps = 'click 400,133 4000'; Shot = 'map_free2' }
-        @{ Name = 'free3'; Steps = 'hover 640,600 300; right 4000'; Shot = 'map_free3' }
-        @{ Name = 'free4'; Steps = 'click 80,380 900'; Shot = 'map_free4' }
+        @{ Name = 'HARD, ORDER MATCH and NORMAL under the pointer'; Steps = 'hover 233,194 600; hover 233,256 600; hover 233,132 600'; LogRx = '(?s)focus 07D1.*focus 07D2.*focus 07D0' }
+        @{ Name = 'a click on NORMAL opens its missions'; Steps = 'click 233,132 2500'; LogRx = 'press 07D0'; Focus = '0BBA'; Shot = 'free_list' }
+        @{ Name = 'missions: pointing at the fourth selects it'; Steps = 'hover 400,275 1200'; LogRx = 'grid 0BBA selected 0,3' }
+        @{ Name = 'missions: the arrow below the list brings up the next ones'; Steps = 'click 478,383 900; click 478,383 900; click 478,383 900; click 478,383 900'; LogRx = 'grid 0BBA selected 0,[4-9]'; Shot = 'free_arrow' }
+        @{ Name = 'missions: the wheel goes back up'; Steps = 'hover 400,345 300; wheel 6 1500'; LogRx = 'grid 0BBA selected 0,\d' }
+        @{ Name = 'missions: a click plays the briefing, a click skips it, and the question comes up'; Steps = 'click 400,275 3000; click 640,560 3000'; LogRx = 'movie open: .*brf_', 'dialog \w+ focus 0001'; Focus = '0001'; Shot = 'free_ask' }
+        @{ Name = 'accept: CANCEL goes back to the list'; Steps = 'click 745,383 4000'; LogRx = 'press 0002'; Focus = '0BBA' }
+        @{ Name = 'missions: a right click goes back to the three buttons'; Steps = 'hover 640,690 300; right 2500'; Focus = '07D0' }
+        @{ Name = 'ORDER MATCH opens its list, and a right click leaves it'; Steps = 'click 233,256 2500'; LogRx = 'press 07D2'; NotFocus = '07D2'; Shot = 'free_order'; After = 'hover 640,690 300; right 2500'; AfterFocus = '07D2' }
     )
 }
 # IMPORT DATA: its question answered with the mouse (nothing is imported here).
