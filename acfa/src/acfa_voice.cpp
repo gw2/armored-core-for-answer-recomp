@@ -63,6 +63,8 @@ REX_EXTERN(__imp__sub_824459A0);  // a player's row of the versus lobby: the spe
 REX_EXTERN(__imp__sub_82445A10);  // ... the muted icon
 REX_EXTERN(__imp__sub_82445FE8);  // a player's row of the co-op lobby: the speaking icon
 REX_EXTERN(__imp__sub_82446058);  // ... the muted icon
+REX_EXTERN(__imp__sub_82446B60);  // draws a row of the versus lobby (list, row, ...): one row object, used for every player in turn
+REX_EXTERN(__imp__sub_824474F8);  // ... of the co-op lobby
 REX_EXTERN(__imp__sub_82A16B68);  // the voice library: how loud a local talker's mix is on the speakers (library, local talker)
 
 namespace {
@@ -310,15 +312,17 @@ void Run() {
 }
 
 // The lobbies set each row's icons all the time: a line when one changes.
-void LogIcon(const char* lobby, const char* icon, uint32_t row, bool shown) {
+thread_local int g_row = -1;  // the row being drawn
+void LogIcon(const char* lobby, const char* icon, bool shown) {
   if (!Log()) return;
+  const int row = g_row;
   static std::mutex mutex;
-  static std::map<std::pair<uint32_t, std::string>, bool> was;
+  static std::map<std::pair<int, std::string>, bool> was;
   std::lock_guard lock(mutex);
   bool& now = was[{row, icon}];
   if (now == shown) return;
   now = shown;
-  REXLOG_INFO("[acfa] voice: {} lobby, row {:08X}: {} icon {}", lobby, row, icon, shown ? "on" : "off");
+  REXLOG_INFO("[acfa] voice: {} lobby, row {}: {} icon {}", lobby, row, icon, shown ? "on" : "off");
 }
 
 // The muted pilots, one name on a line.
@@ -373,6 +377,28 @@ void AcfaVoiceMute(const std::string& pilot, bool muted) {
     for (const std::string& name : m.names) out << name << "\n";
   }
   REXLOG_INFO("[acfa] voice: '{}' is {}", pilot, muted ? "muted" : "no longer muted");
+}
+
+// XamUserCheckPrivilege(user, privilege, out: allowed). The voice library asks whether this account may talk to everybody (Communications), or to
+// friends only: with neither it takes nothing from the microphone and plays nobody. There is no Xbox Live account to ask, and the SDK says no
+// to everything. ONLINE, the player's own VOICE CHAT setting decides instead; every other question gets the SDK's answer.
+REX_HOOK_RAW(__imp__XamUserCheckPrivilege) {
+  constexpr uint32_t kCommunications = 0xFC;
+  const uint32_t privilege = ctx.r4.u32, out = ctx.r5.u32;
+  static PPCFunc* const sdk = [] {
+    for (const wchar_t* dll : {L"rexruntime.dll", L"rexruntimerd.dll", L"rexruntimed.dll"})
+      if (HMODULE module = GetModuleHandleW(dll))
+        if (FARPROC f = GetProcAddress(module, "__imp__XamUserCheckPrivilege")) return reinterpret_cast<PPCFunc*>(f);
+    REXLOG_ERROR("[acfa] voice: the SDK's XamUserCheckPrivilege was not found");
+    return static_cast<PPCFunc*>(nullptr);
+  }();
+  if (sdk) sdk(ctx, base);
+  else { if (out) Put32(base, out, 0); ctx.r3.u64 = 0; }
+  if (privilege != kCommunications || ctx.r3.u32 != 0 || !out || !tunnel::IsOpen()) return;
+  Put32(base, out, 1);
+  static bool logged = false;
+  if (Log() && !logged) REXLOG_INFO("[acfa] voice: the game asked whether this player may talk: yes");
+  logged = true;
 }
 
 // XamVoiceCreate(user, flags, out: the headset)
@@ -469,22 +495,32 @@ REX_HOOK_RAW(sub_8266BD18) {
     if (caller == reader) ctx.r3.u64 = kSomeText - kOnXboxLive;
 }
 
+REX_HOOK_RAW(sub_82446B60) {
+  g_row = ctx.r4.s32;
+  __imp__sub_82446B60(ctx, base);
+}
+
+REX_HOOK_RAW(sub_824474F8) {
+  g_row = ctx.r4.s32;
+  __imp__sub_824474F8(ctx, base);
+}
+
 REX_HOOK_RAW(sub_824459A0) {
-  LogIcon("versus", "speaking", ctx.r3.u32, ctx.r4.u32 != 0);
+  LogIcon("versus", "speaking", ctx.r4.u32 != 0);
   __imp__sub_824459A0(ctx, base);
 }
 
 REX_HOOK_RAW(sub_82445A10) {
-  LogIcon("versus", "muted", ctx.r3.u32, ctx.r4.u32 != 0);
+  LogIcon("versus", "muted", ctx.r4.u32 != 0);
   __imp__sub_82445A10(ctx, base);
 }
 
 REX_HOOK_RAW(sub_82445FE8) {
-  LogIcon("co-op", "speaking", ctx.r3.u32, ctx.r4.u32 != 0);
+  LogIcon("co-op", "speaking", ctx.r4.u32 != 0);
   __imp__sub_82445FE8(ctx, base);
 }
 
 REX_HOOK_RAW(sub_82446058) {
-  LogIcon("co-op", "muted", ctx.r3.u32, ctx.r4.u32 != 0);
+  LogIcon("co-op", "muted", ctx.r4.u32 != 0);
   __imp__sub_82446058(ctx, base);
 }
