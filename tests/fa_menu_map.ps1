@@ -126,10 +126,10 @@
     }
     @{
         Name = 'NETWORK'; Parent = 'SYSTEM'; From = '2403'; Arrive = '2410'
-        Rows = @('2410 FIND MATCHES', '2411 HOST ADDRESS', '2412 THIS PC', '2430 OK')   # (DEFAULT is right of OK)
+        Rows = @('2410 FIND MATCHES', '2411 HOST ADDRESS', '2412 THIS PC', '2413 VOICE CHAT', '2414 TALK BUTTON', '2430 OK')   # (DEFAULT is right of OK)
         Edges = @{ '2430' = 'right=2431'; '2431' = 'left=2430' }
-        ValueRows = @("2410 state: page '[^']+' row 0 value")
-        Ranges = @{ '2410' = 'LOCAL NETWORK|BY ADDRESS|round' }
+        ValueRows = @("2410 state: page '[^']+' row 0 value", "2413 state: page '[^']+' row 3 value", "2414 state: page '[^']+' row 4 value")
+        Ranges = @{ '2410' = 'LOCAL NETWORK|BY ADDRESS|round'; '2413' = 'OFF|PUSH TO TALK|round'; '2414' = 'BACK|RIGHT STICK PRESS|round' }
         NoPress = @('2411', '2430', '2431')     # (HOST ADDRESS opens the keyboard)
     }
 )

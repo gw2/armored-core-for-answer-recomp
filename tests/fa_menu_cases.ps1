@@ -643,8 +643,10 @@ $leftArrow = 476; $rightArrow = 1058
         Input = 'Mouse'; Name = 'NETWORK'
         Enter = "$toSystem; click 250,462 2500; hover 640,690 500"
         Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
-        Cases = @(Hovers @('FIND MATCHES', '2410', 200, 129, 'HOST ADDRESS', '2411', 200, 170, 'THIS PC', '2412', 200, 211, 'OK', '2430', 175, 607, 'DEFAULT', '2431', 385, 607)) + @(
+        Cases = @(Hovers @('FIND MATCHES', '2410', 200, 129, 'HOST ADDRESS', '2411', 200, 170, 'THIS PC', '2412', 200, 211, 'VOICE CHAT', '2413', 200, 252, 'TALK BUTTON', '2414', 200, 293, 'OK', '2430', 175, 607, 'DEFAULT', '2431', 385, 607)) + @(
             @{ Name = 'FIND MATCHES: right arrow, then left arrow (back to where it was)'; Steps = "click $rightArrow,129 900; click $leftArrow,129 900"; LogRx = (ArrowPair '2410' 'row 0 value'); Shot = 'network' }
+            @{ Name = 'VOICE CHAT: right arrow, then left arrow (back to where it was)'; Steps = "click $rightArrow,252 900; click $leftArrow,252 900"; LogRx = (ArrowPair '2413' 'row 3 value') }
+            @{ Name = 'TALK BUTTON: right arrow, then left arrow (back to where it was)'; Steps = "click $rightArrow,293 900; click $leftArrow,293 900"; LogRx = (ArrowPair '2414' 'row 4 value') }
         )
     }
     @{
@@ -1209,6 +1211,17 @@ $kmRows = @(
         }
     )
     Leave = 'usekeys; goto SYSTEM'; LeaveFocus = '2402'
+}
+# Voice chat is off until the player turns it on, OK keeps the choice, and DEFAULT turns it off again
+@{
+    Input = 'Pad'; Name = 'VOICE CHAT on NETWORK: off at first, kept by OK, off again by DEFAULT'; New = $true
+    Enter = 'goto SYSTEM; goto NETWORK; focus 2413'; EnterFocus = '2413'
+    Cases = @(
+        @{ Name = 'it is OFF, and the button is BACK'; Steps = 'step right; step left'; LogRx = "page 'NETWORK' shows: .*VOICE CHAT = OFF; TALK BUTTON = BACK;"; Focus = '2413' }
+        @{ Name = 'PUSH TO TALK with D-PAD UP, and OK keeps both'; Steps = 'step left; focus 2414; step right; focus 2430; pad:space,wait:2; at SYSTEM'; LogRx = '\[acfa\] voice: set to PUSH TO TALK, talk with D-PAD UP'; Focus = '2403' }
+        @{ Name = 'the page shows them again'; Steps = 'goto NETWORK'; LogRx = "page 'NETWORK' shows: .*VOICE CHAT = PUSH TO TALK; TALK BUTTON = D-PAD UP;"; Focus = '2410' }
+        @{ Name = 'DEFAULT and OK: voice chat is OFF'; Steps = 'focus 2430; step right=2431; pad:space,wait:1; step left=2430; pad:space,wait:2; at SYSTEM'; LogRx = '\[acfa\] voice: set to OFF, talk with BACK'; Focus = '2403' }
+    )
 }
 # The PC keyboard types: HOST ADDRESS on NETWORK, the pilot's name, the ONLINE forms (no match is made or searched)
 $erase = (@('kb:backspace') * 26) -join '; '
