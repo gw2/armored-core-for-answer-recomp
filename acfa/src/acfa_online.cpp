@@ -59,6 +59,7 @@
 #include "server_http.h"
 #include "tunnel.h"
 #include "acfa_userdata.h"
+#include "acfa_voice.h"
 
 REXCVAR_DEFINE_BOOL(acfa_online_direct, true, "ACFA",
                     "Testing: false sends everything of a match through the matchmaking server, as between routers that let nothing through directly");
@@ -255,8 +256,8 @@ void Ready(const Step& step) {
   g_ready = step;
 }
 
-// The game's ports: 10001 to 10003 for searches and joining, the 6000s in a match.
-const tunnel::Game kTunnelGame{{'A', 'F', 'T', '4'}, {10001, 10002, 10003, 6001, 6003, 6004, 6005}};
+// The game's ports: 10001 to 10003 for searches and joining, 10004 for voice chat, the 6000s in a match.
+const tunnel::Game kTunnelGame{{'A', 'F', 'T', '4'}, {10001, 10002, 10003, 10004, 6001, 6003, 6004, 6005}};
 bool OpenTunnel(uint16_t port, bool host, std::string* error) {
   tunnel::NeverDirect(!REXCVAR_GET(acfa_online_direct));
   return tunnel::Open(kTunnelGame, port, host, REXCVAR_GET(acfa_online_bind), error);
@@ -1388,13 +1389,22 @@ REX_HOOK_RAW(sub_82361E08) {
   if (g_online.load()) Invite();
   else __imp__sub_82361E08(ctx, base);
 }
-// SHOW GAMER CARD opened the console's page of a player: here it is the pilot's record on the server.
+std::string AcfaOnlinePilotOf(const uint8_t* base, uint32_t player) {
+  const uint32_t record = player ? Load32(base, player) : 0, address = record ? Load32(base, record + kPlayerAddress) : 0;
+  std::string name;
+  if (address && address != tunnel::LocalAddress())
+    for (char16_t c : tunnel::NameOf(address)) name += c < 128 ? char(c) : '?';
+  return name;
+}
+// SHOW GAMER CARD opened the console's page of a player: here it is the pilot's record on the server. The console's page was also where a
+// player was muted: so is this one.
 REX_HOOK_RAW(sub_829BB9E8) {
   const uint32_t player = Load32(base, ctx.r3.u32), address = player ? Load32(base, player + kPlayerAddress) : 0;
   if (!g_online.load()) {
     __imp__sub_829BB9E8(ctx, base);
     return;
   }
+  const std::string other = AcfaOnlinePilotOf(base, ctx.r3.u32);
   ctx.r3.u64 = 0;
   std::string name;
   for (char16_t c : tunnel::NameOf(address)) name += c < 128 ? char(c) : '?';
@@ -1403,10 +1413,11 @@ REX_HOOK_RAW(sub_829BB9E8) {
     AcfaOnlineNotice("A pilot's record is kept by a matchmaking server, and none is set.");
     return;
   }
-  std::thread([name, server] {
+  std::thread([name, other, server] {
     AcfaPilotStats stats;
     stats.total.name = name;
     const std::string error = AcfaServerPilot(server, name, &stats);
+    stats.mute = other;
     AcfaPilotRequest(std::move(stats), error, [](int) {});
   }).detach();
 }

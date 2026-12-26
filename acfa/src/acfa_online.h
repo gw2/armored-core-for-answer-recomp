@@ -13,6 +13,9 @@ void AcfaOnlineTick(PPCContext& ctx, uint8_t* base);
 // The game is about to connect to the copy with this address (from acfa_netlog.cpp, on a network thread).
 void AcfaOnlineJoining(uint32_t address);
 
+// The pilot's name of the player whose record of the matching library `player` refers to (empty: this copy's own, or not heard).
+std::string AcfaOnlinePilotOf(const uint8_t* base, uint32_t player);
+
 // A word to the player in the corner of the screen (from any thread). The app sets how it is shown, before the game starts.
 void AcfaOnlineSetNotice(std::function<void(const std::string&)> show);
 void AcfaOnlineNotice(const std::string& news);

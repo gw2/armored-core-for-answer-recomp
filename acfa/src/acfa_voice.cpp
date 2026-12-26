@@ -12,7 +12,11 @@
 // ONLINE only: there everything the game sends goes through the encrypted connection (tunnel.cpp). SYSTEM LINK's traffic is not encrypted, so
 // there the headset cannot be opened, as before.
 //
-// The microphone is opened only while a room is there and acfa_voice_mic says so.
+// The microphone (SYSTEM, NETWORK, VOICE CHAT): OFF, and it is never opened; OPEN MIC, and it is on while there is a room; PUSH TO TALK, and it
+// is on while the button is held. Windows shows its microphone sign just as long: between two presses the microphone is ready, not running.
+//
+// A muted pilot (MUTE on the pilot's record): the game itself asks for each player whether they are muted, and then plays nothing of theirs and
+// sends them nothing, as on the console. Only who is muted comes from here instead of from Xbox Live.
 
 #include <windows.h>
 
@@ -27,8 +31,11 @@
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -39,13 +46,18 @@
 #include <rex/logging.h>
 #include <rex/ppc.h>
 
+#include "acfa_online.h"
+#include "acfa_userdata.h"
+#include "acfa_voice.h"
 #include "tunnel.h"
 
-REXCVAR_DEFINE_STRING(acfa_voice_mic, "off", "ACFA", "Voice chat over ONLINE: the microphone (off: it is never opened; open: it is on in every room)");
-REXCVAR_DEFINE_INT32(acfa_voice_test_tone, 0, "ACFA", "Testing: voice chat sends a tone of this many Hz, one second on and one off, and never opens the microphone (0: off)");
+REXCVAR_DEFINE_STRING(acfa_voice_mic, "off", "ACFA", "Voice chat over ONLINE: the microphone (off: it is never opened; open: it is on in every room; push: it is on while acfa_voice_button is held)");
+REXCVAR_DEFINE_STRING(acfa_voice_button, "back", "ACFA", "Voice chat: PUSH TO TALK's button (back, up, down, left, right, lstick, rstick, lb, rb)");
+REXCVAR_DEFINE_INT32(acfa_voice_test_tone, 0, "ACFA", "Testing: a tone of this many Hz, one second on and one off, stands in for the microphone, which is never opened (0: off)");
 REXCVAR_DEFINE_BOOL(acfa_log_voice, false, "ACFA", "Testing: log what voice chat takes in and plays");
 
 REX_EXTERN(__imp__sub_82A186E0);  // the voice library: the mix of the others' voices, 16-bit (local talker, sound, bytes)
+REX_EXTERN(__imp__sub_829BBC80);  // is this player muted? (player)
 REX_EXTERN(__imp__sub_8266BD18);  // the network manager
 REX_EXTERN(__imp__sub_824459A0);  // a player's row of the versus lobby: the speaking icon (row, shown)
 REX_EXTERN(__imp__sub_82445A10);  // ... the muted icon
@@ -65,8 +77,9 @@ constexpr int kRate = 16000;
 constexpr size_t kMostWaiting = kRate / 10;  // of the microphone's sound: older than this is dropped
 
 // The lobbies ask who speaks and who is muted only when the network manager says "Xbox Live" (its byte +0x58, which ONLINE keeps at SYSTEM LINK:
-// see acfa_online.cpp). These two readers, of the versus lobby and the co-op lobby, look at that byte and at nothing else of what they are given.
-constexpr uint32_t kSpeakingReaders[] = {0x8269BC88, 0x8268995C};
+// see acfa_online.cpp), and so do the three places that make a room, search for one and join one, before they give it voice chat. These
+// readers look at that byte and at nothing else of what they are given.
+constexpr uint32_t kVoiceReaders[] = {0x8269BC88, 0x8268995C, 0x826A6500, 0x826A6638, 0x826A6A84};
 constexpr uint32_t kOnXboxLive = 0x58;
 constexpr uint32_t kSomeText = 0x82006870;  // "User.Xbox360.SigninStatus", in the game's constants: a byte that is not zero
 
@@ -135,7 +148,6 @@ class Microphone {
       r = client->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, 1000000, 0,
                              &format, nullptr);
     if (SUCCEEDED(r)) r = client->GetService(IID_PPV_ARGS(&capture_));
-    if (SUCCEEDED(r)) r = client->Start();
     if (FAILED(r)) {
       capture_.Reset();
       if (r != last_error_) REXLOG_WARN("[acfa] voice: the microphone cannot be opened ({:08X})", uint32_t(r));
@@ -144,15 +156,26 @@ class Microphone {
     }
     last_error_ = S_OK;
     client_ = client;
-    REXLOG_INFO("[acfa] voice: the microphone is open");
     return true;
   }
-  void Close() {
-    if (!client_) return;
+  bool Start() {
+    if (running_) return true;
+    if (!Open() || FAILED(client_->Start())) return false;
+    running_ = true;
+    REXLOG_INFO("[acfa] voice: the PC's microphone is on");
+    return true;
+  }
+  void Stop() {
+    if (!running_) return;
     client_->Stop();
+    client_->Reset();  // (nothing said before the next press is sent)
+    running_ = false;
+    REXLOG_INFO("[acfa] voice: the PC's microphone is off");
+  }
+  void Close() {
+    Stop();
     capture_.Reset();
     client_.Reset();
-    REXLOG_INFO("[acfa] voice: the microphone is closed");
   }
   // False: it is gone (unplugged).
   bool Read(std::deque<int16_t>* to) {
@@ -172,8 +195,23 @@ class Microphone {
  private:
   ComPtr<IAudioClient> client_;
   ComPtr<IAudioCaptureClient> capture_;
+  bool running_ = false;
   HRESULT last_error_ = S_OK;
 };
+
+enum class Mic { kOff, kOpen, kPush };
+std::atomic<Mic> g_mic{Mic::kOff};
+std::atomic<uint16_t> g_button{0x0020};
+std::atomic<int64_t> g_held_at{0};  // when the talk button was last seen held (0: it is up)
+
+int64_t Milliseconds() { return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count(); }
+// (the game reads the controller every frame; when it stops, in a load, a button that was held then counts as let go)
+bool Talking() {
+  const Mic mic = g_mic.load();
+  if (mic != Mic::kPush) return mic == Mic::kOpen;
+  const int64_t held = g_held_at.load();
+  return held && Milliseconds() - held < 500;
+}
 
 struct Voice {
   std::mutex mutex;
@@ -206,6 +244,7 @@ void Run() {
   Meter meter("microphone", kRate);
   Clock::time_point tone_from{}, retry{};
   int64_t tone_at = 0;
+  bool talked = false;
   for (;;) {
     {
       std::unique_lock lock(v.mutex);
@@ -220,25 +259,30 @@ void Run() {
       }
     }
     const int tone = REXCVAR_GET(acfa_voice_test_tone);
+    const bool talking = Talking();
+    if (Log() && talking != talked) REXLOG_INFO("[acfa] voice: this player is {}", talking ? "on" : "off");
+    talked = talking;
     bool ready = false;
     if (tone > 0) {
-      microphone.Close();
       const auto now = Clock::now();
-      if (tone_from == Clock::time_point{}) { tone_from = now; tone_at = 0; }
-      const int64_t until = std::chrono::duration_cast<std::chrono::microseconds>(now - tone_from).count() * kRate / 1000000;
-      for (; tone_at < until; ++tone_at)
-        sound.push_back((tone_at / kRate) % 2 ? int16_t(0) : int16_t(8000 * std::sin(2 * 3.14159265358979 * tone * double(tone_at % kRate) / kRate)));
-      ready = true;
-    } else if (REXCVAR_GET(acfa_voice_mic) == "open") {
-      if (Clock::now() >= retry) {
-        ready = microphone.Open() && microphone.Read(&sound);
-        if (!ready) {
-          microphone.Close();
-          retry = Clock::now() + std::chrono::seconds(3);
-        }
+      if (!talking) tone_from = {};
+      else if (tone_from == Clock::time_point{}) { tone_from = now; tone_at = 0; }
+      if (talking) {
+        const int64_t until = std::chrono::duration_cast<std::chrono::microseconds>(now - tone_from).count() * kRate / 1000000;
+        for (; tone_at < until; ++tone_at)
+          sound.push_back((tone_at / kRate) % 2 ? int16_t(0) : int16_t(8000 * std::sin(2 * 3.14159265358979 * tone * double(tone_at % kRate) / kRate)));
       }
-    } else {
+      ready = talking;
+    } else if (g_mic.load() == Mic::kOff) {
       microphone.Close();
+    } else if (Clock::now() >= retry) {
+      bool works = microphone.Open();
+      if (works && talking) works = ready = microphone.Start() && microphone.Read(&sound);
+      else microphone.Stop();
+      if (!works) {
+        microphone.Close();
+        retry = Clock::now() + std::chrono::seconds(3);
+      }
     }
     if (!ready) sound.clear();
     {
@@ -277,7 +321,59 @@ void LogIcon(const char* lobby, const char* icon, uint32_t row, bool shown) {
   REXLOG_INFO("[acfa] voice: {} lobby, row {:08X}: {} icon {}", lobby, row, icon, shown ? "on" : "off");
 }
 
+// The muted pilots, one name on a line.
+std::filesystem::path MutedFile() {
+  const std::filesystem::path root = AcfaPlayerFolder();
+  return root.empty() ? root : root / "muted_pilots.txt";
+}
+struct Muted {
+  bool read = false;
+  std::set<std::string> names;
+};
+Muted& TheMuted() {
+  static Muted& muted = *new Muted;
+  if (!muted.read) {
+    muted.read = true;
+    std::ifstream in(MutedFile());
+    for (std::string line; std::getline(in, line);) {
+      if (!line.empty() && line.back() == '\r') line.pop_back();
+      if (!line.empty()) muted.names.insert(line);
+    }
+  }
+  return muted;
+}
+std::mutex g_muted_mutex;
+
 }  // namespace
+
+void AcfaVoiceApplySettings() {
+  const std::string mic = REXCVAR_GET(acfa_voice_mic), button = REXCVAR_GET(acfa_voice_button);
+  g_mic = mic == "open" ? Mic::kOpen : mic == "push" ? Mic::kPush : Mic::kOff;
+  static const std::map<std::string, uint16_t> buttons = {{"back", 0x0020}, {"up", 0x0001}, {"down", 0x0002}, {"left", 0x0004}, {"right", 0x0008},
+                                                          {"lstick", 0x0040}, {"rstick", 0x0080}, {"lb", 0x0100}, {"rb", 0x0200}};
+  const auto it = buttons.find(button);
+  g_button = it == buttons.end() ? uint16_t(0x0020) : it->second;
+  g_held_at = 0;
+}
+
+void AcfaVoicePad(uint16_t buttons) { g_held_at = (buttons & g_button.load()) ? Milliseconds() : 0; }
+
+bool AcfaVoiceMuted(const std::string& pilot) {
+  std::lock_guard lock(g_muted_mutex);
+  return !pilot.empty() && TheMuted().names.count(pilot) != 0;
+}
+
+void AcfaVoiceMute(const std::string& pilot, bool muted) {
+  if (pilot.empty()) return;
+  std::lock_guard lock(g_muted_mutex);
+  Muted& m = TheMuted();
+  if (muted) m.names.insert(pilot); else m.names.erase(pilot);
+  if (const auto file = MutedFile(); !file.empty()) {
+    std::ofstream out(file, std::ios::trunc);
+    for (const std::string& name : m.names) out << name << "\n";
+  }
+  REXLOG_INFO("[acfa] voice: '{}' is {}", pilot, muted ? "muted" : "no longer muted");
+}
 
 // XamVoiceCreate(user, flags, out: the headset)
 REX_HOOK_RAW(__imp__XamVoiceCreate) {
@@ -289,6 +385,7 @@ REX_HOOK_RAW(__imp__XamVoiceCreate) {
     ctx.r3.s64 = int32_t(0x80070005);  // access denied
     return;
   }
+  AcfaVoiceApplySettings();
   Voice& v = TheVoice();
   {
     std::lock_guard lock(v.mutex);
@@ -359,11 +456,16 @@ REX_HOOK_RAW(sub_82A16B68) {
   __imp__sub_82A16B68(ctx, base);
 }
 
+REX_HOOK_RAW(sub_829BBC80) {
+  if (tunnel::IsOpen()) ctx.r3.u64 = AcfaVoiceMuted(AcfaOnlinePilotOf(base, ctx.r3.u32));
+  else __imp__sub_829BBC80(ctx, base);
+}
+
 REX_HOOK_RAW(sub_8266BD18) {
   const uint32_t caller = uint32_t(ctx.lr);
   __imp__sub_8266BD18(ctx, base);
   if (!tunnel::IsOpen()) return;
-  for (uint32_t reader : kSpeakingReaders)
+  for (uint32_t reader : kVoiceReaders)
     if (caller == reader) ctx.r3.u64 = kSomeText - kOnXboxLive;
 }
 
