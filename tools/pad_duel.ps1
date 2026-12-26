@@ -11,7 +11,7 @@
 #     -Wait    seconds after it is in range for the first time before it fires     -Stop  ... after which it stands there and fires no more
 #     -Behind  how long the log was, in bytes, before this match (another one in the same log)
 #     -Shots   how often it fires at most (0: no limit), for guns whose shots cost more than the mission pays
-#     -Blade   blades: straight at the target with boost and quick boosts (RT), never still, and a swing (-Fire, -Every) when it is nearer than -Far
+#     -Blade   blades: straight at the target with boost, no gliding past it, and a swing (-Fire, -Every) when it is nearer than -Far
 #     -Hitless how long it fires at one place without a hit before it goes round (8 s)
 #     -Every   seconds from one shot to the next, for a heavy gun (0: pressed and let go all the time)
 #     -Finish  this pilot is the one who wins. Both must be hit and one must win, whatever the ACs: so each pilot stops firing once it has
@@ -26,6 +26,26 @@ function Duel-Turn([double]$deg) {
     $a = [math]::Abs($deg)
     if ($a -le 1.5) { return 0 }
     return [int]([math]::Sign($deg) * [math]::Min(32767, 20000 + 400 * $a))   # (13500 did not turn the AC at all)
+}
+# -Blade: where the target is on the ground, seen from this AC but along the ground's own axes (metres), so that its turning does not count, and how fast
+# that changes (m/s). $legs: how far it is along each axis, and in which direction from straight ahead (degrees).
+function Duel-Track($k, $legs, [double]$t) {
+    $far = { param($a, $b) [math]::Abs((($a - $b + 540) % 360) - 180) }
+    $phi = $legs[1]; if ($k.phi -ne $null -and (& $far $phi $k.phi) -gt 90) { $phi = $phi + $(if ($phi -gt 0) { -180 } else { 180 }) }   # (where the first axis points)
+    $x = $legs[0] * $(if ((& $far $legs[1] $phi) -lt 90) { 1 } else { -1 }); $y = $legs[2] * $(if ((& $far $legs[3] ($phi + 90)) -lt 90) { 1 } else { -1 })
+    $dt = $t - $k.t
+    if ($k.phi -ne $null -and $dt -gt 0 -and $dt -lt 1) { $k.vx = 0.5 * $k.vx + 0.5 * ($x - $k.x) / $dt; $k.vy = 0.5 * $k.vy + 0.5 * ($y - $k.y) / $dt } elseif ($dt -ne 0) { $k.vx = 0.0; $k.vy = 0.0 }
+    if ($dt -ne 0) { $k.x = $x; $k.y = $y; $k.t = $t }; $k.phi = $phi
+}
+# -Blade: the left stick: towards the target, slower the nearer it is, and against every sideways glide past it.
+function Duel-Stick($k, [double]$deg, [double]$dist) {
+    $p = $k.phi / 57.3; $right = $k.vx * [math]::Sin($p) + $k.vy * [math]::Cos($p); $ahead = $k.vx * [math]::Cos($p) - $k.vy * [math]::Sin($p)   # (its speed, seen from here)
+    $a = $deg / 57.3; $sin = [math]::Sin($a); $cos = [math]::Cos($a)
+    $nearer = -($right * $sin + $ahead * $cos); $side = $right * $cos - $ahead * $sin
+    $on = [math]::Max(-1.0, [math]::Min(1.0, ([math]::Max(50.0, 3.0 * $dist) - $nearer) / 40)); if ([math]::Abs($deg) -gt 35) { $on = [math]::Min(0.0, $on) }   # (first the turn)
+    $off = [math]::Max(-1.0, [math]::Min(1.0, $side / 50))
+    $l = $on * $sin + $off * $cos; $f = $on * $cos - $off * $sin; $m = [math]::Max(1.0, [math]::Sqrt($l * $l + $f * $f))   # (1, not 1.0: whole numbers)
+    [int](32767 * $l / $m); [int](32767 * $f / $m); $nearer; $side
 }
 if ($Library) { return }
 $file = Join-Path $PadsDir "$Pad.hold"; $said = Join-Path $PadsDir "duel$Pad.log"
@@ -49,7 +69,7 @@ $guns = @($Fire -split '\|'); $gun = 0; $above = 0.0; $climb = $null; $climbFrom
 $script:held = ''; $pos = $Behind; $dist = -1.0; $deg = 0.0; $rate = 0.0; $at = 0.0; $seen = $null; $over = $false; $ap = $null
 $begun = $null; $inRange = $null; $closing = $true; $pressed = $false; $aside = $null; $side = 1
 $full = $null; $shotAt = [datetime]::MinValue; $mark = $null; $markDist = 0.0; $hitAp = -1; $hitAt = $null; $firstLeft = [bool]$First; $fired = 0
-$foe = -1; $degRate = 0.0; $quickAt = Get-Date   # (-Blade; $foe: the AP of a co-op mission's enemy AC)
+$foe = -1; $degRate = 0.0; $quickAt = Get-Date; $track = @{ phi = $null; x = 0.0; y = 0.0; vx = 0.0; vy = 0.0; t = 0.0 }   # (-Blade; $foe: the AP of a co-op mission's enemy AC)
 Say "watching $Log, fires $Fire$(if ($Every) { " every $Every s" })$(if ($Finish) { ', to win' })"
 # It ends too when the pads it was started for are gone (their slots.txt is another one or none): a match that never began left it holding, and it
 # pressed through the menus of the next copies on a pad with the same number (2026-12-20).
@@ -70,6 +90,7 @@ for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over
                 $was = $deg; $t = 3600 * [int]$Matches[1] + 60 * [int]$Matches[2] + [double]$Matches[3]; $d = [double]$Matches[4]; $deg = [double]$Matches[5]; $above = if ($Matches[6]) { [double]$Matches[6] } else { 0.0 }; $tilt = if ($Matches[7]) { [math]::Atan2($above, [math]::Max(1, $d)) * 57.3 - [double]$Matches[7] } else { 0.0 }; $legs = if ($Matches[8]) { @([double]$Matches[8], [double]$Matches[9], [double]$Matches[10], [double]$Matches[11]) } else { $null }; $seen = Get-Date
                 if ($dist -ge 0 -and $t -gt $at) { $rate = 0.5 * $rate + 0.5 * ($dist - $d) / ($t - $at) }   # (how fast they come nearer, m/s)
                 if ($dist -ge 0 -and $t -gt $at) { $degRate = if ([math]::Abs($deg - $was) -lt 60) { 0.5 * $degRate + 0.5 * ($deg - $was) / ($t - $at) } else { 0.0 } }   # (degrees a second)
+                if ($Blade -and $legs) { Duel-Track $track $legs $t }
                 $dist = $d; $at = $t
             }
             elseif ($l -match 'state: match AP (-?\d+) (-?\d+)') { $ap = @([int]$Matches[1], [int]$Matches[2]); if (-not $full) { $full = $ap }; Say "AP $($ap -join ' / ')" }
@@ -136,13 +157,14 @@ for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over
         if (($now - $hitAt).TotalSeconds -gt $Hitless) { Say "$Hitless s of fire without a hit at $dist m: round it"; $aside = $now.AddSeconds($(if ($legs) { 4 } else { 2 })); $legsLeft = 2; Off-Side; continue }
     }
     if ($Blade) {
-        # (straight at the target whichever way the AC looks, boost on and a quick boost over and over, and no stop in front of it)
-        $aim = $deg + 0.2 * [math]::Max(-90, [math]::Min(90, $degRate)); $a = $deg / 57.3
-        $quick = $dist -gt 25 -and ($now - $quickAt).TotalSeconds -ge 1.2; if ($quick) { $quickAt = $now }
-        $swing = -not $pressed -and $dist -le $Far -and [math]::Abs($deg) -le 20 -and [math]::Abs($above) -le 20 -and ($now - $shotAt).TotalSeconds -ge $Every
-        $b = @(if ($swing) { $guns[$gun]; $gun = ($gun + 1) % $guns.Count; $shotAt = $now; Say "swings at $dist m, $deg degrees, $above m above" }) + @(if ($quick) { 'RT' }) -join ','
+        # (straight at the target, a quick boost only when it is ahead and farther than 45 m; a swing carries the AC the last 30 to 45 m by itself)
+        $aim = $deg + 0.2 * [math]::Max(-90, [math]::Min(90, $degRate)); $off = [math]::Abs($deg)
+        $lx, $ly, $nearer, $glide = if ($track.phi -ne $null) { Duel-Stick $track $deg $dist } else { 0, $(if ($off -le 35) { 32767 } else { 0 }), 0.0, 0.0 }
+        $quick = $ly -gt 25000 -and $off -le 8 -and [math]::Abs($glide) -le 40 -and $dist -gt 45 -and ($now - $quickAt).TotalSeconds -ge 2; if ($quick) { $quickAt = $now }
+        $swing = -not $pressed -and $dist -le $Far -and $off -le 15 -and [math]::Abs($above) -le 15 -and ($now - $shotAt).TotalSeconds -ge $Every
+        $b = @(if ($swing) { $guns[$gun]; $gun = ($gun + 1) % $guns.Count; $shotAt = $now; Say "swings at $dist m, $deg degrees, $above m above, $([int]$nearer) m/s nearer, $([int]$glide) m/s sideways" }) + @(if ($quick) { 'RT' }) -join ','
         $pressed = $swing
-        Hold ([int](32767 * [math]::Sin($a))) ([int](32767 * [math]::Cos($a))) (Duel-Turn $aim) $(if ($above -gt 3 -or ($dist -gt 60 -and $above -gt -10 -and $now.Second % 4 -lt 3)) { 255 } else { 0 }) $b
+        Hold $lx $ly (Duel-Turn $aim) $(if ($above -gt 3 -or ($above -gt -10 -and ($dist -gt 15 -and $off -le 35 -or [math]::Abs($glide) -gt 40))) { 255 } else { 0 }) $b
         if ($b) { Start-Sleep -Milliseconds 80 }
         continue
     }

@@ -299,7 +299,7 @@ try {
         Result 'the host''s story went on: the next room is for the next mission' ($m -eq '2') "mission $m"
     }
 } catch { if ("$_" -ne 'done') { "stopped: $_"; Shot 'stuck' } } finally {
-    foreach ($n in $all) { Copy-Item (Log-Of $n) "$work\${Kind}_copy$n.log" -ErrorAction SilentlyContinue }
+    foreach ($n in $all) { Copy-Item (Log-Of $n) "$work\${Kind}_copy$n.log" -ErrorAction SilentlyContinue; Copy-Item "$script:PadsDir\duel$n.log" "$work\${Kind}_pilot$n.log" -ErrorAction SilentlyContinue }
     Fa-StopTests $names; Nav-PadsStop
 }
 if ($script:results -ne $Declared) { "this run gave $($script:results) results, but the script declares $Declared"; exit 1000 }
