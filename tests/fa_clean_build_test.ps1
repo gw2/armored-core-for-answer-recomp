@@ -29,7 +29,8 @@ try {
     function Build-Step([string]$name, [string]$cmd, [string]$dir, [string]$made) {
         $t = [Diagnostics.Stopwatch]::StartNew()
         $p = Start-Process cmd -PassThru -WindowStyle Hidden -WorkingDirectory $dir -RedirectStandardOutput "$clean\step.txt" -RedirectStandardError "$clean\step.err" -ArgumentList "/c $cmd"
-        $null = $p.Handle; $p.WaitForExit()
+        $null = $p.Handle; try { $p.PriorityClass = 'Idle' } catch {}   # (all processors, but every game that runs goes first; the compilers it starts take this over)
+        $p.WaitForExit()
         "  $name took $([math]::Round($t.Elapsed.TotalMinutes, 1)) min"
         $say = (@(Get-Content "$clean\step.txt", "$clean\step.err" -ErrorAction SilentlyContinue) + @(Get-Content "$clean\acfa\build_release.log" -ErrorAction SilentlyContinue | Select-String 'error')) | Select-Object -Last 3
         Result $name ($p.ExitCode -eq 0 -and (Test-Path "$clean\$made")) "exit code $($p.ExitCode): $($say -join ' | ')"
