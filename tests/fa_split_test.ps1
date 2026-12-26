@@ -33,12 +33,13 @@ function Open-For([string]$Row, [int]$Player) {
     if (-not (Fa-FocusTo $Row)) { throw "SPLIT-SCREEN: $Row was not reached (highlight on $(Fa-Focus))" }
     Nav-Keys 'space'; Expect '1C34', '1C35' 'whose'
     if (-not (Fa-FocusTo "1C3$(3 + $Player)")) { throw "PLAYER 0$Player was not reached (highlight on $(Fa-Focus))" }
-    Nav-Keys 'space'
+    By $Player; Start-Sleep -Milliseconds 600; Nav-Keys 'space'   # (each player's row and page listen to that player's controller)
 }
 function AC-Of([int]$Player) {   # (the name SPLIT-SCREEN's SYSTEM shows for the player's AC)
     $f = Fa-LogCount; Open-For '1C2E' $Player; if (-not (Fa-WaitLog $acLine 10 $f)) { throw "SYSTEM for PLAYER 0$Player says no AC" }
     Start-Sleep -Milliseconds 700
     for ($k = 0; $k -lt 4 -and (Fa-Focus) -ne '1C2E'; $k++) { Nav-Keys 'backspace'; $null = Fa-WaitFocus @('1C2E') 3 }
+    By 1
     (Said $f $acLine).Groups[1].Value
 }
 try {
@@ -63,8 +64,9 @@ try {
     if (-not (Fa-Goto 'ACSIS')) { throw "out of DESIGN: $script:FaWhy" }
     Result 'a schematic player 2 makes in DESIGN is in their folder' (Wait-Changed $was $two 'ASSMBLY0000') "changed: $(Changed $was (Files $two))"
     $was = Files $two
-    if (-not (Fa-Goto 'PAINT') -or -not (Fa-Goto 'ACSIS')) { throw "PAINT: $script:FaWhy" }
+    if (-not (Fa-Goto 'PAINT')) { throw "PAINT: $script:FaWhy" }
     Result 'PAINT makes player 2''s paint data in their folder' (Wait-Changed $was $two 'PAINT0000\\PAINT.DAT') "changed: $(Changed $was (Files $two))"
+    Start-Sleep -Seconds 2   # (the data is made right after the page is up: it takes no press until then)
     if (-not (Fa-Goto 'OPTION') -or -not (Fa-FocusTo '2397')) { throw "AC NAME ENTRY: $script:FaWhy (highlight on $(Fa-Focus))" }
     $f = Fa-LogCount; Nav-Keys 'space'; if (-not (Fa-WaitLog 'overlay: keyboard, key' 8 $f)) { throw 'AC NAME ENTRY opened no keyboard' }; Start-Sleep -Milliseconds 700
     foreach ($k in 'z', 'OK') { $why = Fa-OverlayKey $k; if ($why) { throw $why }; [void](Fa-OverlayPress 'space') }
@@ -84,12 +86,12 @@ try {
     if (-not (Fa-FocusTo '0007' 'd')) { throw 'NO was not reached' }; Nav-Keys 'space'; Expect '1B58', '1B59', '1B5A' 'MULTIPLAYER'
     if (-not (Fa-MoveTo '1B5A' (Fa-Edges @{ Rows = @('1B58', '1B59', '1B5A') }))) { throw "SPLIT-SCREEN: $script:FaWhy" }
     $f = Fa-LogCount; Nav-Keys 'space'; Start-Sleep -Seconds 4; By 2; Nav-Keys 'enter'; By 1
-    if (-not (Fa-WaitLog 'help 000[67] Load P1 data' 12 $f)) { throw "no question for player 1's data (highlight on $(Fa-Focus))" }
+    Expect '0006', '0007' 'the question for player 1''s data'
     Start-Sleep -Milliseconds 700; if (-not (Fa-FocusTo '0006' 'a')) { throw 'YES was not reached' }
     $f = Fa-LogCount; Nav-Keys 'space'; Expect '23F0' 'player 1''s saves'
     Load-Row { Nav-Keys 'space' }
     Result 'player 1''s LOAD GAME reads player 1''s saves only' ([bool](Said $f "ContentOpen\(user 0, 'GAMEDAT0000'.* -> 0 ") -and -not (Said $f 'ContentOpen\(user 1')) "$(Said $f 'ContentOpen.*')"
-    if (-not (Fa-WaitLog 'help 000[67] Load P2 data' 12 $f)) { throw "no question for player 2's data (highlight on $(Fa-Focus))" }
+    Expect '0006', '0007' 'the question for player 2''s data'
     Start-Sleep -Milliseconds 700; By 2; if (-not (Fa-FocusTo '0006' 'a')) { throw 'YES was not reached by player 2' }
     $f = Fa-LogCount; Nav-Keys 'space'
     Result 'player 2''s saves come up at once, with no question about a storage device' ((Fa-WaitFocus @('23F0') 12) -and [bool](Said $f "player 2's storage device is chosen")) "highlight on $(Fa-Focus)"
@@ -107,6 +109,7 @@ try {
     for ($k = 0; $k -lt 4 -and (Fa-Focus) -eq '1388'; $k++) { Nav-Keys 'space'; Start-Sleep -Milliseconds 1500 }
     for ($k = 0; $k -lt 4 -and (Fa-Focus) -in '1389', '0001'; $k++) { Nav-Keys 'space'; Start-Sleep -Milliseconds 1500 }
     for ($k = 0; $k -lt 5 -and (Fa-Focus) -ne '1C2B'; $k++) { Nav-Keys 'backspace'; $null = Fa-WaitFocus @('1C2B') 3 }
+    By 1
     if ((Fa-Focus) -ne '1C2B') { throw "out of DESIGN: the highlight is on $(Fa-Focus)" }
     $is = AC-Of 2
     Result 'the schematic player 2 made is loaded: SYSTEM shows its AC for them' ($is -ceq $ac) "'$is', the schematic is of '$ac'"

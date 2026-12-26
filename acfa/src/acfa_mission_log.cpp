@@ -44,6 +44,7 @@ REX_EXTERN(__imp__sub_823AE2F0);  // the page after a mission won opens (its num
 REX_EXTERN(__imp__sub_82363598);  // ... PARTNERSHIP's own such page (its scene)
 REX_EXTERN(__imp__sub_82365A08);  // PARTNERSHIP: the scene after a mission begins (scene)
 REX_EXTERN(__imp__sub_82645C68);  // a text of a page is written (page, its name, the text)
+REX_EXTERN(__imp__sub_82450F00);  // a text of a page is written (page, its name, the text)
 REX_EXTERN(__imp__sub_823AEDE8);  // the page after a mission lost opens (scene)
 REX_EXTERN(__imp__sub_826907A0);  // PARTNERSHIP: the room's conditions are taken for the lobby (lobby's, room's)
 REX_EXTERN(sub_821F71C0);         // the number of this copy's own player (the script's object)
@@ -165,8 +166,22 @@ REX_HOOK_RAW(sub_82365A08) {
 // A page writes one of its texts (page, the text's name, the text): SYSTEM's page has the pilot's money in the one it shows as COAM.
 REX_HOOK_RAW(sub_82645C68) {
   if (REXCVAR_GET(acfa_log_state) && Text(base, ctx.r4.u32) == "@SysTxCoam") REXLOG_INFO("[acfa] state: money {}", Text(base, ctx.r5.u32));
-  if (REXCVAR_GET(acfa_log_state) && Text(base, ctx.r4.u32) == "@SysTxAC") REXLOG_INFO("[acfa] state: AC '{}'", Text(base, ctx.r5.u32));
   __imp__sub_82645C68(ctx, base);
+}
+
+// The same for a text the game keeps itself, in UTF-16 (page, the text's name, the game's string: its characters are where + 4 points).
+REX_HOOK_RAW(sub_82450F00) {
+  if (REXCVAR_GET(acfa_log_state) && Text(base, ctx.r4.u32) == "@SysTxAC") {
+    std::string name;
+    const uint32_t text = Load32(base, ctx.r5.u32 + 4);
+    for (uint32_t i = 0; Pointer(text) && i < 64; i += 2) {
+      const uint32_t c = uint32_t(base[text + i]) << 8 | base[text + i + 1];
+      if (!c) break;
+      name.push_back(c >= 32 && c < 127 ? char(c) : '?');
+    }
+    REXLOG_INFO("[acfa] state: AC '{}'", name);
+  }
+  __imp__sub_82450F00(ctx, base);
 }
 
 void AcfaMissionLogTick(PPCContext& ctx, uint8_t* base) {

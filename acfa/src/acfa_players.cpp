@@ -21,6 +21,8 @@
 //   sub_82735600  XamContentCreateEnumerator(user, device, type, flags, ...)
 //   sub_827355D8  XamContentDelete(user, content data, overlapped)
 //   sub_827355F8  XamContentGetCreator(user, content data, ...)
+//   sub_827355E8  XamContentSetThumbnail(user, content data, picture, size, overlapped)
+//   sub_827355F0  XamContentGetThumbnail(user, content data, picture, size, overlapped)
 //   sub_82737310  XamUserGetSigninState(user)
 //   sub_827374F8  XamUserGetXUID(user, 7, out)
 //   sub_82A5B270  XamUserGetSigninInfo(user, flags, out)
@@ -49,6 +51,8 @@ REX_EXTERN(__imp__sub_82735570);
 REX_EXTERN(__imp__sub_82735600);
 REX_EXTERN(__imp__sub_827355D8);
 REX_EXTERN(__imp__sub_827355F8);
+REX_EXTERN(__imp__sub_827355E8);
+REX_EXTERN(__imp__sub_827355F0);
 REX_EXTERN(__imp__sub_82737310);
 REX_EXTERN(__imp__sub_827374F8);
 REX_EXTERN(__imp__sub_82A5B270);
@@ -161,6 +165,18 @@ REX_HOOK_RAW(sub_827355F8) {
   __imp__sub_827355F8(ctx, base);
 }
 
+REX_HOOK_RAW(sub_827355E8) {
+  const uint32_t user = ctx.r3.u32;
+  AsPlayer as(user <= 3 ? user : g_active_user.load());
+  __imp__sub_827355E8(ctx, base);
+}
+
+REX_HOOK_RAW(sub_827355F0) {
+  const uint32_t user = ctx.r3.u32;
+  AsPlayer as(user <= 3 ? user : g_active_user.load());
+  __imp__sub_827355F0(ctx, base);
+}
+
 // --- players 2 to 4 are signed in ---
 
 namespace {
@@ -240,36 +256,36 @@ void Store32(uint8_t* base, uint32_t addr, uint32_t value) {
   for (int i = 0; i < 4; ++i) base[addr + i] = uint8_t(value >> (24 - 8 * i));
 }
 bool g_device_chosen[4] = {};  // (these two: the save scene's own thread only)
-bool g_device_pending = false;
+uint32_t g_device_for = 0;       // the request that waits while its player's device is chosen (0: none)
 }  // namespace
 
 REX_EXTERN(__imp__sub_826B6FC8);
 REX_EXTERN(sub_826B7BF0);
 REX_HOOK_RAW(sub_826B6FC8) {
-  const uint32_t scene = ctx.r3.u32, step = ctx.r4.u32;            // (step: which, whether it has just begun, its result; 3 = none yet)
+  const uint32_t scene = ctx.r3.u32, step = ctx.r4.u32;  // (step: which, whether it has just begun, its result; 3 = none yet)
   const uint32_t request = Load32(base, scene + 42192), user = Load32(base, scene + 548);
   constexpr uint32_t kChooseDevice = 0x80008, kFirstDeviceRequest = 0x80000;
-  if (request == kChooseDevice && user < 4) g_device_chosen[user] = true;
-  if (!REXCVAR_GET(acfa_player_saves) || !request || request >= kFirstDeviceRequest || user > 3 || g_device_chosen[user]) {
-    __imp__sub_826B6FC8(ctx, base);
-    return;
-  }
-  const bool begins = !g_device_pending;
-  if (begins) {
-    g_device_pending = true;
+  if (!g_device_for) {
+    if (request == kChooseDevice && user < 4) g_device_chosen[user] = true;
+    if (!REXCVAR_GET(acfa_player_saves) || !request || request >= kFirstDeviceRequest || user > 3 || g_device_chosen[user]) {
+      __imp__sub_826B6FC8(ctx, base);
+      return;
+    }
+    // Until the device is chosen this is a request to choose one: for any other the game first says that there is none.
+    g_device_for = request;
+    Store32(base, scene + 42192, kChooseDevice);
     Store32(base, step + 4, 1);
     Store32(base, step + 8, 3);
-  }
-  {
-    // (the step looks up what to tell of its end by the request's kind: for the length of the call this is a request to choose a device)
     const AcfaKeepRegisters keep(ctx);
-    Store32(base, scene + 42192, kChooseDevice);
     sub_826B7BF0(ctx, base);
-    Store32(base, scene + 42192, request);
+    Store32(base, step + 4, 0);
+  } else {
+    const AcfaKeepRegisters keep(ctx);
+    sub_826B7BF0(ctx, base);
   }
-  if (begins) Store32(base, step + 4, 0);
   if (Load32(base, step) == 0) return;  // (still choosing)
-  g_device_pending = false;
+  Store32(base, scene + 42192, g_device_for);
+  g_device_for = 0;
   const bool chosen = Load32(base, step) == 13;
   REXLOG_INFO("[acfa] users: player {}'s storage device {}", user + 1, chosen ? "is chosen" : "could not be chosen");
   if (!chosen) return;  // (the game says so)
