@@ -76,7 +76,7 @@ try {
     Start-Sleep -Seconds 1; Nav-Keys 'space'; if (-not (Fa-WaitFocus @('0001') 20)) { throw "no question before the mission (highlight on $(Fa-Focus))" }
     Start-Sleep -Milliseconds 2500; $f = Fa-LogCount; Nav-Keys 'space'
     if (-not (Fa-WaitLog 'state: mission AP [1-9]\d* ' 60 $f)) { throw 'the mission did not begin' }
-    Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\tools\pad_duel.ps1`"", '-Pad', '1', '-PadsDir', "`"$script:PadsDir`"", '-Log', "`"$script:FaLog`"", '-Fire', '"A|X"', '-Boost', '-Alone', '-Every', '1.2', '-Hitless', '4', '-Near', '110', '-Far', '400', '-Seconds', '700'
+    Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\tools\pad_duel.ps1`"", '-Pad', '1', '-PadsDir', "`"$script:PadsDir`"", '-Log', "`"$script:FaLog`"", '-Fire', '"A|X"', '-Boost', '-Alone', '-Every', '1.2', '-Hitless', '4', '-Near', '110', '-Far', '400', '-Bridges', '-Seconds', '700'
     # (nothing lost and no target less for 100 s: the pilot is stuck, and it ends there)
     $end = (Get-Date).AddSeconds(700); $last = ''; $since = Get-Date
     while ((Get-Date) -lt $end -and -not (Said $f 'state: mission result \w+')) { Start-Sleep -Seconds 1; $ap = "$(Said $f 'mission AP .*') $(Said $f 'mission enemy AP -?\d+')"; if ($ap -ne $last) { $last = $ap; $since = Get-Date }; if (((Get-Date) - $since).TotalSeconds -gt 100) { break } }
@@ -106,6 +106,6 @@ try {
     $changed = @($now.Keys | Where-Object { $now[$_] -ne $files[$_] }) + @($files.Keys | Where-Object { -not $now.ContainsKey($_) })
     Result 'nothing is written to the game''s files or beside the program' ($files.Count -gt 20 -and -not $changed.Count) "$($files.Count) files; changed: $(($changed | Select-Object -First 5) -join ', ')"
     Result 'nothing crashed' (-not (Select-String -LiteralPath $script:FaLog, "$root\work\new_game_1.log" -Pattern '\[acfa\] crash:|\[critical\]' -Quiet))
-} catch { "stopped: $_"; Nav-Shot 'fa_new_game_stuck' | Out-Null } finally { Copy-Item $script:FaLog "$root\work\new_game_2.log" -ErrorAction SilentlyContinue; Fa-StopTests 'newgame'; Nav-PadsStop }
+} catch { "stopped: $_"; Nav-Shot 'fa_new_game_stuck' | Out-Null } finally { Copy-Item $script:FaLog "$root\work\new_game_2.log" -ErrorAction SilentlyContinue; Copy-Item "$script:PadsDir\duel1.log" "$root\work\new_game_pilot.log" -ErrorAction SilentlyContinue; Fa-StopTests 'newgame'; Nav-PadsStop }
 if ($script:n -ne $Declared) { "this run gave $($script:n) results, but the script declares $Declared"; exit 1000 }
 exit $script:fails

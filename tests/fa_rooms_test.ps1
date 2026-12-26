@@ -4,11 +4,13 @@
 #   -Kind rooms    CREATE MATCH's conditions: CUSTOM MATCH with other ones does not find the room, with the same ones it does; PARTNERSHIP's search
 #                  does not show a versus room and CUSTOM MATCH no partnership room; a full room leaves the list
 #   -Kind lobby    the lobby's RULES, every row, told to the other player; MEMBERS: a schematic TRADED, saved on both; KICK OUT
+#   -Kind coop     PARTNERSHIP and a pilot who has only begun: copy 2 starts a NEW GAME and saves; a room for a mission it has not got to yet cannot be
+#                  entered, and the game says so; a room for the first mission can
 #
 #   powershell -File tools\run_tests.ps1 -Rooms        (this file is run by it, once for each)
 #   ... -Count   prints how many results it gives, and runs nothing
-param([ValidateSet('rooms', 'lobby')][string]$Kind = 'rooms', [string]$Server = 'acmp.duckdns.org', [switch]$Count, [int]$Worker = 0, [int]$CopyPid = 0)
-$Declared = @{ rooms = 8; lobby = 7 }[$Kind]
+param([ValidateSet('rooms', 'lobby', 'coop')][string]$Kind = 'rooms', [string]$Server = 'acmp.duckdns.org', [switch]$Count, [int]$Worker = 0, [int]$CopyPid = 0)
+$Declared = @{ rooms = 8; lobby = 7; coop = 5 }[$Kind]
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 function Log-Of([int]$n) { "$env:USERPROFILE\acfa_test_$Kind$n\run.log" }
@@ -20,12 +22,41 @@ function Go([string]$Id, [string[]]$Then = @(), [int]$Seconds = 20, [string]$Key
     if ($Then -and -not (Fa-WaitFocus $Then $Seconds)) { throw "$($script:who): after $Id the highlight is on $(Fa-Focus), not on $($Then -join ' or ')" }
     Start-Sleep -Milliseconds 700
 }
+# A movie or a briefing: A until the highlight is on one of these.
+function Skip-To([string[]]$Ids, [int]$Seconds = 60) {
+    $end = (Get-Date).AddSeconds($Seconds); while ((Get-Date) -lt $end) { if (Fa-WaitFocus $Ids 1.5) { Start-Sleep -Milliseconds 700; return }; if ((Fa-Focus) -eq '0000') { Nav-Keys 'space' } }
+    throw "$($script:who): $($Ids -join ' or ') did not come up (highlight on $(Fa-Focus))"
+}
+# From the title menu: NEW GAME, its settings as they are, the training left, the name as it is, the first client, and past the movie to the mission menu.
+function New-Game {
+    if (-not (Fa-FocusTo '01F4' 'w')) { throw 'NEW GAME could not be highlighted' }
+    Go '' @('0001'); Go '' @('2332'); Go '2339' @('2333') 20 'w'
+    $n = Fa-LogCount; Go '23B4' @() 20 'w'
+    if (-not (Fa-WaitLog 'state: mission begins' 60 $n)) { throw 'the training did not begin' }
+    for ($i = 0; $i -lt 6 -and (Fa-Focus) -ne '2713'; $i++) { Start-Sleep -Seconds 3; Nav-Keys 'enter'; $null = Fa-WaitFocus @('2713') 2 }   # (START: PAUSE)
+    Go '2710' @('0001') 20 'w'
+    $n = Fa-LogCount; Nav-Keys 'space'
+    if (-not (Fa-WaitLog 'state: opened dialog' 20 $n)) { throw 'the name was not asked for' }
+    Start-Sleep -Seconds 2; Nav-Keys 'enter'; if (-not (Fa-WaitFocus @('0001') 15)) { throw 'the name was not taken' }; Start-Sleep -Seconds 1
+    Go '' @('02D0'); Go '' @('0001'); Nav-Keys 'space'; Start-Sleep -Seconds 2; Skip-To @('02BC') 90
+}
 if ($Worker) {   # --- one copy's way to the ONLINE menu, both at the same time, each in a PowerShell of its own
     $env:NAV_PID = "$CopyPid"; $env:NAV_PAD = "$Worker"; $env:NAV_LOG = Log-Of $Worker
     . "$root\tools\fa_nav.ps1"; Use-Copy $Worker $CopyPid; Nav-PadConnect
     try {
         $why = Fa-PassTitle { Nav-Keys 'enter' }; if ($why) { throw $why }   # (past the logos, the opening movie and PRESS START)
         if (-not (Fa-WaitFocus @('01F4', '01F5', '01F6') 20)) { throw "no title menu (highlight on $(Fa-Focus))" }
+        if ($Kind -eq 'coop' -and $Worker -eq 2) {   # (a pilot of its own, saved over the copied save's place below it, then back to the title)
+            New-Game; $script:FaAt = 'MISSION'
+            if (-not (Fa-Goto 'SAVE GAME')) { throw "SAVE GAME: $script:FaWhy" }
+            Nav-Keys 'down'; Start-Sleep -Seconds 1; Go '' @('0001'); $f = Fa-LogCount; Nav-Keys 'space'
+            if (-not (Fa-WaitLog 'focus 0001' 15 $f)) { throw 'no word that the game is saved' }
+            Start-Sleep -Seconds 1; Nav-Keys 'space'; if (-not (Fa-WaitFocus @('23F0') 10)) { throw "the saves did not come up again (highlight on $(Fa-Focus))" }
+            Start-Sleep -Seconds 1; Nav-Keys 'backspace'; if (-not (Fa-WaitFocus @('2328') 10)) { throw "not back in SYSTEM (highlight on $(Fa-Focus))" }; Start-Sleep -Seconds 1
+            Go '232E' @('0002') 20 'w'; Nav-Keys 'left'; if (-not (Fa-WaitFocus @('0001') 5)) { throw 'OK was not reached' }; Nav-Keys 'space'; Start-Sleep -Seconds 9
+            for ($i = 0; $i -lt 6 -and (Fa-Focus) -notin '01F4', '01F5', '01F6'; $i++) { Nav-Keys 'enter'; $null = Fa-WaitFocus @('01F4', '01F5', '01F6') 4 }
+            if ((Fa-Focus) -notin '01F4', '01F5', '01F6') { throw "no title menu again (highlight on $(Fa-Focus))" }
+        }
         if (-not (Fa-FocusTo '01F6')) { throw "MULTIPLAYER could not be highlighted (highlight on $(Fa-Focus))" }
         Nav-Keys 'space'; Start-Sleep -Seconds 6; Nav-Keys 'space'                                  # "Load game progress?" YES
         if (-not (Fa-WaitFocus @('23F0') 15)) { throw "the saves did not come up (highlight on $(Fa-Focus))" }
@@ -74,14 +105,14 @@ try {
     Nav-PadsStart 2 | Out-Null
     foreach ($n in $all) {
         Remove-Item "$(Fa-TestFolder $names[$n - 1])\B13EBABEBABEBABE" -Recurse -Force -ErrorAction SilentlyContinue   # (a fresh copy of the test save; the pilot's key stays)
-        $p = Fa-LaunchTest -Copy $names[$n - 1] -Pad $n -Spot 'AB'[$n - 1] -KeepData -GameArgs @("--acfa_online_name=$(@{ rooms = 'Rooms'; lobby = 'Lobby' }[$Kind])$n", '--acfa_log_net=true', "--acfa_net_ip=127.0.0.$(3 + $n)"); $id[$n] = $p.Id
+        $p = Fa-LaunchTest -Copy $names[$n - 1] -Pad $n -Spot 'AB'[$n - 1] -KeepData -GameArgs @("--acfa_online_name=$(@{ rooms = 'Rooms'; lobby = 'Lobby'; coop = 'Asked' }[$Kind])$n", '--acfa_log_net=true', "--acfa_net_ip=127.0.0.$(3 + $n)"); $id[$n] = $p.Id
     }
     $run = @(foreach ($n in $all) { $w = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput "$work\${Kind}_boot$n.txt" -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Kind', $Kind, '-Worker', $n, '-CopyPid', $id[$n]; $null = $w.Handle; $w })
-    $run | Wait-Process -Timeout 240 -ErrorAction SilentlyContinue
+    $run | Wait-Process -Timeout 420 -ErrorAction SilentlyContinue
     foreach ($n in $all) { Get-Content "$work\${Kind}_boot$n.txt" | ForEach-Object { "  $_" } }
     $there = -not @($run | Where-Object { -not $_.HasExited -or $_.ExitCode }).Count
     Result 'both copies reach the ONLINE menu' $there; if (-not $there) { throw 'no way on' }
-    $me = "$(@{ rooms = 'Rooms'; lobby = 'Lobby' }[$Kind])1"
+    $me = "$(@{ rooms = 'Rooms'; lobby = 'Lobby'; coop = 'Asked' }[$Kind])1"
     if ($Kind -eq 'rooms') {
         # --- a versus room with one condition of its own: the third row below STATUS and AREA is PLAYERS; the rows after it are walked and said
         To-Page 1 '1B6D'; Open-Create; $rows = @(); $seen = @()
@@ -145,6 +176,23 @@ try {
         $f1 = Fa-LogCount; $f2 = @(Get-Content (Log-Of 2)).Count
         if (Fa-FocusTo '1B8D') { Nav-Keys 'space'; Start-Sleep -Seconds 2; Shot 'trade_1'; Nav-Keys 'down'; Start-Sleep -Seconds 1; Nav-Keys 'space'; Start-Sleep -Seconds 3; Shot 'trade_2' }
         "  copy 1 says:"; Lines-After 1 $f1 | ForEach-Object { "    $_" }; "  copy 2 says:"; Lines-After 2 $f2 | ForEach-Object { "    $_" }
+    }
+    if ($Kind -eq 'coop') {
+        function Host-Mission([int]$Row) {   # (CREATE, the mission $Row rows down MISSION SELECT's list, OK)
+            Go '1B77'; Fa-Form 'host' $Server | Out-Host; if (-not (Fa-WaitFocus @('1BB7') 20)) { throw "copy 1: no conditions page (highlight on $(Fa-Focus))" }; Start-Sleep -Seconds 1
+            if ($Row) { Go '1B7B' @('0BBA') 10 'up'; for ($i = 1; $i -le $Row; $i++) { $f = Fa-LogCount; Nav-Keys 'down'; if (-not (Fa-WaitLog "state: grid 0BBA selected 0,$i\s*$" 3 $f)) { throw "MISSION SELECT: row $i did not come up" }; Start-Sleep -Milliseconds 250 }; Go '' @('1BB7') }
+            $f = Fa-LogCount; Go '1BB7' @('1B8A') 30; $null = Fa-WaitLog 'server: room listed as' 60 $f
+        }
+        function Look-For { Use-Copy 2 $id[2]; Go '1B76'; Fa-Form 'connect' $Server | Out-Host; $null = Fa-WaitFocus @('1BB8', '1BB7') 20; Start-Sleep -Seconds 1; Search-Now (Fa-Focus) }
+        To-Page 1 '1B71'; Host-Mission 5; $l = Wait-List 1
+        To-Page 2 '1B71'; $s = Look-For; Shot 'later_mission'
+        Result 'a room for a later mission is on the new pilot''s list' ($l -and $me -in $s.Hosts) "$(Json $l); $($s.Says)"
+        for ($i = 0; $i -lt [array]::IndexOf($s.Hosts, $me); $i++) { Nav-Keys 'down'; Start-Sleep -Milliseconds 600 }
+        $f = Fa-LogCount; Nav-Keys 'space'; Start-Sleep -Seconds 6; Shot 'later_mission_pressed'; "  after A on it:"; New-Lines $f | Where-Object { $_ -match 'state:|online:|told' } | ForEach-Object { "    $_" }
+        $l = On-List; Result 'which it cannot enter: it stays outside, and the room has one player' ((Fa-Focus) -ne '1B8A' -and $l -and $l.players -eq 1) "highlight on $(Fa-Focus), $(Json $l)"
+        Leave-Room 1; To-Page 1 '1B71'; Host-Mission 0
+        To-Page 2 '1B71'; $s = Look-For; for ($i = 0; $i -lt [array]::IndexOf($s.Hosts, $me); $i++) { Nav-Keys 'down'; Start-Sleep -Milliseconds 600 }
+        Nav-Keys 'space'; Result 'a room for the first mission it can' (Fa-WaitFocus @('1B8A') 45) "$($s.Says), then highlight on $(Fa-Focus)"
     }
     Result 'neither copy closed or crashed' (-not @($all | Where-Object { -not (Get-Process -Id $id[$_] -ErrorAction SilentlyContinue) -or (Select-String -LiteralPath (Log-Of $_) -Pattern '\[acfa\] crash:' -Quiet) }).Count)
 } catch { "stopped: $_"; Shot 'stuck' } finally {

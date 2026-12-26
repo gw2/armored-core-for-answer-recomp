@@ -12,13 +12,14 @@
 #     -Behind  how long the log was, in bytes, before this match (another one in the same log)
 #     -Shots   how often it fires at most (0: no limit), for guns whose shots cost more than the mission pays
 #     -Blade   blades: straight at the target with boost, no gliding past it, and a swing (-Fire, -Every) when it is nearer than -Far
+#     -Bridges for a target on a bridge, or under one: it flies on over the ground once it is higher, and gets down from what it stands on
 #     -Hitless how long it fires at one place without a hit before it goes round (8 s)
 #     -Every   seconds from one shot to the next, for a heavy gun (0: pressed and let go all the time)
 #     -Finish  this pilot is the one who wins. Both must be hit and one must win, whatever the ACs: so each pilot stops firing once it has
 #              hit the other, until it has been hit too; then only this one goes on. (Two equal ACs firing freely destroy each other at
 #              once, a draw, or the first hit of a heavy gun ends the match.)     -Alone  the other does not fire: no order of fire
 # What it does goes to <dir>\duel<Pad>.log.
-param([int]$Pad, [string]$Log, [string]$PadsDir, [string]$Fire = 'A', [string]$First = '', [double]$Every = 0, [switch]$Finish, [switch]$Alone, [int]$Near = 80, [int]$Far = 160, [switch]$Boost, [switch]$Blade, [int]$Shots = 0, [double]$Hitless = 8, [double]$Wait = 0, [double]$Stop = 0, [long]$Behind = 0, [int]$Seconds = 330, [switch]$Library)
+param([int]$Pad, [string]$Log, [string]$PadsDir, [string]$Fire = 'A', [string]$First = '', [double]$Every = 0, [switch]$Finish, [switch]$Alone, [int]$Near = 80, [int]$Far = 160, [switch]$Boost, [switch]$Blade, [switch]$Bridges, [int]$Shots = 0, [double]$Hitless = 8, [double]$Wait = 0, [double]$Stop = 0, [long]$Behind = 0, [int]$Seconds = 330, [switch]$Library)
 # The same up and down (right stick), slower: only a co-op mission's log says it.
 function Duel-Tilt([double]$deg) { if ([math]::Abs($deg) -le 2) { 0 } else { [int]([math]::Sign($deg) * [math]::Min(32767, 14000 + 500 * [math]::Abs($deg))) } }
 # How the sticks are held for an angle: the turn, 0 when the other pilot is about straight ahead.
@@ -65,7 +66,7 @@ function Off-Side {
 }
 $legs = $null; $leg = 0; $legsLeft = 0   # (the way round something in a co-op mission: along one of the ground's axes, then the other)
 $tilt = 0.0   # (how much higher than the middle of the picture the target is, degrees)
-$guns = @($Fire -split '\|'); $gun = 0; $above = 0.0; $climb = $null; $climbFrom = 0.0; $climbUntil = Get-Date; $noClimb = Get-Date; $climbs = 0; $climbHad = -1   # ('|' in -Fire: one after the other)
+$guns = @($Fire -split '\|'); $gun = 0; $above = 0.0; $climb = $null; $climbFrom = 0.0; $climbUntil = Get-Date; $noClimb = Get-Date; $climbs = 0; $climbHad = -1; $highAt = $null; $highHad = ''; $highWay = 0; $highSaid = $false   # ('|' in -Fire: one after the other)
 $script:held = ''; $pos = $Behind; $dist = -1.0; $deg = 0.0; $rate = 0.0; $at = 0.0; $seen = $null; $over = $false; $ap = $null
 $begun = $null; $inRange = $null; $closing = $true; $pressed = $false; $aside = $null; $side = 1
 $full = $null; $shotAt = [datetime]::MinValue; $mark = $null; $markDist = 0.0; $hitAp = -1; $hitAt = $null; $firstLeft = [bool]$First; $fired = 0
@@ -132,11 +133,30 @@ for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over
         $mark = $now; $markDist = $dist
         if ($climb -eq 'rest') { if ($now -ge $climbUntil) { $climb = 'up'; $climbUntil = $now.AddSeconds(1.5); $climbFrom = $above }; Hold 0 0 (Duel-Turn $deg) 0; continue }
         if ($climb -eq 'out') { if ($now -ge $climbUntil) { $climb = 'rest'; $climbUntil = $now.AddSeconds(2.5) }; Hold 32767 0 0 0; continue }
-        if ($above -lt -25) { $climb = $null; Say "up: $above" }
+        # (-Bridges: a target up there but not overhead: higher than it, then on over the ground until it is near, still in the air)
+        $ground = if ($legs) { [math]::Sqrt($legs[0] * $legs[0] + $legs[2] * $legs[2]) } else { 0.0 }
+        if ($climb -eq 'over') {
+            if ($ground -lt 60 -or $above -gt 15 -or $now -ge $climbUntil) { $climb = $null; Say "over: $above m, $([int]$ground) m over the ground" }
+            else { Hold 0 $(if ([math]::Abs($deg) -le 40) { 32767 } else { 0 }) (Duel-Turn $deg) 255; continue }
+        }
+        elseif ($Bridges -and $ground -gt 100 -and $above -lt -60) { $climb = 'over'; $climbUntil = $now.AddSeconds(8); Say "up: $above, $([int]$ground) m to go over the ground"; continue }
+        elseif ($above -lt -25 -and -not ($Bridges -and $ground -gt 100)) { $climb = $null; Say "up: $above" }
         elseif ([Math]::Abs($climbFrom - $above) -gt 8) { $climbUntil = $now.AddSeconds(1.5); $climbFrom = $above; Hold 0 0 (Duel-Turn $deg) 255; continue }
         elseif ($now -ge $climbUntil) { Say "no higher at $above m below: out from under it"; $climb = 'out'; $climbUntil = $now.AddSeconds(3); continue }
         else { Hold 0 0 (Duel-Turn $deg) 255; continue }
     }
+    # (-Bridges: high above the target, on a bridge or a roof, and nothing hit for 8 s: off it in a straight line, another way each time)
+    if ($Bridges -and $above -lt -50) {
+        $has = "$(if ($ap) { $ap[1] }) $foe"
+        if (-not $highAt -or $has -ne $highHad) { $highAt = $now; $highHad = $has }
+        if (($now - $highAt).TotalSeconds -gt 8 -and $legs) {
+            if (($now - $highAt).TotalSeconds -gt 16) { $highAt = $now; $highWay++; continue }
+            if (-not $highSaid) { $highSaid = $true; Say "$(-$above) m above the target and nothing hit: down, way $($highWay % 4)" }
+            $a = ($legs[1] + 90 * ($highWay % 4)) / 57.3
+            Hold ([int](32767 * [math]::Sin($a))) ([int](32767 * [math]::Cos($a))) (Duel-Turn $deg) 0; $mark = $now; $markDist = $dist; $hitAt = $now; continue
+        }
+        $highSaid = $false
+    } else { $highAt = $null; $highSaid = $false }
     $closing = if ($closing) { $dist -gt $near } else { $dist -gt $far }
     $ahead = [math]::Abs($deg) -le 25
     if ($closing -and $ahead -and (-not $Blade -or $dist -gt 150)) {
