@@ -78,7 +78,8 @@ try {
     # ("Abandon the mission?" starts on CANCEL, and OK is left of it. It is all PAUSE has in a mission: no way to VIDEO OPTIONS from there)
     Nav-Keys 'enter'; if (-not (Fa-WaitFocus @('0002') 8)) { throw "PAUSE did not ask (highlight on $(Fa-Focus))" }; Start-Sleep -Milliseconds 700
     Nav-Keys 'left'; if (-not (Fa-WaitFocus @('0001') 3)) { throw "OK was not reached (highlight on $(Fa-Focus))" }; $f = Fa-LogCount; Nav-Keys 'space'
-    for ($i = 0; $i -lt 12 -and (Fa-Focus) -ne '02BC'; $i++) { $null = Fa-WaitFocus @('02BC') 4; if ((Fa-Focus) -in '0000', '0001', '02FD', '02FE') { Nav-Keys 'space' } }
+    # (a mission given up asks MISSION FAILED's question: 02FB on the left, try again, highlighted first; 02FC, back to the missions)
+    for ($i = 0; $i -lt 12 -and (Fa-Focus) -ne '02BC'; $i++) { $null = Fa-WaitFocus @('02BC') 4; if ((Fa-Focus) -eq '02FB') { Nav-Keys 'right'; $null = Fa-WaitFocus @('02FC') 3 }; if ((Fa-Focus) -in '0000', '0001', '02FC', '02FD', '02FE') { Nav-Keys 'space' } }
     Result 'left by PAUSE, it is back at the mission menu' ((Fa-Focus) -eq '02BC') "highlight on $(Fa-Focus)"
     $r = Measure-Fps 'menu' (Fa-LogCount) 4
     Result 'which is at 60, and 16:9, again' ((Near $r.Fps 60 0.03) -and $r.Shapes -eq '1280x720') $r.Text

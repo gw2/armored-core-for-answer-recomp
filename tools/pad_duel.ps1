@@ -137,7 +137,8 @@ for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over
         $ground = if ($legs) { [math]::Sqrt($legs[0] * $legs[0] + $legs[2] * $legs[2]) } else { 0.0 }
         if ($climb -eq 'over') {
             if ($ground -lt 60 -or $above -gt 15 -or $now -ge $climbUntil) { $climb = $null; Say "over: $above m, $([int]$ground) m over the ground" }
-            else { Hold 0 $(if ([math]::Abs($deg) -le 40) { 32767 } else { 0 }) (Duel-Turn $deg) 255; continue }
+            # (some 70 m over the target is high enough: higher, and it comes down on the deck above)
+            else { Hold 0 $(if ([math]::Abs($deg) -le 40) { 32767 } else { 0 }) (Duel-Turn $deg) $(if ($above -gt -70) { 255 } else { 0 }); continue }
         }
         elseif ($Bridges -and $ground -gt 100 -and $above -lt -60) { $climb = 'over'; $climbUntil = $now.AddSeconds(8); Say "up: $above, $([int]$ground) m to go over the ground"; continue }
         elseif ($above -lt -25 -and -not ($Bridges -and $ground -gt 100)) { $climb = $null; Say "up: $above" }
@@ -153,7 +154,7 @@ for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over
             if (($now - $highAt).TotalSeconds -gt 16) { $highAt = $now; $highWay++; continue }
             if (-not $highSaid) { $highSaid = $true; Say "$(-$above) m above the target and nothing hit: down, way $($highWay % 4)" }
             $a = ($legs[1] + 90 * ($highWay % 4)) / 57.3
-            Hold ([int](32767 * [math]::Sin($a))) ([int](32767 * [math]::Cos($a))) (Duel-Turn $deg) 0; $mark = $now; $markDist = $dist; $hitAt = $now; continue
+            Hold ([int](32767 * [math]::Sin($a))) ([int](32767 * [math]::Cos($a))) (Duel-Turn $deg) $(if (($now - $highAt).TotalSeconds -lt 10) { 255 } else { 0 }); $mark = $now; $markDist = $dist; $hitAt = $now; continue   # (up for 2 s first: over the parapet)
         }
         $highSaid = $false
     } else { $highAt = $null; $highSaid = $false }

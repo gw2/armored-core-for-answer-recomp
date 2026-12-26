@@ -4,8 +4,8 @@
 #   -Kind rooms    CREATE MATCH's conditions: CUSTOM MATCH with other ones does not find the room, with the same ones it does; PARTNERSHIP's search
 #                  does not show a versus room and CUSTOM MATCH no partnership room; a full room leaves the list
 #   -Kind lobby    the lobby's RULES, every row, told to the other player; MEMBERS: a schematic TRADED, saved on both; KICK OUT
-#   -Kind coop     PARTNERSHIP and a pilot who has only begun: copy 2 starts a NEW GAME and saves; a room for a mission it has not got to yet cannot be
-#                  entered, and the game says so; a room for the first mission can
+#   -Kind coop     PARTNERSHIP and a pilot who has only begun: copy 2 starts a NEW GAME and saves; before its first finished mission
+#                  the game lets it neither search for a partner nor make a room, and says why
 #
 #   powershell -File tools\run_tests.ps1 -Rooms        (this file is run by it, once for each)
 #   ... -Count   prints how many results it gives, and runs nothing
@@ -76,7 +76,9 @@ function Shot([string]$name) { foreach ($n in $all) { if ($id[$n] -and (Get-Proc
 function New-Lines([int]$from) { @(Get-Content $script:FaLog | Select-Object -Skip $from) }
 # The room copy 1 hosts, as the server's list has it now, for anybody who asks (with copy 2's key), or nothing.
 function On-List { $m = Select-String -LiteralPath (Log-Of 1) -Pattern 'server: room listed as (\w+) on' | Select-Object -Last 1; if (-not $m) { return }
-    $key = [regex]::Match((Get-Content "$(Fa-TestFolder $names[1])\online_key.txt" -Raw), '[A-Za-z0-9_-]{32}').Value
+    # (copy 2 has a key once it has been online: until its first time, copy 1's)
+    $file = @("$(Fa-TestFolder $names[1])\online_key.txt", "$(Fa-TestFolder $names[0])\online_key.txt") | Where-Object { Test-Path $_ } | Select-Object -First 1
+    $key = [regex]::Match((Get-Content $file -Raw), '[A-Za-z0-9_-]{32}').Value
     Invoke-RestMethod -Uri "https://$Server/v1/matches?version=6&game=acfa" -Headers @{ 'X-Key' = $key } -TimeoutSec 15 | ForEach-Object { $_ } | Where-Object { $_.id -eq $m.Matches[0].Groups[1].Value } }
 function Wait-List([int]$want) { $end = (Get-Date).AddSeconds(15); do { $o = On-List; if ($(if ($want) { $o -and $o.players -eq $want } else { -not $o })) { break }; Start-Sleep -Milliseconds 500 } while ((Get-Date) -lt $end); $o }
 function Json($o) { "the list has: $($o | ConvertTo-Json -Compress)" }
@@ -183,16 +185,17 @@ try {
             if ($Row) { Go '1B7B' @('0BBA') 10 'up'; for ($i = 1; $i -le $Row; $i++) { $f = Fa-LogCount; Nav-Keys 'down'; if (-not (Fa-WaitLog "state: grid 0BBA selected 0,$i\s*$" 3 $f)) { throw "MISSION SELECT: row $i did not come up" }; Start-Sleep -Milliseconds 250 }; Go '' @('1BB7') }
             $f = Fa-LogCount; Go '1BB7' @('1B8A') 30; $null = Fa-WaitLog 'server: room listed as' 60 $f
         }
-        function Look-For { Use-Copy 2 $id[2]; Go '1B76'; Fa-Form 'connect' $Server | Out-Host; $null = Fa-WaitFocus @('1BB8', '1BB7') 20; Start-Sleep -Seconds 1; Search-Now (Fa-Focus) }
-        To-Page 1 '1B71'; Host-Mission 5; $l = Wait-List 1
-        To-Page 2 '1B71'; $s = Look-For; Shot 'later_mission'
-        Result 'a room for a later mission is on the new pilot''s list' ($l -and $me -in $s.Hosts) "$(Json $l); $($s.Says)"
-        for ($i = 0; $i -lt [array]::IndexOf($s.Hosts, $me); $i++) { Nav-Keys 'down'; Start-Sleep -Milliseconds 600 }
-        $f = Fa-LogCount; Nav-Keys 'space'; Start-Sleep -Seconds 6; Shot 'later_mission_pressed'; "  after A on it:"; New-Lines $f | Where-Object { $_ -match 'state:|online:|told' } | ForEach-Object { "    $_" }
-        $l = On-List; Result 'which it cannot enter: it stays outside, and the room has one player' ((Fa-Focus) -ne '1B8A' -and $l -and $l.players -eq 1) "highlight on $(Fa-Focus), $(Json $l)"
-        Leave-Room 1; To-Page 1 '1B71'; Host-Mission 0
-        To-Page 2 '1B71'; $s = Look-For; for ($i = 0; $i -lt [array]::IndexOf($s.Hosts, $me); $i++) { Nav-Keys 'down'; Start-Sleep -Milliseconds 600 }
-        Nav-Keys 'space'; Result 'a room for the first mission it can' (Fa-WaitFocus @('1B8A') 45) "$($s.Says), then highlight on $(Fa-Focus)"
+        # (the rule is the game's own: message 50200, "Unable to play in cooperative missions. Please complete at least one mission in scenario mode.")
+        function Told([string]$Row, [string]$Form) {
+            Use-Copy 2 $id[2]; $f = Fa-LogCount; Go $Row; Fa-Form $Form $Server | Out-Host
+            $said = Fa-WaitLog "message: 50200 'Unable to play in cooperative missions" 25 $f; Start-Sleep -Milliseconds 1500; Shot "told_$Row"; $at = Fa-Focus
+            if ($at -in '0001', '0002') { Nav-Keys 'space'; $null = Fa-WaitFocus @($Row) 8 }
+            [pscustomobject]@{ Ok = $said -and $at -eq '0001' -and (Fa-Focus) -eq $Row; Says = "told: $said, highlight on $at, then on $(Fa-Focus)" }
+        }
+        To-Page 1 '1B71'; Host-Mission 0; $l = Wait-List 1; if (-not $l) { throw 'the room for the first mission is not listed' }
+        To-Page 2 '1B71'; $t = Told '1B76' 'connect'; Result 'SEARCH PARTNERSHIP tells the new pilot to finish a mission first' $t.Ok $t.Says
+        $t = Told '1B77' 'host'; Result 'and so does CREATE PARTNERSHIP' $t.Ok $t.Says
+        $l = On-List; Result 'the room there still has its one player' ($l -and $l.players -eq 1) (Json $l)
     }
     Result 'neither copy closed or crashed' (-not @($all | Where-Object { -not (Get-Process -Id $id[$_] -ErrorAction SilentlyContinue) -or (Select-String -LiteralPath (Log-Of $_) -Pattern '\[acfa\] crash:' -Quiet) }).Count)
 } catch { "stopped: $_"; Shot 'stuck' } finally {

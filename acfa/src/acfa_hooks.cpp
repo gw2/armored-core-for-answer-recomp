@@ -707,9 +707,10 @@ REX_HOOK_RAW(sub_823FE7C8) {
 // device selector is left untouched, so setting acfa_block_change_storage to
 // false brings the button back.
 //
-// "On top" is tracked from the menu system's dialog list: the SAVE, LOAD and
-// DELETE screens are one dialog class (vtable 0x82041F10) opened with
-// sub_82418960(list, dialog, ...) and closed with sub_82418A18(list, ...).
+// "On top" is told by the highlight: the list of saves, the same on all three
+// screens, is the only control with the id 0x23F0. (Armored Core 4's screens
+// have a dialog class of their own; For Answer's have not.) Looked at once a
+// frame, before the game gets the buttons.
 REXCVAR_DEFINE_BOOL(acfa_block_change_storage, true, "ACFA",
                     "Hide the X button (CHANGE STORAGE) from the game on the SAVE, LOAD and DELETE screens");
 REX_EXTERN(__imp__sub_82418960);
@@ -718,10 +719,10 @@ REX_EXTERN(__imp__sub_82736DB0);
 REX_EXTERN(__imp__sub_82736E88);
 
 namespace {
-constexpr uint32_t kSaveLoadDialogVtable = 0;
+constexpr uint32_t kSaveList = 0x23F0;
 std::mutex g_dialog_mutex;
 std::map<uint32_t, std::vector<uint32_t>> g_dialog_stacks;  // list -> open dialogs, top last
-std::atomic<int> g_save_load_open{0};                        // SaveLoad dialogs in those stacks
+std::atomic<bool> g_on_save_list{false};                     // the highlight is on SAVE, LOAD or DELETE GAME's list
 std::set<uint32_t> g_closed_dialogs;                         // closed and not opened again since
 
 uint32_t GuestWord(const uint8_t* base, uint32_t addr) {
@@ -729,13 +730,6 @@ uint32_t GuestWord(const uint8_t* base, uint32_t addr) {
          uint32_t(base[addr + 3]);
 }
 
-// For Answer builds its SAVE / LOAD / DELETE dialog from the base dialog class
-// (sub_82420C60: id 0x2AF8, no vtable of its own), so it cannot be told apart
-// by vtable the way Armored Core 4's is. Not recognised yet: X is not masked.
-bool IsSaveLoadDialog(const uint8_t* base, uint32_t dialog) {
-  return kSaveLoadDialogVtable != 0 && dialog >= 0x1000 &&
-         GuestWord(base, dialog) == kSaveLoadDialogVtable;
-}
 }  // namespace
 
 bool AcfaMovieActive() { return g_movie_active.load(); }
@@ -877,7 +871,7 @@ void AcfaResetDialogTracking() {
   std::lock_guard<std::mutex> lock(g_dialog_mutex);
   g_dialog_stacks.clear();
   g_closed_dialogs.clear();
-  g_save_load_open.store(0);
+  g_on_save_list.store(false);
 }
 
 REX_HOOK_RAW(sub_82418960) {
@@ -890,7 +884,6 @@ REX_HOOK_RAW(sub_82418960) {
     g_lists.erase(std::remove(g_lists.begin(), g_lists.end(), ctx.r3.u32), g_lists.end());
     g_lists.push_back(ctx.r3.u32);
     if (g_lists.size() > 24) g_lists.erase(g_lists.begin());
-    if (IsSaveLoadDialog(base, ctx.r4.u32)) g_save_load_open.fetch_add(1);
   }
   const uint32_t list = ctx.r3.u32;
   __imp__sub_82418960(ctx, base);
@@ -906,7 +899,6 @@ REX_HOOK_RAW(sub_82418A18) {
     std::lock_guard<std::mutex> lock(g_dialog_mutex);
     auto it = g_dialog_stacks.find(ctx.r3.u32);
     if (it != g_dialog_stacks.end() && !it->second.empty()) {
-      if (IsSaveLoadDialog(base, it->second.back()) && g_save_load_open.load() > 0) g_save_load_open.fetch_sub(1);
       closed = it->second.back();
       it->second.pop_back();
     }
@@ -1064,7 +1056,11 @@ REX_HOOK_RAW(sub_82736DB0) {
   {
     const AcfaKeepRegisters keep(ctx);  // (the read's result is in r3)
     if (user == 0 && REXCVAR_GET(acfa_log_state)) LogMenuState(base);
-    if (user == 0) AcfaPlayersOnHighlight(TopDialogHighlight(base));
+    if (user == 0) {
+      const uint32_t highlight = TopDialogHighlight(base);
+      g_on_save_list.store(highlight == kSaveList);
+      AcfaPlayersOnHighlight(highlight);
+    }
     ctx = keep.saved;
     AcfaKeyboardFilterPad(base, user, state);  // while the on-screen keyboard is up, the pad is its own
     if (user == 0) AcfaOnlineTick(ctx, base);
@@ -1073,7 +1069,7 @@ REX_HOOK_RAW(sub_82736DB0) {
     ctx = keep.saved;
     if (user == 0 && !AcfaKeyboardActive()) AcfaMouseMenuTick(ctx, base);  // also from here: the router is not called while a prompt is up
   }
-  if (state && g_save_load_open.load() > 0 && REXCVAR_GET(acfa_block_change_storage)) {
+  if (state && g_on_save_list.load() && REXCVAR_GET(acfa_block_change_storage)) {
     base[state + 4] &= uint8_t(~0x40);
   }
 }
@@ -1084,7 +1080,7 @@ REX_HOOK_RAW(sub_82736E88) {
   const uint32_t stroke = ctx.r5.u32;
   __imp__sub_82736E88(ctx, base);
   if (AcfaKeyboardActive()) ctx.r3.u64 = 4306;  // ERROR_EMPTY: no key presses for the game while the keyboard is up
-  if (stroke && ctx.r3.u32 == 0 && g_save_load_open.load() > 0 && REXCVAR_GET(acfa_block_change_storage) &&
+  if (stroke && ctx.r3.u32 == 0 && g_on_save_list.load() && REXCVAR_GET(acfa_block_change_storage) &&
       base[stroke] == 0x58 && base[stroke + 1] == 0x02) {
     base[stroke] = base[stroke + 1] = 0;
   }

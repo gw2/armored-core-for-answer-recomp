@@ -54,8 +54,9 @@ try {
     # copy 2 as it is, on LOCAL NETWORK: it does not find the match, so the address is what finds it later
     Use-Copy 2 $id[2]; Go '1B59' @('1B78', '1B79'); Go '1B78'; $found = Fa-WaitFocus @('1B8A') 15; "  copy 2 on LOCAL NETWORK: highlight on $(Fa-Focus)"
     Result 'without the address the match is not found' (-not $found) "highlight on $(Fa-Focus)"; if ($found) { throw 'the address has nothing to show' }
-    $end = (Get-Date).AddSeconds(45); while ((Get-Date) -lt $end -and (Fa-Focus) -notin '1B58', '1B59', '1B5C') { if ((Fa-Focus) -in '0001', '0006') { Nav-Keys 'space' } elseif ((Fa-Focus) -ne '0000') { Nav-Keys 'backspace' }; Start-Sleep -Milliseconds 1500 }
-    Go '1B5C' @('2328') 20 'w'
+    $end = (Get-Date).AddSeconds(45); while ((Get-Date) -lt $end -and (Fa-Focus) -notin '1B58', '1B59') { if ((Fa-Focus) -in '0001', '0006') { Nav-Keys 'space' } elseif ((Fa-Focus) -ne '0000') { Nav-Keys 'backspace' }; Start-Sleep -Milliseconds 1500 }
+    # (MULTIPLAYER itself has no SYSTEM: the nearest one is ONLINE's)
+    Go '1B58' @('1B6C', '1B6D', '1B71') 40 'w'; Go '1B5C' @('2328') 20 'w'
     Go '2403' @('2410'); $f = Fa-LogCount; Nav-Keys 'right'
     if (-not (Fa-WaitLog "page 'NETWORK' .*BY ADDRESS" 5 $f)) { throw 'FIND MATCHES did not go to BY ADDRESS' }
     Go '2411'; Start-Sleep -Milliseconds 800
@@ -63,7 +64,8 @@ try {
     Nav-Keys 'kb:enter'; Start-Sleep -Seconds 1
     $kept = Go '2430'; $toml = "$(Get-Content "$(Fa-TestFolder $names[1])\acfa.toml" -Raw)"
     Result 'NETWORK takes BY ADDRESS and the address, and keeps them' ($toml -match "acfa_net_peers = `"$([regex]::Escape($address))`"") "$([regex]::Match($toml, 'acfa_net_peers = .*').Value)"
-    for ($i = 0; $i -lt 6 -and (Fa-Focus) -notin '1B58', '1B59', '1B5C'; $i++) { Nav-Keys 'backspace'; Start-Sleep -Milliseconds 1500 }
+    # (back out of SYSTEM and of ONLINE, whose "LEAVE ONLINE?" is answered with OK)
+    for ($i = 0; $i -lt 14 -and (Fa-Focus) -notin '1B58', '1B59'; $i++) { switch (Fa-Focus) { '0000' { } '0001' { Nav-Keys 'space' } '0002' { Nav-Keys 'left' } default { Nav-Keys 'backspace' } }; Start-Sleep -Milliseconds 1500 }
     Go '1B59' @('1B78', '1B79') 20 'w'; Go '1B78'
     Result 'ENTER MATCH finds the match at that address' (Fa-WaitFocus @('1B8A') 45) "highlight on $(Fa-Focus)"
     Start-Sleep -Seconds 4

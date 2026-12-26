@@ -38,7 +38,7 @@ try {
     Fa-LaunchTest -Copy 'data' -Pad 1 -KeepData -GameArgs "--acfa_ac4_data_root=$("$dir\ac4" -replace '\\', '/')" | Out-Null
     $r = Fa-PadBoot; if ($r -ne 'at the mission menu') { throw $r }
     foreach ($k in @(@{ Page = 'PAINT'; At = '1F40'; Say = 'paint: no paint data yet; creating it without asking'; File = 'PAINT0000\PAINT.DAT' }, @{ Page = 'DESIGN'; At = '1388'; Say = 'design: no schematic data yet; creating it without asking'; File = 'ASSMBLY0000\DESDOC.DAT' })) {
-        $f = Fa-LogCount; $there = Fa-Goto $k.Page; Start-Sleep -Seconds 1
+        $f = Fa-LogCount; $there = Fa-Goto $k.Page; Start-Sleep -Milliseconds 1500; $null = Fa-WaitFocus @($k.At, '0001') 8   # (the notice that it is being made has no button and goes by itself)
         Result "$($k.Page) opens at once for a pilot who has no such data yet: no question" ($there -and (Fa-Focus) -eq $k.At -and (Said $f $k.Say)) "$script:FaWhy, highlight on $(Fa-Focus)"
         if (-not (Fa-Goto 'ACSIS')) { throw "back to ACSIS: $script:FaWhy" }
         Result "and its data is in the save folder" (Test-Path "$own\$($k.File)") "no $($k.File)"
@@ -61,6 +61,8 @@ try {
     for ($i = 0; $i -lt 6 -and -not (Fa-WaitFocus @('36B0') 4); $i++) { "      IMPORT DATA: on $(Fa-Focus)"; if ((Fa-Focus) -eq '0001') { Start-Sleep -Milliseconds 500; Nav-Keys 'space' } }
     Result 'IMPORT DATA finds Armored Core 4''s data and offers it' ((Fa-Focus) -eq '36B0') "highlight on $(Fa-Focus)"
     foreach ($id in '36B0', '36B1') {
+        # (at the menu, with no notice left over: it reads the data for a second first, and a press then is lost)
+        for ($i = 0; $i -lt 10; $i++) { $null = Fa-WaitFocus @('36B0', '36B1', '36B2') 5; $was = Fa-LogCount; Start-Sleep -Milliseconds 1500; if (-not ((Lines $was) -match 'state: dialog ')) { break } }
         if (-not (Fa-FocusTo $id)) { throw "IMPORT DATA: $id was not reached (highlight on $(Fa-Focus))" }
         $f = Fa-LogCount; Nav-Keys 'space'; Start-Sleep -Seconds 1
         # (its question and its "complete": A on each, until the menu is back with nothing more to say)
