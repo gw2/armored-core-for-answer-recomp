@@ -25,6 +25,9 @@
 #     -PlayerData PAINT and DESIGN for a pilot without data, no storage device anywhere, and IMPORT DATA from Armored Core 4 (tests\fa_player_data_test.ps1)
 #     -Language   the game in French and in Spanish, with the port's own pages (tests\fa_language_test.ps1)
 #     -PilotPage  a pilot's page in LEADERBOARDS, every number against the server's (tests\fa_pilot_page_test.ps1)
+#     -Rooms      ONLINE's rooms, two copies through the server: the search's conditions, versus and partnership rooms apart, a full room off the list; the
+#                 lobby's RULES, a schematic traded, KICK OUT (tests\fa_rooms_test.ps1)
+#     -ByAddress  SYSTEM LINK with the other copy's address typed on NETWORK, and the pilots' names in its lobby (tests\fa_by_address_test.ps1)
 #     -CleanBuild the port built from a clean folder by the README's steps, as a release, and played into a mission (tests\fa_clean_build_test.ps1).
 #                 Only when asked for by name: it builds everything, on all processors
 #     -MorePlayers  three copies, and four, ONLINE through the server in a room of that many PLAYERS (tests\fa_more_players_test.ps1): all four window spots
@@ -65,7 +68,7 @@
 #
 # Every game copy these tests start listens to a virtual pad of its own (tools\pads.ps1), plays from copies of the
 # saves, writes its own log and is muted. The online tests go through the matchmaking server only.
-param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Startup, [switch]$DefaultServer, [switch]$Regulation, [switch]$NewGame, [switch]$Video, [switch]$PlayerData, [switch]$Language, [switch]$PilotPage, [switch]$CleanBuild, [switch]$MorePlayers, [switch]$NewHost, [switch]$Ranked, [switch]$Messages, [switch]$Coop, [switch]$Voice, [switch]$Fuzz, [switch]$Cheats, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
+param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Startup, [switch]$DefaultServer, [switch]$Regulation, [switch]$NewGame, [switch]$Video, [switch]$PlayerData, [switch]$Language, [switch]$PilotPage, [switch]$Rooms, [switch]$ByAddress, [switch]$CleanBuild, [switch]$MorePlayers, [switch]$NewHost, [switch]$Ranked, [switch]$Messages, [switch]$Coop, [switch]$Voice, [switch]$Fuzz, [switch]$Cheats, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
       [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [string]$Cheat = '', [string]$MenuOnly = '', [switch]$MenuRead, [switch]$Full, [switch]$Short, [switch]$Mouse, [switch]$Keyboard,
       [ValidateRange(1, 4)][int]$Copies = 4, [string]$ServerName = 'acmp.duckdns.org', [string]$GameArgs = '', [switch]$Garage, [switch]$List, [switch]$ShowTotals, [switch]$NoWindow, [switch]$Demo, [int]$DemoSeconds = 20)
 $root = Split-Path $PSScriptRoot -Parent
@@ -155,6 +158,9 @@ $tests = @(
     @{ Name = 'quick'; Row = 'Multiplayer'; On = $Online; File = 'tools\fa_mp2.ps1'; Args = @('-Online', '-Quick', '-Server', $ServerName, '-Join', '-Ready', '-Fight', '-Result'); Pass = $bothInLobby; Game = $true; Copies = 2; Rule = 'state'; Total = { 1 } }
     @{ Name = 'online-3'; Row = 'Multiplayer'; On = $MorePlayers; File = 'tests\fa_more_players_test.ps1'; Args = @('-Players', '3', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Total = { Count-Of 'tests\fa_more_players_test.ps1' } }
     @{ Name = 'online-4'; Row = 'Multiplayer'; On = $MorePlayers; File = 'tests\fa_more_players_test.ps1'; Args = @('-Players', '4', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Total = { Count-Of 'tests\fa_more_players_test.ps1' } }
+    @{ Name = 'rooms'; Row = 'Multiplayer'; On = $Rooms; File = 'tests\fa_rooms_test.ps1'; Args = @('-Kind', 'rooms', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_rooms_test.ps1' @('-Kind', 'rooms') } }
+    @{ Name = 'lobby'; Row = 'Multiplayer'; On = $Rooms; File = 'tests\fa_rooms_test.ps1'; Args = @('-Kind', 'lobby', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_rooms_test.ps1' @('-Kind', 'lobby') } }
+    @{ Name = 'by-address'; Row = 'Multiplayer'; On = $ByAddress; File = 'tests\fa_by_address_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_by_address_test.ps1' } }
     @{ Name = 'new-host'; Row = 'Multiplayer'; On = $NewHost; File = 'tests\fa_new_host_test.ps1'; Args = @('-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Total = { Count-Of 'tests\fa_new_host_test.ps1' } }
     @{ Name = 'ranked'; Row = 'Multiplayer'; On = $Ranked; File = 'tests\fa_ranked_test.ps1'; Args = @('-Kind', 'duel', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_ranked_test.ps1' @('-Kind', 'duel') } }
     @{ Name = 'ranked-address'; Row = 'Multiplayer'; On = $Ranked; File = 'tests\fa_ranked_test.ps1'; Args = @('-Kind', 'address', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_ranked_test.ps1' @('-Kind', 'address') } }

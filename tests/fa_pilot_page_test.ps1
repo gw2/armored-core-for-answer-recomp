@@ -33,7 +33,7 @@ function Stat-Line($row) {
 function Open-Board([bool]$multi) {
     $from = Fa-LogCount
     if (-not (Fa-WaitLog 'overlay: LEADERBOARDS' 1 0) -or (Fa-Overlay) -notmatch '^LEADERBOARDS') { if (-not (Fa-FocusTo '1B6F')) { throw "LEADERBOARDS could not be reached (highlight on $(Fa-Focus))" }; Nav-Keys 'space'; Start-Sleep -Seconds 2 }
-    $no = Fa-OverlayTo $(if ($multi) { 's' } else { 'w' }) "^LEADERBOARDS, row $([int]$multi) "; if ($no) { throw $no }
+    $no = Fa-OverlayTo $(if ($multi) { 's' } else { 'w' }) "^LEADERBOARDS, row $([int]$multi)\b"; if ($no) { throw $no }
     Nav-Keys 'space'; if (-not (Fa-WaitLog 'overlay: closed' 10 $from)) { throw 'the ranking was not chosen' }; Start-Sleep -Seconds 5
 }
 # A on the pilot the highlight is on: the page's line, once it has come.

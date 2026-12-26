@@ -842,10 +842,31 @@ REX_HOOK_RAW(sub_82698050) {
 // ONLINE's pages, the members of a room, COOPERATION and TRADE call a player. SYSTEM LINK's records have none, but they have the
 // player's address, and the connection knows the name of the pilot there.
 constexpr uint32_t kPlayerAddress = 0x30;
+// (acfa_log_state, for the multiplayer tests: the name this copy has for a player, once each. The game's std::wstring: up to 7 letters in it, more
+// at a pointer)
+void LogPlayerName(const uint8_t* base, uint32_t string, uint32_t address) {
+  constexpr uint32_t kLetters = 4, kSize = 0x14, kRoomFor = 0x18;
+  const uint32_t size = Load32(base, string + kSize), at = Load32(base, string + kRoomFor) > 7 ? Load32(base, string + kLetters) : string + kLetters;
+  if (!at || size > 64) return;
+  std::string name;
+  for (uint32_t i = 0; i < size; ++i) {
+    const uint16_t c = uint16_t(base[at + 2 * i] << 8 | base[at + 2 * i + 1]);
+    name += c >= 0x20 && c < 0x7F ? char(c) : '?';
+  }
+  static std::mutex mutex;
+  static std::map<uint32_t, std::string> said;
+  std::lock_guard<std::mutex> lock(mutex);
+  if (auto [it, first] = said.try_emplace(address, name); !first) {
+    if (it->second == name) return;
+    it->second = name;
+  }
+  REXLOG_INFO("[acfa] state: the player at {:08X} is called '{}'", address, name);
+}
 REX_HOOK_RAW(sub_829B9DD0) {
   const uint32_t out = ctx.r3.u32, player = Load32(base, ctx.r4.u32);
   const uint32_t address = player ? Load32(base, player + kPlayerAddress) : 0;
   __imp__sub_829B9DD0(ctx, base);
+  if (REXCVAR_GET(acfa_log_state) && address && !g_online.load()) LogPlayerName(base, out, address);
   // (ONLINE: the name the connection knows wins over the gamertag, which is the pilot's name cut to 15 letters, below)
   if (!g_online.load() || !address) return;
   const std::u16string name = tunnel::NameOf(address);

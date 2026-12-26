@@ -656,6 +656,10 @@ std::string LabelText(const uint8_t* base, uint32_t c) {
   for (uint32_t k = 0; k < 40; ++k) {
     const uint16_t ch = uint16_t(base[text + 2 * k] << 8 | base[text + 2 * k + 1]);
     if (ch == 0) break;
+    if ((ch >= 0xA0 && ch <= 0xFF) || ch == 0x2019) {  // (French and Spanish: an accent, for the log)
+      t += '?';
+      continue;
+    }
     if (ch < 0x20 || ch > 0x7E) return {};  // (not a value's text: the labels drawn letter by letter as a screen opens, and others)
     t += char(ch);
   }

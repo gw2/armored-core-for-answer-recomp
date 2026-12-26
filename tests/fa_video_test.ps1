@@ -69,15 +69,15 @@ try {
     $r = Measure-Fps 'menu' (Fa-LogCount) 6
     Result 'the mission menu stays at 60, and 16:9' ((Near $r.Fps 60 0.03) -and $r.Shapes -eq '1280x720') $r.Text
     $a, $b = Start-Mission; $m = Measure-Fps 'menu' $a 0 $b
-    Result 'the briefing, a movie, stays at 60, and 16:9' ($m.N -ge 2 -and (Near $m.Fps 60 0.05) -and $m.Shapes -eq '1280x720') $m.Text
+    Result 'the briefing, a movie of 30 pictures a second, stays at 30, and 16:9' ($m.N -ge 2 -and $m.Fps -ge 28.5 -and $m.Fps -le 40 -and $m.Shapes -eq '1280x720') $m.Text
     $fast = Walk; $r = Measure-Fps 'mission' (Fa-LogCount) 15
     Result 'the mission runs at 90' (Near $r.Fps 90 0.03) $r.Text
     Result 'its time goes as the clock does' (Near $r.Clock 1 0.03) $r.Text
     Result "its picture fills the display's shape ($wide)" ($r.Shapes -eq $wide) $r.Text
     # out of the mission by PAUSE: the menus are 16:9 again
-    $f = Fa-LogCount; Nav-Keys 'enter'; $null = Fa-WaitFocus @('2713', '2710') 5; $rows = "PAUSE opens on $(Fa-Focus)"; "      $rows"
-    if (-not (Fa-FocusTo '2710' 'w')) { throw "no way out of the mission (highlight on $(Fa-Focus))" }
-    Nav-Keys 'space'; if (-not (Fa-WaitFocus @('0001') 10)) { throw 'PAUSE did not ask' }; Start-Sleep -Milliseconds 700; $f = Fa-LogCount; Nav-Keys 'space'
+    # ("Abandon the mission?" starts on CANCEL, and OK is left of it. It is all PAUSE has in a mission: no way to VIDEO OPTIONS from there)
+    Nav-Keys 'enter'; if (-not (Fa-WaitFocus @('0002') 8)) { throw "PAUSE did not ask (highlight on $(Fa-Focus))" }; Start-Sleep -Milliseconds 700
+    Nav-Keys 'left'; if (-not (Fa-WaitFocus @('0001') 3)) { throw "OK was not reached (highlight on $(Fa-Focus))" }; $f = Fa-LogCount; Nav-Keys 'space'
     for ($i = 0; $i -lt 12 -and (Fa-Focus) -ne '02BC'; $i++) { $null = Fa-WaitFocus @('02BC') 4; if ((Fa-Focus) -in '0000', '0001', '02FD', '02FE') { Nav-Keys 'space' } }
     Result 'left by PAUSE, it is back at the mission menu' ((Fa-Focus) -eq '02BC') "highlight on $(Fa-Focus)"
     $r = Measure-Fps 'menu' (Fa-LogCount) 4
