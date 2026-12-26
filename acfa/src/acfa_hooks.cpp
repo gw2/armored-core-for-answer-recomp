@@ -718,6 +718,9 @@ REX_EXTERN(__imp__sub_82418A18);
 REX_EXTERN(__imp__sub_82736DB0);
 REX_EXTERN(__imp__sub_82736E88);
 
+// Whether a dialog is still one: the mouse menus' own check, safe on any address (acfa_mouse_menu.cpp).
+bool AcfaDialogLive(const uint8_t* base, uint32_t dialog);
+
 namespace {
 constexpr uint32_t kSaveList = 0x23F0;
 std::mutex g_dialog_mutex;
@@ -786,7 +789,9 @@ uint32_t ListOnTop(const uint8_t* base) {
   for (auto list = g_lists.rbegin(); list != g_lists.rend(); ++list) {
     const uint32_t dialog = TopOfList(base, *list);
     if (dialog == 0) continue;
-    if (GuestWord(base, dialog) == 0x8206D238u) return *list;
+    // (looked into only when it is still a dialog: a remembered list can be gone, its memory in use for something else, and the "dialog" in it no
+    // address at all. The game crashed on that when ONLINE's search was left and after QUIT TO TITLE, 2026-12-26)
+    if (AcfaDialogLive(base, dialog) && GuestWord(base, dialog) == 0x8206D238u) return *list;
     if (first == 0) first = *list;
   }
   return first;
@@ -927,8 +932,7 @@ REX_HOOK_RAW(sub_82418A18) {
 }
 
 uint32_t AcfaTitleDialog(const uint8_t* base);  // acfa_mouse_menu.cpp
-// Whether a dialog is still one (the mouse menus' own check), and its highlighted control (0: none, or the dialog is gone). Same file.
-bool AcfaDialogLive(const uint8_t* base, uint32_t dialog);
+// The highlighted control of a dialog (0: none, or the dialog is gone). Same file.
 uint32_t AcfaLiveHighlight(const uint8_t* base, uint32_t dialog);
 
 // For the test tools (acfa_log_state): which dialog is on top and which of
