@@ -179,7 +179,7 @@ together. The modding framework is 0.7.
 ## Done
 
 - [x] Recompiles and boots (`acfa_functions.toml`: 682 entry points). Test: `skipintro-off`
-- [ ] The release build boots too (built, no test)
+- [x] The release build boots too. Test: `cleanbuild` (only when asked for by name)
 - [x] Opening movie, title, NEW GAME (game settings, control options, tutorial, pilot name, client select, chapter movie), mission menu. Test: `skipintro-off`, `menus: pad: MISSION`, `new-game` (a new pilot to the first mission won, its money, the save, and that save loaded after a restart)
 - [x] SAVE GAME, LOAD GAME (slot 1 used by the test tools). Test: `menus: pad: player paths: save, delete, load`
 - [x] First mission starts and plays (briefing video, sortie, HUD, weapons fire, pause menu, abandon / retry / give up). Test: `menus: pad: player paths: a mission started`; weapons fire: `online`, `lan`
@@ -204,7 +204,7 @@ together. The modding framework is 0.7.
 - [x] FRAME RATE above 60 in missions (`acfa_frame_rate`). Test: `video` (90 against 60 in one mission: the rate, the game's time against a clock, the AC's speed), `fast-fight` (a match with one copy at 90 and one at 60), `menus: pad: FRAME RATE 144 or more, one press is one step in a mission`
 - [x] A menu test suite, `tools\fa_menu_suite.ps1`, run through `tools\run_tests.ps1 -Menus`. Test: `menus` (last run whole, mouse and keyboard included, on 2026-12-21)
 - [ ] A lobby test, `tools\fa_lobby.ps1` (10 checks), and player instructions ([PLAYING.md](PLAYING.md)) (built; not in the suite)
-- [ ] Builds from a clean clone by the README's steps (code generation 89 s, build 137 s on this PC), and that build runs (done, no test)
+- [x] Builds from a clean clone by the README's steps (code generation 89 s, build 137 s on this PC), and that build runs. Test: `cleanbuild`
 
 Mouse in the menus (tested only when a feature that depends on the mouse is tested):
 

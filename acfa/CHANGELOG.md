@@ -28,7 +28,7 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   every room: the comparing was Xbox Live's work, and nothing did it in its place.
 - X on SAVE GAME, LOAD GAME and DELETE GAME does nothing any more. It opened the console's choice of a storage device, whose key hint was
   gone already.
-- New tests, for things that had none: `new-game`, `video`, `fast-fight`, `language`, `player-data`, `by-address` on one PC, and
+- New tests, for things that had none: `new-game`, `video`, `fast-fight`, `language`, `player-data`, `by-address`, `cleanbuild` on one PC, and
   `pilot-page`, `rooms`, `lobby`, `coop-asks` through the real server. [TESTING.md](../TESTING.md) says what each one does.
 
 ## Not released yet (branch voice-chat)
