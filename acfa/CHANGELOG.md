@@ -35,6 +35,8 @@ The last things in the menus that needed the pad, with the mouse:
 - The right button is B on the port's own ONLINE forms, their keyboard, the list of servers, the rankings and the pilot's page too.
 - Fixed: after QUIT TO TITLE a click at PRESS START went to MULTI instead of the title menu.
 - Fixed: a message or question that stands over a screen opened after it takes the click ("Trade completed successfully." over ONLINE's lobby).
+- Fixed: on PAINT's EDIT COLOR the mouse sometimes could not pick a colour set, or anything else in a panel, depending on where the game had
+  put the panel's contents in memory. They are found through the game's own pointers now.
 - Mouse tests for the title menu, NEW GAME's screens, the pause questions in a mission, the ONLINE forms, CREATE MATCH, the lobby with its RULES
   and MEMBERS, FREE PLAY, IMPORT DATA, and a whole ONLINE match with a TRADE in it (`tools\run_tests.ps1 -MouseMatch`).
 
