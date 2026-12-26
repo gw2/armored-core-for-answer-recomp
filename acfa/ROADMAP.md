@@ -93,7 +93,7 @@ server (acmp.duckdns.org over HTTPS).
       Test: `online`, `security-relay`, `security-damage`, `security-replay`, `tunnel`
 - [x] SYSTEM LINK as two PCs on one LAN, same-save tests (was branch `system-link-broadcast`). Test: `lan`, `samesave-lan`,
       `samesave-online`
-- [ ] Pilots' names in SYSTEM LINK lobbies (same branch; built in For Answer, no test in the suite)
+- [x] Pilots' names in SYSTEM LINK lobbies (same branch; built in For Answer). Test: `by-address`
 
 ### Ranked and player matches
 
@@ -194,7 +194,7 @@ together. The modding framework is 0.7.
 - [x] Regulations 1.30 / 1.40 from a console's regulation save (`tools\fa_regulation.py`); 1.40 can be chosen in OPTION and was used in the SYSTEM LINK matches. Test: `regulation` (the tool, the choice, kept by a save, a mission started), `menus: pad: REGULATIONS`
 - [x] KEYBOARD / MOUSE (INPUT DEVICE, MOUSE LOOK and its speeds) and KEY CONFIGURATION in the System menu; mouse look in a mission. Test: `menus: pad: KEYBOARD / MOUSE`, `menus: KEYBOARD / MOUSE: every value with the keys`, `menus: KEY CONFIGURATION: every key changed, and DEFAULT`, `menus: KEYBOARD: the mouse turns the view in a mission`
 - [x] The keyboard's keys in a mission. Test: `menus: KEYBOARD: every standard key in a mission`
-- [ ] SYSTEM LINK's search sent to a typed address (NETWORK in the System menu) (built; the page has a test, `menus: pad: NETWORK`, the search has none)
+- [x] SYSTEM LINK's search sent to a typed address (NETWORK in the System menu). Test: `by-address`, `menus: pad: NETWORK` (the page)
 - [x] SYSTEM LINK between two copies: CREATE MATCH, ENTER MATCH, lobby, READY, the match on both, a fight, MATCH RESULTS, back to the lobby. Test: `lan`
 - [ ] SPLIT-SCREEN with two controllers: works as the game is; each controller is its own player (built, no test in the suite)
 - [x] The console's storage device choices are gone: the save lists' and REGULATIONS' CHANGE STORAGE hints, GAME SETTINGS' two buttons, the third button of PAINT's and DESIGN's question, the wording of PAINT's and DESIGN's "no data" messages (English; the hints' and the messages' wording is not in the test). X on the save lists does nothing any more. Test: `player-data`
