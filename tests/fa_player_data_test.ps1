@@ -9,7 +9,7 @@
 #   powershell -File tools\run_tests.ps1 -PlayerData        (this file is run by it; without Armored Core 4 schematics: SKIP)
 #   ... -Count   prints how many results it gives, and runs nothing
 param([switch]$Count)
-$Declared = 13
+$Declared = 12
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
