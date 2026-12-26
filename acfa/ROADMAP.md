@@ -156,7 +156,7 @@ Both ports should offer the same things, wherever both games have them. Compared
 
 For Answer behind Armored Core 4:
 - [ ] Mouse in the menus, the rest: the part's roll on APPLY DECAL (the triggers), DESIGN's scroll bar and the tabs of the second DESIGN screen, opening a mission's or AC TEST's pause menu with the mouse (not tried), and dragging sliders and scroll bars. Two kinds of grid exist (class 0x82068938): one with an id, which tells its script when its selection moves (KEY ASSIGN: move the grid with sub_8242B488), and one without, whose selection the script keeps (ASSEMBLE, SHOP, STABILIZER, TUNE: the script is given lines that ask the port, `kAssembleScript` in `acfa_scripts.cpp`).
-- [ ] SPLIT-SCREEN, the rest: a schematic of player 2's loaded and taken into a match; saving as player 2 (a schematic, paint data); PAINT for PLAYER 02; a mouse click on a row of P2's LOAD GAME list (the list belongs to the second pad); players 3 and 4
+- [x] SPLIT-SCREEN, the rest: a schematic of player 2's loaded and taken into a match; saving as player 2 (progress, a schematic, paint data), by pressing START with the second controller at PRESS START, as on the console; a mouse click on a row of P2's LOAD GAME list. Test: `split`. (SPLIT-SCREEN's own menus have no SAVE GAME and no PAINT for either player, and no place for players 3 and 4: the original game's)
 - [ ] The menu test suite as wide as AC4's (AC4: 934 cases on 2026-12-20): every control of every screen with a check of what it did. The end of `tests\fa_menu_cases.ps1` lists what is not covered
 - [ ] Check still owed: the release build past the mission menu
 
@@ -196,9 +196,9 @@ together. The modding framework is 0.7.
 - [x] The keyboard's keys in a mission. Test: `menus: KEYBOARD: every standard key in a mission`
 - [x] SYSTEM LINK's search sent to a typed address (NETWORK in the System menu). Test: `by-address`, `menus: pad: NETWORK` (the page)
 - [x] SYSTEM LINK between two copies: CREATE MATCH, ENTER MATCH, lobby, READY, the match on both, a fight, MATCH RESULTS, back to the lobby. Test: `lan`
-- [ ] SPLIT-SCREEN with two controllers: works as the game is; each controller is its own player (built, no test in the suite)
+- [x] SPLIT-SCREEN with two controllers: works as the game is; each controller is its own player. Test: `split`
 - [x] The console's storage device choices are gone: the save lists' and REGULATIONS' CHANGE STORAGE hints, GAME SETTINGS' two buttons, the third button of PAINT's and DESIGN's question, the wording of PAINT's and DESIGN's "no data" messages (English; the hints' and the messages' wording is not in the test). X on the save lists does nothing any more. Test: `player-data`
-- [ ] SPLIT-SCREEN: each player's own saves (player 2's folder is `B13EBABEBABEBABF`); "Load P2 data?" and DESIGN for PLAYER 02 read them; `tools\fa_console_save.py` puts a console's saves in (built; its test `tools\fa_split_saves.ps1` is not in the suite)
+- [ ] SPLIT-SCREEN: each player's own saves (player 2's folder is `B13EBABEBABEBABF`); "Load P2 data?" and DESIGN for PLAYER 02 read them; `tools\fa_console_save.py` puts a console's saves in. Test: `split` (the script for a console's saves has none)
 - [x] PAINT makes its paint data without asking. Test: `player-data`
 - [x] DESIGN makes its schematic data without asking. Test: `player-data`
 - [x] FRAME RATE above 60 in missions (`acfa_frame_rate`). Test: `video` (90 against 60 in one mission: the rate, the game's time against a clock, the AC's speed), `fast-fight` (a match with one copy at 90 and one at 60), `menus: pad: FRAME RATE 144 or more, one press is one step in a mission`

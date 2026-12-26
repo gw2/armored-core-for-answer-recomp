@@ -20,6 +20,7 @@
 #     -DefaultServer  the server for everybody is on every ONLINE form and in LEADERBOARDS until the player names or picks another, which is
 #                 kept (tests\fa_default_server_test.ps1)
 #     -Regulation  regulations 1.30 and 1.40 from a console's regulation save: installed, chosen, kept, used (tests\fa_regulation_test.ps1)
+#     -Split      SPLIT-SCREEN with two controllers: each player's own saves, schematics and paint data (tests\fa_split_test.ps1)
 #     -NewGame    a NEW GAME alone, with the pad: its settings, the training, a name, the first mission won, saved, started again (tests\fa_new_game_test.ps1)
 #     -Video      FRAME RATE and ASPECT RATIO in the menus, a movie and a mission: the rate, the game's time against the clock, the picture's shape (tests\fa_video_test.ps1)
 #     -PlayerData PAINT and DESIGN for a pilot without data, no storage device anywhere, and IMPORT DATA from Armored Core 4 (tests\fa_player_data_test.ps1)
@@ -72,7 +73,7 @@
 #
 # Every game copy these tests start listens to a virtual pad of its own (tools\pads.ps1), plays from copies of the
 # saves, writes its own log and is muted. The online tests go through the matchmaking server only.
-param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Startup, [switch]$DefaultServer, [switch]$Regulation, [switch]$NewGame, [switch]$Video, [switch]$PlayerData, [switch]$Language, [switch]$PilotPage, [switch]$Rooms, [switch]$ByAddress, [switch]$FastFight, [switch]$Rematch, [switch]$SavePlace, [switch]$CleanBuild, [switch]$MorePlayers, [switch]$NewHost, [switch]$Ranked, [switch]$Messages, [switch]$Coop, [switch]$Voice, [switch]$Fuzz, [switch]$Cheats, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
+param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Startup, [switch]$DefaultServer, [switch]$Regulation, [switch]$Split, [switch]$NewGame, [switch]$Video, [switch]$PlayerData, [switch]$Language, [switch]$PilotPage, [switch]$Rooms, [switch]$ByAddress, [switch]$FastFight, [switch]$Rematch, [switch]$SavePlace, [switch]$CleanBuild, [switch]$MorePlayers, [switch]$NewHost, [switch]$Ranked, [switch]$Messages, [switch]$Coop, [switch]$Voice, [switch]$Fuzz, [switch]$Cheats, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
       [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [string]$Cheat = '', [string]$MenuOnly = '', [switch]$MenuRead, [switch]$Full, [switch]$Short, [switch]$Mouse, [switch]$Keyboard,
       [ValidateRange(1, 4)][int]$Copies = 4, [string]$ServerName = 'acmp.duckdns.org', [string]$GameArgs = '', [switch]$Garage, [switch]$List, [switch]$ShowTotals, [switch]$NoWindow, [switch]$Demo, [int]$DemoSeconds = 20)
 $root = Split-Path $PSScriptRoot -Parent
@@ -151,6 +152,7 @@ $tests = @(
     @{ Name = 'garage'; Row = 'Menus'; On = $Garage; File = 'tests\fa_garage_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Total = { Count-Of 'tests\fa_garage_test.ps1' } }
     @{ Name = 'regulation'; Row = 'Core'; On = $Regulation; File = 'tests\fa_regulation_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_regulation_test.ps1' }
        Skip = { if (-not (Test-Path "$(Split-Path (Split-Path $root -Parent) -Parent)\downloads\fa_reg\REGULAT0000")) { 'no regulation save off a console (downloads\fa_reg\REGULAT0000)' } } }
+    @{ Name = 'split'; Row = 'Core'; On = $Split; File = 'tests\fa_split_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_split_test.ps1' } }
     @{ Name = 'new-game'; Row = 'Core'; On = $NewGame; File = 'tests\fa_new_game_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_new_game_test.ps1' } }
     @{ Name = 'video'; Row = 'Core'; On = $Video; File = 'tests\fa_video_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_video_test.ps1' } }
     @{ Name = 'save-place'; Row = 'Core'; On = $SavePlace; File = 'tests\fa_save_place_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_save_place_test.ps1' } }

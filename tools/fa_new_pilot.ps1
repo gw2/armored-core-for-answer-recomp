@@ -27,7 +27,7 @@ function Win-First([int]$Pad) {
     Start-Sleep -Milliseconds 2500; $f = Fa-LogCount; Nav-Keys 'space'
     if (-not (Fa-WaitLog 'state: mission AP [1-9]\d* ' 60 $f)) { throw 'the mission did not begin' }
     # (as in tests\fa_new_game_test.ps1)
-    Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\tools\pad_duel.ps1`"", '-Pad', "$Pad", '-PadsDir', "`"$script:PadsDir`"", '-Log', "`"$script:FaLog`"", '-Fire', '"A|X"', '-Boost', '-Alone', '-Every', '1.2', '-Hitless', '4', '-Near', '110', '-Far', '400', '-Bridges', '-Seconds', '700'
+    Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\tools\pad_duel.ps1`"", '-Pad', "$Pad", '-PadsDir', "`"$script:PadsDir`"", '-Log', "`"$script:FaLog`"", '-Fire', '"A|X"', '-Boost', '-Alone', '-Every', '1.2', '-Hitless', '6', '-Near', '110', '-Far', '400', '-Bridges', '-Seconds', '700'
     if (-not (Fa-WaitLog 'state: mission result \w+' 700 $f)) { throw 'the first mission did not end in 700 s' }
     if (-not (Fa-WaitLog 'state: mission result success' 1 $f)) { throw 'the first mission was not won' }
     if (-not (Fa-WaitLog 'state: mission results: ' 60 $f)) { throw "no page after the mission (highlight on $(Fa-Focus))" }
