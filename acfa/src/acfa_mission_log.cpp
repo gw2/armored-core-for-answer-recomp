@@ -10,6 +10,7 @@
 //   state: mission AP <player> <partner> targets <n>      -1: not there. On every change, at most twice a second
 //   sight: <metres> <degrees> <metres above> <up> <x> <degrees> <z> <degrees>   the nearest target alive, its height counted, and how far it is over the ground (up: how many degrees this copy looks
 //                                                         up; x, z: how far it is along the ground's two axes, and where that way lies), from this copy's own AC (tools\pad_duel.ps1 flies by it)
+//   ... at <x> <y> <z>                                    and where in the world that AC is (metres; tests\fa_video_test.ps1 measures how fast it goes by it)
 //   state: mission enemy AP <n>                          of the nearest target, when it is an AC. On every change, at most twice a second
 //   state: mission result success | failure               the script has decided it
 //   state: mission results: ...                           what the page after a mission won shows
@@ -231,7 +232,8 @@ void AcfaMissionLogTick(PPCContext& ctx, uint8_t* base) {
     degrees = angle(dx, dz);
     legs[0] = std::abs(dx), legs[1] = angle(dx, 0.0f), legs[2] = std::abs(dz), legs[3] = angle(0.0f, dz);
   }
-  if (nearest > 0.0f && own && (own_number == kPlayer ? ap[0] : ap[1]) > 0) REXLOG_INFO("[acfa] sight: {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f}", nearest, degrees, above, LookUp(base, own), legs[0], legs[1], legs[2], legs[3]);
+  if (nearest > 0.0f && own && (own_number == kPlayer ? ap[0] : ap[1]) > 0) REXLOG_INFO("[acfa] sight: {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} at {:.2f} {:.2f} {:.2f}", nearest, degrees, above, LookUp(base, own), legs[0], legs[1], legs[2], legs[3],
+                                                                                              own_place ? LoadFloat(base, own_place + 0x30) : 0.0f, own_place ? LoadFloat(base, own_place + 0x34) : 0.0f, own_place ? LoadFloat(base, own_place + 0x38) : 0.0f);
   // (only something that answers with the same method as the pilot's own AC has an AP to ask for)
   static int32_t s_enemy = -1;
   static std::string s_last;

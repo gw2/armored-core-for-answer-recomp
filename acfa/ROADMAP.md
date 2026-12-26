@@ -93,7 +93,7 @@ server (acmp.duckdns.org over HTTPS).
       Test: `online`, `security-relay`, `security-damage`, `security-replay`, `tunnel`
 - [x] SYSTEM LINK as two PCs on one LAN, same-save tests (was branch `system-link-broadcast`). Test: `lan`, `samesave-lan`,
       `samesave-online`
-- [ ] Pilots' names in SYSTEM LINK lobbies (same branch; built in For Answer, no test in the suite)
+- [x] Pilots' names in SYSTEM LINK lobbies (same branch; built in For Answer). Test: `by-address`
 
 ### Ranked and player matches
 
@@ -179,14 +179,14 @@ together. The modding framework is 0.7.
 ## Done
 
 - [x] Recompiles and boots (`acfa_functions.toml`: 682 entry points). Test: `skipintro-off`
-- [ ] The release build boots too (built, no test)
-- [ ] Opening movie, title, NEW GAME (game settings, control options, tutorial, pilot name, client select, chapter movie), mission menu (built; the movie, the title and the mission menu have a test, `skipintro-off` and `menus: pad: MISSION`; NEW GAME has none)
+- [x] The release build boots too. Test: `cleanbuild` (only when asked for by name)
+- [x] Opening movie, title, NEW GAME (game settings, control options, tutorial, pilot name, client select, chapter movie), mission menu. Test: `skipintro-off`, `menus: pad: MISSION`, `new-game` (a new pilot to the first mission won, its money, the save, and that save loaded after a restart)
 - [x] SAVE GAME, LOAD GAME (slot 1 used by the test tools). Test: `menus: pad: player paths: save, delete, load`
 - [x] First mission starts and plays (briefing video, sortie, HUD, weapons fire, pause menu, abandon / retry / give up). Test: `menus: pad: player paths: a mission started`; weapons fire: `online`, `lan`
 - [x] Garage: ACSIS, ASSEMBLE, TUNE, STABILIZER, SHOP, OPTION, REGULATIONS screens open and draw. Test: `menus: pad: ACSIS` and the group of each screen
-- [ ] Movies in 16:9 with side bars; menus 16:9; missions fill an ultrawide display (built, no test)
+- [x] Movies in 16:9 with side bars; menus 16:9; missions fill an ultrawide display. Test: `video`
 - [x] The two notices after START (storage device, Xbox Live regulation check) are skipped. Test: `menus: Boot`
-- [ ] Player data in `Saved Games\Armored Core For Answer`; the game folder is only read (built, no test)
+- [ ] Player data in `Saved Games\Armored Core For Answer`; the game folder is only read (built; that nothing is written to the game's files has a test, `new-game`; the place has none, since every test copy is given a folder of its own)
 - [x] QUIT TO DESKTOP and QUIT TO TITLE in the System menu, with their own help-line texts. Test: `menus: pad: player paths: QUIT TO DESKTOP`, `menus: pad: title menu and the ONLINE forms` (QUIT TO TITLE)
 - [x] VIDEO OPTIONS (saved to `acfa.toml`, restart offered when needed). Test: `menus: pad: VIDEO OPTIONS`, `menus: pad: player paths: VIDEO OPTIONS, a change that needs a restart`, `menus: pad: player paths: an option kept after a restart`
 - [x] On-screen keyboard for name entry, in the game's font; it takes clicks. Test: `menus: KEYBOARD: typing a pilot name`, `menus: pad: typing a pilot name`, `menus: OPTION: typing a pilot name with clicks`
@@ -194,17 +194,17 @@ together. The modding framework is 0.7.
 - [x] Regulations 1.30 / 1.40 from a console's regulation save (`tools\fa_regulation.py`); 1.40 can be chosen in OPTION and was used in the SYSTEM LINK matches. Test: `regulation` (the tool, the choice, kept by a save, a mission started), `menus: pad: REGULATIONS`
 - [x] KEYBOARD / MOUSE (INPUT DEVICE, MOUSE LOOK and its speeds) and KEY CONFIGURATION in the System menu; mouse look in a mission. Test: `menus: pad: KEYBOARD / MOUSE`, `menus: KEYBOARD / MOUSE: every value with the keys`, `menus: KEY CONFIGURATION: every key changed, and DEFAULT`, `menus: KEYBOARD: the mouse turns the view in a mission`
 - [x] The keyboard's keys in a mission. Test: `menus: KEYBOARD: every standard key in a mission`
-- [ ] SYSTEM LINK's search sent to a typed address (NETWORK in the System menu) (built; the page has a test, `menus: pad: NETWORK`, the search has none)
+- [x] SYSTEM LINK's search sent to a typed address (NETWORK in the System menu). Test: `by-address`, `menus: pad: NETWORK` (the page)
 - [x] SYSTEM LINK between two copies: CREATE MATCH, ENTER MATCH, lobby, READY, the match on both, a fight, MATCH RESULTS, back to the lobby. Test: `lan`
 - [x] SPLIT-SCREEN with two controllers: works as the game is; each controller is its own player. Test: `split`
-- [ ] The console's storage device choices are gone: the save lists' and REGULATIONS' CHANGE STORAGE hints, GAME SETTINGS' two buttons, the third button of PAINT's and DESIGN's question, the wording of PAINT's and DESIGN's "no data" messages (English) (built, no test)
+- [x] The console's storage device choices are gone: the save lists' and REGULATIONS' CHANGE STORAGE hints, GAME SETTINGS' two buttons, the third button of PAINT's and DESIGN's question, the wording of PAINT's and DESIGN's "no data" messages (English; the hints' and the messages' wording is not in the test). X on the save lists does nothing any more. Test: `player-data`
 - [ ] SPLIT-SCREEN: each player's own saves (player 2's folder is `B13EBABEBABEBABF`); "Load P2 data?" and DESIGN for PLAYER 02 read them; `tools\fa_console_save.py` puts a console's saves in. Test: `split` (the script for a console's saves has none)
-- [ ] PAINT makes its paint data without asking (built; its test `tools\fa_paint.ps1` is not in the suite)
-- [ ] DESIGN makes its schematic data without asking (built; its test `tools\fa_design.ps1` is not in the suite)
-- [ ] FRAME RATE above 60 in missions (`acfa_frame_rate`) (built; its frame rate test `tools\fa_fps.ps1` is not in the suite; that a press stays one step at 144 has one, `menus: pad: FRAME RATE 144 or more, one press is one step in a mission`)
+- [x] PAINT makes its paint data without asking. Test: `player-data`
+- [x] DESIGN makes its schematic data without asking. Test: `player-data`
+- [x] FRAME RATE above 60 in missions (`acfa_frame_rate`). Test: `video` (90 against 60 in one mission: the rate, the game's time against a clock, the AC's speed), `fast-fight` (a match with one copy at 90 and one at 60), `menus: pad: FRAME RATE 144 or more, one press is one step in a mission`
 - [x] A menu test suite, `tools\fa_menu_suite.ps1`, run through `tools\run_tests.ps1 -Menus`. Test: `menus` (last run whole, mouse and keyboard included, on 2026-12-21)
 - [ ] A lobby test, `tools\fa_lobby.ps1` (10 checks), and player instructions ([PLAYING.md](PLAYING.md)) (built; not in the suite)
-- [ ] Builds from a clean clone by the README's steps (code generation 89 s, build 137 s on this PC), and that build runs (done, no test)
+- [x] Builds from a clean clone by the README's steps (code generation 89 s, build 137 s on this PC), and that build runs. Test: `cleanbuild`
 
 Mouse in the menus (tested only when a feature that depends on the mouse is tested):
 
@@ -228,9 +228,9 @@ repository).
 
 - [x] The server keeps a list of rooms, a ranking and pilot pages for each game, and counts results over several matches in one room. Test: `server` (on this PC), `online-3`, `online-4`, `samesave-online` (on the NAS)
 - [x] Hosting lists the room, CUSTOM MATCH searches the rooms listed, results are reported. Test: `online`, `samesave-online`
-- [ ] Two copies on one PC through a server: QUICK MATCH, CUSTOM MATCH with its conditions and room list, a full room off the list, a counted result, a rematch counted (built; in the game only CUSTOM MATCH and a counted result have a test, `samesave-online`; a full room and a rematch have one on the server's side, `server`)
+- [ ] Two copies on one PC through a server: QUICK MATCH, CUSTOM MATCH with its conditions and room list, a full room off the list, a counted result, a rematch counted (built; CUSTOM MATCH with PLAYERS as its condition, its list and a full room have a test, `rooms`, a counted result `samesave-online`; QUICK MATCH and a rematch have none in the game, a rematch one on the server's side, `server`)
 - [x] The game's own LEADERBOARD fed by the server, as in the Armored Core 4 port. Test: `menus: pad: LEADERBOARDS`
-- [ ] A pilot's page, as in the Armored Core 4 port (built, no test in the game)
+- [x] A pilot's page, as in the Armored Core 4 port. Test: `pilot-page`
 - [x] Three players in one room, the two who joined reaching each other through the host. Test: `online-3`
 - [x] Four players in one room. Test: `online-4`
 - [ ] More than four players, a team match
@@ -249,8 +249,8 @@ in MULTIPLAYER's ONLINE.
 - [x] A partner whose game closes, or whose connection breaks, in the middle of a mission: the other is told and goes on. Tests: `coop-failure`, `coop-lost`
 - [x] PARTNERSHIP beside the story's mission list (dark without an Xbox Live sign-in), and a story mission played with a partner, with the money and the progress it gives. Test: `coop-story`
 - [x] A co-op mission fought to a win (the one watched had its end forced). Tests: `coop-win`, `coop-story`
-- [ ] What the game asks of both players (the mission finished before, the same regulation) and what it says when that is missing
-- [ ] Co-op rooms and versus rooms do not get mixed up: a search says what it looks for, and only rooms of that kind answer (built, no test)
+- [ ] What the game asks of both players (the mission finished before, the same regulation) and what it says when that is missing (a pilot who has finished no mission has a test, `coop-asks`; the mission itself not finished, and another regulation, have none)
+- [x] Co-op rooms and versus rooms do not get mixed up: a search says what it looks for, and only rooms of that kind answer. Test: `rooms`
 - [ ] The mouse on the co-op screens (built, no test)
 - [ ] Co-op between two PCs on two networks, through the server; nobody forwards a port
 
@@ -260,14 +260,14 @@ in MULTIPLAYER's ONLINE.
 - [ ] Voice chat with a real microphone and headset, and between two PCs
 - [ ] SYSTEM LINK, the rest: the other match types.
 - [ ] ONLINE (0.5.22, `acfa_online.cpp`, `tunnel.cpp`, `acfa_match_server.cpp`), the rest: suite cases for its pages (the title menu and the forms have some). One thing to know from 0.5.0: the library takes the address 127.0.0.1 for "no address" and its session start then waits for ever.
-- [ ] FRAME RATE, the rest: the game's speed at a high rate compared against a clock (its time step follows the frame time, which says it should be right); a fight and a multiplayer match at a high rate; a rate changed in the middle of a mission; OK on VIDEO OPTIONS saving it. Why 120 gives about 104 here: the frame's start waits about 6 ms for the graphics thread (the swap callback, sub_823FA1C0, which Direct3D calls from sub_82753688 when the graphics processor reaches the swap); whether that is drawing cost or a wait inside the SDK is not known.
+- [ ] FRAME RATE, the rest (a rate cannot be changed in the middle of a mission: PAUSE has no VIDEO OPTIONS). Why 120 gives about 104 here: the frame's start waits about 6 ms for the graphics thread (the swap callback, sub_823FA1C0, which Direct3D calls from sub_82753688 when the graphics processor reaches the swap); whether that is drawing cost or a wait inside the SDK is not known.
 
 ### Testing (added 2026-12-14)
 
 - [ ] Play the whole campaign and check all videos
 - [ ] Test the controller in the background with pads other than Xbox ones
 - [ ] Check whether distant enemies vanish, as in Armored Core 4
-- [ ] Armored Core 4 import: build and sortie with an imported schematic, and test an imported emblem
+- [x] Armored Core 4 import: build and sortie with an imported schematic, and imported paint data (a colour set, a colour and an image are the same in For Answer's file). Test: `player-data`
 
 ### Graphics (added 2026-12-21)
 
@@ -282,7 +282,7 @@ in MULTIPLAYER's ONLINE.
 
 - `Resolve region is empty` and one failed draw are logged once when a mission starts. No effect seen.
 - The exact render-target path (`rov`) is no longer used, except on Intel's graphics, where it is the SDK's own choice: ACSIS keeps its menu without it (2026-12-22). It cost the card about a fifth more in a fight.
-- Only the US language was looked at (the French and Spanish archives are patched the same way, unwatched).
+- French and Spanish start, load the save and have the port's rows and texts (test: `language`); their other screens are unwatched.
 - FULLSCREEN and WINDOWED, and a resolution change from VIDEO OPTIONS, are not watched in For Answer (two windowed copies at 1280x720 are, from the command line).
 - A single-player mission with regulation 1.40 chosen has not been tried.
 - With INPUT DEVICE on KEYBOARD (pads ignored) the test pad stops working, so that mode is unwatched beyond the menu.

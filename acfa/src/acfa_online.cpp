@@ -117,6 +117,10 @@ REX_EXTERN(__imp__sub_82690110);  // COOPERATION: the same (session, conditions,
 REX_EXTERN(__imp__sub_82369618);  // COOPERATION: the page's OK was pressed: make the room (scene)
 REX_EXTERN(__imp__sub_82A002A0);  // the host service: start answering searches (service)
 REX_EXTERN(__imp__sub_829FF500);  // the host service: stop (service)
+REX_EXTERN(__imp__sub_8269EB78);  // CUSTOM MATCH: what a search asks for (search, list of attributes)
+REX_EXTERN(__imp__sub_8269F188);  // QUICK MATCH: the same
+REX_EXTERN(__imp__sub_8268BAF8);  // COOPERATION: the same, for a mission of the story
+REX_EXTERN(__imp__sub_8268BF08);  // COOPERATION: the same, with conditions
 REX_EXTERN(__imp__sub_8269D1F8);  // a search with conditions is over (search, whether nothing was found)
 REX_EXTERN(__imp__sub_8269DE50);  // the rooms a search found, for the list (search, out)
 REX_EXTERN(__imp__sub_823A7268);  // the match is over: fill the MATCH RESULTS screen (scene, results, match)
@@ -129,6 +133,7 @@ REX_EXTERN(__imp__sub_829BB9E8);  // a player's gamer card (player)
 REX_EXTERN(sub_821B3310);         // std::wstring: made of these letters (string, letters)
 REX_EXTERN(__imp__sub_826917B8);  // COOPERATION: a room a search found, made ready for the list (out, result)
 REX_EXTERN(sub_826A10A8);         // a room's member by number (out: 0x38 bytes, members, number)
+REX_EXTERN(__imp__sub_826A0F38);  // ... its record, or 0 (members, number)
 REX_EXTERN(__imp__sub_82446348);  // CUSTOM MATCH's list: draw a row (list, its number, where)
 REX_EXTERN(__imp__sub_824471A8);  // COOPERATION's list: the same
 REX_EXTERN(sub_82645970);         // a dialog: its object with this name, or 0 (dialog, name)
@@ -831,6 +836,28 @@ REX_HOOK_RAW(sub_823A8748) {
   __imp__sub_823A8748(ctx, base);
 }
 
+// A lobby's player by number. (acfa_log_state, for the multiplayer tests: the name this copy has for each, when it is new)
+REX_HOOK_RAW(sub_826A0F38) {
+  constexpr uint32_t kName = 0x2C, kLetters = 24;
+  const uint32_t number = ctx.r4.u32;
+  __imp__sub_826A0F38(ctx, base);
+  const uint32_t record = ctx.r3.u32;
+  if (!record || !REXCVAR_GET(acfa_log_state)) return;
+  std::string name;
+  for (uint32_t i = 0; i < kLetters; ++i) {
+    const uint16_t c = Load16(base, record + kName + 2 * i);
+    if (!c) break;
+    name += c >= 0x20 && c < 0x7F ? char(c) : '?';
+  }
+  static std::mutex mutex;
+  static std::map<uint32_t, std::string> said;
+  std::lock_guard<std::mutex> lock(mutex);
+  if (std::string& last = said[number]; last != name) {
+    last = name;
+    REXLOG_INFO("[acfa] state: the lobby's player {} is called '{}'", number, name);
+  }
+}
+
 // The match menu: go online, or to SYSTEM LINK.
 REX_HOOK_RAW(sub_82698050) {
   constexpr uint32_t kPlayerData = 0x10;
@@ -1347,6 +1374,48 @@ REX_HOOK_RAW(sub_823A37D0) {
   REXLOG_INFO("[acfa] online: private: room {} chosen", chosen.id);
   AskPassword(chosen, server, {EnterLockedRoom, scene}, "");
 }
+
+// What a search asks for. Written for Xbox Live, each condition is a lowest and a highest value under two names of the search's own, with no sign of
+// comparison: Xbox Live compared them with the rooms'. A host that answers a search itself (as in SYSTEM LINK, and in ONLINE) compares only what has
+// a sign, with what its room has under the same name, so every room met every condition. Here each gets the room's name and its sign: at least, at
+// most. A condition on ANY (from 0 to the highest number) stays without. The kind of room (1 a versus room, 8 a partnership) must be the same.
+void CompareConditions(uint8_t* base, uint32_t attributes) {
+  constexpr uint32_t kFrom = 4, kTo = 8, kSize = 24, kValue = 8, kSign = 16;                 // (the list; one attribute: its name, type, value, sign)
+  constexpr uint32_t kEqual = 1, kAtMost = 4, kAtLeast = 6, kHighest = 0x7FFFFFFF;
+  constexpr uint32_t kKind = 0x1000001F;
+  struct Pair { uint32_t lowest, room; };                                                    // (the highest is the name after the lowest)
+  static constexpr Pair kPairs[] = {
+      {0x1000001B, 0x1000000D}, {0x10000037, 0x1000003C}, {0x10000039, 0x1000003B}, {0x10000015, 0x1000000E}, {0x10000017, 0x10000010},
+      {0x10000013, 0x1000000F}, {0x1000001D, 0x10000012}, {0x10000019, 0x10000011}, {0x10000045, 0x10000044}, {0x10000049, 0x10000048}};
+  const uint32_t from = Load32(base, attributes + kFrom), to = Load32(base, attributes + kTo);
+  auto find = [&](uint32_t name) {
+    for (uint32_t at = from; at && at < to; at += kSize)
+      if (Load32(base, at) == name) return at;
+    return 0u;
+  };
+  if (const uint32_t kind = find(kKind)) Store32(base, kind + kSign, kEqual);
+  for (const Pair& p : kPairs) {
+    const uint32_t lowest = find(p.lowest), highest = find(p.lowest + 1);
+    if (!lowest || !highest || (Load32(base, lowest + kValue) == 0 && Load32(base, highest + kValue) == kHighest)) continue;
+    if (REXCVAR_GET(acfa_log_state))
+      REXLOG_INFO("[acfa] online: the search asks for {} to {} of {:08X}", Load32(base, lowest + kValue), Load32(base, highest + kValue), p.room);
+    Store32(base, lowest, p.room);
+    Store32(base, lowest + kSign, kAtLeast);
+    Store32(base, highest, p.room);
+    Store32(base, highest + kSign, kAtMost);
+  }
+}
+#define ACFA_SEARCH(function)                                  \
+  REX_HOOK_RAW(function) {                                     \
+    const uint32_t attributes = ctx.r4.u32;                    \
+    __imp__##function(ctx, base);                              \
+    if (g_online.load()) CompareConditions(base, attributes);  \
+  }
+ACFA_SEARCH(sub_8269EB78)
+ACFA_SEARCH(sub_8269F188)
+ACFA_SEARCH(sub_8268BAF8)
+ACFA_SEARCH(sub_8268BF08)
+#undef ACFA_SEARCH
 
 // The rooms a search with conditions found, made ready for the list on the screen (search, out: 0x12C bytes a room) -> how many.
 // Each came with the host's address in its session (the results are 0x60 bytes each, from search + 0x88 on).

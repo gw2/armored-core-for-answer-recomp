@@ -13,15 +13,21 @@
 // touched (the French and Spanish ones stay as they are; ids are per table,
 // so the check also keeps the other tables' texts with the same number safe).
 
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <iterator>
+#include <string>
 #include <string_view>
 
+#include <rex/cvar.h>
 #include <rex/hook.h>
 #include <rex/logging.h>
 #include <rex/ppc.h>
 
 REX_EXTERN(__imp__sub_826158C0);
+REX_EXTERN(__imp__sub_8241EC00);
+REXCVAR_DECLARE(bool, acfa_log_state);
 
 namespace {
 
@@ -102,4 +108,19 @@ REX_HOOK_RAW(sub_826158C0) {
     REXLOG_INFO("[acfa] texts: message {} reworded", id);
     return;
   }
+}
+
+// For the tests (acfa_log_state): which message the game puts up. sub_8241EC00(texts, table, id) gives the text; table 0 is the messages.
+REX_HOOK_RAW(sub_8241EC00) {
+  static std::atomic<uint64_t> last{0};  // (number, and the second it was asked for: a message that is up may be asked for again and again)
+  const uint32_t table = ctx.r4.u32, id = ctx.r5.u32;
+  __imp__sub_8241EC00(ctx, base);
+  if (table != 0 || !REXCVAR_GET(acfa_log_state) || !Readable(ctx.r3.u32)) return;
+  const uint64_t second = uint64_t(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+  const uint64_t before = last.exchange(uint64_t(id) << 32 | (second & 0xFFFFFFFFu));
+  if (before >> 32 == id && second - (before & 0xFFFFFFFFu) <= 1) return;
+  const uint8_t* p = base + ctx.r3.u32;
+  std::string text;
+  for (size_t i = 0; i < 100 && (p[i * 2] || p[i * 2 + 1]); ++i) text += p[i * 2] == 0 && p[i * 2 + 1] >= 32 && p[i * 2 + 1] < 127 ? char(p[i * 2 + 1]) : ' ';
+  REXLOG_INFO("[acfa] message: {} '{}'", id, text);
 }
