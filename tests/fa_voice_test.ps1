@@ -11,8 +11,8 @@
 #   powershell -File tools\run_tests.ps1 -Voice     (this file is run by it, once for each)       ... -Count   prints how many checks it makes, and runs nothing
 #
 # Prints each check and "n checks, n failed" (work\fa_voice_test.txt); the exit code is the number of failures.
-param([ValidateSet('lobby', 'off', 'fight', 'coop', 'link')][string]$Kind = 'lobby', [string]$Server = 'acmp.duckdns.org', [switch]$Count)
-$Declared = @{ lobby = 18; off = 8; fight = 8; coop = 9; link = 5 }[$Kind]
+param([ValidateSet('lobby', 'off', 'fight', 'coop', 'link', 'speech')][string]$Kind = 'lobby', [string]$Server = 'acmp.duckdns.org', [switch]$Count)
+$Declared = @{ lobby = 18; off = 8; fight = 8; coop = 9; link = 5; speech = 5 }[$Kind]
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 $logs = @{ A = "$root\acfa\run.log"; B = "$env:USERPROFILE\acfa_prof_b\b.log" }
@@ -54,7 +54,7 @@ function Open-Record([string]$copy) {
     "no member's record has MUTE ($(Fa-Overlay))"
 }
 function Count([string]$copy) { @(Get-Content -LiteralPath $logs[$copy]).Count }
-# How loud the other's tone was at most in the sound given to the speakers, from line $from on (the music is in it too: compare).
+# How loud the other's tone was at most in the centre speaker, where the game plays voices and the music is not, from line $from on.
 function Loudest([string]$copy, [int]$from) { [int](@(Lines $copy 'voice: speakers play' $from | ForEach-Object { [int][regex]::Match($_, ' at (\d+)').Groups[1].Value }) | Measure-Object -Maximum).Maximum }
 # Holds B's talk button for some seconds and says how often A's game played B's tone meanwhile ($script:loud: how loud A's speakers had it).
 function Talk([int]$seconds) {
@@ -70,6 +70,7 @@ Remove-Item "$env:USERPROFILE\acfa_prof_a\muted_pilots.txt", "$env:USERPROFILE\a
 function Start-Two([string[]]$how, [string]$micA, [string]$micB) {
     $a = "--acfa_voice_test_tone=$($tone.A) --acfa_voice_test_listen=$($tone.B)"; if ($micA) { $a += " --acfa_voice_mic=$micA" }
     $b = "--acfa_voice_test_tone=$($tone.B) --acfa_voice_test_listen=$($tone.A)"; if ($micB) { $b += " --acfa_voice_mic=$micB" }
+    $a += $moreA; $b += $moreB
     $more = @{}; foreach ($h in $how) { $more[$h] = $true }
     if ($Kind -ne 'link') { $more.Online = $true; $more.Server = $Server }
     $script:said = @(try { & "$root\tools\fa_mp2.ps1" @more -Join -GameArgs '--acfa_log_voice=true' -GameArgsA $a -GameArgsB $b 2>&1 | ForEach-Object { "$_" } } catch { "$_" })
@@ -137,7 +138,7 @@ switch ($Kind) {
 }
 'coop' {
     Start-Two @('Coop', 'Load', 'Ready') 'open' 'push'
-    Check 'B shows that A speaks, in the co-op lobby' (Lines 'B' 'co-op lobby, row \d+: speaking icon on') (@(Lines 'B' 'icon') -join ' | ')
+    Check 'B shows that A speaks, in the co-op lobby' (@(Lines 'B' 'co-op lobby, row \d+: speaking icon on').Count -gt 0) (@(Lines 'B' 'icon') -join ' | ')
     foreach ($c in 'A', 'B') { Check "${c}: the mission has begun, with both pilots" (Wait-Lines $c 'state: mission AP [1-9]\d* [1-9]\d* ' 60) (@(Lines $c 'state: mission') -join ' | ') }
     $from = Count 'B'
     Check 'B hears A in the mission' (Wait-Lines 'B' (Near $tone.A) 20 $from 3) "played: $(Heard 'B' $from)"
@@ -145,6 +146,50 @@ switch ($Kind) {
     Check 'in the mission, B''s button up: A hears nothing' (-not (Lines 'A' 'voice: heard level')) "played: $(Heard 'A' 0)"
     $n = Talk 6
     Check 'in the mission, B''s button held: A hears B' ($n -ge 2) "$n times"
+}
+'speech' {
+    # A spoken sentence stands in for A's microphone; B's copy saves what it hears of A and what its centre speaker plays.
+    New-Item -ItemType Directory -Force "$env:USERPROFILE\acfa_prof_b\voice" | Out-Null
+    Remove-Item "$env:USERPROFILE\acfa_prof_b\voice\*.raw", "$env:USERPROFILE\acfa_prof_b\voice\*.wav" -ErrorAction SilentlyContinue
+    Add-Type -AssemblyName System.Speech
+    $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+    $voice.SetOutputToWaveFile("$env:USERPROFILE\acfa_prof_b\voice\said.wav", (New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo 16000, ([System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen), ([System.Speech.AudioFormat.AudioChannel]::Mono)))
+    $voice.Speak('Enemy on your left. I am going high, follow me to the tower and watch the missiles.'); $voice.Dispose()
+    $wav = [IO.File]::ReadAllBytes("$env:USERPROFILE\acfa_prof_b\voice\said.wav"); $at = 12
+    while ([Text.Encoding]::ASCII.GetString($wav, $at, 4) -ne 'data') { $at += 8 + [BitConverter]::ToInt32($wav, $at + 4) }
+    [IO.File]::WriteAllBytes("$env:USERPROFILE\acfa_prof_b\voice\said.raw", [byte[]]($wav[($at + 8)..($at + 7 + [BitConverter]::ToInt32($wav, $at + 4))] + (,[byte]0 * 32000)))   # (and a second of silence)
+    $moreA = " --acfa_voice_test_sound=$env:USERPROFILE\acfa_prof_b\voice\said.raw"; $moreB = " --acfa_voice_test_save=$env:USERPROFILE\acfa_prof_b\voice\B"
+    Start-Two @() 'open' ''
+    Start-Sleep -Seconds 25
+    # The loudness of every 50th of a second, of what was said and of what came out: how alike the two rise and fall (1: the same), and how loud it is
+    # against what was said, where they fit best. (The game packs voices for speech: a plain tone comes out much quieter than it went in.)
+    Add-Type -TypeDefinition @'
+using System; using System.IO;
+public static class VoiceLikeness {
+    static double[] Loud(string file, int rate) {
+        byte[] b; using (var f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) { b = new byte[f.Length]; int n = 0, k; while (n < b.Length && (k = f.Read(b, n, b.Length - n)) > 0) n += k; }
+        int step = rate / 50; var e = new double[b.Length / 2 / step];
+        for (int i = 0; i < e.Length; ++i) { double s = 0; for (int j = 0; j < step; ++j) { double v = BitConverter.ToInt16(b, (i * step + j) * 2); s += v * v; } e[i] = Math.Sqrt(s / step); }
+        return e;
+    }
+    public static double[] Compare(string said, string got, int rate) {
+        double[] t = Loud(said, 16000), e = Loud(got, rate); int n = t.Length - 50; double m = 0, tt = 0;
+        for (int i = 0; i < n; ++i) m += t[i] / n;
+        for (int i = 0; i < n; ++i) { t[i] -= m; tt += t[i] * t[i]; }
+        double best = 0, gain = 0;
+        for (int at = 0; at + n <= e.Length; ++at) {
+            double k = 0, c = 0, w = 0; for (int i = 0; i < n; ++i) k += e[at + i] / n;
+            for (int i = 0; i < n; ++i) { double v = e[at + i] - k; c += v * t[i]; w += v * v; }
+            if (w > 0 && c / Math.Sqrt(w * tt) > best) { best = c / Math.Sqrt(w * tt); gain = c / tt; }
+        }
+        return new[] { best, gain };
+    }
+}
+'@
+    foreach ($x in @('heard', 8000, 'B''s copy hears the sentence as it was said'), @('speaker', 48000, 'B''s centre speaker plays the sentence as it was said, loud enough')) {
+        $r = try { [VoiceLikeness]::Compare("$env:USERPROFILE\acfa_prof_b\voice\said.raw", "$env:USERPROFILE\acfa_prof_b\voice\B_$($x[0]).raw", $x[1]) } catch { "$_"; 0 }
+        Check $x[2] ($r[0] -is [double] -and $r[0] -ge 0.8 -and $r[1] -ge 0.4 -and $r[1] -le 1.5) ('likeness {0:0.00}, {1:0.00} times as loud' -f $r[0], $r[1])
+    }
 }
 'link' {
     Start-Two @('Lan') 'open' 'open'

@@ -22,6 +22,18 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch voice-chat)
+
+- ONLINE has voice chat, the game's own: in the lobbies, in a match and in a co-op mission, encrypted like the rest of the match and with no
+  port to forward. The game's speaking and muted icons in the lobbies work.
+- SYSTEM, NETWORK has two new rows. VOICE CHAT: OFF (as it starts; the microphone is never opened, the others are still heard), OPEN MIC, or
+  PUSH TO TALK. TALK BUTTON: the controller's button to hold for PUSH TO TALK (BACK at first).
+- A pilot's record in the lobby (SHOW GAMER CARD) has MUTE. A muted pilot is not heard and, as in the original, does not hear you either. It is
+  kept until UNMUTE.
+- SYSTEM LINK has no voice chat: its traffic is not encrypted.
+- Tests: `voice-lobby`, `voice-off`, `voice-fight`, `voice-coop`, `voice-speech` through the real menus and the real server, `voice-link`, and
+  the NETWORK page's menu groups. They use made-up sounds and never open the PC's microphone, so a real microphone is not tested yet.
+
 ## Not released yet (branch coop-tests)
 
 - Tests for co-op (PARTNERSHIP) through the real menus and the real server, each mission played to its end by two copies: `coop-win`,

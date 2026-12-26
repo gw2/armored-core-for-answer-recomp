@@ -55,6 +55,8 @@
 REXCVAR_DEFINE_STRING(acfa_voice_mic, "off", "ACFA", "Voice chat over ONLINE: the microphone (off: it is never opened; open: it is on in every room; push: it is on while acfa_voice_button is held)");
 REXCVAR_DEFINE_STRING(acfa_voice_button, "back", "ACFA", "Voice chat: PUSH TO TALK's button (back, up, down, left, right, lstick, rstick, lb, rb)");
 REXCVAR_DEFINE_INT32(acfa_voice_test_tone, 0, "ACFA", "Testing: a tone of this many Hz, one second on and one off, stands in for the microphone, which is never opened (0: off)");
+REXCVAR_DEFINE_STRING(acfa_voice_test_sound, "", "ACFA", "Testing: a file of plain sound (16-bit, one channel, 16 kHz) that stands in for the microphone, over and over, instead of the tone (empty: the tone)");
+REXCVAR_DEFINE_STRING(acfa_voice_test_save, "", "ACFA", "Testing: the start of two file names: what is heard of the others is saved in ..._heard.raw (8 kHz), what the centre speaker plays in ..._speaker.raw (48 kHz)");
 REXCVAR_DEFINE_INT32(acfa_voice_test_listen, 0, "ACFA", "Testing: log how loud a tone of about this many Hz is in the sound the game gives to the speakers (0: off)");
 REXCVAR_DEFINE_BOOL(acfa_log_voice, false, "ACFA", "Testing: log what voice chat takes in and plays");
 
@@ -98,6 +100,20 @@ void Put32(uint8_t* base, uint32_t a, uint32_t v) {
 // A packet is the game's again as soon as its status is no longer "pending": that is written last, and at once.
 void GiveBack(uint8_t* base, uint32_t packet, uint32_t status) {
   std::atomic_ref<uint32_t>(*reinterpret_cast<uint32_t*>(base + packet + kStatus)).store(_byteswap_ulong(status), std::memory_order_release);
+}
+
+// The sound standing in for the microphone, if a test gave one.
+const std::vector<int16_t>& TestSound() {
+  static const std::vector<int16_t> sound = [] {
+    std::vector<int16_t> all;
+    if (const std::string name = REXCVAR_GET(acfa_voice_test_sound); !name.empty()) {
+      std::ifstream in(std::filesystem::path(name), std::ios::binary);
+      for (int16_t s; in.read(reinterpret_cast<char*>(&s), 2);) all.push_back(s);
+      REXLOG_INFO("[acfa] voice: {} samples of test sound stand in for the microphone", all.size());
+    }
+    return all;
+  }();
+  return sound;
 }
 
 // Loudness (average) and the strongest tone of a second of sound, for the log.
@@ -267,14 +283,14 @@ void Run() {
     if (Log() && talking != talked) REXLOG_INFO("[acfa] voice: this player is {}", talking ? "on" : "off");
     talked = talking;
     bool ready = false;
-    if (tone > 0) {
+    if (tone > 0 || !TestSound().empty()) {
       const auto now = Clock::now();
       if (!talking) tone_from = {};
       else if (tone_from == Clock::time_point{}) { tone_from = now; tone_at = 0; }
       if (talking) {
         const int64_t until = std::chrono::duration_cast<std::chrono::microseconds>(now - tone_from).count() * kRate / 1000000;
         for (; tone_at < until; ++tone_at)
-          sound.push_back((tone_at / kRate) % 2 ? int16_t(0) : int16_t(8000 * std::sin(2 * 3.14159265358979 * tone * double(tone_at % kRate) / kRate)));
+          sound.push_back(!TestSound().empty() ? TestSound()[size_t(tone_at) % TestSound().size()] : (tone_at / kRate) % 2 ? int16_t(0) : int16_t(8000 * std::sin(2 * 3.14159265358979 * tone * double(tone_at % kRate) / kRate)));
       }
       ready = talking;
     } else if (g_mic.load() == Mic::kOff) {
@@ -359,28 +375,48 @@ PPCFunc* SdkFunction(const char* name) {
   return nullptr;
 }
 
+// For the tests: one sound saved to a file as it is played.
+void Save(const char* which, const std::vector<int16_t>& sound) {
+  static const std::string start = REXCVAR_GET(acfa_voice_test_save);
+  if (start.empty()) return;
+  static std::mutex mutex;
+  static std::map<std::string, std::ofstream> files;
+  std::lock_guard lock(mutex);
+  std::ofstream& out = files[which];
+  if (!out.is_open()) out.open(std::filesystem::path(start + "_" + which + ".raw"), std::ios::binary | std::ios::trunc);
+  out.write(reinterpret_cast<const char*>(sound.data()), std::streamsize(sound.size() * 2));
+  out.flush();
+}
+
 // Every half second: the strongest tone within 40 Hz of the one listened for, in the finished sound (48 kHz, frames of 256 samples for each of six
-// speakers, one speaker after the other), as loud as 16-bit sound counts it. The music and the menus' sounds are in there too.
+// speakers, one speaker after the other), as loud as 16-bit sound counts it: in the centre speaker, the only one the game plays voices in, and in
+// the two front ones, where the music is.
 void Listen(const uint8_t* base, uint32_t frame, int wanted) {
-  constexpr int kSpeakers = 6, kFrame = 256, kOutputRate = 48000;
-  static std::vector<float> sound;
+  constexpr int kFrame = 256, kOutputRate = 48000;
+  static std::vector<float> centre, front;
+  const auto sample = [&](int speaker, int i) { return std::bit_cast<float>(Get32(base, frame + uint32_t(speaker * kFrame + i) * 4)); };
   for (int i = 0; i < kFrame; ++i) {
-    float sum = 0;
-    for (int c = 0; c < kSpeakers; ++c) sum += std::bit_cast<float>(Get32(base, frame + uint32_t(c * kFrame + i) * 4));
-    sound.push_back(sum);
+    centre.push_back(sample(2, i));
+    front.push_back(sample(0, i) + sample(1, i));
   }
-  if (int(sound.size()) < kOutputRate / 2) return;
-  double best = 0;
-  int tone = 0;
-  for (int hz = wanted - 40; hz <= wanted + 40; hz += 4) {
-    const double k = 2 * std::cos(2 * 3.14159265358979 * hz / kOutputRate);
-    double a = 0, b = 0;
-    for (float s : sound) { const double c = s + k * a - b; b = a; a = c; }
-    const double power = a * a + b * b - k * a * b;
-    if (power > best) { best = power; tone = hz; }
-  }
-  REXLOG_INFO("[acfa] voice: speakers play {} Hz at {}", tone, int(2 * std::sqrt(best) / double(sound.size()) * 32767));
-  sound.clear();
+  if (int(centre.size()) < kOutputRate / 2) return;
+  const auto strongest = [&](const std::vector<float>& sound) {
+    double best = 0;
+    int tone = 0;
+    for (int hz = wanted - 40; hz <= wanted + 40; hz += 4) {
+      const double k = 2 * std::cos(2 * 3.14159265358979 * hz / kOutputRate);
+      double a = 0, b = 0;
+      for (float s : sound) { const double c = s + k * a - b; b = a; a = c; }
+      const double power = a * a + b * b - k * a * b;
+      if (power > best) { best = power; tone = hz; }
+    }
+    return std::pair(tone, int(2 * std::sqrt(best) / double(sound.size()) * 32767));
+  };
+  const auto [tone, level] = strongest(centre);
+  const auto [other, music] = strongest(front);
+  REXLOG_INFO("[acfa] voice: speakers play {} Hz at {} in the centre ({} Hz at {} in front)", tone, level, other, music);
+  centre.clear();
+  front.clear();
 }
 
 }  // namespace
@@ -499,10 +535,22 @@ REX_HOOK_RAW(__imp__XAudioSubmitRenderDriverFrame) {
   static PPCFunc* const sdk = SdkFunction("__imp__XAudioSubmitRenderDriverFrame");
   static const int listen = REXCVAR_GET(acfa_voice_test_listen);
   if (listen > 0 && ctx.r4.u32) Listen(base, ctx.r4.u32, listen);
+  static const bool save = !REXCVAR_GET(acfa_voice_test_save).empty();
+  if (save && ctx.r4.u32) {
+    std::vector<int16_t> centre;
+    for (uint32_t i = 512; i < 768; ++i) centre.push_back(int16_t(std::clamp(std::bit_cast<float>(Get32(base, ctx.r4.u32 + i * 4)) * 32767.0f, -32767.0f, 32767.0f)));
+    Save("speaker", centre);
+  }
   if (sdk) sdk(ctx, base);
 }
 
 REX_HOOK_RAW(sub_82A186E0) {
+  static const bool save = !REXCVAR_GET(acfa_voice_test_save).empty();
+  if (save) {
+    std::vector<int16_t> heard;
+    for (uint32_t i = 0; i + 1 < ctx.r5.u32; i += 2) heard.push_back(int16_t((base[ctx.r4.u32 + i] << 8) | base[ctx.r4.u32 + i + 1]));
+    Save("heard", heard);
+  }
   if (Log()) {
     static Meter meter("heard", 8000);
     for (uint32_t i = 0; i + 1 < ctx.r5.u32; i += 2) meter.Add(int16_t((base[ctx.r4.u32 + i] << 8) | base[ctx.r4.u32 + i + 1]));
