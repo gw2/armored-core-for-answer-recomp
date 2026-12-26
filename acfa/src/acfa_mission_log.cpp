@@ -15,7 +15,7 @@
 //   state: mission results: ...                           what the page after a mission won shows
 //   state: partnership report: story | free, won | lost   PARTNERSHIP's page after it
 //   state: mission failed page                            the page after a mission lost
-//   state: money <COAM>                                the pilot's money (the save player's), on every change
+//   state: money <COAM>                                the pilot's money, as SYSTEM's page shows it, each time it opens
 //   state: mission over                                   its script object is gone
 
 #include "acfa_mission_log.h"
@@ -42,6 +42,7 @@ REX_EXTERN(__imp__sub_821EA628);  // the mission's result (events + 0x14C, won, 
 REX_EXTERN(__imp__sub_823AE2F0);  // the page after a mission won opens (its numbers)
 REX_EXTERN(__imp__sub_82363598);  // ... PARTNERSHIP's own such page (its scene)
 REX_EXTERN(__imp__sub_82365A08);  // PARTNERSHIP: the scene after a mission begins (scene)
+REX_EXTERN(__imp__sub_82645C68);  // a text of a page is written (page, its name, the text)
 REX_EXTERN(__imp__sub_823AEDE8);  // the page after a mission lost opens (scene)
 REX_EXTERN(__imp__sub_826907A0);  // PARTNERSHIP: the room's conditions are taken for the lobby (lobby's, room's)
 REX_EXTERN(sub_821F71C0);         // the number of this copy's own player (the script's object)
@@ -54,6 +55,7 @@ constexpr uint32_t kNumber = 0x04, kShape = 0x08, kGone = 0x108, kTarget = 100, 
 constexpr uint32_t kPlaceMethod = 0x48, kApMethod = 0x5C;
 
 std::atomic<uint32_t> g_script{0};
+std::atomic<uint32_t> g_begun{0};   // how many missions have begun
 
 uint32_t Load32(const uint8_t* base, uint32_t a) { return uint32_t(base[a]) << 24 | uint32_t(base[a + 1]) << 16 | uint32_t(base[a + 2]) << 8 | base[a + 3]; }
 float LoadFloat(const uint8_t* base, uint32_t a) { return std::bit_cast<float>(Load32(base, a)); }
@@ -107,6 +109,7 @@ REX_HOOK_RAW(sub_821F9E78) {
   const uint32_t script = ctx.r3.u32;
   __imp__sub_821F9E78(ctx, base);
   g_script = script;
+  ++g_begun;
   if (REXCVAR_GET(acfa_log_state)) REXLOG_INFO("[acfa] state: mission begins (script {:08X}, world {:08X})", script, Load32(base, script + kWorld));
 }
 
@@ -158,16 +161,14 @@ REX_HOOK_RAW(sub_82365A08) {
   if (REXCVAR_GET(acfa_log_state)) REXLOG_INFO("[acfa] state: partnership report: {}, {}", base[scene + 0x14] ? "story" : "free", base[scene + 0x15] ? "won" : "lost");
 }
 
+// A page writes one of its texts (page, the text's name, the text): SYSTEM's page has the pilot's money in the one it shows as COAM.
+REX_HOOK_RAW(sub_82645C68) {
+  if (REXCVAR_GET(acfa_log_state) && Text(base, ctx.r4.u32) == "@SysTxCoam") REXLOG_INFO("[acfa] state: money {}", Text(base, ctx.r5.u32));
+  __imp__sub_82645C68(ctx, base);
+}
+
 void AcfaMissionLogTick(PPCContext& ctx, uint8_t* base) {
   if (!REXCVAR_GET(acfa_log_state)) return;
-  // The save player: 0x82D81670 holds their data, +0x444 of it the money.
-  static uint32_t s_money = 0xFFFFFFFFu;
-  if (const uint32_t player = Load32(base, 0x82D81670); Pointer(player)) {
-    if (const uint32_t money = Load32(base, player + 0x444); money != s_money) {
-      s_money = money;
-      REXLOG_INFO("[acfa] state: money {}", int32_t(money));
-    }
-  }
   const uint32_t script = g_script.load();
   if (!script) return;
   static std::chrono::steady_clock::time_point s_looked{}, s_told{};
@@ -216,6 +217,9 @@ void AcfaMissionLogTick(PPCContext& ctx, uint8_t* base) {
   if (nearest > 0.0f && own && (own_number == kPlayer ? ap[0] : ap[1]) > 0) REXLOG_INFO("[acfa] sight: {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f} {:.0f}", nearest, degrees, above, LookUp(base, own), legs[0], legs[1], legs[2], legs[3]);
   // (only something that answers with the same method as the pilot's own AC has an AP to ask for)
   static int32_t s_enemy = -1;
+  static std::string s_last;
+  static uint32_t s_of = 0;
+  if (s_of != g_begun.load()) s_of = g_begun.load(), s_enemy = -1, s_last.clear();   // (another mission: said again, also when it is the same as in the last one)
   static std::chrono::steady_clock::time_point s_enemy_told{};
   auto method = [&](uint32_t thing) { const uint32_t table = Load32(base, thing); return table >= 0x82000000u && table < 0x83000000u ? Load32(base, table + kApMethod) : 0; };
   if (uint32_t v = 0; enemy && own && method(enemy) == method(own) && Ask(ctx, base, keep.saved, enemy, kApMethod, &v) && int32_t(v) != s_enemy && now - s_enemy_told >= std::chrono::milliseconds(500)) {
@@ -223,7 +227,6 @@ void AcfaMissionLogTick(PPCContext& ctx, uint8_t* base) {
     s_enemy_told = now;
     REXLOG_INFO("[acfa] state: mission enemy AP {}", s_enemy);
   }
-  static std::string s_last;
   const std::string line = fmt::format("{} {} targets {} (this copy flies {})", ap[0], ap[1], targets, own_number);
   if (line == s_last || now - s_told < std::chrono::milliseconds(500)) return;
   s_last = line;

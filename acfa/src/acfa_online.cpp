@@ -1335,7 +1335,13 @@ void SearchPartnerRoom(PPCContext& ctx, uint8_t* base) {
   g_partner_scene = 0;
   AcfaOnlineNotice("The room could not be searched for. Choose it again.");
 }
+// The co-op search is over (search, r4: nothing was found). As in the versus modes: with PRIVATE rooms to show there is a list, not the
+// message that there is no room. (Not for the search for the one room whose password was typed.)
 REX_HOOK_RAW(sub_8268C6F0) {
+  if (g_online.load() && !g_partner_scene.load() && (ctx.r4.u32 & 0xFF)) {
+    std::lock_guard<std::mutex> lock(g_targets_mutex);
+    if (!g_locked.empty()) ctx.r4.u64 = 0;
+  }
   __imp__sub_8268C6F0(ctx, base);
   if (const uint32_t scene = g_partner_scene.exchange(0); scene && g_online.load()) Ready({EnterPartnerRoom, scene});
 }

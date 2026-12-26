@@ -141,12 +141,12 @@ function Same-Page {
     $v = @($a | Select-Object -Skip 2 | ForEach-Object { [int]$_ })   # (0 is the rank now)
     $v[1] -gt 0 -and $v[3] -eq $v[1] + $v[2] -and $v[8] -eq $v[4] + $v[5] + $v[6] + $v[7] -and $v[9] -eq $v[3] - $v[8] -and [math]::Abs($v[10] + $v[11] - $v[9]) -le 1
 }
-# The pilot's money: SYSTEM's page shows it (the log says it as the page opens). From the mission menu for the story's host, from PARTNERSHIP for the others, and back.
+# The pilot's money: SYSTEM's page shows it (the log says it each time the page opens). From the mission menu for the story's host, from PARTNERSHIP for the others, and back.
 function Money-Of([int]$n) {
-    Use-Copy $n $id[$n]; $menu = (Fa-Focus) -like '02*'
+    Use-Copy $n $id[$n]; $menu = (Fa-Focus) -like '02*'; $from = Fa-LogCount
     if ($menu) { if (-not (Fa-MoveTo '02C8' (Fa-Edges (Fa-Map)['MISSION']))) { throw "SYSTEM could not be highlighted ($script:FaWhy)" }; Go '' @('2328') }
     else { if ((Fa-Focus) -ne '1B71') { Nav-Keys 'backspace'; if (-not (Fa-WaitFocus @('1B71') 15)) { throw "copy ${n}: not back at ONLINE (highlight on $(Fa-Focus))" }; Start-Sleep -Seconds 1 }; Go '1B5C' @('2328') 20 'w' }
-    Start-Sleep -Seconds 2; $m = Select-String -LiteralPath (Log-Of $n) -Pattern 'state: money (-?\d+)' | Select-Object -Last 1; if (-not $m) { throw "copy ${n}: SYSTEM said no money" }
+    $m = $null; if (Fa-WaitLog 'state: money -?\d+' 8 $from) { Start-Sleep -Seconds 1; $m = Select-String -LiteralPath (Log-Of $n) -Pattern 'state: money (-?\d+)' | Select-Object -Last 1 }; if (-not $m) { throw "copy ${n}: SYSTEM said no money" }
     if ($script:saving) { Save-Game }
     Nav-Keys 'backspace'; if (-not (Fa-WaitFocus @('02C8', '1B5C') 15)) { throw "copy ${n}: SYSTEM did not close (highlight on $(Fa-Focus))" }; Start-Sleep -Seconds 1
     if (-not $menu) { Go '1B71' @('1B76', '1B77') }
@@ -209,10 +209,11 @@ try {
         Use-Copy 1 $id[1]; Go '1B77'; Fa-Form 'host' $Server
         if (-not (Fa-WaitFocus @('1BB7') 20)) { throw "copy 1: no conditions page (highlight on $(Fa-Focus))" }
         Start-Sleep -Seconds 1; $said = ''
-        for ($i = 0; $i -lt 8 -and $said -notmatch 'PRIVATE'; $i++) {
-            if ($said -notmatch 'OPEN') { Nav-Keys 'up'; Start-Sleep -Milliseconds 700; if ((Fa-Focus) -eq '1B7B') { continue } }
+        # (only STATUS is changed: another regulation or area, and the partner's search does not find the room)
+        if (-not (Fa-FocusTo '1B80' 'up')) { throw "copy 1: could not reach STATUS (highlight on $(Fa-Focus))" }
+        for ($i = 0; $i -lt 4 -and $said -notmatch 'PRIVATE'; $i++) {
             $f = Fa-LogCount; Nav-Keys 'right'; Start-Sleep -Milliseconds 700
-            $said = "$(@(Get-Content (Log-Of 1) | Select-Object -Skip $f) -match 'state: value ' | Select-Object -First 1)" -replace '^.*state: value \w+ ', ''; "  row $(Fa-Focus): '$said'"
+            $said = "$(@(Get-Content (Log-Of 1) | Select-Object -Skip $f) -match 'state: value ' | Select-Object -First 1)" -replace '^.*state: value \w+ ', ''; "  STATUS: '$said'"
         }
         Go '1BB7' @('1B8A', '0001') 30 'up'
         $listed = Wait-In 1 'server: room listed as (\w+) on \S+, private' 60; Result 'a room made PRIVATE is listed as a private one' ([bool]$listed) "STATUS says '$said'"
@@ -252,7 +253,7 @@ try {
         $l = Wait-List 1; Result 'the partner leaves the lobby, and the room is offered again with 1 of 2 players' ((Fa-Focus) -in '1B76', '1B77', '1B71', '1BA8', '1BB8' -and $l -and $l.players -eq 1) "copy 2's highlight on $(Fa-Focus), $(Json $l)"
         $now = @{}; foreach ($n in $all) { To-Partnership $n; $now[$n] = Money-Of $n }
         $same = -not @($all | Where-Object { (Save-Of $_) -ne $saved[$_] -or $now[$_] -ne $money[$_] }).Count
-        Result 'the free mode gives nothing: saves and money as before' $same "money $($money[1]), $($money[2]) before, $($now[1]), $($now[2]) after"
+        Result 'the free mode gives nothing: saves and money as before' ($same -and $money[1] -gt 0 -and $money[2] -gt 0) "money $($money[1]), $($money[2]) before, $($now[1]), $($now[2]) after"
     }
     if ($Kind -eq 'failure') {
         Fly @{ 1 = $guns; 2 = $guns }; Same-End 'failure' 240 60; Result 'the mission is lost on both, at the same time' $script:ended $script:endSays
