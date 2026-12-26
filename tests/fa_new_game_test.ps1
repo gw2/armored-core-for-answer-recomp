@@ -82,8 +82,9 @@ try {
     # (6 s without a hit before it moves: far away only one of the two guns hits, once in 2.4 s, and after 4 s one miss made it leave)
     Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\tools\pad_duel.ps1`"", '-Pad', '1', '-PadsDir', "`"$script:PadsDir`"", '-Log', "`"$script:FaLog`"", '-Fire', '"A|X"', '-Boost', '-Alone', '-Every', '1.2', '-Hitless', '6', '-Near', '110', '-Far', '400', '-Bridges', '-Seconds', '700'
     # (nothing lost and no target less for 100 s: the pilot is stuck, and it ends there)
+    # (given up after 300 s in which nothing is hit: the pilot can take 90 s to get out from between two buildings, and then wins)
     $end = (Get-Date).AddSeconds(700); $last = ''; $since = Get-Date
-    while ((Get-Date) -lt $end -and -not (Said $f 'state: mission result \w+')) { Start-Sleep -Seconds 1; $ap = "$(Said $f 'mission AP .*') $(Said $f 'mission enemy AP -?\d+')"; if ($ap -ne $last) { $last = $ap; $since = Get-Date }; if (((Get-Date) - $since).TotalSeconds -gt 100) { break } }
+    while ((Get-Date) -lt $end -and -not (Said $f 'state: mission result \w+')) { Start-Sleep -Seconds 1; $ap = "$(Said $f 'mission AP .*') $(Said $f 'mission enemy AP -?\d+')"; if ($ap -ne $last) { $last = $ap; $since = Get-Date }; if (((Get-Date) - $since).TotalSeconds -gt 300) { break } }
     Result 'the first mission is won, alone' ("$(Said $f 'state: mission result \w+')" -match 'success') "$(Said $f 'state: mission result \w+'), $last"
     if (-not (Fa-WaitLog 'state: mission results: ' 60 $f)) { throw "no page after the mission (highlight on $(Fa-Focus))" }
     $m = Said $f "mission results: player '(.*?)' partner '(.*?)' rank (-?\d+) basic (-?\d+) special (-?\d+) reward (-?\d+) ammo (-?\d+) \+ (-?\d+) repair (-?\d+) \+ (-?\d+) cost (-?\d+) total (-?\d+)"
