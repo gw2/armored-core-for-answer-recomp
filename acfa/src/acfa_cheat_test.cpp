@@ -6,6 +6,7 @@
 //   --acfa_cheat=@<file>      what the file says now, or nothing: another cheat in the next match without starting the game again
 
 #include "acfa_cheat_test.h"
+#include "acfa_online.h"
 
 #include <algorithm>
 #include <bit>
@@ -122,6 +123,7 @@ REX_HOOK_RAW(sub_8265D6C8) {
 // The result, from the host: it wins, and everybody else is destroyed.
 REX_HOOK_RAW(sub_8265D040) {
   constexpr uint32_t kResult = 0x83, kResultSize = 0x108, kFirst = 4, kEach = 32, kLeft = 8;
+  AcfaResultsByPlaces(ctx, base);
   const uint32_t data = ctx.r5.u32;
   if (ctx.r4.u32 == kResult && ctx.r6.u32 == kResultSize && Is("result")) {
     static const uint32_t copy = REX_KERNEL_MEMORY()->SystemHeapAlloc(kResultSize);

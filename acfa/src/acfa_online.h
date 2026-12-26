@@ -21,3 +21,5 @@ std::string AcfaOnlinePilotOf(const uint8_t* base, uint32_t player);
 // A word to the player in the corner of the screen (from any thread). The app sets how it is shown, before the game starts.
 void AcfaOnlineSetNotice(std::function<void(const std::string&)> show);
 void AcfaOnlineNotice(const std::string& news);
+// The results after the fight, about to be sent to all: by the pilots' places, when the host is not the one the match began with.
+void AcfaResultsByPlaces(PPCContext& ctx, uint8_t* base);

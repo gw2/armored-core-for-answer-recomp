@@ -958,6 +958,110 @@ REX_HOOK_RAW(sub_8265DDF8) {
   ctx.r3.u64 = 1;
 }
 
+// Who adds up the results after the fight is the host, and the game expects the host it began with:
+//  - the pilots' reports are marked "not here yet" at the match's start, on the host only (sub_8267F0D8). A new host's marks were never set, so
+//    it took all reports as here and read none: no kills and no deaths. So they are set when it begins to collect (sub_82680968).
+//  - it puts its own report in the order of the places, as the others do to send theirs, and then adds theirs up with it in the order of its
+//    own list. So the host's own stays in the order of its list.
+//  - the table of results (sub_8267F5E8) goes out in the order of the sender's own list of pilots, its own first, and is read by the pilots'
+//    places. Both are the same for the first host only (place 0): from a new host each result came to another pilot, the win too. So it goes
+//    out by places, and who brought down whom, which is kept by places, is looked up by them.
+namespace match_results {
+constexpr uint32_t kSession = 0x08, kSlots = 0xDC, kPlaces = 0xF9E0, kOwnPlace = 0xF9E4;            // (the last three: in the session)
+constexpr uint32_t kFirstFrame = 0x1F420, kTable = 0x1F434, kReports = 0x1F53C, kReportSize = 0x288, kReportRows = 0x08;  // (in the match; a report: by whom, +4: marks)
+constexpr uint32_t kTableSize = 0x108, kRows = 0x04, kRowSize = 0x20, kBroughtDownBy = 0x10;         // (the table: the number, then the rows)
+constexpr uint32_t kResultsMessage = 0x83;
+uint32_t g_match = 0;       // (while the game makes the table)
+uint32_t g_own_report = 0;  // (while the host collects: its own report's rows)
+
+// The own list's number of the pilot at each place. False: it is no order of all pilots, or the same as the places.
+bool Slots(const uint8_t* base, uint32_t match, std::vector<uint32_t>* slots) {
+  const uint32_t n = Load32(base, match + kSession + kPlaces);
+  if (n < 2 || n > 8) return false;
+  uint32_t seen = 0;
+  bool same = true;
+  for (uint32_t i = 0; i < n; ++i) {
+    slots->push_back(Load32(base, match + kSession + kSlots + 4 * i));
+    if (slots->back() >= n) return false;
+    seen |= 1u << slots->back();
+    same = same && slots->back() == i;
+  }
+  return !same && seen == (1u << n) - 1;
+}
+uint32_t PlaceOf(const std::vector<uint32_t>& slots, uint32_t slot) { return uint32_t(std::find(slots.begin(), slots.end(), slot) - slots.begin()); }
+}  // namespace match_results
+
+REX_EXTERN(sub_82681878);  // Match::IsHost(session)
+REX_EXTERN(__imp__sub_82680968);
+REX_HOOK_RAW(sub_82680968) {
+  using namespace match_results;
+  const uint32_t match = ctx.r3.u32;
+  if (g_online.load() && Load32(base, match + kFirstFrame)) {
+    const PPCContext saved = ctx;
+    ctx.r3.u64 = match + kSession;
+    sub_82681878(ctx, base);
+    const bool host = ctx.r3.u32 != 0;
+    ctx = saved;
+    const uint32_t n = std::min<uint32_t>(Load32(base, match + kSession + kPlaces), 8), own = Load32(base, match + kSession + kOwnPlace);
+    for (uint32_t i = 0; host && i < n; ++i) {
+      if (i == own) continue;
+      Store32(base, match + kReports + i * kReportSize, 0xFFFFFFFFu);
+      Store32(base, match + kReports + i * kReportSize + 4, 0);
+    }
+    if (host && own < n) g_own_report = match + kReports + own * kReportSize + kReportRows;
+  }
+  __imp__sub_82680968(ctx, base);
+  g_own_report = 0;
+}
+
+REX_EXTERN(__imp__sub_82680018);  // Match::ReportByPlaces(match, rows)
+REX_HOOK_RAW(sub_82680018) {
+  if (match_results::g_own_report && ctx.r4.u32 == match_results::g_own_report) return;
+  __imp__sub_82680018(ctx, base);
+}
+
+REX_EXTERN(__imp__sub_8267F5E8);
+REX_HOOK_RAW(sub_8267F5E8) {
+  match_results::g_match = g_online.load() ? ctx.r3.u32 : 0;
+  __imp__sub_8267F5E8(ctx, base);
+  match_results::g_match = 0;
+}
+
+REX_EXTERN(__imp__sub_826C7D68);  // Results::BroughtDownBy(table, pilot, by)
+REX_HOOK_RAW(sub_826C7D68) {
+  using namespace match_results;
+  if (std::vector<uint32_t> slots; g_match && ctx.r3.u32 == g_match + kTable && Slots(base, g_match, &slots) && ctx.r4.u32 < slots.size()) {
+    const uint32_t by = Load32(base, g_match + kReports + PlaceOf(slots, ctx.r4.u32) * kReportSize);
+    ctx.r5.u64 = by < slots.size() ? slots[by] : ctx.r4.u32;
+  }
+  __imp__sub_826C7D68(ctx, base);
+}
+
+// (Match::SendToAll: session, message, data, size)
+void AcfaResultsByPlaces(PPCContext& ctx, uint8_t* base) {
+  using namespace match_results;
+  if (std::vector<uint32_t> slots; g_match && ctx.r4.u32 == kResultsMessage && ctx.r5.u32 == g_match + kTable && ctx.r6.u32 == kTableSize && Slots(base, g_match, &slots)) {
+    static uint32_t by_places = 0;
+    if (!by_places) by_places = REX_KERNEL_MEMORY()->SystemHeapAlloc(kTableSize);
+    const uint32_t table = ctx.r5.u32;
+    std::memcpy(base + by_places, base + table, kTableSize);
+    for (uint32_t i = 0; i < slots.size(); ++i) {
+      const uint32_t row = by_places + kRows + i * kRowSize;
+      std::memcpy(base + row, base + table + kRows + slots[i] * kRowSize, kRowSize);
+      if (const uint32_t by = Load32(base, row + kBroughtDownBy); by < slots.size()) Store32(base, row + kBroughtDownBy, PlaceOf(slots, by));
+    }
+    ctx.r5.u64 = by_places;
+    REXLOG_INFO("[acfa] online: the results go out by the pilots' places: this host is not the one the match began with");
+  }
+}
+#ifndef ACFA_NET_FUZZ  // (the test's build has its own there, which calls this too: acfa_cheat_test.cpp)
+REX_EXTERN(__imp__sub_8265D040);
+REX_HOOK_RAW(sub_8265D040) {
+  AcfaResultsByPlaces(ctx, base);
+  __imp__sub_8265D040(ctx, base);
+}
+#endif
+
 REX_HOOK_RAW(sub_82A002A0) {
   const uint32_t service = ctx.r3.u32;
   __imp__sub_82A002A0(ctx, base);
