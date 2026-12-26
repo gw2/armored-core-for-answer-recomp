@@ -51,7 +51,8 @@ try {
         Start-Sleep -Seconds 1; Nav-Keys 'space'; if (-not (Fa-WaitFocus @('0001') 20)) { throw "no question before the mission (highlight on $(Fa-Focus))" }
         Start-Sleep -Milliseconds 2500; Nav-Keys 'space'
         Result 'a mission starts' ((Fa-WaitLog 'picture: gameplay' 60 $f) -and (Fa-WaitLog 'state: mission AP [1-9]\d* ' 30 $f)) "highlight on $(Fa-Focus)"
-        Start-Sleep -Seconds 5; Nav-Input @('focus', 'key F10')
+        # (handed over without Nav-Input's wait for an answer: the game closes on F10, and answers nothing any more)
+        Start-Sleep -Seconds 5; $d = Nav-InputDir; Set-Content "$d\input.cmd.new" @('focus', 'key F10'); Move-Item "$d\input.cmd.new" "$d\input.cmd" -Force
         $code = if ($p.WaitForExit(15000)) { $p.ExitCode } else { 'still running after 15 s' }
         Result 'F10 quits it (exit code 0)' ("$code" -eq '0') "exit code: $code"
         Result 'nothing crashed' (-not (Select-String -LiteralPath $script:FaLog -Pattern '\[acfa\] crash:|\[critical\]' -Quiet))
