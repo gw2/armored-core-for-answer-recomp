@@ -922,9 +922,9 @@ REX_HOOK_RAW(sub_8265DDF8) {
   }
   const uint64_t now = Milliseconds();
   if (!since) since = now;
-  const AcfaKeepRegisters keep(ctx);
+  const PPCContext saved = ctx;  // (not AcfaKeepRegisters: that would put the old answer back at the end)
   auto call = [&](PPCFunc* function, uint32_t a, uint32_t b = 0) {
-    ctx = keep.saved;
+    ctx = saved;
     ctx.r3.u64 = a;
     ctx.r4.u64 = b;
     function(ctx, base);
@@ -944,7 +944,7 @@ REX_HOOK_RAW(sub_8265DDF8) {
     }
     call(sub_829B9B20, member);
   }
-  ctx = keep.saved;
+  ctx = saved;
   if (place >= 0) {
     REXLOG_INFO("[acfa] online: the match goes on: its host is the pilot at {} now, before {}", place, int32_t(Load32(base, session + kHostPlace)));
     Store32(base, session + kHostPlace, uint32_t(place));
