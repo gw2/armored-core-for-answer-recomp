@@ -67,7 +67,7 @@ function Off-Side {
 $legs = $null; $leg = 0; $legsLeft = 0   # (the way round something in a co-op mission: along one of the ground's axes, then the other)
 $tilt = 0.0   # (how much higher than the middle of the picture the target is, degrees)
 $guns = @($Fire -split '\|'); $gun = 0; $above = 0.0; $climb = $null; $climbFrom = 0.0; $climbUntil = Get-Date; $noClimb = Get-Date; $climbs = 0; $climbHad = -1; $highAt = $null; $highHad = ''; $highWay = 0; $highSaid = $false; $highFrom = 0.0; $highJump = $true; $outs = 0; $spot = $null; $outSpot = $null; $ways = $null; $way = $null   # ('|' in -Fire: one after the other)
-$script:held = ''; $height = 0.0; $back = $null; $backUntil = Get-Date; $pos = $Behind; $dist = -1.0; $deg = 0.0; $rate = 0.0; $at = 0.0; $seen = $null; $over = $false; $ap = $null
+$script:held = ''; $height = 0.0; $falls = $false; $pos = $Behind; $dist = -1.0; $deg = 0.0; $rate = 0.0; $at = 0.0; $seen = $null; $over = $false; $ap = $null
 $begun = $null; $inRange = $null; $closing = $true; $pressed = $false; $aside = $null; $side = 1
 $full = $null; $shotAt = [datetime]::MinValue; $mark = $null; $markDist = 0.0; $hitAp = -1; $hitAt = $null; $firstLeft = [bool]$First; $fired = 0
 $foe = -1; $foeHad = -1; $hits = 0; $degRate = 0.0; $quickAt = Get-Date; $track = @{ phi = $null; x = 0.0; y = 0.0; vx = 0.0; vy = 0.0; t = 0.0 }   # (-Blade; $foe: the AP of the enemy AC a mission's log tells, the nearest one's: 7800, 7133, 7800, 7133 is two of them in turn and no hit; $hits: the times it fell otherwise)
@@ -109,12 +109,12 @@ for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over
     if (-not $seen -or ($now - $seen).TotalSeconds -gt 1.5) { Hold 0 0 0 0; continue }   # (no battle now)
     if (-not $begun) { $begun = $now; $mark = $now; $markDist = $dist; Say "the battle has begun: $dist m, $deg degrees" }
     if ($firstLeft -and ($now - $begun).TotalSeconds -gt 2) { Hold 0 0 0 0 $First; Start-Sleep -Milliseconds 150; Hold 0 0 0 0; $firstLeft = $false; continue }
-    # (-Bridges: 1200 m is the top of the battlefield, and the mission is lost there. A slope leads up to it with the stick alone. From 800 m on it goes
-    # back the way it came, without a jump and without turning, until it is under 650 m; then round, as that way only leads up again)
-    if ($Bridges -and -not $back -and $height -gt 800) { $stick = @(-split $script:held); $back = if ([math]::Abs([int]$stick[0]) + [math]::Abs([int]$stick[1]) -gt 8000) { @(-[int]$stick[0], -[int]$stick[1]) } else { @(0, -32767) }; $backUntil = $now.AddSeconds(12); Say "$([int]$height) m up, near the top of the battlefield: back" }
-    if ($back) {
-        if ($height -gt 650 -and $now -lt $backUntil) { Hold $back[0] $back[1] 0 0; $mark = $now; $markDist = $dist; $hitAt = $now; continue }
-        $back = $null; $climb = $null; $highAt = $null; $highSaid = $false; $noClimb = $now.AddSeconds(5); $mark = $now; $markDist = $dist; Say "$([int]$height) m up: round it"
+    # (-Bridges: 1200 m is the top of the battlefield, and the mission is lost there. In the air an AC goes on climbing, up to 130 m/s, for as long as the stick
+    # is held forward or back, without a jump; with the stick let go it only falls. So from 800 m on everything is let go until it is under 500 m; then round)
+    if ($Bridges -and -not $falls -and $height -gt 800) { $falls = $true; Say "$([int]$height) m up, near the top of the battlefield: the stick is let go" }
+    if ($falls) {
+        if ($height -gt 500) { Hold 0 0 (Duel-Turn $deg) 0; $mark = $now; $markDist = $dist; $hitAt = $now; continue }
+        $falls = $false; $climb = $null; $highAt = $null; $highSaid = $false; $noClimb = $now.AddSeconds(5); $mark = $now; $markDist = $dist; Say "$([int]$height) m up: round it"
         if ($legs) { $aside = $now.AddSeconds(4); $legsLeft = 2 }
     }
     # something is in the way: up and to one side for a moment, the other side the next time
