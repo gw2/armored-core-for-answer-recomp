@@ -188,7 +188,7 @@ try {
         # --- MEMBERS, TRADE: copy 1 chooses the other pilot, who is asked and says YES
         $f2 = @(Get-Content (Log-Of 2)).Count; $lobby = '1B8A', '1B94', '1B95', '1B96', '1B8D', '1B8E', '1B8F', '1B93'
         Use-Copy 1 $id[1]; if ((Fa-Focus) -ne '1B8D') { Go '1B96' @('1B8D', '1B8E', '1B8F', '1B93') 15 }; Go '1B8D'; Start-Sleep -Seconds 1; Nav-Keys 'down'; Start-Sleep -Milliseconds 800; "  copy 1 after TRADE and down (to the other pilot): highlight on $(Fa-Focus)"; Shot 'trade_choose'
-        Nav-Keys 'space'; Use-Copy 2 $id[2]; $asked = Fa-WaitLog "message: 50064 'You've been invited to trade" 20 $f2; $null = Fa-WaitFocus @('0001', '0002', '0006', '0007') 10
+        Nav-Keys 'space'; Use-Copy 2 $id[2]; $asked = Fa-WaitLog "message: 50064 '" 20 $f2; $null = Fa-WaitFocus @('0001', '0002', '0006', '0007') 10
         Start-Sleep -Milliseconds 700; "  copy 2 is asked: $asked, highlight on $(Fa-Focus)"; Shot 'trade_asked'; if ((Fa-Focus) -in '0002', '0007') { Nav-Keys 'left'; Start-Sleep -Milliseconds 500 }; Nav-Keys 'space'
         $met = $true; foreach ($n in $all) { Use-Copy $n $id[$n]; if (-not (Fa-WaitFocus @('1BF2') 30)) { $met = $false }; "  copy ${n}: highlight on $(Fa-Focus)" }; Shot 'trade_met'
         Result 'TRADE asks the player chosen in MEMBERS, and YES brings both to the trade screen' ($asked -and $met) "asked: $asked, both there: $met"; if (-not $met) { throw 'no trade to go on with' }
@@ -198,7 +198,7 @@ try {
         }
         Shot 'trade_offers'; $f = @{}
         foreach ($n in $all) { Use-Copy $n $id[$n]; $f[$n] = Fa-LogCount; Go '1BF6'; $null = Fa-WaitFocus @('0001', '0002', '0006', '0007') 5; Start-Sleep -Milliseconds 700; "  copy $n after OK: highlight on $(Fa-Focus)"; if ((Fa-Focus) -in '0002', '0007') { Nav-Keys 'left'; Start-Sleep -Milliseconds 500 }; Nav-Keys 'space' }
-        $done = $true; foreach ($n in $all) { Use-Copy $n $id[$n]; if (-not (Fa-WaitLog "message: 50071 'Trade completed" 30 $f[$n])) { $done = $false } }; Shot 'trade_done'
+        $done = $true; foreach ($n in $all) { Use-Copy $n $id[$n]; if (-not (Fa-WaitLog "message: 50071 '" 30 $f[$n])) { $done = $false } }; Shot 'trade_done'
         # (back to the lobby: A on each message, B out of the trade screen, whose "Cancel trade?" is answered with YES)
         foreach ($n in $all) { Use-Copy $n $id[$n]; for ($i = 0; $i -lt 14 -and (Fa-Focus) -notin $lobby; $i++) { switch -Regex (Fa-Focus) { '^000[16]$' { Nav-Keys 'space' } '^000[27]$' { Nav-Keys 'left' } '^1BF' { Nav-Keys 'backspace' } }; Start-Sleep -Milliseconds 1500 }; "  copy ${n}: highlight on $(Fa-Focus)" }
         $has = @{}; foreach ($n in $all) { $has[$n] = @(Schematics-Of $n) }
@@ -208,7 +208,7 @@ try {
         $f2 = @(Get-Content (Log-Of 2)).Count; $f1 = @(Get-Content (Log-Of 1)).Count
         Use-Copy 1 $id[1]; if ((Fa-Focus) -notin '1B8D', '1B8E', '1B8F', '1B93') { Go '1B96' @('1B8D', '1B8E', '1B8F', '1B93') 15 }; Go '1B8F'; Start-Sleep -Seconds 1; Nav-Keys 'down'; Start-Sleep -Milliseconds 800; Shot 'kick_choose'
         Nav-Keys 'space'; if (Fa-WaitFocus @('0001', '0002', '0006', '0007') 5) { Start-Sleep -Milliseconds 700; if ((Fa-Focus) -in '0002', '0007') { Nav-Keys 'left'; Start-Sleep -Milliseconds 500 }; Nav-Keys 'space' }
-        Use-Copy 2 $id[2]; $out = Fa-WaitLog "message: 50024 'You have been kicked out" 25 $f2; Shot 'kicked'; $l = Wait-List 1
+        Use-Copy 2 $id[2]; $out = Fa-WaitLog "message: 50024 '" 25 $f2; Shot 'kicked'; $l = Wait-List 1
         "  copy 1 says:"; Lines-After 1 $f1 | Where-Object { $_ -match 'message: |state: dialog' } | Select-Object -Last 8 | ForEach-Object { "    $_" }
         Result 'KICK OUT: the player is told and is out of the room, which is offered again with one player' ($out -and $l -and $l.players -eq 1) "told: $out; $(Json $l)"
     }
