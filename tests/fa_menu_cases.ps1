@@ -285,8 +285,8 @@ $leftArrow = 476; $rightArrow = 1058
             @{ Name = 'stabilizers: CANCEL closes the question'; Steps = 'click 750,572 2500'; LogRx = 'press 1FF6'; Focus = '1FBC' }
             @{ Name = 'stabilizers: OK closes the question'; Steps = 'middle 2500; click 528,572 2500'; LogRx = 'press 1FF4'; Focus = '1FBC' }
             @{ Name = 'strip: a click on the third part'; Steps = 'click 303,165 1500'; LogRx = 'grid 0000 selected 2,0'; Shot = 'col_strip' }
-            @{ Name = "strip: the right arrow"; Steps = 'click 684,165 1500'; LogRx = 'right arrow', 'grid 0000 selected 3,0' }
-            @{ Name = "strip: the left arrow"; Steps = 'click 88,165 1500'; LogRx = 'left arrow', 'grid 0000 selected 2,0' }
+            @{ Name = "strip: the right arrow"; Steps = 'click 684,165 1500'; LogRx = 'the last arrow of list 0000', 'grid 0000 selected 3,0' }
+            @{ Name = "strip: the left arrow"; Steps = 'click 88,165 1500'; LogRx = 'the first arrow of list 0000', 'grid 0000 selected 2,0' }
             @{ Name = "strip: a click on the group's name goes to the next group"; Steps = 'click 250,123 1500'; LogRx = 'group name', 'grid 0000 selected 4,0'; Shot = 'col_strip_group' }
         )
     }
