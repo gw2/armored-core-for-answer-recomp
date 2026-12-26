@@ -492,10 +492,16 @@ bool PromptWithoutButtons(const uint8_t* base, uint32_t dialog) {
 
 // The control under (x, y) in menu space: something shown, with an id, that is
 // not the dialog's whole background. The last match wins (drawn on top).
-constexpr uint32_t kChildDialogClass = 0x82068E88;  // a control that is a dialog of its own (at control + 0x50)
+constexpr uint32_t kChildDialogClass = 0x82068E88;  // a control that holds a dialog of its own (see ChildDialog)
 constexpr uint32_t kSaveListClass = 0x820663E8;  // a save list (SAVE / LOAD / DELETE GAME): +0x34 the row selected
 constexpr uint32_t kSliderClass = 0x82068EE0;       // +0x34 least, +0x38 most, +0x3C value, +0x40 step, +0x44 the bar (four floats)
-constexpr uint32_t kChildDialogAt = 0x50;
+// A panel's own dialog. The panel is 0x38 bytes long and points to it (+0x10, which the game draws it through). The two are made one
+// after the other and mostly lie next to each other in memory, but not when a gap of just the panel's size was free: then something
+// else follows the panel, so the place after it says nothing.
+uint32_t ChildDialog(const uint8_t* base, uint32_t panel) {
+  const uint32_t dialog = Load32(base, panel + 0x10);
+  return Pointer(dialog) && Readable(base + dialog, 0x70) ? dialog : 0;
+}
 // (x, y: in the dialog's own space; dx, dy: where that space starts in the menu's.)
 bool HitTestAt(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y, float dx, float dy, int depth, Hit& out) {
   const uint32_t array = Load32(base, dialog + 0x18), count = Load32(base, dialog + 0x1C);
@@ -510,9 +516,9 @@ bool HitTestAt(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y
     // A panel (the colour editor's RGB, HSV and PALETTE): what is under the
     // pointer inside it. With nothing there the panel itself is the hit, as
     // any control with an id is.
-    if (Load32(base, c) == kChildDialogClass && depth < 2 && ControlRect(ctx, base, c, r, dx, dy) && r.Holds(x, y)) {
+    if (const uint32_t child = Load32(base, c) == kChildDialogClass ? ChildDialog(base, c) : 0; child && depth < 2 && ControlRect(ctx, base, c, r, dx, dy) && r.Holds(x, y)) {
       Hit h;
-      if (HitTestAt(ctx, base, c + kChildDialogAt, x - r.l, y - r.t, dx + r.l, dy + r.t, depth + 1, h)) {
+      if (HitTestAt(ctx, base, child, x - r.l, y - r.t, dx + r.l, dy + r.t, depth + 1, h)) {
         h.container = c;
         h.path.insert(h.path.begin(), {dialog, c});
         out = h;
@@ -663,9 +669,9 @@ void LogValues(const uint8_t* base, uint32_t dialog, int depth, std::vector<std:
     const uint32_t cls = Load32(base, c);
     if (cls == kChildDialogClass) {
       // (a panel: which of its controls has its highlight)
-      const uint32_t at = Load32(base, c + kChildDialogAt + 0x68);
+      const uint32_t child = ChildDialog(base, c), at = child ? Load32(base, child + 0x68) : 0;
       seen.push_back({c, Pointer(at) ? Load32(base, at + 4) : 0});
-      LogValues(base, c + kChildDialogAt, depth + 1, seen, Load32(base, c + 4));
+      if (child) LogValues(base, child, depth + 1, seen, Load32(base, c + 4));
     } else if (cls == kDecalLayersClass || cls == kImageLayersClass) {
       // (a list of layers: which layer is selected)
       seen.push_back({c, Load32(base, c + 0x34)});
@@ -1034,7 +1040,7 @@ void DumpDialog(PPCContext& ctx, uint8_t* base, uint32_t dialog, int depth = 0) 
     int selected, shown, total, first;
     if (ok && Load32(base, c + 4) != 0 && ListRows(base, c, r, selected, shown, total, first))
       REXLOG_INFO("[acfa]       a list: row {} selected, {} shown of {}, first {}", selected, shown, total, first);
-    if (cls == kChildDialogClass) DumpDialog(ctx, base, c + kChildDialogAt, depth + 1);
+    if (const uint32_t child = cls == kChildDialogClass ? ChildDialog(base, c) : 0) DumpDialog(ctx, base, child, depth + 1);
   }
 }
 
@@ -1753,7 +1759,7 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
     }
     Rect panel, button;
     if (sets && tool && (base[tool + 0x14] & 0x60) == 0x40 && (base[sets + 0x14] & 0x40) && ControlRect(ctx, base, sets, panel)) {
-      const uint32_t chosen = Load32(base, sets + kChildDialogAt + 0x68);
+      const uint32_t own = ChildDialog(base, sets), chosen = own ? Load32(base, own + 0x68) : 0;
       const uint32_t id = Pointer(chosen) ? Load32(base, chosen + 4) : 0;
       if (id >= 0x2134 && id <= 0x2143 && (base[chosen + 0x14] & 0x60) == 0x40 &&
           ControlRect(ctx, base, chosen, button, panel.l, panel.t)) {
