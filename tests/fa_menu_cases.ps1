@@ -810,27 +810,101 @@ $sliders = @(@('BRIGHTNESS', '2332', 148), @('MUSIC', '233D', 201), @('SOUND EFF
         @{ Name = 'pause: a click on OK abandons it: MISSION FAILED asks whether to try again'; Steps = 'forward 2500; click 535,409 1000; waitlog focus 02FB; wait 1500'; LogRx = 'press 0001'; Focus = '02FB'; Shot = 'mission_failed'; After = 'hover 3,3 600; hover 640,695 300' }
     )
 }
-# The title menu, NEW GAME and MULTIPLAYER with the mouse alone (the game is started again afterwards).
+# The title menu, NEW GAME, MULTIPLAYER and the ONLINE forms with the mouse alone (the game is started again afterwards). A click at PRESS
+# START after QUIT TO TITLE went to MULTI (2026-12-26): "title state 12" with no title menu before it. The forms, their keyboard and their
+# lists are the port's own overlay, read from its "overlay: ..." line; HOST starts a room on the server the game is set to.
+$toTitle = "$toSystem; click 250,509 2500; click 535,383 9000; click 640,300 3500"
+$toMulti = "$toTitle; click 640,508 3000; click 745,472 3000"
+$toOnline = "$toMulti; click 218,133 5000"
 @{
-    Input = 'Mouse'; Name = 'MAP: title menu, NEW GAME'; New = $true
-    Enter = "$toSystem"; EnterFocus = '2328'
+    Input = 'Mouse'; Name = 'title menu and NEW GAME (leaves the mission menu: the game is started again afterwards)'; New = $true
+    Enter = $toSystem; EnterFocus = '2328'
     Leave = 'restart'; LeaveFocus = '02BC'
     Cases = @(
-        @{ Name = 'QUIT TO TITLE and OK: a click at PRESS START brings up the title menu'; Steps = 'click 250,509 2500; click 535,383 9000; click 640,360 3500'; LogRx = 'PRESS START taken'; Focus = '01F4'; Shot = 'map_title'; After = 'hover 3,3 600' }
-        @{ Name = 'MULTIPLAYER asks'; Steps = 'hover 640,600 300; wheel -1 500; wheel -1 500'; Focus = '01F6'; Shot = 'map_title2' }
+        @{ Name = 'QUIT TO TITLE and OK, and a click at PRESS START brings up the title menu'; Steps = 'click 250,509 2500; click 535,383 9000; click 640,300 3500'; LogRx = 'PRESS START taken', '(?m)focus 01F[456]\s*$'; NoLogRx = 'title state 12'; Shot = 'title_menu' }
+        @{ Name = 'NEW GAME under the pointer'; Steps = 'hover 640,440 600'; Focus = '01F4' }
+        @{ Name = 'LOAD GAME under the pointer'; Steps = 'hover 640,474 600'; Focus = '01F5' }
+        @{ Name = 'MULTIPLAYER under the pointer'; Steps = 'hover 640,508 600'; Focus = '01F6' }
+        @{ Name = 'the wheel moves the highlight up'; Steps = 'hover 640,640 300; wheel 1 700'; Focus = '01F5' }
+        @{ Name = 'MULTIPLAYER asks whether to load the game'; Steps = 'click 640,508 3000'; LogRx = 'press 01F6'; Focus = '0006'; Shot = 'title_multi_ask' }
+        @{ Name = 'load game: NO, then YES, under the pointer'; Steps = 'hover 745,472 600; hover 535,472 600'; LogRx = '(?s)focus 0007.*focus 0006' }
+        @{ Name = 'NO goes to MULTI'; Steps = 'click 745,472 3000'; LogRx = 'press 0007'; Focus = '1B58'; Shot = 'multi_menu' }
+        @{ Name = 'MULTI: SYSTEM LINK, SPLIT-SCREEN and ONLINE under the pointer'; Steps = 'hover 218,186 600; hover 218,239 600; hover 218,133 600'; LogRx = '(?s)focus 1B59.*focus 1B5A.*focus 1B58' }
+        @{ Name = 'a right click goes back to the title, and a click brings up its menu again'; Steps = 'hover 640,640 300; right 9000; click 640,300 3500'; LogRx = 'PRESS START taken', '(?m)focus 01F[456]\s*$'; Shot = 'title_again' }
+        @{ Name = 'NEW GAME starts with GAME SETTINGS'; Steps = 'click 640,440 8000'; LogRx = 'press 01F4'; Focus = '0001'; Shot = 'newgame_settings' }
+        @{ Name = 'new game: OK closes the note'; Steps = 'click 640,383 2500'; LogRx = 'press 0001'; Focus = '2332' }
+        @{ Name = 'new game: a slider answers there too'; Steps = 'click 764,201 1200'; LogRx = 'slider [0-9A-F]+ value (49|50|51)\b' }
+        @{ Name = 'new game: OK keeps the settings and goes on'; Steps = 'click 175,431 5000'; LogRx = 'press 2339'; Shot = 'newgame_next' }
     )
 }
 @{
-    Input = 'Mouse'; Name = 'MAP: FREE PLAY'; New = $true
-    Enter = 'wait 1000; click 1050,267 5000'
-    Leave = 'hover 640,695 300; right 5000'
+    Input = 'Mouse'; Name = 'the ONLINE forms (leaves the mission menu: the game is started again afterwards)'; New = $true
+    Enter = $toOnline; EnterFocus = '1B6C'
+    Leave = 'restart'; LeaveFocus = '02BC'
     Cases = @(
-        @{ Name = 'FREE PLAY'; Steps = 'wait 500'; Shot = 'map_free'; After = 'hover 3,3 600' }
-        @{ Name = 'FREE PLAY first'; Steps = 'click 300,133 4000'; Shot = 'map_free2'; After = 'hover 3,3 600' }
-        @{ Name = 'FREE PLAY foot'; Steps = 'click 80,383 900'; Shot = 'map_free3'; After = 'hover 640,695 300; right 3000' }
+        @{ Name = 'ONLINE: every button under the pointer'; Steps = 'hover 218,186 600; hover 218,239 600; hover 218,292 600; hover 218,345 600; hover 218,398 600; hover 218,133 600'; LogRx = '(?s)focus 1B6D.*focus 1B71.*focus 1B6F.*focus 1B5D.*focus 1B5C.*focus 1B6C' }
+        @{ Name = 'PLAYER MATCH opens, and its three buttons under the pointer'; Steps = 'click 218,186 3000; hover 218,186 600; hover 218,239 600; hover 218,133 600'; LogRx = '(?s)press 1B6D.*focus 1B76.*focus 1B77.*focus 1B7A' }
+        @{ Name = 'CREATE MATCH brings up the host form'; Steps = 'click 218,239 4000'; LogRx = 'press 1B77', 'overlay: host form' }
+        @{ Name = 'host form: pointing at each row and button'; Steps = 'hover 640,240 500; hover 640,304 500; hover 564,397 500; hover 784,397 500; hover 344,397 500'; LogRx = '(?s)row 0 col.*row 1 col.*row 2 col 1.*row 2 col 2.*row 2 col 0'; Shot = 'form_host' }
+        @{ Name = 'host form: a click on PORT opens the numpad'; Steps = 'click 640,304 1500'; LogRx = "editing PORT on the numpad" ; Shot = 'form_port' }
+        @{ Name = 'numpad: a right click closes it, and the form stays'; Steps = 'hover 640,640 300; right 1200'; LogRx = 'overlay: host form, row 1 col 0'; NoLogRx = 'overlay: closed' }
+        @{ Name = 'host form: a click on SERVER opens the keyboard, and a right click closes it'; Steps = 'click 640,240 1500; hover 640,680 300; right 1200'; LogRx = '(?s)editing SERVER on the keyboard.*overlay: host form, row 0 col 0'; NoLogRx = 'overlay: closed' }
+        @{ Name = 'host form: a right click closes it'; Steps = 'hover 640,640 300; right 2500'; LogRx = 'overlay: closed \(cancelled\)'; Focus = '1B77' }
+        @{ Name = 'CUSTOM MATCH brings up the connect form, and CANCEL closes it'; Steps = 'click 218,186 4000; click 564,333 2500'; LogRx = '(?s)overlay: connect form.*overlay: closed \(cancelled\)'; Focus = '1B76'; Shot = 'form_connect' }
+        @{ Name = 'connect form: SERVER LIST lists the servers, and a right click goes back to the form'; Steps = 'click 218,186 4000; click 784,333 5000; hover 1200,680 300; right 2500'; LogRx = "(?s)overlay: SERVER LIST, .*overlay: connect form"; After = 'hover 640,680 300; right 2500'; AfterFocus = '1B76' }
+        @{ Name = 'a right click leaves PLAYER MATCH'; Steps = 'hover 640,680 300; right 3000'; Focus = '1B6D' }
+        @{ Name = 'RANKED MATCH brings up its form; a click on MATCH steps it on'; Steps = 'click 218,133 4000; click 640,304 800'; LogRx = "(?s)overlay: ranked form.*match '1 VS 1'.*match '4 PILOTS'"; Shot = 'form_ranked' }
+        @{ Name = 'ranked form: a right click closes it, and nothing is searched for'; Steps = 'hover 640,680 300; right 2500'; LogRx = 'overlay: closed \(cancelled\)'; NoLogRx = 'waiting for a ranked match'; Focus = '1B6C' }
+        @{ Name = 'LEADERBOARDS asks which ranking; a click on 1 VS 1 opens it'; Steps = 'click 218,292 4000; click 640,236 5000'; LogRx = "overlay: LEADERBOARDS, row 0", $boardCame; Shot = 'form_boards' }
+        @{ Name = 'a click on the first pilot opens the pilot''s page'; Steps = 'click 640,244 4000'; LogRx = 'overlay: pilot page'; Shot = 'form_pilot' }
+        @{ Name = 'pilot page: STATISTICS, then a right click goes back'; Steps = 'click 564,593 1200; hover 1200,680 300; right 2500'; LogRx = 'overlay: pilot statistics' }
     )
 }
-
+@{
+    Input = 'Mouse'; Name = 'CREATE MATCH, the lobby, RULES and MEMBERS (leaves the mission menu: the game is started again afterwards)'; New = $true
+    Enter = "$toOnline; click 218,186 3000; click 218,239 4000"
+    Leave = 'restart'; LeaveFocus = '02BC'
+    Cases = @(
+        @{ Name = 'HOST on the host form opens CREATE MATCH'; Steps = 'click 344,397 5000'; LogRx = 'overlay: closed \(accepted\)', '(?m)focus 1B\w\w\s*$' }
+        @{ Name = 'create match: every row under the pointer'; Steps = 'hover 250,165 500; hover 250,204 500; hover 250,243 500; hover 250,290 500; hover 250,368 500; hover 250,407 500; hover 250,445 500; hover 250,484 500; hover 250,523 500; hover 203,562 500; hover 175,607 500'
+           LogRx = '(?s)focus 1B80.*focus 1B83.*focus 1B88.*focus 1B81.*focus 1B7E.*focus 1B7F.*focus 1B86.*focus 1B87.*focus 1B85.*focus 1B7C.*focus 1BB2'; Shot = 'create_match' }
+        @{ Name = 'create match: TIME, its right arrow and its left one'; Steps = 'click 793,445 900; click 475,445 900'; LogRx = '(?s)right arrow of 1B86.*left arrow of 1B86' }
+        @{ Name = 'create match: MAP, its right arrow and its left one'; Steps = 'click 793,523 900; click 475,523 900'; LogRx = '(?s)right arrow of 1B85.*left arrow of 1B85' }
+        @{ Name = 'create match: OK opens the lobby'; Steps = 'click 175,607 9000'; LogRx = 'press 1BB2'; NotFocus = '1BB2'; Shot = 'lobby' }
+        @{ Name = 'lobby: RULES and MEMBERS under the pointer'; Steps = 'hover 218,268 600; hover 218,313 600; hover 218,268 600'; LogRx = '(?s)focus 1B96.*focus 1B95'; Focus = '1B95' }
+        @{ Name = 'RULES opens SELECT RULES, on TYPE'; Steps = 'click 218,268 4000'; LogRx = 'press 1B95'; Focus = '1B81'; Shot = 'lobby_rules' }
+        @{ Name = 'rules: BULLETS and TIME under the pointer'; Steps = 'hover 420,322 600; hover 420,406 600'; LogRx = '(?s)focus 1B7E.*focus 1B86' }
+        @{ Name = 'rules: TARGET, greyed out, is passed over'; Steps = 'hover 420,280 600'; NoLogRx = 'focus 1B89'; Focus = '1B86' }
+        @{ Name = 'rules: a right click leaves them'; Steps = 'hover 1240,680 300; right 3000'; Focus = '1B95' }
+        @{ Name = 'MEMBERS opens its list, on KICK OUT (TRADE is greyed out with nobody else there)'; Steps = 'click 218,313 4000'; LogRx = 'press 1B96'; Focus = '1B8F'; Shot = 'lobby_members' }
+        @{ Name = 'members: TRADE is passed over'; Steps = 'hover 257,156 600'; Focus = '1B8F' }
+        @{ Name = 'members: a right click leaves them'; Steps = 'hover 1240,680 300; right 3000'; Focus = '1B96' }
+        @{ Name = 'a right click in the lobby asks, or leaves it'; Steps = 'hover 1240,680 300; right 5000'; NotFocus = '1B96'; Shot = 'lobby_left' }
+    )
+}
+# MAP (designing only, taken out again)
+@{
+    Input = 'Mouse'; Name = 'MAP: free play'; New = $true
+    Enter = 'wait 1000; click 1050,267 5000'
+    Leave = 'restart'; LeaveFocus = '02BC'
+    Cases = @(
+        @{ Name = 'free'; Steps = 'wait 500'; Shot = 'map_free' }
+        @{ Name = 'free2'; Steps = 'click 400,133 4000'; Shot = 'map_free2' }
+        @{ Name = 'free3'; Steps = 'hover 640,600 300; right 4000'; Shot = 'map_free3' }
+        @{ Name = 'free4'; Steps = 'click 80,380 900'; Shot = 'map_free4' }
+    )
+}
+# IMPORT DATA: its question answered with the mouse (nothing is imported here).
+@{
+    Input = 'Mouse'; Name = 'IMPORT DATA'; New = $true
+    Enter = $toSystem; EnterFocus = '2328'
+    Leave = 'hover 640,690 300; right 4000'; LeaveFocus = '02C8'
+    Cases = @(
+        @{ Name = 'a click on it asks whether to import'; Steps = 'click 250,274 6000'; LogRx = 'press 2350'; Focus = '0001'; Shot = 'import_ask' }
+        @{ Name = 'import: CANCEL, then OK, under the pointer'; Steps = 'hover 745,427 600; hover 535,427 600'; LogRx = '(?s)focus 0002.*focus 0001' }
+        @{ Name = 'import: CANCEL says so, and OK goes back to SYSTEM'; Steps = 'click 745,427 3000; click 640,383 4000'; LogRx = '(?s)press 0002.*press 0001'; Focus = '2350'; Shot = 'import_cancel' }
+    )
+}
 
 # NOT covered yet (so "every control on every screen" is not reached; see
 # acfa\ROADMAP.md): the title menu and the boot prompts beyond the boot itself;
