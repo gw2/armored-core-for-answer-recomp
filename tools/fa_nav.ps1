@@ -205,6 +205,11 @@ function Fa-LogSince([string]$After, [int]$Max = 80, [string]$Pattern = 'mouse m
 function Fa-Dump { Fa-MouseTo 300 300; Start-Sleep -Milliseconds 200; Fa-MouseTo 2 2; Start-Sleep -Milliseconds 400 }
 # The mouse's other buttons: middle (the game's Y), back side button (X), forward side button (START).
 function Fa-MiddleClick { if (-not (Fa-OnGame)) { return }; Nav-Input @('click middle', 'wait 300') }
+# The mouse moved on by so many pixels, in ten parts, where the pointer is not what counts (APPLY DECAL, mouse look).
+function Fa-Turn([int]$X, [int]$Y) {
+    if (-not (Fa-OnGame)) { return }
+    Nav-Input (@(1..10 | ForEach-Object { "rel $([math]::Round($X / 10.0, 1)) $([math]::Round($Y / 10.0, 1))"; 'wait 30' }) + 'wait 200')
+}
 function Fa-SideClick([int]$Button = 1) { if (-not (Fa-OnGame)) { return }; Nav-Input @("click x$Button", 'wait 300') }
 
 # A Windows Security question (the firewall asking about acfa.exe when the game

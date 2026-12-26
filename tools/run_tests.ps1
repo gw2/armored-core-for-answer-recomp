@@ -41,6 +41,7 @@
 #                 INVITE in PARTNERSHIP's lobby (tools\fa_mp2.ps1 -Coop -Invite)
 #     -Coop       co-op (PARTNERSHIP) through the server: a mission won, one lost and the partner gone in the next, the connection broken off, and a
 #                 story mission won with a partner; and a PRIVATE room with its password (tests\fa_coop_test.ps1)
+#     -MouseMatch a whole ONLINE match with the mouse alone: the list of rooms, RULES, MEMBERS and TRADE, READY, MATCH RESULTS (tests\fa_mouse_match_test.ps1)
 #     -Voice      voice chat with two copies and made-up voices: the lobby, microphone OFF, a match, a co-op mission, and none over SYSTEM LINK (tests\fa_voice_test.ps1 -Kind)
 #     -Fuzz       damaged online data, from the inside: two copies of the test's own build (tools\fuzz_build.ps1, never the one for
 #                 playing) through ONLINE and the matchmaking server, B damaging what it receives, 3 matches (tests\fa_fuzz_test.ps1)
@@ -70,7 +71,7 @@
 #
 # Every game copy these tests start listens to a virtual pad of its own (tools\pads.ps1), plays from copies of the
 # saves, writes its own log and is muted. The online tests go through the matchmaking server only.
-param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Startup, [switch]$DefaultServer, [switch]$Regulation, [switch]$Split, [switch]$NewGame, [switch]$Video, [switch]$PlayerData, [switch]$Language, [switch]$PilotPage, [switch]$Rooms, [switch]$ByAddress, [switch]$FastFight, [switch]$CleanBuild, [switch]$MorePlayers, [switch]$NewHost, [switch]$Ranked, [switch]$Messages, [switch]$Coop, [switch]$Voice, [switch]$Fuzz, [switch]$Cheats, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
+param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Startup, [switch]$DefaultServer, [switch]$Regulation, [switch]$Split, [switch]$NewGame, [switch]$Video, [switch]$PlayerData, [switch]$Language, [switch]$PilotPage, [switch]$Rooms, [switch]$ByAddress, [switch]$FastFight, [switch]$CleanBuild, [switch]$MorePlayers, [switch]$NewHost, [switch]$Ranked, [switch]$Messages, [switch]$Coop, [switch]$MouseMatch, [switch]$Voice, [switch]$Fuzz, [switch]$Cheats, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
       [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [string]$Cheat = '', [string]$MenuOnly = '', [switch]$MenuRead, [switch]$Full, [switch]$Short, [switch]$Mouse, [switch]$Keyboard,
       [ValidateRange(1, 4)][int]$Copies = 4, [string]$ServerName = 'acmp.duckdns.org', [string]$GameArgs = '', [switch]$Garage, [switch]$List, [switch]$ShowTotals, [switch]$NoWindow, [switch]$Demo, [int]$DemoSeconds = 20)
 $root = Split-Path $PSScriptRoot -Parent
@@ -179,6 +180,7 @@ $tests = @(
     @{ Name = 'coop-lost'; Row = 'Multiplayer'; On = $Coop; File = 'tests\fa_coop_test.ps1'; Args = @('-Kind', 'lost', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_coop_test.ps1' @('-Kind', 'lost') } }
     @{ Name = 'coop-story'; Row = 'Multiplayer'; On = $Coop; File = 'tests\fa_coop_test.ps1'; Args = @('-Kind', 'story', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_coop_test.ps1' @('-Kind', 'story') } }
     @{ Name = 'coop-private'; Row = 'Multiplayer'; On = $Coop; File = 'tests\fa_coop_test.ps1'; Args = @('-Kind', 'private', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_coop_test.ps1' @('-Kind', 'private') } }
+    @{ Name = 'mouse-match'; Row = 'Multiplayer'; On = $MouseMatch; File = 'tests\fa_mouse_match_test.ps1'; Args = @('-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_mouse_match_test.ps1' } }
     @{ Name = 'voice-lobby'; Row = 'Multiplayer'; On = $Voice; File = 'tests\fa_voice_test.ps1'; Args = @('-Kind', 'lobby', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_voice_test.ps1' @('-Kind', 'lobby') } }
     @{ Name = 'voice-off'; Row = 'Multiplayer'; On = $Voice; File = 'tests\fa_voice_test.ps1'; Args = @('-Kind', 'off', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_voice_test.ps1' @('-Kind', 'off') } }
     @{ Name = 'voice-fight'; Row = 'Multiplayer'; On = $Voice; File = 'tests\fa_voice_test.ps1'; Args = @('-Kind', 'fight', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_voice_test.ps1' @('-Kind', 'fight') } }

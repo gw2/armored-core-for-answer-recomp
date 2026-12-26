@@ -155,7 +155,7 @@ Both ports should offer the same things, wherever both games have them. Compared
 `system-link-broadcast`, on main since), not from older notes; nothing here was tested anew.
 
 For Answer behind Armored Core 4:
-- [ ] Mouse in the menus, the rest: the part's roll on APPLY DECAL (the triggers), DESIGN's scroll bar and the tabs of the second DESIGN screen, opening a mission's or AC TEST's pause menu with the mouse (not tried), and dragging sliders and scroll bars. Two kinds of grid exist (class 0x82068938): one with an id, which tells its script when its selection moves (KEY ASSIGN: move the grid with sub_8242B488), and one without, whose selection the script keeps (ASSEMBLE, SHOP, STABILIZER, TUNE: the script is given lines that ask the port, `kAssembleScript` in `acfa_scripts.cpp`).
+- [x] Mouse in the menus, the rest: the part's roll on APPLY DECAL (Shift and the wheel), scroll bars and their arrows, the tabs of TRADE's list, opening a mission's or AC TEST's pause menu (the forward side button), and dragging sliders and scroll bars. Test: `menus` with `-Mouse` (the groups `scroll bar: ...`, `slot row arrows`, `GAME SETTINGS: the sliders`, `PAINT: DECAL, the view on APPLY DECAL`, `the forward side button: ...`), `mouse-match`. Two kinds of grid exist (class 0x82068938): one with an id, which tells its script when its selection moves (KEY ASSIGN: move the grid with sub_8242B488), and one without, whose selection the script keeps (ASSEMBLE, SHOP, STABILIZER, TUNE: the script is given lines that ask the port, `kAssembleScript` in `acfa_scripts.cpp`).
 - [x] SPLIT-SCREEN, the rest: a schematic of player 2's loaded and taken into a match; saving as player 2 (progress, a schematic, paint data), by pressing START with the second controller at PRESS START, as on the console; a mouse click on a row of P2's LOAD GAME list. Test: `split`. (SPLIT-SCREEN's own menus have no SAVE GAME and no PAINT for either player, and no place for players 3 and 4: the original game's)
 - [ ] The menu test suite as wide as AC4's (AC4: 934 cases on 2026-12-20): every control of every screen with a check of what it did. The end of `tests\fa_menu_cases.ps1` lists what is not covered
 - [ ] Check still owed: the release build past the mission menu
@@ -209,7 +209,8 @@ together. The modding framework is 0.7.
 Mouse in the menus (tested only when a feature that depends on the mouse is tested):
 
 - [x] Buttons, questions, the save lists, the mission menu, ACSIS, the System menu and the port's pages, GAME SETTINGS, ASSEMBLE, SHOP, STABILIZER, TUNE, OPTION (COCKPIT, CONTROL OPTIONS, KEY ASSIGN, REGULATIONS), the sort list. Test: `menus` with `-Mouse`, the group of each screen
-- [ ] The title menu, NEW GAME's screens, the pause questions in a mission, the CREATE MATCH form, the lobby's buttons, its RULES form and its MEMBERS list (built, no test with the mouse in the suite)
+- [x] The title menu, NEW GAME's first screens (GAME SETTINGS), the pause questions in a mission, the ONLINE pages and forms, CREATE MATCH, the lobby's buttons, its RULES and its MEMBERS list, FREE PLAY, IMPORT DATA. Test: `menus` with `-Mouse`, the group of each
+- [x] A whole ONLINE match with the mouse: the list of rooms, RULES, a TRADE, MEMBER STATS, READY, MATCH RESULTS. Test: `mouse-match`
 - [x] PAINT's COLORING: its buttons, the strip of parts, the colour editor's bars (click, drag, arrows) and palette, the save grids, the stabilizer question. Test: `menus: PAINT: COLORING`
 - [x] PAINT's EDIT COLOR: both grids, the six colours of a set, the bars, palette and preset colours. Test: `menus: PAINT: EDIT COLOR`
 - [x] PAINT's EMBLEM, DECAL and EDIT IMAGE, the screens they open with (the port finds these scenes' own dialogs). Test: `menus: PAINT: EMBLEM`, `menus: PAINT: DECAL`, `menus: PAINT: EDIT IMAGE`
@@ -217,7 +218,7 @@ Mouse in the menus (tested only when a feature that depends on the mouse is test
 - [x] DESIGN: the list of schematics, the folders' tabs, a schematic's sheet, its menu, FILE SETTINGS. Test: `menus: DESIGN`
 - [x] AC TEST: needed nothing new (the click on it starts the test field; its pause menu, TARGET SETTING and their questions are buttons the port knew). Over a mission the menus are drawn about 1.32 times wider than in the garage, about the middle of the screen: a test's positions there are the screen's, not the garage's. Test: `menus: AC TEST`
 - [x] SHOP's SELL and the buy / sell questions: needed nothing new (a spare part of the test save is sold and bought back). Test: `menus: SHOP: SELL and BUY`
-- [ ] MATCH RESULTS (its OK) (built; its test `tools\fa_match_results.ps1`, 6 checks, a whole split-screen match, is not in the suite)
+- [x] MATCH RESULTS (its OK). Test: `mouse-match` (after a split-screen match: `tools\fa_match_results.ps1`, 6 checks, not in the suite)
 - [ ] The Mission Report (built, no test). For a screen whose dialog is on none of the lists the port reads: with `--acfa_log_state=true` the game's log names the dialog and its scene when the dialog is given its highlight ("not a scene the port takes dialogs from"); the scene's class goes into `SceneWithOwnDialog` (`acfa_hooks.cpp`), and the port then finds where the scene keeps the dialog.
 
 ## Matchmaking

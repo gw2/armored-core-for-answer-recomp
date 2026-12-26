@@ -578,6 +578,8 @@ class AcfaApp : public rex::ReXApp {
     AcfaMouseMenuSetHost({[this]() -> std::pair<uint32_t, uint32_t> {
       return window() ? std::make_pair(window()->GetActualPhysicalWidth(), window()->GetActualPhysicalHeight())
                       : std::make_pair(0u, 0u);
+    }, [this](bool on) {
+      app_context().CallInUIThread([this, on] { if (window()) window()->SetRelativeMouseMode(on); });
     }});
     AcfaKeysSetHost({
         [this](std::function<void(std::string)> done) { key_capture_.Request(std::move(done)); },
