@@ -7,12 +7,18 @@
 #   -Kind coop     PARTNERSHIP and a pilot who has only begun: copy 2 starts a NEW GAME and saves; before its first finished mission
 #                  the game lets it neither search for a partner nor make a room, and says why
 #
+#   -Kind unfinished   PARTNERSHIP and a pilot who has finished the first mission alone (a NEW GAME, flown and won): a room for a later mission is on the
+#                  list, but the game does not let them in, and says why; the room for the mission they have finished lets them in
+#   -Kind regulation   PARTNERSHIP and two pilots with different regulations: copy 1 has the console's regulation save (as tests\fa_regulation_test.ps1),
+#                  copy 2 has not. A room with a regulation copy 2 lacks does not let it in, and the game says why; one with a regulation both have does
+#
 #   powershell -File tools\run_tests.ps1 -Rooms        (this file is run by it, once for each)
 #   ... -Count   prints how many results it gives, and runs nothing
-param([ValidateSet('rooms', 'lobby', 'coop')][string]$Kind = 'rooms', [string]$Server = 'acmp.duckdns.org', [switch]$Count, [int]$Worker = 0, [int]$CopyPid = 0)
-$Declared = @{ rooms = 8; lobby = 8; coop = 5 }[$Kind]
+param([ValidateSet('rooms', 'lobby', 'coop', 'unfinished', 'regulation')][string]$Kind = 'rooms', [string]$Server = 'acmp.duckdns.org', [switch]$Count, [int]$Worker = 0, [int]$CopyPid = 0)
+$Declared = @{ rooms = 8; lobby = 8; coop = 5; unfinished = 6; regulation = 7 }[$Kind]
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
+$called = @{ rooms = 'Rooms'; lobby = 'Lobby'; coop = 'Asked'; unfinished = 'Early'; regulation = 'Reg' }[$Kind]   # (the pilots' names, with their number)
 function Log-Of([int]$n) { "$env:USERPROFILE\acfa_test_$Kind$n\run.log" }
 function Use-Copy([int]$n, [int]$id) { $env:NAV_PID = "$id"; $env:NAV_PAD = "$n"; $env:NAV_LOG = (Log-Of $n); $script:FaLog = $env:NAV_LOG; $script:who = "copy $n" }
 function Go([string]$Id, [string[]]$Then = @(), [int]$Seconds = 20, [string]$Key = 's') {
@@ -22,37 +28,15 @@ function Go([string]$Id, [string[]]$Then = @(), [int]$Seconds = 20, [string]$Key
     if ($Then -and -not (Fa-WaitFocus $Then $Seconds)) { throw "$($script:who): after $Id the highlight is on $(Fa-Focus), not on $($Then -join ' or ')" }
     Start-Sleep -Milliseconds 700
 }
-# A movie or a briefing: A until the highlight is on one of these.
-function Skip-To([string[]]$Ids, [int]$Seconds = 60) {
-    $end = (Get-Date).AddSeconds($Seconds); while ((Get-Date) -lt $end) { if (Fa-WaitFocus $Ids 1.5) { Start-Sleep -Milliseconds 700; return }; if ((Fa-Focus) -eq '0000') { Nav-Keys 'space' } }
-    throw "$($script:who): $($Ids -join ' or ') did not come up (highlight on $(Fa-Focus))"
-}
-# From the title menu: NEW GAME, its settings as they are, the training left, the name as it is, the first client, and past the movie to the mission menu.
-function New-Game {
-    if (-not (Fa-FocusTo '01F4' 'w')) { throw 'NEW GAME could not be highlighted' }
-    Go '' @('0001'); Go '' @('2332'); Go '2339' @('2333') 20 'w'
-    $n = Fa-LogCount; Go '23B4' @() 20 'w'
-    if (-not (Fa-WaitLog 'state: mission begins' 60 $n)) { throw 'the training did not begin' }
-    for ($i = 0; $i -lt 6 -and (Fa-Focus) -ne '2713'; $i++) { Start-Sleep -Seconds 3; Nav-Keys 'enter'; $null = Fa-WaitFocus @('2713') 2 }   # (START: PAUSE)
-    Go '2710' @('0001') 20 'w'
-    $n = Fa-LogCount; Nav-Keys 'space'
-    if (-not (Fa-WaitLog 'state: opened dialog' 20 $n)) { throw 'the name was not asked for' }
-    Start-Sleep -Seconds 2; Nav-Keys 'enter'; if (-not (Fa-WaitFocus @('0001') 15)) { throw 'the name was not taken' }; Start-Sleep -Seconds 1
-    Go '' @('02D0'); Go '' @('0001'); Nav-Keys 'space'; Start-Sleep -Seconds 2; Skip-To @('02BC') 90
-}
 if ($Worker) {   # --- one copy's way to the ONLINE menu, both at the same time, each in a PowerShell of its own
     $env:NAV_PID = "$CopyPid"; $env:NAV_PAD = "$Worker"; $env:NAV_LOG = Log-Of $Worker
-    . "$root\tools\fa_nav.ps1"; Use-Copy $Worker $CopyPid; Nav-PadConnect
+    . "$root\tools\fa_nav.ps1"; . "$root\tools\fa_new_pilot.ps1"; Use-Copy $Worker $CopyPid; Nav-PadConnect
     try {
         $why = Fa-PassTitle { Nav-Keys 'enter' }; if ($why) { throw $why }   # (past the logos, the opening movie and PRESS START)
         if (-not (Fa-WaitFocus @('01F4', '01F5', '01F6') 20)) { throw "no title menu (highlight on $(Fa-Focus))" }
-        if ($Kind -eq 'coop' -and $Worker -eq 2) {   # (a pilot of its own, saved over the copied save's place below it, then back to the title)
-            New-Game; $script:FaAt = 'MISSION'
-            if (-not (Fa-Goto 'SAVE GAME')) { throw "SAVE GAME: $script:FaWhy" }
-            Nav-Keys 'down'; Start-Sleep -Seconds 1; Go '' @('0001'); $f = Fa-LogCount; Nav-Keys 'space'
-            if (-not (Fa-WaitLog 'focus 0001' 15 $f)) { throw 'no word that the game is saved' }
-            Start-Sleep -Seconds 1; Nav-Keys 'space'; if (-not (Fa-WaitFocus @('23F0') 10)) { throw "the saves did not come up again (highlight on $(Fa-Focus))" }
-            Start-Sleep -Seconds 1; Nav-Keys 'backspace'; if (-not (Fa-WaitFocus @('2328') 10)) { throw "not back in SYSTEM (highlight on $(Fa-Focus))" }; Start-Sleep -Seconds 1
+        if ($Kind -in 'coop', 'unfinished' -and $Worker -eq 2) {   # (a pilot of its own, saved over the copied save's place below it, then back to the title)
+            New-Game; if ($Kind -eq 'unfinished') { Win-First $Worker }; Save-Pilot 'down'
+            Nav-Keys 'backspace'; if (-not (Fa-WaitFocus @('2328') 10)) { throw "not back in SYSTEM (highlight on $(Fa-Focus))" }; Start-Sleep -Seconds 1
             Go '232E' @('0002') 20 'w'; Nav-Keys 'left'; if (-not (Fa-WaitFocus @('0001') 5)) { throw 'OK was not reached' }; Nav-Keys 'space'; Start-Sleep -Seconds 9
             for ($i = 0; $i -lt 6 -and (Fa-Focus) -notin '01F4', '01F5', '01F6'; $i++) { Nav-Keys 'enter'; $null = Fa-WaitFocus @('01F4', '01F5', '01F6') 4 }
             if ((Fa-Focus) -notin '01F4', '01F5', '01F6') { throw "no title menu again (highlight on $(Fa-Focus))" }
@@ -107,24 +91,51 @@ function Search-Now([string]$Ok) {
     $hosts = @(New-Lines $f | Select-String "online: list of rooms, row \d+: '(.*?)' '" | ForEach-Object { $_.Matches[0].Groups[1].Value } | Select-Object -Unique)
     [pscustomobject]@{ Focus = Fa-Focus; Hosts = $hosts; Says = "highlight on $(Fa-Focus), rooms of: $($hosts -join ', ')" }
 }
+# Right on REGULATION until it says this; '' : every value it has, once round.
+function Turn-To([string]$Value) {
+    if (-not (Fa-FocusTo '1B87' 'up')) { throw "$($script:who): REGULATION could not be reached (highlight on $(Fa-Focus))" }
+    $all = @(); for ($i = 0; $i -lt 12; $i++) { $say = "$(Turn-Row)".Trim(); if ($Value -and $say -eq $Value) { return $say }; if ($say -in $all) { break }; $all += $say }
+    if ($Value) { throw "$($script:who): REGULATION never says $Value, only $($all -join ', ')" }; $all
+}
+# CREATE PARTNERSHIP: the mission $Row rows down MISSION SELECT's list, with this regulation, OK.
+function Host-Mission([int]$Row, [string]$Regulation = '') {
+    Go '1B77'; Fa-Form 'host' $Server | Out-Host; if (-not (Fa-WaitFocus @('1BB7') 20)) { throw "copy 1: no conditions page (highlight on $(Fa-Focus))" }; Start-Sleep -Seconds 1
+    if ($Row) { Go '1B7B' @('0BBA') 10 'up'; for ($i = 1; $i -le $Row; $i++) { $f = Fa-LogCount; Nav-Keys 'down'; if (-not (Fa-WaitLog "state: grid 0BBA selected 0,$i\s*$" 3 $f)) { throw "MISSION SELECT: row $i did not come up" }; Start-Sleep -Milliseconds 250 }; Go '' @('1BB7') }
+    if ($Regulation) { $null = Turn-To $Regulation }
+    $f = Fa-LogCount; Go '1BB7' @('1B8A') 30; $null = Fa-WaitLog 'server: room listed as' 60 $f
+}
+# SEARCH PARTNERSHIP, with this regulation (none: as the page has it): what Search-Now says.
+function Find-Partner([string]$Regulation = '') {
+    To-Page 2 '1B71'; Go '1B76'; Fa-Form 'connect' $Server | Out-Host; if (-not (Fa-WaitFocus @('1BB8') 20)) { throw "copy 2: no conditions page (highlight on $(Fa-Focus))" }; Start-Sleep -Seconds 1
+    if ($Regulation) { $null = Turn-To $Regulation }; Search-Now '1BB8'
+}
+# A on copy 1's room in the list copy 2 has: what the game says about it, and where copy 2 is then.
+function Choose-Room($Search) {
+    for ($i = 0; $i -lt [array]::IndexOf(@($Search.Hosts), $me); $i++) { Nav-Keys 'down'; Start-Sleep -Milliseconds 600 }
+    $f = Fa-LogCount; Nav-Keys 'space'; $end = (Get-Date).AddSeconds(45); while ((Get-Date) -lt $end -and (Fa-Focus) -ne '1B8A' -and -not (@(New-Lines $f) -match "message: (?!50013\b)\d+ '")) { Start-Sleep -Milliseconds 300 }
+    Start-Sleep -Seconds 2; Shot 'chosen'; $said = @(New-Lines $f | Select-String "message: (\d+) '(.*)" | ForEach-Object { $_.Matches[0].Groups[1].Value })
+    $at = Fa-Focus; if ($at -in '0001', '0006') { Nav-Keys 'space'; Start-Sleep -Seconds 3 }
+    [pscustomobject]@{ Said = $said; In = $at -eq '1B8A'; Now = Fa-Focus; Says = "messages: $($said -join ', '); highlight on $at, then on $(Fa-Focus)" }
+}
 try {
     Nav-PadsStart 2 | Out-Null
     foreach ($n in $all) {
         Remove-Item "$(Fa-TestFolder $names[$n - 1])\B13EBABEBABEBABE" -Recurse -Force -ErrorAction SilentlyContinue   # (a fresh copy of the test save; the pilot's key stays)
         # (each pilot under a name of their own, at 0x7B0C of the save, two bytes a letter: the list of rooms shows the host's)
         New-Item -ItemType Directory -Force (Fa-TestFolder $names[$n - 1]) | Out-Null; Copy-Item "$script:FaSeed\B13EBABEBABEBABE" "$(Fa-TestFolder $names[$n - 1])\B13EBABEBABEBABE" -Recurse
-        foreach ($save in Get-ChildItem "$(Fa-TestFolder $names[$n - 1])\B13EBABEBABEBABE" -Recurse -Filter 'APGD.DAT') { $bytes = [IO.File]::ReadAllBytes($save.FullName); $letters = [Text.Encoding]::BigEndianUnicode.GetBytes("$(@{ rooms = 'Rooms'; lobby = 'Lobby'; coop = 'Asked' }[$Kind])$n$([char]0)"); [Array]::Copy($letters, 0, $bytes, 0x7B0C, $letters.Length); [IO.File]::WriteAllBytes($save.FullName, $bytes) }
+        foreach ($save in Get-ChildItem "$(Fa-TestFolder $names[$n - 1])\B13EBABEBABEBABE" -Recurse -Filter 'APGD.DAT') { $bytes = [IO.File]::ReadAllBytes($save.FullName); $letters = [Text.Encoding]::BigEndianUnicode.GetBytes("$called$n$([char]0)"); [Array]::Copy($letters, 0, $bytes, 0x7B0C, $letters.Length); [IO.File]::WriteAllBytes($save.FullName, $bytes) }
         if ($Kind -eq 'lobby') {   # (the test save's schematic under a name of the copy's own, 24 letters at 0x148: one the other pilot has already would not show)
             $file = Doc-Of $n; $bytes = [IO.File]::ReadAllBytes($file); [Array]::Clear($bytes, 0x148, 48); $letters = [Text.Encoding]::BigEndianUnicode.GetBytes($gives[$n]); [Array]::Copy($letters, 0, $bytes, 0x148, $letters.Length); [IO.File]::WriteAllBytes($file, $bytes)
         }
-        $p = Fa-LaunchTest -Copy $names[$n - 1] -Pad $n -Spot 'AB'[$n - 1] -KeepData -GameArgs @("--acfa_online_name=$(@{ rooms = 'Rooms'; lobby = 'Lobby'; coop = 'Asked' }[$Kind])$n", '--acfa_log_net=true', "--acfa_net_ip=127.0.0.$(3 + $n)"); $id[$n] = $p.Id
+        if ($Kind -eq 'regulation' -and $n -eq 1) { "  $(& python -I "$root\tools\fa_regulation.py" "$(Split-Path (Split-Path $root -Parent) -Parent)\downloads\fa_reg\REGULAT0000" (Fa-TestFolder $names[0]) 2>&1)" }
+        $p = Fa-LaunchTest -Copy $names[$n - 1] -Pad $n -Spot 'AB'[$n - 1] -KeepData -GameArgs @("--acfa_online_name=$called$n", '--acfa_log_net=true', "--acfa_net_ip=127.0.0.$(3 + $n)"); $id[$n] = $p.Id
     }
     $run = @(foreach ($n in $all) { $w = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput "$work\${Kind}_boot$n.txt" -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Kind', $Kind, '-Worker', $n, '-CopyPid', $id[$n]; $null = $w.Handle; $w })
-    $run | Wait-Process -Timeout 420 -ErrorAction SilentlyContinue
+    $run | Wait-Process -Timeout $(if ($Kind -eq 'unfinished') { 1200 } else { 420 }) -ErrorAction SilentlyContinue
     foreach ($n in $all) { Get-Content "$work\${Kind}_boot$n.txt" | ForEach-Object { "  $_" } }
     $there = -not @($run | Where-Object { -not $_.HasExited -or $_.ExitCode }).Count
     Result 'both copies reach the ONLINE menu' $there; if (-not $there) { throw 'no way on' }
-    $me = "$(@{ rooms = 'Rooms'; lobby = 'Lobby'; coop = 'Asked' }[$Kind])1"
+    $me = "${called}1"
     if ($Kind -eq 'rooms') {
         # --- a versus room with one condition of its own: the third row below STATUS and AREA is PLAYERS; the rows after it are walked and said
         To-Page 1 '1B6D'; Open-Create; $rows = @(); $seen = @()
@@ -215,11 +226,6 @@ try {
         Result 'KICK OUT: the player is told and is out of the room, which is offered again with one player' ($out -and $l -and $l.players -eq 1) "told: $out; $(Json $l)"
     }
     if ($Kind -eq 'coop') {
-        function Host-Mission([int]$Row) {   # (CREATE, the mission $Row rows down MISSION SELECT's list, OK)
-            Go '1B77'; Fa-Form 'host' $Server | Out-Host; if (-not (Fa-WaitFocus @('1BB7') 20)) { throw "copy 1: no conditions page (highlight on $(Fa-Focus))" }; Start-Sleep -Seconds 1
-            if ($Row) { Go '1B7B' @('0BBA') 10 'up'; for ($i = 1; $i -le $Row; $i++) { $f = Fa-LogCount; Nav-Keys 'down'; if (-not (Fa-WaitLog "state: grid 0BBA selected 0,$i\s*$" 3 $f)) { throw "MISSION SELECT: row $i did not come up" }; Start-Sleep -Milliseconds 250 }; Go '' @('1BB7') }
-            $f = Fa-LogCount; Go '1BB7' @('1B8A') 30; $null = Fa-WaitLog 'server: room listed as' 60 $f
-        }
         # (the rule is the game's own: message 50200, "Unable to play in cooperative missions. Please complete at least one mission in scenario mode.")
         function Told([string]$Row, [string]$Form) {
             Use-Copy 2 $id[2]; $f = Fa-LogCount; Go $Row; Fa-Form $Form $Server | Out-Host
@@ -231,6 +237,32 @@ try {
         To-Page 2 '1B71'; $t = Told '1B76' 'connect'; Result 'SEARCH PARTNERSHIP tells the new pilot to finish a mission first' $t.Ok $t.Says
         $t = Told '1B77' 'host'; Result 'and so does CREATE PARTNERSHIP' $t.Ok $t.Says
         $l = On-List; Result 'the room there still has its one player' ($l -and $l.players -eq 1) (Json $l)
+    }
+    if ($Kind -eq 'unfinished') {
+        # (the rule is the game's own: message 50201, "Unable to join: You have not cleared this mission in scenario mode yet.")
+        To-Page 1 '1B71'; Host-Mission 3; $l = Wait-List 1; $s = Find-Partner
+        Result 'a room for a later mission is on the list of a pilot who has finished only the first' ($l -and $me -in $s.Hosts) "$(Json $l); $($s.Says)"; if ($me -notin $s.Hosts) { throw 'no room to choose' }
+        $c = Choose-Room $s; Result 'the game does not let them in, and says that the mission has to be finished alone first' ('50201' -in $c.Said -and -not $c.In -and $c.Now -ne '1B8A') $c.Says
+        $l = On-List; Result 'the room there still has its one player' ($l -and $l.players -eq 1) (Json $l)
+        Leave-Room 1; To-Page 1 '1B71'; Host-Mission 0; $null = Wait-List 1; $s = Find-Partner; if ($me -notin $s.Hosts) { throw "the first mission's room is not on the list ($($s.Says))" }
+        $c = Choose-Room $s; Result 'the room for the mission they have finished lets them in' $c.In $c.Says
+    }
+    if ($Kind -eq 'regulation') {
+        # (message 50090, "You cannot enter this room because you have a different version of the regulations file.")
+        # (the regulations each has: copy 1's on CREATE's page. The search's page only comes while the server lists a room, so copy 1 makes one first)
+        To-Page 1 '1B71'; Go '1B77'; Fa-Form 'host' $Server | Out-Host; $null = Fa-WaitFocus @('1BB7') 20; Start-Sleep -Seconds 1; $one = @(Turn-To ''); "  copy 1's REGULATION: $($one -join ', ')"
+        $f = Fa-LogCount; Go '1BB7' @('1B8A') 30 'down'; $null = Fa-WaitLog 'server: room listed as' 60 $f; $null = Wait-List 1
+        To-Page 2 '1B71'; Go '1B76'; Fa-Form 'connect' $Server | Out-Host; $null = Fa-WaitFocus @('1BB8') 20; Start-Sleep -Seconds 1; $two = @(Turn-To ''); "  copy 2's REGULATION: $($two -join ', ')"
+        Leave-Room 1
+        $only = @($one | Where-Object { $_ -match '^\d' -and $_ -notin $two } | Sort-Object | Select-Object -Last 1)[0]; $both = @($one | Where-Object { $_ -match '^\d' -and $_ -in $two } | Sort-Object | Select-Object -Last 1)[0]
+        if (-not $only -or -not $both) { throw 'the two do not have different regulations' }
+        To-Page 1 '1B71'; Host-Mission 0 $only; $l = Wait-List 1; $s = Find-Partner $both
+        Result "a room with regulation $only is not found by a search for $both" ($l -and $me -notin $s.Hosts -and $s.Focus -in '1BA8', '0001', '0006') "$(Json $l); $($s.Says)"
+        $s = Find-Partner 'ANY'; Result 'a search for ANY shows it' ($me -in $s.Hosts) $s.Says; if ($me -notin $s.Hosts) { throw 'no room to choose' }
+        $c = Choose-Room $s; Result "the game does not let the pilot without regulation $only in, and says that the regulations differ" ('50090' -in $c.Said -and -not $c.In -and $c.Now -ne '1B8A') $c.Says
+        $l = Wait-List 1; Result 'the room has its one player again' ($l -and $l.players -eq 1) (Json $l)
+        Leave-Room 1; To-Page 1 '1B71'; Host-Mission 0 $both; $null = Wait-List 1; $s = Find-Partner $both; if ($me -notin $s.Hosts) { throw "the room with $both is not on the list ($($s.Says))" }
+        $c = Choose-Room $s; Result "a room with regulation $both, which both have, lets them in" $c.In $c.Says
     }
     Result 'neither copy closed or crashed' (-not @($all | Where-Object { -not (Get-Process -Id $id[$_] -ErrorAction SilentlyContinue) -or (Select-String -LiteralPath (Log-Of $_) -Pattern '\[acfa\] crash:' -Quiet) }).Count)
 } catch { "stopped: $_"; Shot 'stuck' } finally {

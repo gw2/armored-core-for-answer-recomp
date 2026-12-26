@@ -11,6 +11,9 @@
 // folder (so it follows the user if they relocate that folder). Empty if the
 // folder cannot be resolved, in which case the SDK default is kept.
 std::filesystem::path AcfaUserDataRoot();
+// Windows' own Saved Games folder. (AcfaUserDataRoot has the one given with
+// --acfa_test_saved_games in its place, when a test gives one.)
+std::filesystem::path AcfaWindowsSavedGames();
 // The folder this run keeps the player's files in: the one given with
 // --user_data_root (the two-copy tests do), or the one above.
 std::filesystem::path AcfaPlayerFolder();
