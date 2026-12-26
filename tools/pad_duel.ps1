@@ -142,7 +142,8 @@ for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over
         $mark = $now; $markDist = $dist
         if ($climb -eq 'rest') { if ($now -ge $climbUntil) { $climb = 'up'; $climbUntil = $now.AddSeconds(1.5); $climbFrom = $above }; Hold 0 0 (Duel-Turn $deg) 0; continue }
         if ($climb -eq 'out') {
-            if ($now -ge $climbUntil -or -not $legs -or $spot -and $outSpot -and [math]::Abs($spot[0] - $outSpot[0]) + [math]::Abs($spot[1] - $outSpot[1]) -gt 120) { $climb = 'rest'; $climbUntil = $now.AddSeconds(2.5) }
+            # (the brackets count: -and and -or rank the same, and without them it left only once it had moved 120 m: against a wall, never)
+            if ($now -ge $climbUntil -or -not $legs -or ($spot -and $outSpot -and [math]::Abs($spot[0] - $outSpot[0]) + [math]::Abs($spot[1] - $outSpot[1]) -gt 120)) { $climb = 'rest'; $climbUntil = $now.AddSeconds(2.5) }
             else { $a = ($legs[2 * $way[0] + 1] + $way[1]) / 57.3; Hold ([int](32767 * [math]::Sin($a))) ([int](32767 * [math]::Cos($a))) (Duel-Turn $deg) 0 }
             continue
         }
