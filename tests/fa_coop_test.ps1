@@ -114,9 +114,10 @@ function Take-Off([int[]]$who = @(2, 1)) {
     $script:off = (Wait-Said 'state: mission begins' 60) -and (Wait-Said 'state: mission AP [1-9]\d* [1-9]\d* ' 30)
 }
 function AP-Says { "copy 1: '$(Said 1 'mission AP .*')', copy 2: '$(Said 2 'mission AP .*')'$(if ($e = Said 1 'mission enemy AP -?\d+') { ", $e" })" }
-function Fly([hashtable]$Fire, [int]$PartnerShots = 0, [switch]$Blade) {
+# (-Bridges: the first mission's way of flying, as tests\fa_new_game_test.ps1 and tools\fa_new_pilot.ps1 fly it: its targets stand on and under decks)
+function Fly([hashtable]$Fire, [int]$PartnerShots = 0, [switch]$Blade, [switch]$Bridges) {
     foreach ($n in $all) { Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\tools\pad_duel.ps1`"", '-Pad', "$n", '-PadsDir', "`"$script:PadsDir`"", '-Log', "`"$(Log-Of $n)`"",
-        '-Fire', "`"$($Fire[$n])`"", '-Shots', "$(if ($n -eq 2) { $PartnerShots } else { 0 })", '-Boost', '-Alone', '-Seconds', '700', $(if ($Blade) { '-Blade -Every 0.8 -Near 5 -Far 45' } else { '-Every 1.2 -Hitless 4 -Near 110 -Far 400' }) | Out-Null }
+        '-Fire', "`"$($Fire[$n])`"", '-Shots', "$(if ($n -eq 2) { $PartnerShots } else { 0 })", '-Boost', '-Alone', '-Seconds', '700', $(if ($Blade) { '-Blade -Every 0.8 -Near 5 -Far 45' } elseif ($Bridges) { '-Every 1.2 -Hitless 6 -Near 110 -Far 400 -Bridges' } else { '-Every 1.2 -Hitless 4 -Near 110 -Far 400' }) | Out-Null }
 }
 $guns = 'RightShoulder|LeftShoulder'   # (the test save's keys: a Kojima blade in each hand, which reaches 4 m)
 # The end of the mission, on both, within 3 s.
@@ -282,7 +283,7 @@ try {
         Result 'they play together again: a new room, and its mission begins on both' $script:off (AP-Says)
     }
     if ($Kind -eq 'story') {
-        Fly @{ 1 = 'A|X'; 2 = $guns } 15; Same-End 'success' 700 100; Result 'the mission is won on both, at the same time' $script:ended $script:endSays
+        Fly @{ 1 = 'A|X'; 2 = $guns } 15 -Bridges; Same-End 'success' 700 300; Result 'the mission is won on both, at the same time' $script:ended $script:endSays
         if (-not $script:ended) { throw 'the mission did not end as it should' }
         $null = Wait-Said 'state: partnership report: story, won' 60; $null = Wait-Said 'state: mission results' 10; Shot 'page'
         Result 'the same results on both, and the sums are right' ((Same-Page) -and (Wait-Said 'state: partnership report: story, won' 1)) $script:pageSays
