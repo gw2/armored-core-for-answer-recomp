@@ -8,6 +8,9 @@
 # four copies of a game run at once, so there is one for every copy. Which one a copy runs from is given by the test master, by the copy's window
 # spot (TEST_FOLDERS, "1;2": a number for each copy of the test; X360 decomp\tools\test_queue.ps1): 1 and 2 for a match, 3 and 4 for the match beside it.
 # Without it the lowest free one is taken, the same for all copies of the test.
+# No other place is ever used: the repository's folder is taken where it really lies, also when a test was started through a link to it, and
+# TEST_GAMES_DIR (the self-tests' own fixed folders) is only for a pretended build that lies beside them; for a real one the test stops, before
+# any game starts (2026-12-27: a run through a link made new folders, and the firewall asked about them).
 # No test ever runs another build than its own: a folder is only used when its files are, by their contents, the ones asked for, and it is only
 # written over when nobody uses it. The test holds the folder's in_use.lock open for as long as it runs (Windows closes it with the test, however
 # that ends), and a copy still running from the folder counts too.
@@ -16,10 +19,25 @@
 function Build-Files([string]$Dir) { @(Get-ChildItem -LiteralPath $Dir -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.exe', '.dll' } | Sort-Object Name) }
 # What a build is, by its files' names and contents.
 function Build-Id([string]$Dir) { @(Build-Files $Dir | ForEach-Object { "$($_.Name) $((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256 -ErrorAction Stop).Hash)" }) -join '; ' }
+# Where a folder really lies, every link on the way to it followed.
+function Real-Path([string]$Path) {
+    $rest = ''; $at = [IO.Path]::GetFullPath($Path).TrimEnd('\')
+    while ($at) {
+        $i = Get-Item -LiteralPath $at -Force -ErrorAction SilentlyContinue
+        if ($i -and $i.LinkType -in 'Junction', 'SymbolicLink') { return (Real-Path "$([IO.Path]::Combine((Split-Path $at -Parent), @($i.Target)[0]))$rest") }
+        $up = Split-Path $at -Parent; if (-not $up) { break }
+        $rest = "\$(Split-Path $at -Leaf)$rest"; $at = $up
+    }
+    "$("$at".TrimEnd('\'))$rest"
+}
 function Test-Build([string]$From, [int]$Seconds = 900, [int]$Copy = 1) {
     if (-not $env:RUN_TESTS_LOGS) { return $From }
-    $From = [IO.Path]::GetFullPath($From).TrimEnd('\')
-    $all = if ($env:TEST_GAMES_DIR) { $env:TEST_GAMES_DIR } else { "$(Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)\test_games" }   # (TEST_GAMES_DIR: the self-tests' own)
+    $From = Real-Path $From
+    $all = "$(Split-Path (Split-Path (Real-Path $PSScriptRoot) -Parent) -Parent)\test_games"
+    if ($env:TEST_GAMES_DIR -and (Real-Path $env:TEST_GAMES_DIR) -ne $all) {
+        $all = Real-Path $env:TEST_GAMES_DIR
+        if (-not "$From\".StartsWith("$(Split-Path $all -Parent)\", [StringComparison]::OrdinalIgnoreCase)) { throw "TEST_GAMES_DIR names $all, which is not where the tests' games run from: the firewall would ask about them" }
+    }
     if ("$From\".StartsWith("$all\", [StringComparison]::OrdinalIgnoreCase)) { return $From }   # (a fixed folder already)
     $game = @('ac4', 'acfa' | Where-Object { Test-Path -LiteralPath "$From\$_.exe" }) | Select-Object -First 1
     if (-not $game) { throw "there is no build of the game in $From" }
