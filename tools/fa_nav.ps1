@@ -335,7 +335,7 @@ function Fa-PadSlot([int]$Pad) {
     return $slots[$Pad - 1]
 }
 . "$PSScriptRoot\keep_logs.ps1"
-function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B')][string]$Spot = 'B', [string[]]$GameArgs = @(), [switch]$KeepData) {   # (-KeepData: the copy's folder as the last launch left it, for a planned restart)
+function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B')][string]$Spot = 'B', [string[]]$GameArgs = @(), [switch]$KeepData, [switch]$DefaultPlace) {   # (-KeepData: the copy's folder as the last launch left it, for a planned restart; -DefaultPlace: no save and no folder given, the copy's own stands in for Windows' Saved Games)
     $slot = Fa-PadSlot $Pad
     if ($slot -lt 0) { throw "no copy is started without a pad of its own: pad $Pad has no slot in $script:PadsDir\slots.txt (Nav-PadsStart first)" }
     if (@($GameArgs | Where-Object { $_ -match '^--acfa_test_pad=' }).Count) { throw 'the pad is given by Fa-LaunchTest, not in -GameArgs' }
@@ -355,7 +355,10 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
         Set-Content "$script:FaSeed\from.txt" $saved
     }
     $dir = Fa-TestFolder $Copy
-    if (-not ($KeepData -and (Test-Path "$dir\B13EBABEBABEBABE"))) {
+    if ($DefaultPlace) {
+        if (-not $KeepData) { Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue }
+        New-Item -ItemType Directory -Force $dir | Out-Null
+    } elseif (-not ($KeepData -and (Test-Path "$dir\B13EBABEBABEBABE"))) {
         $pilot = if ($KeepData) { Get-Content "$dir\online_key.txt" -Raw -ErrorAction SilentlyContinue }   # (a kept pilot's key put into a folder that has no save yet: it stays)
         Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
         New-Item -ItemType Directory -Force $dir | Out-Null
@@ -374,8 +377,10 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
     $argv = @('--fullscreen=false', '--window_width=1152', '--window_height=648', '--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput',
               '--video_mode_width=1280', '--video_mode_height=720',
               '--acfa_log_state=true', '--acfa_log_mouse_menu=true', '--acfa_log_pad=true',
-              "--user_data_root=$dir", "--log_file=$($log -replace '\\', '/')", "--acfa_test_pad=$slot") + @(if (-not $env:NAV_NO_TEST_INPUT) { "--acfa_test_input=`"$("$script:Root\work\input_$Copy" -replace '\\', '/')`"" }) + $GameArgs   # (test_input: the copy's own mouse and keyboard, tools\nav.ps1 Nav-Input; NAV_NO_TEST_INPUT: the control copy of tests\fa_test_input_check.ps1 only)
+              $(if ($DefaultPlace) { "--acfa_test_saved_games=$dir" } else { "--user_data_root=$dir" }), "--log_file=$($log -replace '\\', '/')", "--acfa_test_pad=$slot") + @(if (-not $env:NAV_NO_TEST_INPUT) { "--acfa_test_input=`"$("$script:Root\work\input_$Copy" -replace '\\', '/')`"" }) + $GameArgs   # (test_input: the copy's own mouse and keyboard, tools\nav.ps1 Nav-Input; NAV_NO_TEST_INPUT: the control copy of tests\fa_test_input_check.ps1 only)
     $script:Build = Test-Build $script:Build   # (tests run it from a fixed folder: tools\test_build.ps1)
+    # (a build without the option would write to the player's own Saved Games)
+    if ($DefaultPlace -and -not (Select-String -LiteralPath "$script:Build\acfa.exe" -SimpleMatch 'acfa_test_saved_games' -Quiet)) { throw 'this build has no --acfa_test_saved_games: build the game first (tools\build.bat)' }
     Start-Turn   # (never two in the same moment: tools\test_build.ps1)
     $p = Start-Process -FilePath "$script:Build\acfa.exe" -WorkingDirectory $script:Build -PassThru -ArgumentList $argv
     Set-Content $pidFile $p.Id

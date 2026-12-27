@@ -22,6 +22,14 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch last-tests)
+
+- New tests: `rematch` (two matches in the same room, each counted), `coop-unfinished` and `coop-regulation` (what co-op says when the
+  mission is not finished or the regulations differ) through the real server, and `save-place` (where the player's files go) on one PC.
+- Fixed: the game could crash when ONLINE's search was left with B, and after QUIT TO TITLE. The port looked every frame into menu pages the game
+  had already thrown away (since the mouse-gaps branch).
+- For tests only: `acfa_test_saved_games` names a folder that stands in for Windows' Saved Games.
+
 ## Not released yet (branch mouse-gaps)
 
 The last things in the menus that needed the pad, with the mouse:

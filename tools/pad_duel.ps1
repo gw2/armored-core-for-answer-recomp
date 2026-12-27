@@ -67,7 +67,7 @@ function Off-Side {
 $legs = $null; $leg = 0; $legsLeft = 0   # (the way round something in a co-op mission: along one of the ground's axes, then the other)
 $tilt = 0.0   # (how much higher than the middle of the picture the target is, degrees)
 $guns = @($Fire -split '\|'); $gun = 0; $above = 0.0; $climb = $null; $climbFrom = 0.0; $climbUntil = Get-Date; $noClimb = Get-Date; $climbs = 0; $climbHad = -1; $highAt = $null; $highHad = ''; $highWay = 0; $highSaid = $false; $highFrom = 0.0; $highJump = $true; $outs = 0; $spot = $null; $outSpot = $null; $ways = $null; $way = $null   # ('|' in -Fire: one after the other)
-$script:held = ''; $pos = $Behind; $dist = -1.0; $deg = 0.0; $rate = 0.0; $at = 0.0; $seen = $null; $over = $false; $ap = $null
+$script:held = ''; $height = 0.0; $falls = $false; $pos = $Behind; $dist = -1.0; $deg = 0.0; $rate = 0.0; $at = 0.0; $seen = $null; $over = $false; $ap = $null
 $begun = $null; $inRange = $null; $closing = $true; $pressed = $false; $aside = $null; $side = 1
 $full = $null; $shotAt = [datetime]::MinValue; $mark = $null; $markDist = 0.0; $hitAp = -1; $hitAt = $null; $firstLeft = [bool]$First; $fired = 0
 $foe = -1; $foeHad = -1; $hits = 0; $degRate = 0.0; $quickAt = Get-Date; $track = @{ phi = $null; x = 0.0; y = 0.0; vx = 0.0; vy = 0.0; t = 0.0 }   # (-Blade; $foe: the AP of the enemy AC a mission's log tells, the nearest one's: 7800, 7133, 7800, 7133 is two of them in turn and no hit; $hits: the times it fell otherwise)
@@ -87,8 +87,8 @@ for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over
         } finally { $s.Close() }
         $whole = if ($n) { [Array]::LastIndexOf($buf, [byte]10, $n - 1) + 1 } else { 0 }
         foreach ($l in ([Text.Encoding]::UTF8.GetString($buf, 0, $whole) -split "`n")) {
-            if ($l -match '^\S+ (\d+):(\d+):([\d.]+)\].*\[acfa\] sight: (\d+) (-?\d+)(?: (-?\d+) (-?\d+) (\d+) (-?\d+) (\d+) (-?\d+))?(?: at (-?[\d.]+) -?[\d.]+ (-?[\d.]+))?') {
-                $spot = if ($Matches[12]) { @([double]$Matches[12], [double]$Matches[13]) } else { $null }   # (where it is on the ground)
+            if ($l -match '^\S+ (\d+):(\d+):([\d.]+)\].*\[acfa\] sight: (\d+) (-?\d+)(?: (-?\d+) (-?\d+) (\d+) (-?\d+) (\d+) (-?\d+))?(?: at (-?[\d.]+) (-?[\d.]+) (-?[\d.]+))?') {
+                $spot = if ($Matches[12]) { @([double]$Matches[12], [double]$Matches[14]) } else { $null }; $height = if ($Matches[12]) { [double]$Matches[13] } else { 0.0 }   # (where it is on the ground, and how high)
                 $was = $deg; $t = 3600 * [int]$Matches[1] + 60 * [int]$Matches[2] + [double]$Matches[3]; $d = [double]$Matches[4]; $deg = [double]$Matches[5]; $above = if ($Matches[6]) { [double]$Matches[6] } else { 0.0 }; $tilt = if ($Matches[7]) { [math]::Atan2($above, [math]::Max(1, $d)) * 57.3 - [double]$Matches[7] } else { 0.0 }; $legs = if ($Matches[8]) { @([double]$Matches[8], [double]$Matches[9], [double]$Matches[10], [double]$Matches[11]) } else { $null }; $seen = Get-Date
                 if ($dist -ge 0 -and $t -gt $at) { $rate = 0.5 * $rate + 0.5 * ($dist - $d) / ($t - $at) }   # (how fast they come nearer, m/s)
                 if ($dist -ge 0 -and $t -gt $at) { $degRate = if ([math]::Abs($deg - $was) -lt 60) { 0.5 * $degRate + 0.5 * ($deg - $was) / ($t - $at) } else { 0.0 } }   # (degrees a second)
@@ -109,6 +109,14 @@ for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over
     if (-not $seen -or ($now - $seen).TotalSeconds -gt 1.5) { Hold 0 0 0 0; continue }   # (no battle now)
     if (-not $begun) { $begun = $now; $mark = $now; $markDist = $dist; Say "the battle has begun: $dist m, $deg degrees" }
     if ($firstLeft -and ($now - $begun).TotalSeconds -gt 2) { Hold 0 0 0 0 $First; Start-Sleep -Milliseconds 150; Hold 0 0 0 0; $firstLeft = $false; continue }
+    # (-Bridges: 1200 m is the top of the battlefield, and the mission is lost there. In the air an AC goes on climbing, up to 130 m/s, for as long as the stick
+    # is held forward or back, without a jump; with the stick let go it only falls. So from 800 m on everything is let go until it is under 500 m; then round)
+    if ($Bridges -and -not $falls -and $height -gt 800) { $falls = $true; Say "$([int]$height) m up, near the top of the battlefield: the stick is let go" }
+    if ($falls) {
+        if ($height -gt 500) { Hold 0 0 (Duel-Turn $deg) 0; $mark = $now; $markDist = $dist; $hitAt = $now; continue }
+        $falls = $false; $climb = $null; $highAt = $null; $highSaid = $false; $noClimb = $now.AddSeconds(5); $mark = $now; $markDist = $dist; Say "$([int]$height) m up: round it"
+        if ($legs) { $aside = $now.AddSeconds(4); $legsLeft = 2 }
+    }
     # something is in the way: up and to one side for a moment, the other side the next time
     if ($aside -and $legs -and $now -lt $offUntil) {
         $a = ($legs[$(if ($legs[0] -gt $legs[2]) { 1 } else { 3 })] + 90 * $offSide) / 57.3   # (across the longer way)
@@ -134,7 +142,8 @@ for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over
         $mark = $now; $markDist = $dist
         if ($climb -eq 'rest') { if ($now -ge $climbUntil) { $climb = 'up'; $climbUntil = $now.AddSeconds(1.5); $climbFrom = $above }; Hold 0 0 (Duel-Turn $deg) 0; continue }
         if ($climb -eq 'out') {
-            if ($now -ge $climbUntil -or -not $legs -or $spot -and $outSpot -and [math]::Abs($spot[0] - $outSpot[0]) + [math]::Abs($spot[1] - $outSpot[1]) -gt 120) { $climb = 'rest'; $climbUntil = $now.AddSeconds(2.5) }
+            # (the brackets count: -and and -or rank the same, and without them it left only once it had moved 120 m: against a wall, never)
+            if ($now -ge $climbUntil -or -not $legs -or ($spot -and $outSpot -and [math]::Abs($spot[0] - $outSpot[0]) + [math]::Abs($spot[1] - $outSpot[1]) -gt 120)) { $climb = 'rest'; $climbUntil = $now.AddSeconds(2.5) }
             else { $a = ($legs[2 * $way[0] + 1] + $way[1]) / 57.3; Hold ([int](32767 * [math]::Sin($a))) ([int](32767 * [math]::Cos($a))) (Duel-Turn $deg) 0 }
             continue
         }

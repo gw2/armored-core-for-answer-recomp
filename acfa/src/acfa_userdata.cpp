@@ -25,6 +25,9 @@ REXCVAR_DEFINE_BOOL(acfa_list_settings, false, "ACFA",
                     "player data folder at start-up");
 
 REXCVAR_DECLARE(std::string, user_data_root);
+REXCVAR_DEFINE_STRING(acfa_test_saved_games, "", "ACFA",
+                      "Testing: this folder instead of Windows' Saved Games, so that the default place of the player's files can be tried "
+                      "without touching the player's own");
 
 namespace {
 
@@ -185,18 +188,22 @@ bool AcfaAddConfigDefaults(const std::filesystem::path& config_file,
   return AcfaUpdateConfigValues(config_file, missing);
 }
 
-std::filesystem::path AcfaUserDataRoot() {
+std::filesystem::path AcfaWindowsSavedGames() {
 #ifdef _WIN32
   PWSTR raw = nullptr;
   std::filesystem::path result;
-  if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_SavedGames, KF_FLAG_CREATE, nullptr, &raw)) && raw) {
-    result = std::filesystem::path(raw) / "Armored Core For Answer";
-  }
+  if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_SavedGames, KF_FLAG_CREATE, nullptr, &raw)) && raw) result = raw;
   CoTaskMemFree(raw);
   return result;
 #else
   return {};
 #endif
+}
+
+std::filesystem::path AcfaUserDataRoot() {
+  const std::string test = REXCVAR_GET(acfa_test_saved_games);
+  const std::filesystem::path saved_games = test.empty() ? AcfaWindowsSavedGames() : std::filesystem::path(test);
+  return saved_games.empty() ? saved_games : saved_games / "Armored Core For Answer";
 }
 
 std::filesystem::path AcfaPlayerFolder() {

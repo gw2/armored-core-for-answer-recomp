@@ -186,7 +186,7 @@ together. The modding framework is 0.7.
 - [x] Garage: ACSIS, ASSEMBLE, TUNE, STABILIZER, SHOP, OPTION, REGULATIONS screens open and draw. Test: `menus: pad: ACSIS` and the group of each screen
 - [x] Movies in 16:9 with side bars; menus 16:9; missions fill an ultrawide display. Test: `video`
 - [x] The two notices after START (storage device, Xbox Live regulation check) are skipped. Test: `menus: Boot`
-- [ ] Player data in `Saved Games\Armored Core For Answer`; the game folder is only read (built; that nothing is written to the game's files has a test, `new-game`; the place has none, since every test copy is given a folder of its own)
+- [x] Player data in `Saved Games\Armored Core For Answer`; the game folder is only read. Test: `save-place` (a folder of the test stands in for Windows' Saved Games, so that the player's own saves are not touched), `new-game` (the game folder)
 - [x] QUIT TO DESKTOP and QUIT TO TITLE in the System menu, with their own help-line texts. Test: `menus: pad: player paths: QUIT TO DESKTOP`, `menus: pad: title menu and the ONLINE forms` (QUIT TO TITLE)
 - [x] VIDEO OPTIONS (saved to `acfa.toml`, restart offered when needed). Test: `menus: pad: VIDEO OPTIONS`, `menus: pad: player paths: VIDEO OPTIONS, a change that needs a restart`, `menus: pad: player paths: an option kept after a restart`
 - [x] On-screen keyboard for name entry, in the game's font; it takes clicks. Test: `menus: KEYBOARD: typing a pilot name`, `menus: pad: typing a pilot name`, `menus: OPTION: typing a pilot name with clicks`
@@ -229,7 +229,7 @@ repository).
 
 - [x] The server keeps a list of rooms, a ranking and pilot pages for each game, and counts results over several matches in one room. Test: `server` (on this PC), `online-3`, `online-4`, `samesave-online` (on the NAS)
 - [x] Hosting lists the room, CUSTOM MATCH searches the rooms listed, results are reported. Test: `online`, `samesave-online`
-- [ ] Two copies on one PC through a server: QUICK MATCH, CUSTOM MATCH with its conditions and room list, a full room off the list, a counted result, a rematch counted (built; CUSTOM MATCH with PLAYERS as its condition, its list and a full room have a test, `rooms`, a counted result `samesave-online`; QUICK MATCH and a rematch have none in the game, a rematch one on the server's side, `server`)
+- [x] Two copies on one PC through a server: QUICK MATCH, CUSTOM MATCH with its conditions and room list, a full room off the list, a counted result, a rematch counted. Test: `quick`, `rooms` (CUSTOM MATCH with PLAYERS as its condition, its list, a full room), `samesave-online` (a counted result), `rematch`
 - [x] The game's own LEADERBOARD fed by the server, as in the Armored Core 4 port. Test: `menus: pad: LEADERBOARDS`
 - [x] A pilot's page, as in the Armored Core 4 port. Test: `pilot-page`
 - [x] Three players in one room, the two who joined reaching each other through the host. Test: `online-3`
@@ -250,7 +250,7 @@ in MULTIPLAYER's ONLINE.
 - [x] A partner whose game closes, or whose connection breaks, in the middle of a mission: the other is told and goes on. Tests: `coop-failure`, `coop-lost`
 - [x] PARTNERSHIP beside the story's mission list (dark without an Xbox Live sign-in), and a story mission played with a partner, with the money and the progress it gives. Test: `coop-story`
 - [x] A co-op mission fought to a win (the one watched had its end forced). Tests: `coop-win`, `coop-story`
-- [ ] What the game asks of both players (the mission finished before, the same regulation) and what it says when that is missing (a pilot who has finished no mission has a test, `coop-asks`; the mission itself not finished, and another regulation, have none)
+- [x] What the game asks of both players (the mission finished before, the same regulation) and what it says when that is missing. Test: `coop-asks` (no mission finished), `coop-unfinished` (that mission not finished), `coop-regulation` (another version of the regulations file, which the game compares even for a room whose regulation both have; needs the regulation save)
 - [x] Co-op rooms and versus rooms do not get mixed up: a search says what it looks for, and only rooms of that kind answer. Test: `rooms`
 - [ ] The mouse on the co-op screens (built, no test)
 - [ ] Co-op between two PCs on two networks, through the server; nobody forwards a port

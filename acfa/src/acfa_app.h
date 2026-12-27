@@ -150,7 +150,10 @@ class AcfaApp : public rex::ReXApp {
             REXLOG_INFO("[acfa] input: the window lost focus; the controller stays active");
           }
         }
-        return !imgui_drawer() || !imgui_drawer()->GetIO().WantCaptureMouse;
+        const bool active = !imgui_drawer() || !imgui_drawer()->GetIO().WantCaptureMouse;
+        static std::atomic<bool> was{true};
+        if (was.exchange(active) != active) REXLOG_INFO("[acfa] input: the controller is {}", active ? "active again" : "off, the overlay has the mouse");
+        return active;
       });
     }
   }
@@ -390,6 +393,9 @@ class AcfaApp : public rex::ReXApp {
   void OnPostInitLogging() override {
     REXLOG_INFO("[acfa] Armored Core For Answer recomp v{}", ACFA_RECOMP_VERSION);
     REXLOG_INFO("[acfa] player data folder: {}", user_data_root().string());
+    if (const std::string test = rex::cvar::GetFlagByName("acfa_test_saved_games"); !test.empty()) {
+      REXLOG_INFO("[acfa] test: {} stands in for Windows' Saved Games, {}", test, AcfaWindowsSavedGames().string());
+    }
     if (config_repaired_) {
       REXLOG_INFO("[acfa] settings: rewrote backslash paths in the settings file so it loads");
     }
