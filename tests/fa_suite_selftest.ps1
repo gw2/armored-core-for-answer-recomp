@@ -6,7 +6,7 @@
 #   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
 # $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
 param([switch]$Count)
-$Declared = 368
+$Declared = 369
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -329,6 +329,11 @@ $wasHome = $env:USERPROFILE; $env:USERPROFILE = $ps2; try { & { . "$root\tools\f
 $have = @(Get-ChildItem $ps2 -Recurse -File | Where-Object { $_.FullName -notmatch 'Saved Games' } | ForEach-Object { "$($_.FullName.Substring($ps2.Length + 1))=$(Get-Content $_.FullName)" } | Sort-Object) -join '; '
 Check 'the second pair''s players have the first pair''s saves, and no key of theirs' ($have -eq 'acfa_prof_a\B13EBABEBABEBABE\s.dat=test pilot; acfa_prof_a\online_key.txt=key; acfa_prof_a2\B13EBABEBABEBABE\s.dat=test pilot; acfa_prof_b\B13EBABEBABEBABF\s.dat=player; acfa_prof_b2\B13EBABEBABEBABF\s.dat=player') $have
 Remove-Item $ps2 -Recurse -Force -ErrorAction SilentlyContinue
+# (B finds A's room among others whose pilots have the same name: both pairs play the same pilots)
+$rl = "$root\work\selftest_rooms.log"; Set-Content $rl "online: list of rooms, row 0: 'Unknown' '0 ms' room aaa1", 'asked', "online: list of rooms, row 0: 'Unknown' '3 ms' room bbb2", "online: list of rooms, row 1: 'Un'known' '0 ms' room ccc3", "online: list of rooms, row 2: 'Unknown' '-' room aaa1, but the row has no place for the ping"
+$hl = "$root\work\selftest_host.log"; Set-Content $hl 'server: room listed as aaa0 on x', 'server: room listed as ccc3 on x, private'
+$got = & { $script:FaLog = $rl; $script:pressed = 0; function Nav-Keys { $script:pressed++ }; $r = Fa-ToRoom (Fa-RoomOf $hl) 2 2; "$($r.Row) $($r.Name) $($r.Ping) pressed $script:pressed"; try { $null = Fa-ToRoom 'zzz9' 2 0.3 } catch { "$_" }; "$((Fa-RoomRows @(Get-Content $rl))[2].Ping)" }; Remove-Item $rl, $hl
+Check 'a room is found in the list by its number on the server, not by its host''s name' (($got -join ' | ') -eq "1 Un'known 0 ms pressed 1 | room zzz9 is not on the list, which has: 0 Unknown bbb2, 1 Un'known ccc3, 2 Unknown aaa1 | -, but the row has no place for the ping") ($got -join ' | ')
 # (which matches may run at once: the runner's keys, by the queue's own rule)
 $rtText = Get-Content "$root\tools\run_tests.ps1" -Raw; $keyed = & { . ([scriptblock]::Create([regex]::Match($rtText, '(?s)\$script:needs = @\{.*?\r?\nfunction Match-Key[^\r\n]*').Value)); $out = @{}; foreach ($n in 'online', 'lan', 'samesave-lan', 'voice-link', 'by-address', 'ranked', 'private-room', 'messages', 'quick', 'mouse-match', 'coop-win', 'fuzz', 'cheats') { $out[$n] = Match-Key $n }; $out }
 $beside = { param($a, $b) $busy = @{}; Hold-Keys $a $busy; Test-KeysFree $b $busy }

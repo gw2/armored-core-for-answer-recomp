@@ -74,9 +74,9 @@ function Mark-Logs { foreach ($n in $all) { $script:mark[$n] = @(Get-Content (Lo
 function Said([int]$n, [string]$pattern) { Get-Content (Log-Of $n) | Select-Object -Skip $script:mark[$n] | Select-String -Pattern $pattern | Select-Object -Last 1 | ForEach-Object { $_.Matches[0] } }
 function Wait-Said([string]$pattern, [double]$Seconds, [int[]]$who = $all) { $end = (Get-Date).AddSeconds($Seconds); do { if (-not @($who | Where-Object { -not (Said $_ $pattern) }).Count) { return $true }; Start-Sleep -Milliseconds 500 } while ((Get-Date) -lt $end); $false }
 function Time-Of([int]$n, [string]$pattern) { $m = Said $n "^\[\S+ ([\d:.]+)\].*$pattern"; if ($m) { [datetime]::Parse($m.Groups[1].Value) } }
-# The room as the server's list has it now, for anybody who asks (with a test pilot's key: copy 2's): its line, or nothing.
+# The room as the server's list has it now, for anybody who asks (with a test pilot's key: copy 1's, which has one since it made the room): its line, or nothing.
 function On-List { $m = Select-String -LiteralPath (Log-Of 1) -Pattern 'server: room listed as (\w+) on' | Select-Object -Last 1; if (-not $m) { return }
-    $key = [regex]::Match((Get-Content "$(Fa-TestFolder $names[1])\online_key.txt" -Raw), '[A-Za-z0-9_-]{32}').Value
+    $key = [regex]::Match((Get-Content "$(Fa-TestFolder $names[0])\online_key.txt" -Raw), '[A-Za-z0-9_-]{32}').Value
     Invoke-RestMethod -Uri "https://$Server/v1/matches?version=6&game=acfa" -Headers @{ 'X-Key' = $key } -TimeoutSec 15 | ForEach-Object { $_ } | Where-Object { $_.id -eq $m.Matches[0].Groups[1].Value } }
 function Wait-List([int]$want) { $end = (Get-Date).AddSeconds(15); do { $o = On-List; if ($(if ($want) { $o -and $o.players -eq $want } else { -not $o })) { break }; Start-Sleep -Milliseconds 500 } while ((Get-Date) -lt $end); $o }
 function Json($o) { "the list has: $($o | ConvertTo-Json -Compress)" }
@@ -102,10 +102,10 @@ function Host-Story {
     if (-not (Fa-WaitFocus @('1B94') 30)) { throw "copy 1: not in the lobby (highlight on $(Fa-Focus))" }
     $null = Fa-WaitLog 'server: room listed as' 60 $f
 }
-# SEARCH, OK on the conditions, copy 1's room in the list, by its host's name.
+# SEARCH, OK on the conditions, copy 1's room in the list.
 function Join-Room {
     Use-Copy 2 $id[2]; Go '1B76'; Fa-Form 'connect' $Server; Start-Sleep -Seconds 4
-    $asked = Fa-LogCount; Go '' @('1BA8') 20; $null = Fa-ToRoom (Fa-HostOf $Server (Log-Of 1) "$(Fa-TestFolder $names[0])\online_key.txt") $asked; Go ''
+    $asked = Fa-LogCount; Go '' @('1BA8') 20; $null = Fa-ToRoom (Fa-RoomOf (Log-Of 1)) $asked; Go ''
     if (-not (Fa-WaitFocus @('1B8A') 45)) { throw "copy 2: not in the lobby (highlight on $(Fa-Focus))" }
     Start-Sleep -Seconds 2
 }
@@ -224,7 +224,7 @@ try {
         $password = $shown.Groups[1].Value; $room = $listed.Groups[1].Value
         if ((Fa-Focus) -eq '0001') { Go '0001' @('1B8A') }
         Use-Copy 2 $id[2]; Go '1B76'; Fa-Form 'connect' $Server; Start-Sleep -Seconds 4; $asked = Fa-LogCount; Go '' @('1BA8') 20
-        $has = Wait-In 2 "online: PARTNERSHIP's list has (\d+) private rooms" 5; $mine = Fa-ToRoom (Fa-HostOf $Server (Log-Of 1) "$(Fa-TestFolder $names[0])\online_key.txt") $asked
+        $has = Wait-In 2 "online: PARTNERSHIP's list has (\d+) private rooms" 5; $mine = Fa-ToRoom (Fa-RoomOf (Log-Of 1)) $asked
         Result 'the partner''s list has it, with its host''s name' ($has -and $mine) "$($has.Value), row $($mine.Row) '$($mine.Name)'"
         Go ''; $chosen = Wait-In 2 'online: private: room (\w+) chosen' 10
         if (-not $chosen -or $chosen.Groups[1].Value -ne $room) { throw "copy 2 chose '$($chosen.Value)', not room $room" }

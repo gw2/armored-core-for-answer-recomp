@@ -259,11 +259,11 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
             Nav-Shot "fa_mp2_b_conditions$tag" | Out-Null
             $from = Fa-LogCount
             Go '' @('1BA8') 20                               # the list of rooms
-            # (A's room is found by its host's name: rooms of others, of another test or a player, may be on the list too. Its row shows the ping
+            # (A's room is found by its number on the server: rooms of others, of another test or a player, may be on the list too. Its row shows the ping
             # A measured to the server. LIST OK, or LIST BAD and why. -Trust: a server of the test's own, with this room only: the first row)
             if ($Trust) { Go '' }
             else {
-                $row = Fa-ToRoom (Fa-HostOf $Server $logA "$dirA\online_key.txt") $from
+                $row = Fa-ToRoom (Fa-RoomOf $logA) $from
                 $of = @(Select-String -LiteralPath $logA -Pattern "server: this host's ping to it is (\d+) ms" | ForEach-Object { "$($_.Matches[0].Groups[1].Value) ms" })
                 $why = if ($Coop) { Fa-WidestDrawn $env:NAV_LOG $widest }
                 if ($why) { "LIST BAD: the widest name: $why" }

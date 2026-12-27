@@ -135,9 +135,9 @@ try {
         Nav-Keys 'up'; Start-Sleep -Milliseconds 500; $asked = Fa-LogCount; Go '' @('1BA8') 20
         $rooms = Last-In 2 'online: the list has (\d+) rooms, (\d+) of them private'
         Result 'the other copy''s list has it, as a private one' ($rooms -and [int]$rooms.Groups[2].Value -ge 1) "$($rooms.Value)"
-        # (the rows by their hosts' names: rooms of others may be on the list too)
-        $called = Fa-HostOf $Server (Log-Of 1) "$(Fa-TestFolder 'team1')\online_key.txt"; $end = (Get-Date).AddSeconds(8)
-        do { Start-Sleep -Milliseconds 300; $rows = @((Fa-RoomRows @(Get-Content (Log-Of 2) | Select-Object -Skip $asked)).Values | Sort-Object Row); $mine = $rows | Where-Object { $_.Name -ceq $called } | Select-Object -Last 1; $second = $rows | Where-Object { $script:older -and $_.Name -ceq $script:older.Name } | Select-Object -Last 1 } while (-not ($mine -and $second) -and (Get-Date) -lt $end)
+        # (the rows by their rooms' numbers on the server: rooms of others may be on the list too)
+        $hosted = Fa-RoomOf (Log-Of 1); $end = (Get-Date).AddSeconds(8)
+        do { Start-Sleep -Milliseconds 300; $rows = @((Fa-RoomRows @(Get-Content (Log-Of 2) | Select-Object -Skip $asked)).Values | Sort-Object Row); $mine = $rows | Where-Object { $_.Room -eq $hosted } | Select-Object -Last 1; $second = $rows | Where-Object { $script:older -and $_.Room -eq $script:older.Id } | Select-Object -Last 1 } while (-not ($mine -and $second) -and (Get-Date) -lt $end)
         $of = @(Select-String -LiteralPath (Log-Of 1) -Pattern "server: this host's ping to it is (\d+) ms" | ForEach-Object { "$($_.Matches[0].Groups[1].Value) ms" })
         $says = @($rows | ForEach-Object { "row $($_.Row) '$($_.Name)' '$($_.Ping)'" }) -join ', '
         Result 'its row shows the ping its host measured to the server' ($mine -and $of -contains $mine.Ping) "$says; the host measured $($of -join ', ')"
@@ -153,7 +153,7 @@ try {
             $why = Fa-OverlayKey 'OK'; if ($why) { throw $why }
             [void](Fa-OverlayPress 'space')
         }
-        $null = Fa-ToRoom $called $asked; Go ''
+        $null = Fa-ToRoom $hosted $asked; Go ''
         $chosen = Wait-In 2 'online: private: room (\w+) chosen' 10
         if (-not $chosen -or $chosen.Groups[1].Value -ne $room) { throw "copy 2 chose $($chosen.Value), not room $room" }
         $wrong = ($password.ToCharArray() | ForEach-Object { if ($_ -eq 'a') { 'b' } else { 'a' } }) -join ''
@@ -170,7 +170,7 @@ try {
         $yes = Wait-In 2 "private room ${room}: the password was answered with 200" 15
         Result 'the right one is taken' ([bool]$yes)
         Result 'and the copy is in the lobby' (Fa-WaitFocus @('1B8A') 45) "highlight on $(Fa-Focus)"
-        $last = @((Fa-RoomRows @(Get-Content (Log-Of 2) | Select-Object -Skip $asked)).Values | Where-Object { $_.Name -ceq $called }) | Select-Object -Last 1
+        $last = @((Fa-RoomRows @(Get-Content (Log-Of 2) | Select-Object -Skip $asked)).Values | Where-Object { $_.Room -eq $hosted }) | Select-Object -Last 1
         Result 'its ping stayed in the list until then' ($last -and $of -contains $last.Ping) "row $($last.Row) '$($last.Name)' '$($last.Ping)'"
     } elseif ($Kind -eq 'messages') {
         # What a copy told its player, the lines of each message joined with " / " (the log has a message over several lines).
@@ -220,7 +220,7 @@ try {
         # --- the other joins as INVITE says, and presses INVITE too ---
         Use-Copy 2 $id[2]
         Go '1B76'; Fa-Form 'connect' $Server; Start-Sleep -Seconds 5
-        Nav-Keys 'up'; Start-Sleep -Milliseconds 500; $asked = Fa-LogCount; Go '' @('1BA8') 20; $null = Fa-ToRoom (Fa-HostOf $Server (Log-Of 1) "$(Fa-TestFolder 'team1')\online_key.txt") $asked; Go ''
+        Nav-Keys 'up'; Start-Sleep -Milliseconds 500; $asked = Fa-LogCount; Go '' @('1BA8') 20; $null = Fa-ToRoom (Fa-RoomOf (Log-Of 1)) $asked; Go ''
         $in = Fa-WaitFocus @('1B8A') 45
         Result 'the other finds the room that way and is in the lobby' $in "highlight on $(Fa-Focus)"
         if (-not $in) { throw 'copy 2 is not in the lobby' }

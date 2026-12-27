@@ -610,30 +610,26 @@ function Fa-Goto([string]$Name) {
     return $true
 }
 
-# The name the server's list shows for the room a copy hosts now, by that copy's log and its pilot's key.
-function Fa-HostOf([string]$Server, [string]$HostLog, [string]$KeyFile) {
+# The room a copy hosts now, by that copy's log: its number on the server. (Not by the host's name: two matches at once play the same pilots.)
+function Fa-RoomOf([string]$HostLog) {
     $m = Select-String -LiteralPath $HostLog -Pattern 'server: room listed as (\w+) on' | Select-Object -Last 1
     if (-not $m) { throw "the host's log has no room on the server's list" }
-    $room = $m.Matches[0].Groups[1].Value; $key = [regex]::Match((Get-Content -LiteralPath $KeyFile -Raw), '[A-Za-z0-9_-]{32}').Value
-    $all = @(Invoke-RestMethod -Uri "https://$Server/v1/matches?version=6&game=acfa&private=1" -Headers @{ 'X-Key' = $key } -TimeoutSec 15 | ForEach-Object { $_ })
-    $name = "$(@($all | Where-Object { $_.id -eq $room })[0].host_name)"
-    if (-not $name) { throw "room $room is not on the server's list" }
-    $name
+    $m.Matches[0].Groups[1].Value
 }
-# The rows of the list of rooms the log has from line $From on: number -> @{ Row; Name (the host's); Ping }.
+# The rows of the list of rooms the log has from line $From on: number -> @{ Row; Name (the host's); Ping; Room (its number on the server) }.
 function Fa-RoomRows([string[]]$Lines) {
     $rows = @{}
-    foreach ($l in $Lines) { if ($l -match "online: list of rooms, row (\d+): '(.*)' '([^']*)'(.*)$") { $rows[[int]$Matches[1]] = [pscustomobject]@{ Row = [int]$Matches[1]; Name = $Matches[2]; Ping = "$($Matches[3])$($Matches[4])" } } }
+    foreach ($l in $Lines) { if ($l -match "online: list of rooms, row (\d+): '(.*)' '([^']*)'(?: room (\w+))?(.*)$") { $rows[[int]$Matches[1]] = [pscustomobject]@{ Row = [int]$Matches[1]; Name = $Matches[2]; Ping = "$($Matches[3])$($Matches[5])"; Room = "$($Matches[4])" } } }
     $rows
 }
-# The list of rooms is up, with the highlight on its first row: down to the room of this host. That row, as Fa-RoomRows has it. ($From: the log's lines when the list was asked for)
-function Fa-ToRoom([string]$HostName, [int]$From, [double]$Seconds = 8) {
+# The list of rooms is up, with the highlight on its first row: down to this room. That row, as Fa-RoomRows has it. ($From: the log's lines when the list was asked for)
+function Fa-ToRoom([string]$Room, [int]$From, [double]$Seconds = 8) {
     $end = (Get-Date).AddSeconds($Seconds)
     while ($true) {
         $rows = Fa-RoomRows @(Get-Content $script:FaLog | Select-Object -Skip $From)
-        $mine = @($rows.Values | Where-Object { $_.Name -ceq $HostName } | Sort-Object Row) | Select-Object -Last 1   # (the newest: an ended test's may still be there for some seconds)
+        $mine = @($rows.Values | Where-Object { $_.Room -eq $Room }) | Select-Object -First 1
         if ($mine) { break }
-        if ((Get-Date) -gt $end) { throw "the room of $HostName is not on the list, which has: $(@($rows.Values | Sort-Object Row | ForEach-Object { "$($_.Row) $($_.Name)" }) -join ', ')" }
+        if ((Get-Date) -gt $end) { throw "room $Room is not on the list, which has: $(@($rows.Values | Sort-Object Row | ForEach-Object { "$($_.Row) $($_.Name) $($_.Room)" }) -join ', ')" }
         Start-Sleep -Milliseconds 200
     }
     for ($i = 0; $i -lt $mine.Row; $i++) { Nav-Keys 'down'; Start-Sleep -Milliseconds 600 }
