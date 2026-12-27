@@ -8,11 +8,12 @@
 # or FAIL lines.
 param([switch]$Lan, [string]$Server = '', [int]$MatchMinutes = 6)
 $root = Split-Path $PSScriptRoot -Parent
+. "$root\tools\fa_pair.ps1"   # ($FaPair: this pair of copies' own folders, logs and addresses)
 if (-not $Lan -and -not $Server) { throw 'give -Lan or -Server' }
 $mp = @('-Load', '-SameId', '-Join', '-Ready', '-Fight') + $(if ($Lan) { @('-Lan') } else { @('-Online', '-Server', $Server, '-PilotNames') })
 # ONLINE: both are known to the server by the pilot's name (Heero), with registrations of their own: each copy's online_key.txt is
 # swapped for online_key.same.txt while the test runs (PilotA's and PilotB's registrations stay as they are).
-$profs = @("$env:USERPROFILE\acfa_prof_a", "$env:USERPROFILE\acfa_prof_b")
+$profs = @($FaPair.ProfA, $FaPair.ProfB)
 function Swap-Keys([string]$from, [string]$to) {
     foreach ($p in $profs) {
         if (Test-Path "$p\online_key.txt") { Move-Item "$p\online_key.txt" "$p\online_key.$to.txt" -Force }
@@ -29,15 +30,15 @@ $fail = @()
 if (-not ($out -match 'A: in the lobby')) { $fail += 'A did not reach the lobby' }
 if (-not ($out -match 'B: in the lobby')) { $fail += 'B did not reach the lobby' }
 if (-not ($out -match 'both ready')) { $fail += 'the match was not started' }
-$ids = Get-Content "$root\work\mp2_pids.txt"
-$logs = @("$root\acfa\run.log", "$env:USERPROFILE\acfa_prof_b\b.log")
+$ids = Get-Content $FaPair.Pids
+$logs = @($FaPair.LogA, $FaPair.LogB)
 . "$PSScriptRoot\fa_nav.ps1"
 if (-not $fail) {
     . "$PSScriptRoot\fa_match_check.ps1"
     $fail += @(Fa-MatchResult $logs[0] $logs[1] -Minutes $MatchMinutes -Pids ([int[]]$ids) -OneSided)   # (one shot of this pilot's gun destroys an AC: A fires over SYSTEM LINK, B over ONLINE)
 }
-$env:NAV_PID = $ids[0]; Nav-Shot 'fa_same_end_a' | Out-Null
-$env:NAV_PID = $ids[1]; Nav-Shot 'fa_same_end_b' | Out-Null
+$env:NAV_PID = $ids[0]; Nav-Shot "fa_same_end_a$($FaPair.Tag)" | Out-Null
+$env:NAV_PID = $ids[1]; Nav-Shot "fa_same_end_b$($FaPair.Tag)" | Out-Null
 foreach ($l in $logs) { Select-String -Path $l -Pattern 'match over|online: result' -ErrorAction SilentlyContinue | Select-Object -Last 2 | ForEach-Object { "  $(Split-Path $l -Leaf): $($_.Line.Substring($_.Line.IndexOf('[acfa]')))" } }
 if ($Server) {
     try {

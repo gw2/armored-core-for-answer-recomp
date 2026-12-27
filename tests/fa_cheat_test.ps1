@@ -19,7 +19,8 @@ $Cheats = @($Cheats | ForEach-Object { $_ -split ',' } | Where-Object { $_ })   
 $Declared = 1 + $Cheats.Count * 6
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
-$logs = @{ A = "$root\acfa\run.log"; B = "$env:USERPROFILE\acfa_prof_b\b.log" }
+. "$root\tools\fa_pair.ps1"   # ($FaPair: this pair of copies' own folders, logs and addresses)
+$logs = @{ A = $FaPair.LogA; B = $FaPair.LogB }
 $out = "$root\work\fa_cheat_test$(if ($Cheats.Count -eq 1) { "_$Cheats" }).txt"; $keep = "$root\work\fa_cheat"; New-Item -ItemType Directory -Force $keep | Out-Null
 $res = @(); $fails = 0
 function Asked { [bool](Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Windows Security' }) }   # (a Windows Security question is open: the window itself, the launcher's words do not always tell)
@@ -32,14 +33,14 @@ function Since([string]$copy) {
 }
 function Last([string]$copy, [string]$pattern) { $m = [regex]::Matches((Since $copy), "(?m)$pattern"); if ($m.Count) { $m[$m.Count - 1].Value.TrimEnd() } else { '' } }
 $said_in = @{ A = "$root\work\cheat_now_A.txt"; B = "$root\work\cheat_now_B.txt" }; $up = $false   # (the cheat each copy plays now; whether both are up, in one lobby)
-function Stop-Copies { . "$root\tools\fa_nav.ps1"; foreach ($i in @(Get-Content "$root\work\mp2_pids.txt" -ErrorAction SilentlyContinue)) { Get-Process -Id ([int]$i) -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'acfa' | Stop-Process -Force -ErrorAction SilentlyContinue }; Nav-PadsStop }
+function Stop-Copies { . "$root\tools\fa_nav.ps1"; foreach ($i in @(Get-Content $FaPair.Pids -ErrorAction SilentlyContinue)) { Get-Process -Id ([int]$i) -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'acfa' | Stop-Process -Force -ErrorAction SilentlyContinue }; Nav-PadsStop }
 
 "the test's build (tools\fuzz_build.ps1)"
 $built = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\fuzz_build.ps1" 2>&1 | ForEach-Object { "$_" }); $code = $LASTEXITCODE
 $built | ForEach-Object { "      $_" }
 $exe = "$root\acfa\out\build\fuzz\acfa.exe"
 $ok = $code -eq 0 -and (Test-Path $exe) -and (Select-String -LiteralPath $exe -SimpleMatch 'testing the cheat detection' -Quiet)
-. "$root\tools\test_build.ps1"; if ($ok) { $exe = "$(Test-Build (Split-Path $exe))\acfa.exe" }   # (tests run it from a fixed folder: tools\test_build.ps1)
+. "$root\tools\test_build.ps1"; $runs = @(if ($ok) { 1, 2 | ForEach-Object { "$(Test-Build (Split-Path $exe) -Copy $_)\acfa.exe" } })   # (tests run it from fixed folders, A and B each from its own: tools\test_build.ps1)
 Check 'the test''s build is made and up to date, with the cheats in it' $ok (($built | Select-Object -Last 3) -join ' | ')
 
 foreach ($cheat in $Cheats) {
@@ -65,8 +66,8 @@ foreach ($cheat in $Cheats) {
         }
         if (Asked) { $ok = $false; '      the question is still open: no other cheat is tried' }
         $said | ForEach-Object { "      $_" }
-        $procs = @(Get-Content "$root\work\mp2_pids.txt" | ForEach-Object { Get-Process -Id ([int]$_) -ErrorAction SilentlyContinue })
-        $other = @($procs | Where-Object { $_.Path -ne $exe }); if ($other.Count) { throw "a copy runs another build, not the test's: $($other[0].Path)" }
+        $procs = @(Get-Content $FaPair.Pids | ForEach-Object { Get-Process -Id ([int]$_) -ErrorAction SilentlyContinue })
+        $other = @($procs | Where-Object { $_.Path -notin $runs }); if ($other.Count) { throw "a copy runs another build, not the test's: $($other[0].Path)" }
         $end = (Get-Date).AddMinutes($MatchMinutes)
         while (($said -match 'both pilots fight') -and (Get-Date) -lt $end -and @($procs | Where-Object { -not $_.HasExited }).Count -eq 2 -and -not ((Last 'A' 'online: match over: \S+ \d+ of') -and (Last 'B' 'online: match over: \S+ \d+ of'))) { Start-Sleep -Seconds 1 }
         if ((Last 'A' 'online: match over: \S+ \d+ of') -and (Last 'B' 'online: match over: \S+ \d+ of')) {

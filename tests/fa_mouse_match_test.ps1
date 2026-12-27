@@ -9,11 +9,12 @@ param([string]$Server = 'acmp.duckdns.org', [switch]$Count)
 $Declared = 13
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
+. "$root\tools\fa_pair.ps1"   # ($FaPair: this pair of copies' own folders, logs and addresses)
 $script:results = 0; $script:fails = 0
 function Result([string]$name, [bool]$ok, [string]$why = '') { $script:results++; if ($ok) { "PASS  $name" } else { $script:fails++; "FAIL  $name$(if ($why) { " : $why" })" } }
 # (both play their test save's first pilot, whose schematic is traded: the saves are put back afterwards, so nothing gathers in them)
-$saves = @("$env:USERPROFILE\acfa_prof_a\B13EBABEBABEBABE", "$env:USERPROFILE\acfa_prof_b\B13EBABEBABEBABF"); $kept = "$root\work\mouse_match\saves"
-$logs = @{ A = "$root\acfa\run.log"; B = "$env:USERPROFILE\acfa_prof_b\b.log" }; $id = @{}
+$saves = @("$($FaPair.ProfA)\B13EBABEBABEBABE", "$($FaPair.ProfB)\B13EBABEBABEBABF"); $kept = "$root\work\mouse_match\saves"
+$logs = @{ A = $FaPair.LogA; B = $FaPair.LogB }; $id = @{}
 $work = "$root\work\mouse_match"; New-Item -ItemType Directory -Force $work | Out-Null
 . "$root\tools\fa_nav.ps1"; . "$root\tools\fa_match_check.ps1"
 function Use([string]$c) { $env:NAV_PID = "$($id[$c])"; $env:NAV_PAD = "$('AB'.IndexOf($c) + 1)"; $env:NAV_LOG = $logs[$c]; $script:FaLog = $logs[$c]; $script:who = $c }
@@ -41,7 +42,7 @@ foreach ($d in $saves) { if (Test-Path $d) { Copy-Item $d $kept -Recurse } }
 try {
     & powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\fa_mp2.ps1" -Online -Server $Server -Load -Create | Tee-Object -Variable said | ForEach-Object { "  $_" }
     if ("$said" -notmatch 'A: in the lobby') { throw 'the room was not made' }
-    $id.A, $id.B = @(Get-Content "$root\work\mp2_pids.txt" | ForEach-Object { [int]$_ })
+    $id.A, $id.B = @(Get-Content $FaPair.Pids | ForEach-Object { [int]$_ })
     # --- the room is found and entered ---
     Use 'B'; Press '1B76' 'overlay: connect form'
     $script:from = Fa-LogCount; Fa-Click 344 333; [void](Fa-WaitLog (On '1B83|1BB3') 20 $script:from); Start-Sleep -Seconds 1; Shot 'conditions'

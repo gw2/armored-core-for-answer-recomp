@@ -301,10 +301,23 @@ if (@($run | Where-Object { $_.Game }).Count -and -not $pretend) { Start-Process
 # --- the run: every test goes into the shared queue (X360 decomp\tools\test_queue.ps1), which For Answer's and Armored Core 4's runs share ---
 # The test master (X360 decomp\tools\test_master.ps1, started when none is up) gives each test its window spots, as many at once as fit on
 # four, starts it, keeps track of its game copies and their controllers, and closes all it leaves behind. Matches, with two copies side by
-# side, go first, one at a time for each game; the one-copy tests and the menu suite's groups fill the other spots; the tests with no game
-# run beside them. The results are read here, as each test ends.
-# (Copies = 2: a match. Key: two tests with the same one never run at the same time: they use the same saves and addresses, the same
-# build, the server's own tests, or real controllers, of which Windows has four)
+# side, go first, two at a time when For Answer has all four spots; the one-copy tests and the menu suite's groups fill the other spots; the
+# tests with no game run beside them. The results are read here, as each test ends.
+# (Copies = 2: a match. Key: names of what a test needs for itself, "a,b": two tests with a name in common never run at the same time. "~a" is
+# shared: those with "~a" run together, but none of them beside one with "a". X360 decomp\tools\test_queue.ps1)
+# Two matches at once have saves, logs, addresses, ports and folders of their own (tools\fa_pair.ps1), so only these are kept apart:
+#   acfa-match      "~": a match of a branch from before that, whose test has the name alone, runs beside none of these
+#   acfa-lan        SYSTEM LINK: one test LAN, on which a game finds every other by broadcast, with two addresses for For Answer
+#   acfa-ranked     the server puts together whoever waits for a ranked match; and the test pilots Team1 to 4 and Rival1 to 4
+#   acfa-rooms      "~": makes a room others can see. Alone: QUICK MATCH, which enters any room there is; the match with the mouse, which clicks the
+#                   first row of the list; messages, which takes all the rooms the server lists for one address
+#   acfa-fuzzbuild  the test's own build (tools\fuzz_build.ps1), made by the test itself
+#   acfa-<test>     its two pilots' folders are the same for every branch
+$script:needs = @{ 'lan' = 'acfa-lan'; 'samesave-lan' = 'acfa-lan'; 'voice-link' = 'acfa-lan'; 'by-address' = 'acfa-lan'
+    'ranked' = 'acfa-ranked'; 'ranked-address' = 'acfa-ranked'; 'ranked-points' = 'acfa-ranked'; 'private-room' = 'acfa-ranked,~acfa-rooms'; 'messages' = 'acfa-ranked,acfa-rooms'
+    'quick' = 'acfa-rooms'; 'mouse-match' = 'acfa-rooms'; 'fuzz' = 'acfa-fuzzbuild,~acfa-rooms'; 'cheats' = 'acfa-fuzzbuild,~acfa-rooms'
+    'rooms' = 'acfa-rooms-test,~acfa-rooms'; 'lobby' = 'acfa-lobby,~acfa-rooms'; 'coop-asks' = 'acfa-coop-asks,~acfa-rooms'; 'coop-unfinished' = 'acfa-coop-unfinished,~acfa-rooms'; 'coop-regulation' = 'acfa-coop-regulation,~acfa-rooms' }
+function Match-Key([string]$Name) { "~acfa-match,$(if ($script:needs[$Name]) { $script:needs[$Name] } else { '~acfa-rooms' })" }
 if ($menusRun) { Remove-Item "$root\work\suite_failures.txt", "$dir\menus.txt" -ErrorAction SilentlyContinue }
 $queued = [ordered]@{}; $outs = @{}; $script:kept = @(); $script:since = @{}
 foreach ($t in @($run | Sort-Object { if ($_.Copies -ge 2) { 0 } else { 1 } }, { [array]::IndexOf($run, $_) })) {
@@ -320,7 +333,7 @@ foreach ($t in @($run | Sort-Object { if ($_.Copies -ge 2) { 0 } else { 1 } }, {
         if ($name -eq 'menus') { Set-Content "$dir\suite_list.txt" $script:suiteList; $line += ' ' + (Join-Args @('-List', "$dir\suite_list.txt")) }
     }
     $need = if (-not $t.Game) { 0 } elseif ($t.Copies -gt 2) { 4 } elseif ($t.Copies -eq 2) { 2 } else { 1 }
-    $key = if ($t.Key) { $t.Key } elseif ($need -ge 2) { "acfa-match" } elseif ($need -eq 0) { "acfa-code" } else { '' }
+    $key = if ($t.Key) { $t.Key } elseif ($need -ge 2) { Match-Key $name } elseif ($need -eq 0) { "acfa-code" } else { '' }
     $order = @(); if ($name -eq 'menus') { $order = @(Get-GroupOrder @($script:suiteList | Where-Object { $_ -match '^\[(.+?)\]' } | ForEach-Object { [void]($_ -match '^\[(.+?)\]'); $Matches[1] }) "$dir\group_times.txt") }
     # (each test its own pads: no test finds or closes another's game)
     $mine = @{ NAV_PADS_DIR = if ($order.Count) { "$root\work\pads_w{n}" } else { "$root\work\pads_$($name -replace '\W', '')" } }
