@@ -22,6 +22,13 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch lost-menu)
+
+- PAINT's EMBLEM took no mouse now and then. The port remembers the game's lists of menus; one of them was gone, its memory in use for
+  something else, and what stood in it counted as the menu on top, before EMBLEM, which is on no list itself. A list whose top is no menu
+  any more is now passed over, for every menu.
+- Test: `menus` (`pad: EMBLEM`), which failed on it on 2026-12-27 in the short suite and in 2 of 4 runs of the same screens.
+
 ## Not released yet (branch last-tests)
 
 - New tests: `rematch` (two matches in the same room, each counted), `coop-unfinished` and `coop-regulation` (what co-op says when the

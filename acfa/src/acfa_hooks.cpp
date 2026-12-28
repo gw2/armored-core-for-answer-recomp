@@ -789,9 +789,11 @@ uint32_t ListOnTop(const uint8_t* base) {
   for (auto list = g_lists.rbegin(); list != g_lists.rend(); ++list) {
     const uint32_t dialog = TopOfList(base, *list);
     if (dialog == 0) continue;
-    // (looked into only when it is still a dialog: a remembered list can be gone, its memory in use for something else, and the "dialog" in it no
-    // address at all. The game crashed on that when ONLINE's search was left and after QUIT TO TITLE, 2026-12-26)
-    if (AcfaDialogLive(base, dialog) && GuestWord(base, dialog) == 0x8206D238u) return *list;
+    // (only a list whose top is still a dialog: a remembered list can be gone and its memory in use for something else. The "dialog" in it
+    // can be no address at all: the game crashed on that when ONLINE's search was left and after QUIT TO TITLE, 2026-12-26. And it must not
+    // stand before the menus that are up: PAINT's EMBLEM, on no list itself, was then not seen, and the mouse did nothing there, 2026-12-27)
+    if (!AcfaDialogLive(base, dialog)) continue;
+    if (GuestWord(base, dialog) == 0x8206D238u) return *list;
     if (first == 0) first = *list;
   }
   return first;
