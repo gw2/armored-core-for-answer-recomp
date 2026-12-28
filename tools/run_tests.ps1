@@ -92,7 +92,7 @@ if ($Demo) {
     New-Item -ItemType Directory -Force $dir | Out-Null
     $st = "$dir\status.txt"; $mt = "$dir\menus.txt"
     @('param([switch]$List)', '"[pretend group 1]"', '1..30 | % { "    case $_" }', '"[pretend group 2]"', '1..30 | % { "    case $_" }') | Set-Content "$dir\suite.ps1"
-    'tunnel 0.20' | Set-Content "$dir\times.txt"
+    @{ Time = "$(Get-Date -Format o)"; Minutes = 1.2; Unknown = @(); Tests = @{ menus = 1.0 } } | ConvertTo-Json | Set-Content "$dir\left.txt"
     Set-Content $mt ''
     $show = { param($n, $state)
         $fmt = '{0,-16} {1,-8} {2,7}  {3}'
@@ -334,12 +334,12 @@ foreach ($t in @($run | Sort-Object { if ($_.Copies -ge 2) { 0 } else { 1 } }, {
     }
     $need = if (-not $t.Game) { 0 } elseif ($t.Copies -gt 2) { 4 } elseif ($t.Copies -eq 2) { 2 } else { 1 }
     $key = if ($t.Key) { $t.Key } elseif ($need -ge 2) { Match-Key $name } elseif ($need -eq 0) { "acfa-code" } else { '' }
-    $order = @(); if ($name -eq 'menus') { $order = @(Get-GroupOrder @($script:suiteList | Where-Object { $_ -match '^\[(.+?)\]' } | ForEach-Object { [void]($_ -match '^\[(.+?)\]'); $Matches[1] }) "$dir\group_times.txt") }
+    $order = @(); if ($name -eq 'menus') { $order = @(Get-GroupOrder @($script:suiteList | Where-Object { $_ -match '^\[(.+?)\]' } | ForEach-Object { [void]($_ -match '^\[(.+?)\]'); $Matches[1] }) (Get-GroupTimesFile acfa $script:menuScope.Scope)) }
     # (each test its own pads: no test finds or closes another's game)
     $mine = @{ NAV_PADS_DIR = if ($order.Count) { "$root\work\pads_w{n}" } else { "$root\work\pads_$($name -replace '\W', '')" } }
     # (and its own folder for its copies' logs, which is kept when it fails: tools\keep_logs.ps1. What is in it now is of a run that was stopped)
     $mine.RUN_TESTS_LOGS = "$dir\logs\$name"; Remove-Item -LiteralPath $mine.RUN_TESTS_LOGS -Recurse -Force -ErrorAction SilentlyContinue
-    $queued[$name] = Submit-Job -Game acfa -Name $name -Need $need -Exe $exe -CommandLine $line -Cwd $cwd -Out $log -Env $mine -Key $key -Groups $order -Cap $Copies
+    $queued[$name] = Submit-Job -Game acfa -Name $name -Need $need -Exe $exe -CommandLine $line -Cwd $cwd -Out $log -Env $mine -Key $key -Groups $order -Cap $Copies -GroupNames @(if ($order.Count) { $script:suiteList | Where-Object { $_ -match '^\[(.+?)\]' } | ForEach-Object { [void]($_ -match '^\[(.+?)\]'); $Matches[1] } }) -TimesOf $(if ($order.Count) { $script:menuScope.Scope } else { '' })
 }
 $onStart = { param($name) $script:since[$name] = Get-Date; $rows[$name].State = 'running'; Write-Host "...   $name  ($(Command-Of ($run | Where-Object { $_.Name -eq $name })))" }
 $onTick = { param($now, $lines)
@@ -364,13 +364,12 @@ $onDone = { param($name, $code, $minutes, $stopped)
     if ($name -eq 'menus' -and $script:menuScope) {   # (which suite, and why; a Full run is recorded with its result for the 7-day rule)
         $rows[$name].Why = ("$($script:menuScope.Scope) suite ($($script:menuScope.Why)). " + $rows[$name].Why).Trim()
         if ($script:menuScope.Scope -eq 'Full') { Add-FullRun $script:fullRuns $rows[$name].State "$(& git -C $root rev-parse --short HEAD 2>$null)" $script:menuScope.Why }
-        Save-GroupTimes $log "$dir\group_times.txt"
+        Save-GroupTimes $log (Get-GroupTimesFile acfa $script:menuScope.Scope)
     }
     try { $k = Close-Logs $dir $name "$dir\logs\$name" $log $rows[$name].State $rows[$name].Why; if ($k) { $script:kept += $k } } catch { $script:kept += "NOT KEPT, ${name}: $_" }
     Write-Status "finished $name"
-    # (each test's time, for the status window's estimate of the time left in the next runs)
-    $tm = @{}; foreach ($l in @(Get-Content "$dir\times.txt" -ErrorAction SilentlyContinue)) { $q = $l -split '\s+'; if ($q.Count -ge 2) { $tm[$q[0]] = $q[1] } }
-    $tm[$name] = '{0:0.00}' -f $minutes; $tm.Keys | Sort-Object | ForEach-Object { "$_ $($tm[$_])" } | Set-Content "$dir\times.txt"
+    # (each test's time, for the time left in the next runs of every branch; the menu suite's is its groups', above)
+    if ($name -ne 'menus' -and $null -ne $code) { try { Save-TestTime acfa $name $minutes ($rows[$name].State -eq 'PASS') } catch { } }
     Write-Host ('{0,-5} {1} ({2}){3}' -f $rows[$name].State, $name, $rows[$name].Time, $(if ($why) { " : $why" }))
 }
 if ($queued.Count) { Start-Master; Wait-Jobs $queued "$dir\menus.txt" $onStart $onDone $onTick $outs }
