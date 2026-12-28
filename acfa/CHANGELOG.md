@@ -26,7 +26,7 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
 
 - PAINT's EMBLEM took no mouse now and then. The port remembers the game's lists of menus; one of them was gone, its memory in use for
   something else, and what stood in it counted as the menu on top, before EMBLEM, which is on no list itself. A list whose top is no menu
-  any more is now passed over, for every menu.
+  any more is now passed over, for every menu; the on-screen keyboard, which is no menu either but was opened by the game, still counts.
 - Test: `menus` (`pad: EMBLEM`), which failed on it on 2026-12-27 in the short suite and in 2 of 4 runs of the same screens.
 
 ## Not released yet (branch last-tests)
