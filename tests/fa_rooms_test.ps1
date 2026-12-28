@@ -18,6 +18,7 @@ param([ValidateSet('rooms', 'lobby', 'coop', 'unfinished', 'regulation')][string
 $Declared = @{ rooms = 8; lobby = 8; coop = 5; unfinished = 6; regulation = 7 }[$Kind]
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
+. "$root\tools\fa_pair.ps1"   # ($FaPair: this pair of copies' own folders, logs and addresses)
 $called = @{ rooms = 'Rooms'; lobby = 'Lobby'; coop = 'Asked'; unfinished = 'Early'; regulation = 'Reg' }[$Kind]   # (the pilots' names, with their number)
 function Log-Of([int]$n) { "$env:USERPROFILE\acfa_test_$Kind$n\run.log" }
 function Use-Copy([int]$n, [int]$id) { $env:NAV_PID = "$id"; $env:NAV_PAD = "$n"; $env:NAV_LOG = (Log-Of $n); $script:FaLog = $env:NAV_LOG; $script:who = "copy $n" }
@@ -128,7 +129,7 @@ try {
             $file = Doc-Of $n; $bytes = [IO.File]::ReadAllBytes($file); [Array]::Clear($bytes, 0x148, 48); $letters = [Text.Encoding]::BigEndianUnicode.GetBytes($gives[$n]); [Array]::Copy($letters, 0, $bytes, 0x148, $letters.Length); [IO.File]::WriteAllBytes($file, $bytes)
         }
         if ($Kind -eq 'regulation' -and $n -eq 1) { "  $(& python -I "$root\tools\fa_regulation.py" "$(Split-Path (Split-Path $root -Parent) -Parent)\downloads\fa_reg\REGULAT0000" (Fa-TestFolder $names[0]) 2>&1)" }
-        $p = Fa-LaunchTest -Copy $names[$n - 1] -Pad $n -Spot 'AB'[$n - 1] -KeepData -GameArgs @("--acfa_online_name=$called$n", '--acfa_log_net=true', "--acfa_net_ip=127.0.0.$(3 + $n)"); $id[$n] = $p.Id
+        $p = Fa-LaunchTest -Copy $names[$n - 1] -Pad $n -Spot 'AB'[$n - 1] -KeepData -GameArgs @("--acfa_online_name=$called$n", '--acfa_log_net=true', "--acfa_net_ip=127.0.0.$($FaPair.Ip1 - 1 + $n)"); $id[$n] = $p.Id
     }
     $run = @(foreach ($n in $all) { $w = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput "$work\${Kind}_boot$n.txt" -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Kind', $Kind, '-Worker', $n, '-CopyPid', $id[$n]; $null = $w.Handle; $w })
     $run | Wait-Process -Timeout $(if ($Kind -eq 'unfinished') { 1200 } else { 420 }) -ErrorAction SilentlyContinue

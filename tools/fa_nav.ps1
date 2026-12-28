@@ -11,6 +11,7 @@
 # 2430 OK, 2431 DEFAULT; ACSIS: 0384 ASSEMBLE .. 038C OPTION.
 $env:NAV_GAME = 'acfa'
 . "$PSScriptRoot\nav.ps1"
+. "$PSScriptRoot\fa_pair.ps1"   # ($FaPair: what a test of two copies has for itself)
 $script:FaLog = if ($env:NAV_LOG) { $env:NAV_LOG } else { "$script:Root\acfa\run.log" }   # (NAV_PID and NAV_LOG: one of two copies)
 
 function Fa-Focus {
@@ -365,10 +366,10 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
         if ($pilot) { Set-Content "$dir\online_key.txt" $pilot -NoNewline -Encoding ascii }
         Copy-Item "$script:FaSeed\B13EBABEBABEBABE" "$dir\B13EBABEBABEBABE" -Recurse
         # (a player who has been ONLINE before: the game keeps the server of its form here. A player's first time, and typing one, is tests\fa_default_server_test.ps1's)
-        Set-Content "$dir\online.txt" "port=5013`nserver=acmp.duckdns.org" -Encoding ascii
+        Set-Content "$dir\online.txt" "port=$($FaPair.Port)`nserver=acmp.duckdns.org" -Encoding ascii
     }
-    # (a kept folder of a match's pilot can still have the port Armored Core 4's test copies host on: a host of each game at once, and one of them has none)
-    if ($Copy -like 'team*' -and (Test-Path "$dir\online.txt")) { (Get-Content "$dir\online.txt") -replace '^port=\d+$', 'port=5013' | Set-Content "$dir\online.txt" -Encoding ascii }
+    # (a kept folder can still have another port than this pair's: one Armored Core 4's test copies host on, or the other pair's. A host of each at once, and one of them has none)
+    if (($Copy -like 'team*' -or $env:TEST_PAIR) -and (Test-Path "$dir\online.txt")) { (Get-Content "$dir\online.txt") -replace '^port=\d+$', "port=$($FaPair.Port)" | Set-Content "$dir\online.txt" -Encoding ascii }
     Clear-OldLog "$dir\run.log"   # (a kept folder: the boot reads a log of this launch only)
     $log = "$dir\run.log"
     New-Item -ItemType Directory -Force "$script:Root\work\input_$Copy" | Out-Null
@@ -378,7 +379,9 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
               '--video_mode_width=1280', '--video_mode_height=720',
               '--acfa_log_state=true', '--acfa_log_mouse_menu=true', '--acfa_log_pad=true',
               $(if ($DefaultPlace) { "--acfa_test_saved_games=$dir" } else { "--user_data_root=$dir" }), "--log_file=$($log -replace '\\', '/')", "--acfa_test_pad=$slot") + @(if (-not $env:NAV_NO_TEST_INPUT) { "--acfa_test_input=`"$("$script:Root\work\input_$Copy" -replace '\\', '/')`"" }) + $GameArgs   # (test_input: the copy's own mouse and keyboard, tools\nav.ps1 Nav-Input; NAV_NO_TEST_INPUT: the control copy of tests\fa_test_input_check.ps1 only)
-    $script:Build = Test-Build $script:Build   # (tests run it from a fixed folder: tools\test_build.ps1)
+    # (tests run it from a fixed folder, each copy of a test from its own: tools\test_build.ps1. It is asked for with the build's own folder, kept apart from where the last copy ran)
+    if ($script:Build -ne $script:BuildAt) { $script:BuildFrom = $script:Build }
+    $script:Build = $script:BuildAt = Test-Build $script:BuildFrom -Copy $(if (@("$env:TEST_FOLDERS" -split ';' | Where-Object { $_ }).Count -gt 1) { [math]::Max(1, $Pad) } else { 1 })   # (a menu copy is alone in its test, whatever its pad's number)
     # (a build without the option would write to the player's own Saved Games)
     if ($DefaultPlace -and -not (Select-String -LiteralPath "$script:Build\acfa.exe" -SimpleMatch 'acfa_test_saved_games' -Quiet)) { throw 'this build has no --acfa_test_saved_games: build the game first (tools\build.bat)' }
     Start-Turn   # (never two in the same moment: tools\test_build.ps1)
@@ -607,6 +610,31 @@ function Fa-Goto([string]$Name) {
     return $true
 }
 
+# The room a copy hosts now, by that copy's log: its number on the server. (Not by the host's name: two matches at once play the same pilots.)
+function Fa-RoomOf([string]$HostLog) {
+    $m = Select-String -LiteralPath $HostLog -Pattern 'server: room listed as (\w+) on' | Select-Object -Last 1
+    if (-not $m) { throw "the host's log has no room on the server's list" }
+    $m.Matches[0].Groups[1].Value
+}
+# The rows of the list of rooms the log has from line $From on: number -> @{ Row; Name (the host's); Ping; Room (its number on the server) }.
+function Fa-RoomRows([string[]]$Lines) {
+    $rows = @{}
+    foreach ($l in $Lines) { if ($l -match "online: list of rooms, row (\d+): '(.*)' '([^']*)'(?: room (\w+))?(.*)$") { $rows[[int]$Matches[1]] = [pscustomobject]@{ Row = [int]$Matches[1]; Name = $Matches[2]; Ping = "$($Matches[3])$($Matches[5])"; Room = "$($Matches[4])" } } }
+    $rows
+}
+# The list of rooms is up, with the highlight on its first row: down to this room. That row, as Fa-RoomRows has it. ($From: the log's lines when the list was asked for)
+function Fa-ToRoom([string]$Room, [int]$From, [double]$Seconds = 8) {
+    $end = (Get-Date).AddSeconds($Seconds)
+    while ($true) {
+        $rows = Fa-RoomRows @(Get-Content $script:FaLog | Select-Object -Skip $From)
+        $mine = @($rows.Values | Where-Object { $_.Room -eq $Room }) | Select-Object -First 1
+        if ($mine) { break }
+        if ((Get-Date) -gt $end) { throw "room $Room is not on the list, which has: $(@($rows.Values | Sort-Object Row | ForEach-Object { "$($_.Row) $($_.Name) $($_.Room)" }) -join ', ')" }
+        Start-Sleep -Milliseconds 200
+    }
+    for ($i = 0; $i -lt $mine.Row; $i++) { Nav-Keys 'down'; Start-Sleep -Milliseconds 600 }
+    $mine
+}
 # A PRIVATE room on the server's list whose host has the widest name there can be (24 letters, most of them W) and sends no ping, for the tests
 # of the lists of rooms: @{ Id; Name; Headers }. Its pilot's key is kept. Fa-EndRoom takes the room away.
 function Fa-WidestRoom([string]$Server, [string]$Rules = '') {
@@ -616,8 +644,13 @@ function Fa-WidestRoom([string]$Server, [string]$Rules = '') {
         New-Item -ItemType Directory -Force (Split-Path $kept) | Out-Null; Set-Content $kept "server=https://$Server`nkey=$($r.key)" -Encoding ascii
     }
     $headers = @{ 'X-Key' = "$(@(Get-Content $kept) -match '^key=' -replace '^key=', '')" }
-    $body = @{ port = 5013; version = '6'; game = 'acfa'; private = $true; relay = $true; sealed = 2; max_players = 2 }; if ($Rules) { $body.rules = $Rules }
-    $id = (Invoke-RestMethod -Method Post -Uri "https://$Server/v1/matches" -Headers $headers -ContentType 'application/json' -TimeoutSec 15 -Body ($body | ConvertTo-Json)).id
+    $body = @{ port = $FaPair.Port; version = '6'; game = 'acfa'; private = $true; relay = $true; sealed = 2; max_players = 2 }; if ($Rules) { $body.rules = $Rules }
+    # (the server lists three rooms of one address at a time, and the tests of both games share this one: 429 until one of another test is gone)
+    $end = (Get-Date).AddSeconds(60)
+    while ($true) {
+        try { $id = (Invoke-RestMethod -Method Post -Uri "https://$Server/v1/matches" -Headers $headers -ContentType 'application/json' -TimeoutSec 15 -Body ($body | ConvertTo-Json)).id; break }
+        catch { if ((Get-Date) -gt $end -or -not $_.Exception.Response -or [int]$_.Exception.Response.StatusCode -ne 429) { throw }; Start-Sleep -Seconds 3 }
+    }
     $all = Invoke-RestMethod -Uri "https://$Server/v1/matches?game=acfa&version=6&private=1" -Headers $headers -TimeoutSec 15
     @{ Id = $id; Name = "$(@($all | Where-Object { $_.id -eq $id })[0].host_name)"; Headers = $headers; Server = $Server }
 }

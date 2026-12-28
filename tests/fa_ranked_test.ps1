@@ -10,7 +10,7 @@
 #                   counts it in their statistics, says that it is not rated, and neither leaderboard changes
 #   -Kind four      the same with four copies and 4 PILOTS, for the other leaderboard
 #   -Kind private   the first makes a PRIVATE room and is shown its password; the second finds it marked PRIVATE on the list, is refused with a
-#                   wrong password, and enters with the right one, typed with the pad. The host's port (5013) is taken by this test all along:
+#                   wrong password, and enters with the right one, typed with the pad. The host's port (5013 or 5014) is taken by this test all along:
 #                   (the list shows the ping of the room's host to the server, and "-" for a second room, whose host sends none;
 #                   that one has the widest name there can be, 24 times W, and it ends before the ping)
 #                   the room has to be on a free one, by itself, and the other has to come in all the same
@@ -24,6 +24,7 @@ param([ValidateSet('duel', 'four', 'private', 'messages', 'address', 'points')][
 $Declared = @{ duel = 13; four = 11; private = 12; messages = 8; address = 10; points = 11 }[$Kind]
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
+. "$root\tools\fa_pair.ps1"   # ($FaPair: this pair of copies' own folders, logs and addresses)
 $Players = if ($Kind -eq 'four') { 4 } else { 2 }
 $match = if ($Kind -eq 'four') { '4 PILOTS' } else { '1 VS 1' }
 $board = if ($Kind -eq 'four') { 'multi' } else { 'duel' }; $other = if ($Kind -eq 'four') { 'duel' } else { 'multi' }
@@ -96,7 +97,7 @@ try {
     foreach ($n in $all) {
         $k = "$(Fa-TestFolder "$crew$n")\online_key.txt"; $kept = "$(Kept-Of $n)\online_key.txt"
         if (($Kind -eq 'points' -or -not (Test-Path $k)) -and (Test-Path $kept)) { New-Item -ItemType Directory -Force (Split-Path $k) | Out-Null; Copy-Item $kept $k }
-        $p = Fa-LaunchTest -Copy "$crew$n" -Pad $n -KeepData -GameArgs "--acfa_online_name=$(Name-Of $n)", '--acfa_log_net=true', "--acfa_net_ip=127.0.0.$(3 + $n)"
+        $p = Fa-LaunchTest -Copy "$crew$n" -Pad $n -KeepData -GameArgs "--acfa_online_name=$(Name-Of $n)", '--acfa_log_net=true', "--acfa_net_ip=127.0.0.$($FaPair.Ip1 - 1 + $n)"
         $id[$n] = $p.Id
         $at = @("$env:TEST_PLACES" -split ';' | Where-Object { $_ }); if ($at.Count -ge $n) { $keep = $env:TEST_PLACES; $env:TEST_PLACES = $at[$n - 1]; Fa-PlaceTest $p.Id 'B'; $env:TEST_PLACES = $keep }
     }
@@ -131,19 +132,19 @@ try {
         # --- the other: CUSTOM MATCH, the room, a wrong password, the right one ---
         Use-Copy 2 $id[2]
         Go '1B76'; Fa-Form 'connect' $Server; Start-Sleep -Seconds 5
-        Nav-Keys 'up'; Start-Sleep -Milliseconds 500; Go '' @('1BA8') 20
+        Nav-Keys 'up'; Start-Sleep -Milliseconds 500; $asked = Fa-LogCount; Go '' @('1BA8') 20
         $rooms = Last-In 2 'online: the list has (\d+) rooms, (\d+) of them private'
         Result 'the other copy''s list has it, as a private one' ($rooms -and [int]$rooms.Groups[2].Value -ge 1) "$($rooms.Value)"
-        $null = Wait-In 2 "online: list of rooms, row 1: " 5
-        $rows = @{}; Select-String -LiteralPath (Log-Of 2) -Pattern "online: list of rooms, row (\d+): '(.*)' '([^']*)'(.*)$" | ForEach-Object { $g = $_.Matches[0].Groups; $rows[[int]$g[1].Value] = @($g[2].Value, "$($g[3].Value)$($g[4].Value)") }
+        # (the rows by their rooms' numbers on the server: rooms of others may be on the list too)
+        $hosted = Fa-RoomOf (Log-Of 1); $end = (Get-Date).AddSeconds(8)
+        do { Start-Sleep -Milliseconds 300; $rows = @((Fa-RoomRows @(Get-Content (Log-Of 2) | Select-Object -Skip $asked)).Values | Sort-Object Row); $mine = $rows | Where-Object { $_.Room -eq $hosted } | Select-Object -Last 1; $second = $rows | Where-Object { $script:older -and $_.Room -eq $script:older.Id } | Select-Object -Last 1 } while (-not ($mine -and $second) -and (Get-Date) -lt $end)
         $of = @(Select-String -LiteralPath (Log-Of 1) -Pattern "server: this host's ping to it is (\d+) ms" | ForEach-Object { "$($_.Matches[0].Groups[1].Value) ms" })
-        $says = @($rows.Keys | Sort-Object | ForEach-Object { "row $_ '$($rows[$_][0])' '$($rows[$_][1])'" }) -join ', '
-        Result 'its row shows the ping its host measured to the server' ($rows[0] -and $of -contains $rows[0][1]) "$says; the host measured $($of -join ', ')"
-        Result 'a room whose host sends no ping is shown with -' ($script:older -and $rows[1] -and $rows[1][1] -ceq '-') $says
+        $says = @($rows | ForEach-Object { "row $($_.Row) '$($_.Name)' '$($_.Ping)'" }) -join ', '
+        Result 'its row shows the ping its host measured to the server' ($mine -and $of -contains $mine.Ping) "$says; the host measured $($of -join ', ')"
+        Result 'a room whose host sends no ping is shown with -' ($second -and $second.Ping -ceq '-') $says
         $why = Fa-WidestDrawn (Log-Of 2) $script:older
         Result 'the widest name is drawn whole and ends before the ping' (-not $why) $why
         Nav-Shot 'ranked\private_list' | Out-Null
-        # (rooms of others may be on the list too: down it until the one chosen is this test's)
         function Type-Password([string]$text) {
             $end = (Get-Date).AddSeconds(10); while ((Get-Date) -lt $end -and (Fa-Overlay) -notmatch '^keyboard, key') { Start-Sleep -Milliseconds 100 }
             if ((Fa-Overlay) -notmatch '^keyboard, key') { throw "copy 2: nothing asks for the password ($(Fa-Overlay))" }
@@ -152,7 +153,7 @@ try {
             $why = Fa-OverlayKey 'OK'; if ($why) { throw $why }
             [void](Fa-OverlayPress 'space')
         }
-        Go ''
+        $null = Fa-ToRoom $hosted $asked; Go ''
         $chosen = Wait-In 2 'online: private: room (\w+) chosen' 10
         if (-not $chosen -or $chosen.Groups[1].Value -ne $room) { throw "copy 2 chose $($chosen.Value), not room $room" }
         $wrong = ($password.ToCharArray() | ForEach-Object { if ($_ -eq 'a') { 'b' } else { 'a' } }) -join ''
@@ -169,8 +170,8 @@ try {
         $yes = Wait-In 2 "private room ${room}: the password was answered with 200" 15
         Result 'the right one is taken' ([bool]$yes)
         Result 'and the copy is in the lobby' (Fa-WaitFocus @('1B8A') 45) "highlight on $(Fa-Focus)"
-        $last = Last-In 2 "online: list of rooms, row 0: '.*' '([^']*)'"
-        Result 'its ping stayed in the list until then' ($last -and $of -contains $last.Groups[1].Value) "$($last.Value)"
+        $last = @((Fa-RoomRows @(Get-Content (Log-Of 2) | Select-Object -Skip $asked)).Values | Where-Object { $_.Room -eq $hosted }) | Select-Object -Last 1
+        Result 'its ping stayed in the list until then' ($last -and $of -contains $last.Ping) "row $($last.Row) '$($last.Name)' '$($last.Ping)'"
     } elseif ($Kind -eq 'messages') {
         # What a copy told its player, the lines of each message joined with " / " (the log has a message over several lines).
         function Told([int]$n) {
@@ -185,7 +186,7 @@ try {
         $held = @(); $headers = @{ 'X-Key' = (Key-Of 2) }
         try {
             for ($i = 0; $i -lt 3; $i++) {
-                try { $held += (Invoke-RestMethod -Method Post -Uri "https://$Server/v1/matches" -Headers $headers -ContentType 'application/json' -TimeoutSec 15 -Body '{"port": 5013, "version": "6", "game": "acfa", "private": true, "sealed": 2, "max_players": 2}').id } catch { "  listing $($i + 1): $_" }
+                try { $held += (Invoke-RestMethod -Method Post -Uri "https://$Server/v1/matches" -Headers $headers -ContentType 'application/json' -TimeoutSec 15 -Body "{`"port`": $($FaPair.Port), `"version`": `"6`", `"game`": `"acfa`", `"private`": true, `"sealed`": 2, `"max_players`": 2}").id } catch { "  listing $($i + 1): $_" }
             }
             "  listings held by this test: $($held.Count)"
             Use-Copy 1 $id[1]
@@ -219,7 +220,7 @@ try {
         # --- the other joins as INVITE says, and presses INVITE too ---
         Use-Copy 2 $id[2]
         Go '1B76'; Fa-Form 'connect' $Server; Start-Sleep -Seconds 5
-        Nav-Keys 'up'; Start-Sleep -Milliseconds 500; Go '' @('1BA8') 20; Go ''
+        Nav-Keys 'up'; Start-Sleep -Milliseconds 500; $asked = Fa-LogCount; Go '' @('1BA8') 20; $null = Fa-ToRoom (Fa-RoomOf (Log-Of 1)) $asked; Go ''
         $in = Fa-WaitFocus @('1B8A') 45
         Result 'the other finds the room that way and is in the lobby' $in "highlight on $(Fa-Focus)"
         if (-not $in) { throw 'copy 2 is not in the lobby' }

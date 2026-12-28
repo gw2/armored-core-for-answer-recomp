@@ -21,7 +21,8 @@ param([string]$Server = 'acmp.duckdns.org', [int]$Rounds = 3, [double]$Share = 0
 $Declared = $Rounds * 5   # (the build; five a round, but four in the first)
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
-$logA = "$root\acfa\run.log"; $logB = "$env:USERPROFILE\acfa_prof_b\b.log"
+. "$root\tools\fa_pair.ps1"   # ($FaPair: this pair of copies' own folders, logs and addresses)
+$logA = $FaPair.LogA; $logB = $FaPair.LogB
 $out = "$root\work\fa_fuzz_test.txt"
 $keep = "$root\work\fa_fuzz"; New-Item -ItemType Directory -Force $keep | Out-Null
 $res = @(); $fails = 0
@@ -36,10 +37,10 @@ $built = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\fu
 $built | ForEach-Object { "      $_" }
 $exe = "$root\acfa\out\build\fuzz\acfa.exe"
 $ok = $LASTEXITCODE -eq 0 -and (Test-Path $exe)
-. "$root\tools\test_build.ps1"; if ($ok) { $exe = "$(Test-Build (Split-Path $exe))\acfa.exe" }   # (tests run it from a fixed folder: tools\test_build.ps1)
+. "$root\tools\test_build.ps1"; $runs = @(if ($ok) { 1, 2 | ForEach-Object { "$(Test-Build (Split-Path $exe) -Copy $_)\acfa.exe" } })   # (tests run it from fixed folders, A and B each from its own: tools\test_build.ps1)
 Check 'the fuzz build is made and up to date, with the hook in it' $ok (($built | Select-Object -Last 3) -join ' | ')
 
-$settings = "$env:USERPROFILE\acfa_prof_b\fuzz_inside.txt"
+$settings = "$($FaPair.ProfB)\fuzz_inside.txt"
 for ($round = 1; $round -le $Rounds; $round++) {
     "round $round"
     if (-not $ok) { foreach ($w in 'both in the lobby', 'the match began on both', 'the hook damaged messages', 'both copies still running', 'no crash' | Where-Object { $round -gt 1 -or $_ -notmatch 'began' }) { Check "round ${round}: $w" $false 'no fuzz build' }; continue }
@@ -61,7 +62,7 @@ for ($round = 1; $round -le $Rounds; $round++) {
         Check "round ${round}: both in the lobby through ONLINE and the server" (($said -match '^B: in the lobby').Count -gt 0) (($said | Select-Object -Last 2) -join ' | ')
         $a = Get-Process -Id ([int](($said -match '^A pid (\d+)')[0] -replace '^A pid (\d+).*', '$1')) -ErrorAction SilentlyContinue
         $b = Get-Process -Id ([int](($said -match '^B pid (\d+)')[0] -replace '^B pid (\d+).*', '$1')) -ErrorAction SilentlyContinue
-        $other = @($a, $b | Where-Object { $_ -and $_.Path -ne $exe }); if ($other.Count) { throw "a copy runs another build, not the test's: $($other[0].Path)" }
+        $other = @($a, $b | Where-Object { $_ -and $_.Path -notin $runs }); if ($other.Count) { throw "a copy runs another build, not the test's: $($other[0].Path)" }
         # (the match runs to its end; when the game takes READY back, that copy's pad presses it again, as a player would)
         $end = (Get-Date).AddMinutes($MatchMinutes); $lobbyEnd = (Get-Date).AddSeconds(90); $on = $round -eq 1
         $again = @{ A = 0; B = 0 }; $pressed = @{ A = Get-Date; B = Get-Date }

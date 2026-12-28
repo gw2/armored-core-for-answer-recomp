@@ -10,12 +10,13 @@
 #
 #   powershell -File tools\run_tests.ps1 -Voice     (this file is run by it, once for each)       ... -Count   prints how many checks it makes, and runs nothing
 #
-# Prints each check and "n checks, n failed" (work\fa_voice_test.txt); the exit code is the number of failures.
+# Prints each check and "n checks, n failed" (work\fa_voice_<kind>.txt); the exit code is the number of failures.
 param([ValidateSet('lobby', 'off', 'fight', 'coop', 'link', 'speech')][string]$Kind = 'lobby', [string]$Server = 'acmp.duckdns.org', [switch]$Count)
 $Declared = @{ lobby = 20; off = 8; fight = 8; coop = 9; link = 5; speech = 5 }[$Kind]
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
-$logs = @{ A = "$root\acfa\run.log"; B = "$env:USERPROFILE\acfa_prof_b\b.log" }
+. "$root\tools\fa_pair.ps1"   # ($FaPair: this pair of copies' own folders, logs and addresses)
+$logs = @{ A = $FaPair.LogA; B = $FaPair.LogB }
 $tone = @{ A = 500; B = 800 }
 $res = @(); $fails = 0
 function Check([string]$name, [bool]$ok, [string]$why = '') { if ($ok) { $l = "ok    $name" } else { $script:fails++; $l = "FAIL  $name : $why" }; $script:res += $l; $l }
@@ -29,7 +30,7 @@ function Wait-Lines([string]$copy, [string]$rx, [int]$seconds, [int]$from = 0, [
 function Heard([string]$copy, [int]$from) { (@(Lines $copy 'voice: heard level' $from | ForEach-Object { [regex]::Match($_, 'tone (\d+)').Groups[1].Value } | Group-Object | Sort-Object Count -Descending | ForEach-Object { "$($_.Name) Hz x$($_.Count)" }) -join ', ') }
 function Near([int]$hz) { "voice: heard level \d+, tone ($(@(-20, 0, 20 | ForEach-Object { $hz + $_ }) -join '|')) Hz" }
 function Copy-Is([string]$copy) {   # (the pad and the log of the keys that follow)
-    $ids = @(Get-Content "$root\work\mp2_pids.txt")
+    $ids = @(Get-Content $FaPair.Pids)
     $env:NAV_PID = "$($ids[$(if ($copy -eq 'A') { 0 } else { 1 })])"; $env:NAV_LOG = $logs[$copy]; $env:NAV_PAD = if ($copy -eq 'A') { 1 } else { 2 }
     . "$root\tools\fa_nav.ps1"
     Nav-PadConnect
@@ -66,7 +67,7 @@ function Talk([int]$seconds) {
     $script:loud = Loudest 'A' $from
     @(Lines 'A' (Near $tone.B) $from).Count
 }
-Remove-Item "$env:USERPROFILE\acfa_prof_a\muted_pilots.txt", "$env:USERPROFILE\acfa_prof_b\muted_pilots.txt" -ErrorAction SilentlyContinue   # (the test copies' own folders)
+Remove-Item "$($FaPair.ProfA)\muted_pilots.txt", "$($FaPair.ProfB)\muted_pilots.txt" -ErrorAction SilentlyContinue   # (the test copies' own folders)
 function Start-Two([string[]]$how, [string]$micA, [string]$micB) {
     $a = "--acfa_voice_test_tone=$($tone.A) --acfa_voice_test_listen=$($tone.B)"; if ($micA) { $a += " --acfa_voice_mic=$micA" }
     $b = "--acfa_voice_test_tone=$($tone.B) --acfa_voice_test_listen=$($tone.A)"; if ($micB) { $b += " --acfa_voice_mic=$micB" }
@@ -154,16 +155,16 @@ switch ($Kind) {
 }
 'speech' {
     # A spoken sentence stands in for A's microphone; B's copy saves what it hears of A and what its centre speaker plays.
-    New-Item -ItemType Directory -Force "$env:USERPROFILE\acfa_prof_b\voice" | Out-Null
-    Remove-Item "$env:USERPROFILE\acfa_prof_b\voice\*.raw", "$env:USERPROFILE\acfa_prof_b\voice\*.wav" -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force "$($FaPair.ProfB)\voice" | Out-Null
+    Remove-Item "$($FaPair.ProfB)\voice\*.raw", "$($FaPair.ProfB)\voice\*.wav" -ErrorAction SilentlyContinue
     Add-Type -AssemblyName System.Speech
     $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
-    $voice.SetOutputToWaveFile("$env:USERPROFILE\acfa_prof_b\voice\said.wav", (New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo 16000, ([System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen), ([System.Speech.AudioFormat.AudioChannel]::Mono)))
+    $voice.SetOutputToWaveFile("$($FaPair.ProfB)\voice\said.wav", (New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo 16000, ([System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen), ([System.Speech.AudioFormat.AudioChannel]::Mono)))
     $voice.Speak('Enemy on your left. I am going high, follow me to the tower and watch the missiles.'); $voice.Dispose()
-    $wav = [IO.File]::ReadAllBytes("$env:USERPROFILE\acfa_prof_b\voice\said.wav"); $at = 12
+    $wav = [IO.File]::ReadAllBytes("$($FaPair.ProfB)\voice\said.wav"); $at = 12
     while ([Text.Encoding]::ASCII.GetString($wav, $at, 4) -ne 'data') { $at += 8 + [BitConverter]::ToInt32($wav, $at + 4) }
-    [IO.File]::WriteAllBytes("$env:USERPROFILE\acfa_prof_b\voice\said.raw", [byte[]]($wav[($at + 8)..($at + 7 + [BitConverter]::ToInt32($wav, $at + 4))] + (,[byte]0 * 32000)))   # (and a second of silence)
-    $moreA = " --acfa_voice_test_sound=$env:USERPROFILE\acfa_prof_b\voice\said.raw"; $moreB = " --acfa_voice_test_save=$env:USERPROFILE\acfa_prof_b\voice\B"
+    [IO.File]::WriteAllBytes("$($FaPair.ProfB)\voice\said.raw", [byte[]]($wav[($at + 8)..($at + 7 + [BitConverter]::ToInt32($wav, $at + 4))] + (,[byte]0 * 32000)))   # (and a second of silence)
+    $moreA = " --acfa_voice_test_sound=$($FaPair.ProfB)\voice\said.raw"; $moreB = " --acfa_voice_test_save=$($FaPair.ProfB)\voice\B"
     Start-Two @() 'open' ''
     Start-Sleep -Seconds 25
     # The loudness of every 50th of a second, of what was said and of what came out: how alike the two rise and fall (1: the same), and how loud it is
@@ -192,7 +193,7 @@ public static class VoiceLikeness {
 }
 '@
     foreach ($x in @('heard', 8000, 'B''s copy hears the sentence as it was said'), @('speaker', 48000, 'B''s centre speaker plays the sentence as it was said, loud enough')) {
-        $r = try { [VoiceLikeness]::Compare("$env:USERPROFILE\acfa_prof_b\voice\said.raw", "$env:USERPROFILE\acfa_prof_b\voice\B_$($x[0]).raw", $x[1]) } catch { "$_"; 0 }
+        $r = try { [VoiceLikeness]::Compare("$($FaPair.ProfB)\voice\said.raw", "$($FaPair.ProfB)\voice\B_$($x[0]).raw", $x[1]) } catch { "$_"; 0 }
         Check $x[2] ($r[0] -is [double] -and $r[0] -ge 0.8 -and $r[1] -ge 0.4 -and $r[1] -le 1.5) ('likeness {0:0.00}, {1:0.00} times as loud' -f $r[0], $r[1])
     }
 }
@@ -205,10 +206,10 @@ public static class VoiceLikeness {
     foreach ($c in 'A', 'B') { Check "${c}: no real microphone was opened" (-not (Lines $c "voice: the PC's microphone")) (@(Lines $c "the PC's microphone") -join ' | ') }
 } finally {
     . "$root\tools\fa_nav.ps1"
-    foreach ($i in @(Get-Content "$root\work\mp2_pids.txt" -ErrorAction SilentlyContinue)) { Get-Process -Id ([int]$i) -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'acfa' | Stop-Process -Force -ErrorAction SilentlyContinue }
+    foreach ($i in @(Get-Content $FaPair.Pids -ErrorAction SilentlyContinue)) { Get-Process -Id ([int]$i) -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'acfa' | Stop-Process -Force -ErrorAction SilentlyContinue }
     Nav-PadsStop
 }
-$res + "$($res.Count) checks, $fails failed" | Set-Content "$root\work\fa_voice_test.txt"
+$res + "$($res.Count) checks, $fails failed" | Set-Content "$root\work\fa_voice_$Kind.txt"
 "$($res.Count) checks, $fails failed"
 if ($res.Count -ne $Declared) { "this run made $($res.Count) checks, but the script declares $Declared"; exit ($fails + 1000) }
 exit $fails

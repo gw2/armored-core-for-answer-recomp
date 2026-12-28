@@ -6,7 +6,7 @@
 #   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
 # $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
 param([switch]$Count)
-$Declared = 362
+$Declared = 369
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -303,14 +303,43 @@ $kf = @(Get-ChildItem "$kd\run\failed" -ErrorAction SilentlyContinue)
 Check 'run_tests keeps the failed test''s folder, says where, and keeps none for the passed one' ($kf.Count -eq 1 -and $kf[0].Name -match '^\d{4}-\d\d-\d\d_\d{6}_messages-partner$' -and (Test-Path "$($kf[0].FullName)\messages-partner.txt") -and @($kr | Where-Object { $_.Trim() -eq $kf[0].FullName }).Count -eq 1 -and ($kr -match '^quick\s+PASS')) ($kr -join ' | ')
 Remove-Item $kd -Recurse -Force -ErrorAction SilentlyContinue
 # (and no start of the game is left out: each Start-Process of it, and the game's own restart, is followed by Keep-Log)
-$starts = @(Select-String "$root\tools\*.ps1", "$root\tests\*.ps1" -Pattern 'Start-Process.*(-FilePath (\$exe|"\$script:Build\\acfa\.exe"))' | Where-Object { $_.Line -notmatch '^\s*#' -and $_.Filename -ne 'fa_suite_selftest.ps1' } | ForEach-Object { $_.Filename }); $keeps = @(Select-String "$root\tools\*.ps1" -Pattern '(?<!function )\bKeep-Log ' -AllMatches | Where-Object { $_.Line -notmatch '^\s*#' } | ForEach-Object { foreach ($m in $_.Matches) { $_.Filename } })
+$starts = @(Select-String "$root\tools\*.ps1", "$root\tests\*.ps1" -Pattern 'Start-Process.*(-FilePath "\$(run[AB]|script:Build)\\acfa\.exe")' | Where-Object { $_.Line -notmatch '^\s*#' -and $_.Filename -ne 'fa_suite_selftest.ps1' } | ForEach-Object { $_.Filename }); $keeps = @(Select-String "$root\tools\*.ps1" -Pattern '(?<!function )\bKeep-Log ' -AllMatches | Where-Object { $_.Line -notmatch '^\s*#' } | ForEach-Object { foreach ($m in $_.Matches) { $_.Filename } })
 Check 'every start of the game by a test keeps its log' ((($starts | Sort-Object) -join ',') -eq 'fa_mp2.ps1,fa_mp2.ps1,fa_nav.ps1' -and (($keeps | Sort-Object) -join ',') -eq 'fa_menu_suite.ps1,fa_mp2.ps1,fa_mp2.ps1,fa_nav.ps1') "started in $($starts -join ', '); kept in $($keeps -join ', ')"
 
 # --- both games' tests run at the same time: For Answer's test addresses and ports are its own, never Armored Core 4's ---
 # (Armored Core 4: 127.0.0.1/.2, 10.250.0.1/.2, ONLINE port 5003; For Answer: 127.0.0.4/.5, 10.250.0.3/.4, 5013; no lock between the runs)
 $mp = Get-Content "$root\tools\fa_mp2.ps1" -Raw
-Check 'For Answer''s two copies use 127.0.0.4/.5 and, on the test LAN, 10.250.0.3/.4' ($mp -match "\`$ipA = if \(\`$Lan\) \{ '10\.250\.0\.3' \} else \{ '127\.0\.0\.4' \}; \`$ipB = if \(\`$Lan\) \{ '10\.250\.0\.4' \} else \{ '127\.0\.0\.5' \}" -and $mp -match 'acfa_net_peers=127\.0\.0\.4,127\.0\.0\.5')
-Check 'For Answer''s ONLINE test copies use port 5013' ($mp -match 'port=5013' -and $mp -notmatch 'port=5003')
+Check 'on the test LAN For Answer''s two copies use 10.250.0.3/.4, else their pair''s addresses and port' ($mp -match "\`$ipA = if \(\`$Lan\) \{ '10\.250\.0\.3' \} else \{ \`$FaPair\.IpA \}; \`$ipB = if \(\`$Lan\) \{ '10\.250\.0\.4' \} else \{ \`$FaPair\.IpB \}" -and $mp -match 'acfa_net_peers=\$\(\$FaPair\.IpA\),\$\(\$FaPair\.IpB\)' -and $mp -match 'port=\$\(\$FaPair\.Port\)')
+
+# --- two matches at the same time (tools\fa_pair.ps1): nothing of the one is the other's ---
+$wasPair = $env:TEST_PAIR; $pairs = @{}
+foreach ($n in '', '1', '2') { if ($n) { $env:TEST_PAIR = $n } else { Remove-Item Env:TEST_PAIR -ErrorAction SilentlyContinue }; $pairs[$n] = & { . "$root\tools\fa_pair.ps1"; $FaPair } }
+if ($wasPair) { $env:TEST_PAIR = $wasPair } else { Remove-Item Env:TEST_PAIR -ErrorAction SilentlyContinue }
+$p1 = $pairs['1']; $p2 = $pairs['2']
+Check 'the first match has the folders, logs, addresses, port and pilots there always were, by hand too' ("$($pairs[''])" -eq "$p1" -and "$($p1.ProfA)|$($p1.ProfB)|$($p1.LogA)|$($p1.LogB)|$($p1.Pids)|$($p1.IpA)|$($p1.IpB)|$($p1.Port)|$($p1.NameA)|$($p1.NameB)|$($p1.Tag)" -eq "$env:USERPROFILE\acfa_prof_a|$env:USERPROFILE\acfa_prof_b|$root\acfa\run.log|$env:USERPROFILE\acfa_prof_b\b.log|$root\work\mp2_pids.txt|127.0.0.4|127.0.0.5|5013|PilotA|PilotB|") "$p1"
+$both = @($p1.PSObject.Properties | Where-Object { $p2.($_.Name) -eq $_.Value } | ForEach-Object { $_.Name }); $all8 = @($p1, $p2 | ForEach-Object { $_.ProfA, $_.ProfB, $_.LogA, $_.LogB, $_.Pids, $_.IpA, $_.IpB, $_.NameA, $_.NameB })
+Check 'the second match shares nothing with it' ($p2.Number -eq 2 -and -not $both.Count -and @($all8 | Sort-Object -Unique).Count -eq 18) "the same in both: $($both -join ', ')"
+Check 'the second match has no address of Armored Core 4''s (127.0.0.1, .2, .8, .9), and its Ip1 is the end of its first' ($p2.IpA -eq "127.0.0.$($p2.Ip1)" -and $p2.IpB -eq "127.0.0.$($p2.Ip1 + 1)" -and $p1.IpA -eq "127.0.0.$($p1.Ip1)" -and $p2.IpA -eq '127.0.0.6' -and $p2.Port -eq 5014)
+# (and no test of two copies names one of these itself. Not looked at: the tests of one copy, and of four, which run alone; and what is run by hand)
+$own = @(Get-ChildItem "$root\tools\*.ps1", "$root\tests\*.ps1" | Where-Object { $_.Name -notin 'fa_pair.ps1', 'fa_suite_selftest.ps1', 'fa_startup_test.ps1', 'fa_default_server_test.ps1', 'fa_more_players_test.ps1', 'fa_new_host_test.ps1', 'fa_lobby.ps1', 'fa_mission.ps1' } | Select-String -Pattern 'acfa_prof_[ab]\b|acfa\\run\.log|mp2_pids|127\.0\.0\.([4-7]\b|\$\(3)|port=501[34]' | Where-Object { $_.Line -notmatch '^\s*#|"\$script:Root\\acfa\\run\.log"' })   # (fa_nav.ps1's own: a copy started by hand)
+Check 'every test of two copies takes them from fa_pair.ps1' (-not $own.Count) (($own | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')
+# (the second pair's players are made from the first's, in a stand-in for the user's folder)
+$ps2 = "$root\work\selftest_pair"; Remove-Item $ps2 -Recurse -Force -ErrorAction SilentlyContinue; $sv = "$ps2\Saved Games\Armored Core For Answer\B13EBABEBABEBABE"; New-Item -ItemType Directory -Force $sv, "$ps2\acfa_prof_a\B13EBABEBABEBABE" | Out-Null; Set-Content "$sv\s.dat" 'player'; Set-Content "$ps2\acfa_prof_a\B13EBABEBABEBABE\s.dat" 'test pilot'; Set-Content "$ps2\acfa_prof_a\online_key.txt" 'key'
+$wasHome = $env:USERPROFILE; $env:USERPROFILE = $ps2; try { & { . "$root\tools\fa_pair.ps1"; New-FaPairSaves; New-FaPairSaves } } finally { $env:USERPROFILE = $wasHome }
+$have = @(Get-ChildItem $ps2 -Recurse -File | Where-Object { $_.FullName -notmatch 'Saved Games' } | ForEach-Object { "$($_.FullName.Substring($ps2.Length + 1))=$(Get-Content $_.FullName)" } | Sort-Object) -join '; '
+Check 'the second pair''s players have the first pair''s saves, and no key of theirs' ($have -eq 'acfa_prof_a\B13EBABEBABEBABE\s.dat=test pilot; acfa_prof_a\online_key.txt=key; acfa_prof_a2\B13EBABEBABEBABE\s.dat=test pilot; acfa_prof_b\B13EBABEBABEBABF\s.dat=player; acfa_prof_b2\B13EBABEBABEBABF\s.dat=player') $have
+Remove-Item $ps2 -Recurse -Force -ErrorAction SilentlyContinue
+# (B finds A's room among others whose pilots have the same name: both pairs play the same pilots)
+$rl = "$root\work\selftest_rooms.log"; Set-Content $rl "online: list of rooms, row 0: 'Unknown' '0 ms' room aaa1", 'asked', "online: list of rooms, row 0: 'Unknown' '3 ms' room bbb2", "online: list of rooms, row 1: 'Un'known' '0 ms' room ccc3", "online: list of rooms, row 2: 'Unknown' '-' room aaa1, but the row has no place for the ping"
+$hl = "$root\work\selftest_host.log"; Set-Content $hl 'server: room listed as aaa0 on x', 'server: room listed as ccc3 on x, private'
+$got = & { $script:FaLog = $rl; $script:pressed = 0; function Nav-Keys { $script:pressed++ }; $r = Fa-ToRoom (Fa-RoomOf $hl) 2 2; "$($r.Row) $($r.Name) $($r.Ping) pressed $script:pressed"; try { $null = Fa-ToRoom 'zzz9' 2 0.3 } catch { "$_" }; "$((Fa-RoomRows @(Get-Content $rl))[2].Ping)" }; Remove-Item $rl, $hl
+Check 'a room is found in the list by its number on the server, not by its host''s name' (($got -join ' | ') -eq "1 Un'known 0 ms pressed 1 | room zzz9 is not on the list, which has: 0 Unknown bbb2, 1 Un'known ccc3, 2 Unknown aaa1 | -, but the row has no place for the ping") ($got -join ' | ')
+# (which matches may run at once: the runner's keys, by the queue's own rule)
+$rtText = Get-Content "$root\tools\run_tests.ps1" -Raw; $keyed = & { . ([scriptblock]::Create([regex]::Match($rtText, '(?s)\$script:needs = @\{.*?\r?\nfunction Match-Key[^\r\n]*').Value)); $out = @{}; foreach ($n in 'online', 'lan', 'samesave-lan', 'voice-link', 'by-address', 'ranked', 'private-room', 'messages', 'quick', 'mouse-match', 'coop-win', 'fuzz', 'cheats') { $out[$n] = Match-Key $n }; $out }
+$beside = { param($a, $b) $busy = @{}; Hold-Keys $a $busy; Test-KeysFree $b $busy }
+$queue = @("$root\..\top_twomatches\tools\test_queue.ps1", "$root\..\..\tools\test_queue.ps1" | Where-Object { (Test-Path $_) -and (Select-String -LiteralPath $_ -SimpleMatch 'function Test-KeysFree' -Quiet) }) | Select-Object -First 1
+$may = if ($queue) { & { . $queue; foreach ($c in @('online', 'coop-win'), @('online', 'lan'), @('lan', 'ranked'), @('ranked', 'cheats'), @('mouse-match', 'lan'), @('lan', 'by-address'), @('voice-link', 'samesave-lan'), @('ranked', 'messages'), @('quick', 'online'), @('mouse-match', 'coop-win'), @('messages', 'private-room'), @('fuzz', 'cheats')) { & $beside $keyed[$c[0]] $keyed[$c[1]] }; & $beside $keyed['online'] 'acfa-match' } }
+Check 'matches run beside each other, but not two on the test LAN, two for the ranked queue or the same build, one that enters any room, or an older branch''s' ("$may" -eq 'True True True True True False False False False False False False False') "$may ($queue)"
 $ac4 = @(Select-String "$root\tools\*.ps1", "$root\tests\*.ps1" -Pattern "127\.0\.0\.[12]\b|10\.250\.0\.[12]\b|port=5003" | Where-Object { $_.Line -notmatch '^\s*#' -and $_.Path -notmatch 'fa_suite_selftest' })
 Check 'no test script of For Answer uses Armored Core 4''s addresses or port' ($ac4.Count -eq 0) (($ac4 | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')
 Check 'run_tests has no network lock (both games'' network tests may run at the same time)' (-not ((Get-Content "$root\tools\run_tests.ps1" -Raw) -match 'NetLock|ac_test_network\.lock'))
@@ -386,7 +415,7 @@ $script:fails += @($ms | Where-Object { $_ -match '^FAIL' }).Count
 
 # --- every test runs the game from the same fixed folders, so Windows' firewall asks about them once (tools\test_build.ps1, the same in both games) ---
 $fb = "$root\work\run_tests_selftest_builds"; Remove-Item $fb -Recurse -Force -ErrorAction SilentlyContinue
-$wasLogs = $env:RUN_TESTS_LOGS; $env:TEST_GAMES_DIR = "$fb\games"; $env:RUN_TESTS_LOGS = "$fb\logs"
+$wasLogs = $env:RUN_TESTS_LOGS; $wasFolders = $env:TEST_FOLDERS; Remove-Item Env:TEST_FOLDERS -ErrorAction SilentlyContinue; $env:TEST_GAMES_DIR = "$fb\games"; $env:RUN_TESTS_LOGS = "$fb\logs"
 foreach ($n in 1..5) { New-Item -ItemType Directory -Force "$fb\branch$n" | Out-Null; Set-Content "$fb\branch$n\acfa.exe" "game of branch $n"; Set-Content "$fb\branch$n\rt.dll" 'the same library'; Set-Content "$fb\branch$n\acfa.pdb" 'symbols' }
 # (a test of its own, in a program of its own, that uses a build until it is stopped)
 $users = @{}
@@ -405,20 +434,24 @@ End-Use 1; $again = Use-Build 3
 Check 'fixed folder: once the test is over, however it ended, a new build is run from the same place' ($again -eq $one -and (In-Folder 1) -eq 'game of branch 3') $again
 . "$root\tools\test_build.ps1"
 Check 'fixed folder: a test of the same build shares it, and one given a fixed folder keeps it' ((Test-Build "$fb\branch3") -eq $one -and (Test-Build $one) -eq $one)
-$global:TestBuildHeld.Lock.Dispose(); $global:TestBuildHeld = $null
+$global:TestBuildsHeld[1].Lock.Dispose(); $global:TestBuildsHeld = $null
 $null = Use-Build 4; $null = Use-Build 5; $new = "$fb\branch6"; New-Item -ItemType Directory -Force $new | Out-Null; Set-Content "$new\acfa.exe" 'game of branch 6'
 $why = try { Test-Build $new 2 6>$null } catch { "$_" }
 Check 'fixed folder: with all four in use a fifth build waits, then says so, and never runs another''s' ($why -match '^all four fixed folders .* were in use' -and ((1..4 | ForEach-Object { In-Folder $_ }) -join ',') -eq 'game of branch 3,game of branch 2,game of branch 4,game of branch 5') $why
+# (the test master names the folders: 3 and 4 for the second of two matches)
 foreach ($n in 2..5) { End-Use $n }
+$env:TEST_FOLDERS = '3;4'; $c1 = Test-Build $new; $c2 = Test-Build $new -Copy 2; $why = try { Test-Build $new -Copy 3 } catch { "$_" }
+Check 'fixed folder: the copies of the second match run from folders 3 and 4, each from its own, and there is none for a third' ($c1 -eq "$fb\games\acfa\3" -and $c2 -eq "$fb\games\acfa\4" -and (In-Folder 3) -eq 'game of branch 6' -and (In-Folder 4) -eq 'game of branch 6' -and $why -match 'asks for a folder for copy 3') "$c1, $c2, $why"
+foreach ($l in @($global:TestBuildsHeld.Values)) { $l.Lock.Dispose() }; $global:TestBuildsHeld = $null; Remove-Item Env:TEST_FOLDERS; Remove-Item "$fb\games\acfa\3\acfa.exe", "$fb\games\acfa\4\acfa.exe"
 # (a copy still running from a folder, whose test is gone: a harmless program under the game's name)
 $ping = "$fb\ping"; New-Item -ItemType Directory -Force $ping | Out-Null; Copy-Item "$env:SystemRoot\System32\PING.EXE" "$ping\acfa.exe"
-$at = Test-Build $ping; $global:TestBuildHeld.Lock.Dispose(); $global:TestBuildHeld = $null
+$at = Test-Build $ping; $global:TestBuildsHeld[1].Lock.Dispose(); $global:TestBuildsHeld = $null
 $copy = Start-Process "$at\acfa.exe" -PassThru -WindowStyle Hidden -ArgumentList '-n', '60', '127.0.0.1'; Start-Sleep -Milliseconds 500; $up = -not $copy.HasExited
-$next = Test-Build $new; Stop-Process -Id $copy.Id -Force -ErrorAction SilentlyContinue; $global:TestBuildHeld.Lock.Dispose(); $global:TestBuildHeld = $null
+$next = Test-Build $new; Stop-Process -Id $copy.Id -Force -ErrorAction SilentlyContinue; $global:TestBuildsHeld[1].Lock.Dispose(); $global:TestBuildsHeld = $null
 Check 'fixed folder: a copy still running from one keeps it from being written over' ($up -and $at -eq $one -and $next -eq $two) "running: $up, $at, $next"
 Remove-Item Env:RUN_TESTS_LOGS
 Check 'fixed folder: a copy started outside a test runs from where it was built' ((Test-Build $new) -eq $new)
-Remove-Item Env:TEST_GAMES_DIR; if ($wasLogs) { $env:RUN_TESTS_LOGS = $wasLogs }
+Remove-Item Env:TEST_GAMES_DIR; if ($wasLogs) { $env:RUN_TESTS_LOGS = $wasLogs }; if ($wasFolders) { $env:TEST_FOLDERS = $wasFolders }
 Remove-Item $fb -Recurse -Force -ErrorAction SilentlyContinue
 # (and no test is left out: every script that starts the game, or names a build of it, asks for the fixed folder)
 $notFixed = @(Get-ChildItem "$root\tools\*.ps1", "$root\tests\*.ps1" | Where-Object { $_.Name -notin 'test_build.ps1', 'fa_suite_selftest.ps1', 'fuzz_build.ps1', 'stack_dump.ps1', 'boot_test.ps1', 'download_timing.ps1', 'stall_test.ps1' } | Where-Object {   # (the builder, a reader of symbols, and three run by hand)
@@ -454,7 +487,7 @@ $at = @(1..4 | ForEach-Object { [long]"$(Get-Content "$tf\$_.txt" -ErrorAction S
 $gaps = @(1..3 | ForEach-Object { [int](($at[$_] - $at[$_ - 1]) / 10000) })
 Check 'two copies never start in the same moment: four that ask at once get their turns half a second apart' ($at[0] -gt 0 -and -not @($gaps | Where-Object { $_ -lt 400 }).Count) "apart: $($gaps -join ', ') ms"
 $noTurn = @(Get-ChildItem "$root\tools\*.ps1", "$root\tests\*.ps1" | Where-Object { $_.Name -notmatch 'selftest' } | ForEach-Object {
-    $l = @(Get-Content $_.FullName | Where-Object { $_ -notmatch '^\s*#' }); for ($i = 1; $i -lt $l.Count; $i++) { if ($l[$i] -match 'Start-Process (@launch|(-FilePath )?(\$exe\b|"\$script:Build\\ac(4|fa)\.exe"))' -and $l[$i - 1] -notmatch '^\s*Start-Turn\b') { "$($_.Name): $($l[$i].Trim().Substring(0, 40))" } } })
+    $l = @(Get-Content $_.FullName | Where-Object { $_ -notmatch '^\s*#' }); for ($i = 1; $i -lt $l.Count; $i++) { if ($l[$i] -match 'Start-Process (@launch|(-FilePath )?(\$exe\b|"\$(script:Build|run[AB])\\ac(4|fa)\.exe"))' -and $l[$i - 1] -notmatch '^\s*Start-Turn\b') { "$($_.Name): $($l[$i].Trim().Substring(0, 40))" } } })
 Check 'and every start of the game by a test waits for its turn' (-not $noTurn.Count) ($noTurn -join ', ')
 
 ""

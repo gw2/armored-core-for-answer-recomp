@@ -10,6 +10,7 @@ param([switch]$Count, [int]$Worker = 0, [int]$CopyPid = 0)
 $Declared = 7
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
+. "$root\tools\fa_pair.ps1"   # ($FaPair: this pair of copies' own folders, logs and addresses)
 function Log-Of([int]$n) { "$env:USERPROFILE\acfa_test_addr$n\run.log" }
 function Use-Copy([int]$n, [int]$id) { $env:NAV_PID = "$id"; $env:NAV_PAD = "$n"; $env:NAV_LOG = (Log-Of $n); $script:FaLog = $env:NAV_LOG; $script:who = "copy $n" }
 function Go([string]$Id, [string[]]$Then = @(), [int]$Seconds = 20, [string]$Key = 's') {
@@ -37,7 +38,7 @@ if ($Worker) {   # --- one copy's way to MULTI with its save, both at the same t
 $script:results = 0; $script:fails = 0
 function Result([string]$name, [bool]$ok, [string]$why = '') { $script:results++; if ($ok) { "PASS  $name" } else { $script:fails++; "FAIL  $name$(if ($why) { " : $why" })" } }
 . "$root\tools\fa_nav.ps1"
-$all = 1, 2; $id = @{}; $names = 'addr1', 'addr2'; $address = '127.0.0.4'
+$all = 1, 2; $id = @{}; $names = 'addr1', 'addr2'; $address = $FaPair.IpA
 $work = "$root\work\address"; New-Item -ItemType Directory -Force $work | Out-Null
 function Called([int]$n) { @(Select-String -LiteralPath (Log-Of $n) -Pattern "state: the lobby's player \d+ is called '(.*)'" | ForEach-Object { $_.Matches[0].Groups[1].Value } | Select-Object -Unique) }
 try {
@@ -45,9 +46,9 @@ try {
     foreach ($n in $all) {
         # (a new folder, so no address from the last time, with a copy of the test save whose pilot is under a name of their own: at 0x7B0C, two bytes a letter)
         $folder = Fa-TestFolder $names[$n - 1]; Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue
-        New-Item -ItemType Directory -Force $folder | Out-Null; Set-Content "$folder\online.txt" "port=5013`nserver=acmp.duckdns.org" -Encoding ascii; Copy-Item "$script:FaSeed\B13EBABEBABEBABE" "$folder\B13EBABEBABEBABE" -Recurse
+        New-Item -ItemType Directory -Force $folder | Out-Null; Set-Content "$folder\online.txt" "port=$($FaPair.Port)`nserver=acmp.duckdns.org" -Encoding ascii; Copy-Item "$script:FaSeed\B13EBABEBABEBABE" "$folder\B13EBABEBABEBABE" -Recurse
         foreach ($save in Get-ChildItem "$folder\B13EBABEBABEBABE" -Recurse -Filter 'APGD.DAT') { $bytes = [IO.File]::ReadAllBytes($save.FullName); $letters = [Text.Encoding]::BigEndianUnicode.GetBytes("Address$n$([char]0)"); [Array]::Copy($letters, 0, $bytes, 0x7B0C, $letters.Length); [IO.File]::WriteAllBytes($save.FullName, $bytes) }
-        $p = Fa-LaunchTest -Copy $names[$n - 1] -Pad $n -Spot 'AB'[$n - 1] -KeepData -GameArgs @('--acfa_log_net=true', "--acfa_net_ip=127.0.0.$(3 + $n)"); $id[$n] = $p.Id
+        $p = Fa-LaunchTest -Copy $names[$n - 1] -Pad $n -Spot 'AB'[$n - 1] -KeepData -GameArgs @('--acfa_log_net=true', "--acfa_net_ip=127.0.0.$($FaPair.Ip1 - 1 + $n)"); $id[$n] = $p.Id
     }
     $run = @(foreach ($n in $all) { $w = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput "$work\boot$n.txt" -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Worker', $n, '-CopyPid', $id[$n]; $null = $w.Handle; $w })
     $run | Wait-Process -Timeout 180 -ErrorAction SilentlyContinue

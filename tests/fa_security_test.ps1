@@ -20,7 +20,8 @@ param([Parameter(Mandatory)][ValidateSet('strangers', 'damage', 'replay', 'relay
 $Declared = @{ strangers = 5; damage = 8; replay = 8; relay = 6 }[$Kind]
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
-$logA = "$root\acfa\run.log"; $logB = "$env:USERPROFILE\acfa_prof_b\b.log"
+. "$root\tools\fa_pair.ps1"   # ($FaPair: this pair of copies' own folders, logs and addresses)
+$logA = $FaPair.LogA; $logB = $FaPair.LogB
 $out = "$root\work\fa_security_$Kind.txt"
 $res = @(); $fails = 0
 function Check([string]$name, [bool]$ok, [string]$why = '') { if ($ok) { $l = "ok    $name" } else { $script:fails++; $l = "FAIL  $name : $why" }; $script:res += $l; $l }
@@ -34,9 +35,9 @@ try {
         $mp2.Ready = $true; $mp2.Fight = $true; $mp2.GameArgs = @('--acfa_online_direct=false')
         if ($Kind -ne 'relay') {
             $port = 5120
-            $proxy = Start-Process python -PassThru -WindowStyle Hidden -RedirectStandardOutput "$root\work\fa_security_proxy.txt" -RedirectStandardError "$root\work\fa_security_proxy.err" `
-                -ArgumentList '-I', '-u', "`"$root\tests\tunnel\path_proxy.py`"", "127.0.0.5:$port", $Server, $UdpPort, $Kind, '0.1'
-            $mp2.ViaB = "127.0.0.5:$port"   # (B's own test address)
+            $proxy = Start-Process python -PassThru -WindowStyle Hidden -RedirectStandardOutput "$root\work\fa_security_proxy_$Kind.txt" -RedirectStandardError "$root\work\fa_security_proxy_$Kind.err" `
+                -ArgumentList '-I', '-u', "`"$root\tests\tunnel\path_proxy.py`"", "$($FaPair.IpB):$port", $Server, $UdpPort, $Kind, '0.1'
+            $mp2.ViaB = "$($FaPair.IpB):$port"   # (B's own test address)
         }
     }
     $said = @(& "$root\tools\fa_mp2.ps1" @mp2 2>&1 | ForEach-Object { "$_" })
@@ -46,8 +47,8 @@ try {
     $b = Get-Process -Id ([int](($said -match '^B pid (\d+)')[0] -replace '^B pid (\d+).*', '$1')) -ErrorAction SilentlyContinue
     if ($Kind -eq 'strangers') {
         $hostPort = (Select-String -LiteralPath $logA -Pattern '\[tunnel\] open on port (\d+) \(host\)' | Select-Object -Last 1).Matches.Groups[1].Value
-        $sent = & python -I "$root\tests\tunnel\strangers.py" 127.0.0.4 $hostPort AFT4 20 2>&1
-        "      strangers.py at 127.0.0.4:${hostPort}: $sent"
+        $sent = & python -I "$root\tests\tunnel\strangers.py" $FaPair.IpA $hostPort AFT4 20 2>&1
+        "      strangers.py at $($FaPair.IpA):${hostPort}: $sent"
         Check 'strangers.py sent its datagrams' ("$sent" -match 'sent (\d+)' -and [int]$Matches[1] -gt 0) "$sent"
         # (A cannot open a datagram without the keys, and one of a session it does not have is dropped unseen: tunnel_core.cpp, Arrived.
         # At most a HELLO is answered, with a challenge that costs A nothing)
@@ -86,7 +87,7 @@ try {
         Check 'the match went through the server only (acfa_online_direct = false)' ($heard -eq 2 -and $direct -eq 0) "heard through the server in $heard of 2 logs, reached directly in $direct"
         if ($Kind -ne 'relay') {
             Start-Sleep -Seconds 6
-            $said = @(Get-Content "$root\work\fa_security_proxy.txt" -ErrorAction SilentlyContinue)
+            $said = @(Get-Content "$root\work\fa_security_proxy_$Kind.txt" -ErrorAction SilentlyContinue)
             "      path_proxy.py: $($said | Select-Object -Last 1)"
             $did = if ($Kind -eq 'damage') { 'changed' } else { 'sent again' }
             $last = "$($said | Select-Object -Last 1)"

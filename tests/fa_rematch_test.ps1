@@ -7,10 +7,11 @@ param([string]$Server = 'acmp.duckdns.org', [switch]$Count)
 $Declared = 6
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
+. "$root\tools\fa_pair.ps1"   # ($FaPair: this pair of copies' own folders, logs and addresses)
 . "$root\tools\fa_match_check.ps1"
 $script:results = 0; $script:fails = 0
 function Result([string]$name, [bool]$ok, [string]$why = '') { $script:results++; if ($ok) { "PASS  $name$(if ($why) { "  ($why)" })" } else { $script:fails++; "FAIL  $name$(if ($why) { " : $why" })" } }
-$logs = [ordered]@{ A = "$root\acfa\run.log"; B = "$env:USERPROFILE\acfa_prof_b\b.log" }; $from = @{ A = 0L; B = 0L }
+$logs = [ordered]@{ A = $FaPair.LogA; B = $FaPair.LogB }; $from = @{ A = 0L; B = 0L }
 function Since([string]$c) { $s = [IO.File]::Open($logs[$c], 'Open', 'Read', 'ReadWrite,Delete'); try { [void]$s.Seek([math]::Min($from[$c], $s.Length), 'Begin'); (New-Object IO.StreamReader($s, [Text.Encoding]::UTF8)).ReadToEnd() } finally { $s.Close() } }
 # What the server said to both copies' results of the match in hand: the room, and how often it was counted.
 function Counted {
@@ -28,7 +29,7 @@ try {
     foreach ($c in 'A', 'B') { $from[$c] = (Get-Item -LiteralPath $logs[$c]).Length }
     $out = @(& "$root\tools\fa_mp2.ps1" -Next -Online -Server $Server -Ready -Fight *>&1 | ForEach-Object { "$_" }); $out | ForEach-Object { "  $_" }; $text = $out -join "`n"
     Result 'READY on both in the same room, and the second match begins' ($text -match 'both pilots fight') ''
-    $ids = @(Get-Content "$root\work\mp2_pids.txt" | ForEach-Object { [int]$_ }); $end = (Get-Date).AddMinutes(6)
+    $ids = @(Get-Content $FaPair.Pids | ForEach-Object { [int]$_ }); $end = (Get-Date).AddMinutes(6)
     while ((Get-Date) -lt $end -and @($ids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue }).Count -eq 2 -and -not ((Since 'A') -match 'online: match over' -and (Since 'B') -match 'online: match over')) { Start-Sleep -Seconds 1 }
     $two = Counted   # (its lines come after the result's, and the word about the other pilot before it)
     $part = @{}; foreach ($c in 'A', 'B') { $part[$c] = "$root\work\rematch_$c.log"; [IO.File]::WriteAllText($part[$c], (Since $c)) }
@@ -39,7 +40,7 @@ try {
     $run | Wait-Process -Timeout 120 -ErrorAction SilentlyContinue; $said = @(foreach ($c in 'A', 'B') { Get-Content "$root\work\rematch_$c.txt" -ErrorAction SilentlyContinue })
     Result 'both are in the lobby once more, and neither crashed' (-not @($run | Where-Object { -not $_.HasExited -or $_.ExitCode }).Count -and -not (Select-String -LiteralPath $logs.A, $logs.B -Pattern '\[acfa\] crash:' -Quiet)) ($said -join '; ')
 } catch { "stopped: $_" } finally {
-    Get-Content "$root\work\mp2_pids.txt" -ErrorAction SilentlyContinue | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'acfa' | Stop-Process -Force }
+    Get-Content $FaPair.Pids -ErrorAction SilentlyContinue | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'acfa' | Stop-Process -Force }
     . "$root\tools\nav.ps1"; Nav-PadsStop
 }
 if ($script:results -ne $Declared) { "this run gave $($script:results) results, but the script declares $Declared"; exit 1000 }

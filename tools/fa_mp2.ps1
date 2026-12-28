@@ -3,6 +3,8 @@
 # player's own is touched: A (127.0.0.4) in %USERPROFILE%\acfa_prof_a, B
 # (127.0.0.5) in %USERPROFILE%\acfa_prof_b with the next profile ID. For Answer's test addresses and ports are its own, apart from Armored
 # Core 4's (127.0.0.1/.2, 10.250.0.1/.2, ONLINE port 5003), so both games' tests can run at the same time: 127.0.0.4/.5, 10.250.0.3/.4, 5013.
+# A second test of two copies that runs beside the first (TEST_PAIR=2, from the test master) has folders, logs, addresses, a port and pilots of
+# its own: tools\fa_pair.ps1.
 #
 #   tools\fa_mp2.ps1            launch both and bring each to the MULTI menu, with a virtual controller for each copy
 #   tools\fa_mp2.ps1 -NoDrive   launch only
@@ -29,7 +31,7 @@
 #   fa_mp2.ps1 -Next -Online -Ready -Fight    another match of the two copies that are up, in the room they are in (the results are behind them)
 #   ... -Mouse                  the old way, with the mouse, for tests of the mouse: do not touch it meanwhile
 #
-# Logs: A acfa\run.log, B %USERPROFILE%\acfa_prof_b\b.log. The windows are
+# Logs: A acfa\run.log, B %USERPROFILE%\acfa_prof_b\b.log (the second pair's: acfa_prof_a2\a.log, acfa_prof_b2\b.log). The windows are
 # 1152x648 (game area), A and B in the test layout's For Answer row (Fa-PlaceTest), and need not be in front. To drive one copy
 # afterwards: $env:NAV_PID / $env:NAV_LOG (printed at the end), then dot-source
 # tools\fa_nav.ps1.
@@ -37,14 +39,14 @@ param([switch]$Next, [double]$Late = 0, [switch]$Invite, [switch]$NoDrive, [swit
 if ($Join) { $Create = $true }
 if ($Lan) { $SameId = $true }   # (two PCs: both profiles have the SDK's one ID)
 $root = Split-Path $PSScriptRoot -Parent
+. "$PSScriptRoot\fa_pair.ps1"; $profB = $FaPair.ProfB; $dirA = $FaPair.ProfA; $logA = $FaPair.LogA; $logB = $FaPair.LogB; $tag = $FaPair.Tag   # (this pair's own folders and logs)
 if (-not $Exe) { $Exe = "$root\acfa\out\build\win-amd64-relwithdebinfo\acfa.exe" }   # (-Exe: another build of the game, the damaged-data test's, tools\fuzz_build.ps1; -GameArgsB: options for copy B only. $exe is the same variable: PowerShell does not tell capitals apart)
 # What both copies do alike runs for both at the same time, each copy in a PowerShell of its own (-Phase, called by this script).
 if ($Phase) {
-    $profB = "$env:USERPROFILE\acfa_prof_b"; $dirA = "$env:USERPROFILE\acfa_prof_a"
     $a = [pscustomobject]@{ Id = $(if ($Copy -eq 'A') { $CopyPid } else { 0 }) }; $b = [pscustomobject]@{ Id = $(if ($Copy -eq 'B') { $CopyPid } else { 0 }) }
     function Use-Copy([string]$which) {
-        if ($which -eq 'A') { $env:NAV_PID = "$($a.Id)"; $env:NAV_LOG = "$root\acfa\run.log" }
-        else { $env:NAV_PID = "$($b.Id)"; $env:NAV_LOG = "$profB\b.log" }
+        if ($which -eq 'A') { $env:NAV_PID = "$($a.Id)"; $env:NAV_LOG = $logA }
+        else { $env:NAV_PID = "$($b.Id)"; $env:NAV_LOG = $logB }
     }
     function Use-Pad([string]$which) {
         Use-Copy $which
@@ -58,14 +60,14 @@ if ($Phase) {
         Nav-Keys 'space'
         # (a page that has just come up does not listen yet: press again if the highlight stays where it was)
         if ($Id -and $Then -and -not (Fa-WaitFocus $Then 6) -and (Fa-Focus) -eq $Id) { Fa-Note RETRY "${which}: A on $Id did nothing in 6 s: pressed again"; Nav-Keys 'space' }
-        if ($Then -and -not (Fa-WaitFocus $Then $Seconds)) { Nav-Shot "fa_mp2_stuck_$which" | Out-Null; throw "${which}: after $Id the highlight is on $(Fa-Focus), not on $Then (work\fa_mp2_stuck_$which.png)" }
+        if ($Then -and -not (Fa-WaitFocus $Then $Seconds)) { Nav-Shot "fa_mp2_stuck_$which$tag" | Out-Null; throw "${which}: after $Id the highlight is on $(Fa-Focus), not on $Then (work\fa_mp2_stuck_$which$tag.png)" }
         Start-Sleep -Milliseconds 700
     }
     # -Trust: the server has a certificate of its own and -Server names no fingerprint. Looks at the question, and answers TRUST.
     function Answer-Trust {
         if (-not (Fa-WaitLog 'has a certificate of its own: asking' 20 0)) { throw "${which}: the question about the server did not come up" }
         Start-Sleep -Seconds 1
-        Nav-Shot "fa_mp2_trust_$which" | Out-Null
+        Nav-Shot "fa_mp2_trust_$which$tag" | Out-Null
         Nav-Keys 'left'; Start-Sleep -Milliseconds 500; Nav-Keys 'space'    # (it starts on CANCEL)
         "${which}: TRUST pressed"
     }
@@ -113,89 +115,78 @@ if ($Phase) {
     } catch { "$_"; exit 1 }
 }
 if (-not $Next) {   # --- the two copies are started
-. "$PSScriptRoot\test_build.ps1"; $dir = Test-Build (Split-Path $exe); $exe = "$dir\acfa.exe"   # (tests run it from a fixed folder: tools\test_build.ps1)
-$profB = "$env:USERPROFILE\acfa_prof_b"
-$saved = "$env:USERPROFILE\Saved Games\Armored Core For Answer"
+. "$PSScriptRoot\test_build.ps1"; $built = Split-Path $exe; $runA = Test-Build $built; $runB = Test-Build $built -Copy 2   # (tests run it from fixed folders, each copy from its own: tools\test_build.ps1)
 # Only the copies this script started last time are stopped, never a game the player has open.
-Get-Content "$root\work\mp2_pids.txt" -ErrorAction SilentlyContinue | ForEach-Object {
+Get-Content $FaPair.Pids -ErrorAction SilentlyContinue | ForEach-Object {
     Get-Process -Id $_ -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'acfa' | Stop-Process -Force
 }
 Start-Sleep -Seconds 1
-# B's player data: A's save and regulation file under the next profile ID.
-if (-not (Test-Path "$profB\B13EBABEBABEBABF")) {
-    New-Item -ItemType Directory -Force $profB | Out-Null
-    Copy-Item "$saved\B13EBABEBABEBABE" "$profB\B13EBABEBABEBABF" -Recurse
-}
-. "$PSScriptRoot\keep_logs.ps1"; Clear-OldLog "$root\acfa\run.log", "$profB\b.log"
-Remove-Item "$profB\acfa.toml", "$env:USERPROFILE\acfa_prof_a\acfa.toml" -ErrorAction SilentlyContinue
+New-FaPairSaves   # (both players' data, the first time)
+. "$PSScriptRoot\keep_logs.ps1"; Clear-OldLog $logA, $logB
+Remove-Item "$profB\acfa.toml", "$dirA\acfa.toml" -ErrorAction SilentlyContinue
 $common = @('--fullscreen=false', '--window_width=1152', '--window_height=648', '--acfa_log_net=true', '--acfa_log_state=true',
             '--acfa_log_mouse_menu=true', '--acfa_log_pad=true') + $GameArgs
-$peers = if ($Lan) { @() } else { @('--acfa_net_peers=127.0.0.4,127.0.0.5') }
-$ipA = if ($Lan) { '10.250.0.3' } else { '127.0.0.4' }; $ipB = if ($Lan) { '10.250.0.4' } else { '127.0.0.5' }
+$peers = if ($Lan) { @() } else { @("--acfa_net_peers=$($FaPair.IpA),$($FaPair.IpB)") }
+$ipA = if ($Lan) { '10.250.0.3' } else { $FaPair.IpA }; $ipB = if ($Lan) { '10.250.0.4' } else { $FaPair.IpB }
 if ($Lan -and -not (Get-NetIPAddress -IPAddress 10.250.0.4 -ErrorAction SilentlyContinue)) { throw 'the test LAN adapter has no 10.250.0.3/.4 (For Answer''s addresses on it)' }
 $onlineA = @(); $onlineB = @()
-$dirA = "$env:USERPROFILE\acfa_prof_a"
-if (-not (Test-Path "$dirA\B13EBABEBABEBABE")) {
-    New-Item -ItemType Directory -Force $dirA | Out-Null
-    Copy-Item "$saved\B13EBABEBABEBABE" "$dirA\B13EBABEBABEBABE" -Recurse
-}
 if ($Online) {
     $peers = @()
     Remove-Item "$dirA\online.txt", "$profB\online.txt" -ErrorAction SilentlyContinue
     if (-not $Server) { throw 'ONLINE goes through a matchmaking server: give -Server' }
     # (-Type: a player's first time ONLINE, the form has the server for everybody; else the game's own note of the last time)
-    "port=5013$(if (-not $Type) { "`nserver=$Server" })" | Set-Content "$dirA\online.txt", "$profB\online.txt" -Encoding ascii
+    "port=$($FaPair.Port)$(if (-not $Type) { "`nserver=$Server" })" | Set-Content "$dirA\online.txt", "$profB\online.txt" -Encoding ascii
     $both = @()
     # (-PilotNames: no name given, so each copy is known to the server by its pilot's name, as a player is)
     $onlineA = $both; $onlineB = $both
-    if (-not $PilotNames) { $onlineA += '--acfa_online_name=PilotA'; $onlineB += '--acfa_online_name=PilotB' }
+    if (-not $PilotNames) { $onlineA += "--acfa_online_name=$($FaPair.NameA)"; $onlineB += "--acfa_online_name=$($FaPair.NameB)" }
 }
 # (what a copy with a folder of its own needs; the graphics settings For Answer needs the game writes to its settings file itself)
 $alone = @('--log_level=debug', '--gpu_plugin=xenos', '--input_backend=xinput', '--video_mode_width=1280', '--video_mode_height=720')
 # (No option twice: the game then takes none of them, and starts on the player's own folder.)
-$onlineA += $alone + "--user_data_root=$dirA" + "--log_file=`"$($root -replace '\\','/')/acfa/run.log`""
+$onlineA += $alone + "--user_data_root=$dirA" + "--log_file=`"$($logA -replace '\\','/')`""
 $onlineA += $GameArgsA
 # Each copy has a virtual pad of its own and listens to no other controller, -Mouse too (2026-12-15: every test does so).
 . "$PSScriptRoot\nav.ps1"
 $slots = Nav-PadsStart 2   # (also with -Mouse: every copy a test starts listens to its own pad only)
 # (each copy its own mouse and keyboard too, --acfa_test_input: it ignores the real ones; tools\nav.ps1 Nav-Input)
-foreach ($c in 'a', 'b') { New-Item -ItemType Directory -Force "$root\work\input_mp2$c" | Out-Null }
+foreach ($c in 'a', 'b') { New-Item -ItemType Directory -Force "$root\work\input_mp2$c$tag" | Out-Null }
 Start-Turn   # (never two in the same moment: tools\test_build.ps1)
-$a = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList ($common + $peers + $onlineA + "--acfa_net_ip=$ipA" + "--acfa_test_pad=$($slots[0])" + "--acfa_test_input=`"$("$root\work\input_mp2a" -replace '\\', '/')`"")
-$argsB = $common + $alone + @("--user_data_root=$profB", "--log_file=$($profB -replace '\\','/')/b.log", "--acfa_net_ip=$ipB")
+$a = Start-Process -FilePath "$runA\acfa.exe" -WorkingDirectory $runA -PassThru -ArgumentList ($common + $peers + $onlineA + "--acfa_net_ip=$ipA" + "--acfa_test_pad=$($slots[0])" + "--acfa_test_input=`"$("$root\work\input_mp2a$tag" -replace '\\', '/')`"")
+$argsB = $common + $alone + @("--user_data_root=$profB", "--log_file=$($logB -replace '\\','/')", "--acfa_net_ip=$ipB")
 if ($SameId) {   # (two players' PCs: both profiles have the SDK's one ID)
     if (-not (Test-Path "$profB\B13EBABEBABEBABE")) { Copy-Item "$profB\B13EBABEBABEBABF" "$profB\B13EBABEBABEBABE" -Recurse }
 } else { $argsB += '--acfa_xuid_offset=1' }
 if (-not $TypeAddress) { $argsB += $peers }
 $argsB += $onlineB
 $argsB += $GameArgsB
-$argsB += "--acfa_test_pad=$($slots[1])", "--acfa_test_input=`"$("$root\work\input_mp2b" -replace '\\', '/')`""
+$argsB += "--acfa_test_pad=$($slots[1])", "--acfa_test_input=`"$("$root\work\input_mp2b$tag" -replace '\\', '/')`""
 # -ViaB a.b.c.d:port: B's UDP for the matchmaking server goes there instead (tests\tunnel\path_proxy.py: somebody on the way;
 # the test setting AC_TEST_SERVER_VIA, read by tunnel.cpp, for B only)
 if ($ViaB) { $env:AC_TEST_SERVER_VIA = $ViaB }
 Start-Turn   # (never two in the same moment: tools\test_build.ps1)
-$b = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList $argsB
+$b = Start-Process -FilePath "$runB\acfa.exe" -WorkingDirectory $runB -PassThru -ArgumentList $argsB
 Remove-Item Env:AC_TEST_SERVER_VIA -ErrorAction SilentlyContinue
-. "$PSScriptRoot\keep_logs.ps1"; Keep-Log "$root\acfa\run.log" 'A' $a.Id; Keep-Log "$profB\b.log" 'B' $b.Id   # (a failed test's logs are kept)
-for ($i = 0; $i -lt 60 -and -not (Select-String -LiteralPath "$root\acfa\run.log" -SimpleMatch "player data folder: $dirA" -Quiet -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
-if (-not (Select-String -LiteralPath "$root\acfa\run.log" -SimpleMatch "player data folder: $dirA" -Quiet -ErrorAction SilentlyContinue)) {
+. "$PSScriptRoot\keep_logs.ps1"; Keep-Log $logA 'A' $a.Id; Keep-Log $logB 'B' $b.Id   # (a failed test's logs are kept)
+for ($i = 0; $i -lt 60 -and -not (Select-String -LiteralPath $logA -SimpleMatch "player data folder: $dirA" -Quiet -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
+if (-not (Select-String -LiteralPath $logA -SimpleMatch "player data folder: $dirA" -Quiet -ErrorAction SilentlyContinue)) {
     Stop-Process -Id $a.Id, $b.Id -Force
     "A: did not start on $dirA and both were stopped (did it refuse an option?)"; return
 }
-"A pid $($a.Id) log $root\acfa\run.log"
-"B pid $($b.Id) log $profB\b.log"
-Set-Content "$root\work\mp2_pids.txt" $a.Id, $b.Id -ErrorAction SilentlyContinue
+"A pid $($a.Id) log $logA"
+"B pid $($b.Id) log $logB"
+Set-Content $FaPair.Pids $a.Id, $b.Id -ErrorAction SilentlyContinue
 . "$PSScriptRoot\fa_nav.ps1"; Fa-PlaceTest $a.Id 'A'; Fa-PlaceTest $b.Id 'B'   # (A on the left, B right of it: the test layout's For Answer row)
 Nav-Mute $a.Id, $b.Id
 if ($NoDrive) { return }
 } else {   # (-Next: they are up already)
-    $profB = "$env:USERPROFILE\acfa_prof_b"; . "$PSScriptRoot\fa_nav.ps1"
-    $a, $b = @(Get-Content "$root\work\mp2_pids.txt" | ForEach-Object { Get-Process -Id ([int]$_) -ErrorAction SilentlyContinue })
+    . "$PSScriptRoot\fa_nav.ps1"
+    $a, $b = @(Get-Content $FaPair.Pids | ForEach-Object { Get-Process -Id ([int]$_) -ErrorAction SilentlyContinue })
     if (-not $a -or -not $b) { throw 'the two copies are not both running' }
 }
 function Use-Copy([string]$which) {
-    if ($which -eq 'A') { $env:NAV_PID = "$($a.Id)"; $env:NAV_LOG = "$root\acfa\run.log"; $env:NAV_PAD = 1 }
-    else { $env:NAV_PID = "$($b.Id)"; $env:NAV_LOG = "$profB\b.log"; $env:NAV_PAD = 2 }
+    if ($which -eq 'A') { $env:NAV_PID = "$($a.Id)"; $env:NAV_LOG = $logA; $env:NAV_PAD = 1 }
+    else { $env:NAV_PID = "$($b.Id)"; $env:NAV_LOG = $logB; $env:NAV_PAD = 2 }
 }
 if (-not $Mouse) {   # --- with the pads -------------------------------------------------------------------------------------------
     function Use-Pad([string]$which) {
@@ -210,14 +201,14 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
         Nav-Keys 'space'
         # (a page that has just come up does not listen yet: press again if the highlight stays where it was)
         if ($Id -and $Then -and -not (Fa-WaitFocus $Then 6) -and (Fa-Focus) -eq $Id) { Fa-Note RETRY "${which}: A on $Id did nothing in 6 s: pressed again"; Nav-Keys 'space' }
-        if ($Then -and -not (Fa-WaitFocus $Then $Seconds)) { Nav-Shot "fa_mp2_stuck_$which" | Out-Null; throw "${which}: after $Id the highlight is on $(Fa-Focus), not on $Then (work\fa_mp2_stuck_$which.png)" }
+        if ($Then -and -not (Fa-WaitFocus $Then $Seconds)) { Nav-Shot "fa_mp2_stuck_$which$tag" | Out-Null; throw "${which}: after $Id the highlight is on $(Fa-Focus), not on $Then (work\fa_mp2_stuck_$which$tag.png)" }
         Start-Sleep -Milliseconds 700
     }
     # -Trust: the server has a certificate of its own and -Server names no fingerprint. Looks at the question, and answers TRUST.
     function Answer-Trust {
         if (-not (Fa-WaitLog 'has a certificate of its own: asking' 20 0)) { throw "${which}: the question about the server did not come up" }
         Start-Sleep -Seconds 1
-        Nav-Shot "fa_mp2_trust_$which" | Out-Null
+        Nav-Shot "fa_mp2_trust_$which$tag" | Out-Null
         Nav-Keys 'left'; Start-Sleep -Milliseconds 500; Nav-Keys 'space'    # (it starts on CANCEL)
         "${which}: TRUST pressed"
     }
@@ -227,17 +218,17 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
     # Runs a phase in both copies at once, and says how it went; false if either failed.
     function Both([string]$Name) {
         $run = foreach ($c in @(@('A', $a.Id), @('B', $b.Id))) {
-            Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput "$root\work\fa_mp2_$($c[0]).txt" -ArgumentList (
+            Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput "$root\work\fa_mp2_$($c[0])$tag.txt" -ArgumentList (
                 @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Phase', $Name, '-Copy', $c[0], '-CopyPid', $c[1]) +
                 $(if ($Online) { '-Online' }) + $(if ($Create) { '-Create' }) + $(if ($Coop) { '-Coop' }) + $(if ($Load -or $LoadOnly -eq $c[0]) { '-Load' }) + $(if ($SameId) { '-SameId' }))
         }
         $run | Wait-Process
-        foreach ($c in 'A', 'B') { Get-Content "$root\work\fa_mp2_$c.txt" -ErrorAction SilentlyContinue | Write-Host }
+        foreach ($c in 'A', 'B') { Get-Content "$root\work\fa_mp2_$c$tag.txt" -ErrorAction SilentlyContinue | Write-Host }
         return -not ($run | Where-Object { $_.ExitCode -ne 0 })
     }
     # The connect form comes up over the page, as every player gets it: with the server of the last time, or the one for everybody (-Type). If -Server is another
     # it is typed on the on-screen keys; START accepts it (Fa-Form, tools\fa_nav.ps1).
-    function Accept-Form([string]$name) { try { "${which}:"; Fa-Form $(if ($name -eq 'host') { 'host' } else { 'connect' }) $Server } catch { Nav-Shot "fa_mp2_form_$name" | Out-Null; throw "${which}: $_ (work\fa_mp2_form_$name.png)" } }
+    function Accept-Form([string]$name) { try { "${which}:"; Fa-Form $(if ($name -eq 'host') { 'host' } else { 'connect' }) $Server } catch { Nav-Shot "fa_mp2_form_$name$tag" | Out-Null; throw "${which}: $_ (work\fa_mp2_form_$name$tag.png)" } }
     if (-not $Next) {   # --- from the title menu to the lobby
     if (-not (Both 'boot')) { return }
     if (-not $Create) { return }
@@ -265,22 +256,25 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
             if ($Trust) { Answer-Trust }
             Start-Sleep -Seconds 5                           # the conditions
             if (-not $Coop) { Nav-Keys 'up'; Start-Sleep -Milliseconds 500 }   # (PARTNERSHIP's start on OK, CUSTOM MATCH's on the first row)
-            Nav-Shot 'fa_mp2_b_conditions' | Out-Null
+            Nav-Shot "fa_mp2_b_conditions$tag" | Out-Null
+            $from = Fa-LogCount
             Go '' @('1BA8') 20                               # the list of rooms
-            # (each row shows the ping of the room's host to the server: A's room, the one A measured. LIST OK, or LIST BAD and why)
-            $rx = "online: list of rooms, row \d+: '.*' '([^']*)'(.*)$"; $end = (Get-Date).AddSeconds(5)
-            while (-not ($rows = @(Select-String -LiteralPath $env:NAV_LOG -Pattern $rx | ForEach-Object { "$($_.Matches[0].Groups[1].Value)$($_.Matches[0].Groups[2].Value)" })) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 200 }
-            $of = @(Select-String -LiteralPath "$root\acfa\run.log" -Pattern "server: this host's ping to it is (\d+) ms" | ForEach-Object { "$($_.Matches[0].Groups[1].Value) ms" })
-            $why = if ($Coop) { Fa-WidestDrawn $env:NAV_LOG $widest }
-            if ($why) { "LIST BAD: the widest name: $why" }
-            elseif (@($rows | Where-Object { $of -contains $_ }).Count) { "LIST OK: A's room is shown with the ping A measured ($($rows -join ', '))" }
-            else { "LIST BAD: the rows show '$($rows -join "', '")', A measured '$($of -join "', '")'" }
-            Nav-Shot 'fa_mp2_b_rooms' | Out-Null
-            if ($widest) { Nav-Keys 'down'; Start-Sleep -Milliseconds 700 }
-            Go ''                                            # the first one (after the widest name's)
+            # (A's room is found by its number on the server: rooms of others, of another test or a player, may be on the list too. Its row shows the ping
+            # A measured to the server. LIST OK, or LIST BAD and why. -Trust: a server of the test's own, with this room only: the first row)
+            if ($Trust) { Go '' }
+            else {
+                $row = Fa-ToRoom (Fa-RoomOf $logA) $from
+                $of = @(Select-String -LiteralPath $logA -Pattern "server: this host's ping to it is (\d+) ms" | ForEach-Object { "$($_.Matches[0].Groups[1].Value) ms" })
+                $why = if ($Coop) { Fa-WidestDrawn $env:NAV_LOG $widest }
+                if ($why) { "LIST BAD: the widest name: $why" }
+                elseif ($of -contains $row.Ping) { "LIST OK: A's room is shown with the ping A measured (row $($row.Row), $($row.Name), $($row.Ping))" }
+                else { "LIST BAD: A's row shows '$($row.Ping)', A measured '$($of -join "', '")'" }
+                Nav-Shot "fa_mp2_b_rooms$tag" | Out-Null
+                Go ''
+            }
             Fa-EndRoom $widest
         }
-        if (-not (Fa-WaitFocus @('1B8A') $JoinWait)) { Nav-Shot 'fa_mp2_stuck_B' | Out-Null; "B: not in the lobby (highlight on $(Fa-Focus), work\fa_mp2_stuck_B.png)"; return }
+        if (-not (Fa-WaitFocus @('1B8A') $JoinWait)) { Nav-Shot "fa_mp2_stuck_B$tag" | Out-Null; "B: not in the lobby (highlight on $(Fa-Focus), work\fa_mp2_stuck_B$tag.png)"; return }
         "B: in the lobby"
         Start-Sleep -Seconds 3
         if ($Invite) {   # (-Invite: MEMBERS, INVITE on both, and what the game says; who joined may not be offered it: then it is passed over)
@@ -295,7 +289,7 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
             }
             return
         }
-        Nav-Shot 'fa_mp2_lobby_b' | Out-Null; $env:NAV_PID = "$($a.Id)"; Nav-Shot 'fa_mp2_lobby_a' | Out-Null; . Use-Pad 'B'   # (both lobbies, with the names)
+        Nav-Shot "fa_mp2_lobby_b$tag" | Out-Null; $env:NAV_PID = "$($a.Id)"; Nav-Shot "fa_mp2_lobby_a$tag" | Out-Null; . Use-Pad 'B'   # (both lobbies, with the names)
         if ($Ready -and $Fight) {   # (an open map, DESERT, and unlimited bullets: the host picks them in the lobby's RULES)
             $which = 'A'; . Use-Pad 'A'
             Go '1B95' @('1B81') 15
@@ -318,7 +312,7 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
         }
         } else { foreach ($which in 'A', 'B') { . Use-Pad $which; if ((Fa-Focus) -notin '1B8A', '1B94', '1B95') { throw "${which}: not in the lobby (highlight on $(Fa-Focus))" }; "${which}: in the lobby" } }
         if ($Ready) {
-            $behind = @("$root\acfa\run.log", "$profB\b.log" | ForEach-Object { (Get-Item -LiteralPath $_).Length })   # (another match in these logs is told apart by it)
+            $behind = @($logA, $logB | ForEach-Object { (Get-Item -LiteralPath $_).Length })   # (another match in these logs is told apart by it)
             if (-not (Both 'ready')) { return }
             $which = 'A'; . Use-Pad 'A'; Start-Sleep -Seconds 3; "both ready (A focus $(Fa-Focus))"
             if ($Fight) {   # (from now tools\pad_duel.ps1 flies each copy: it turns to the other pilot, goes near and fires, until the match is over)
@@ -327,7 +321,7 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
                 # it destroys a whole AC: there only one fires, A over SYSTEM LINK and B over ONLINE, so that each way is seen; the other stands)
                 foreach ($n in $(if ($Shooter -and $Late) { 1, 2 } elseif ($Shooter) { 'AB'.IndexOf($Shooter) + 1 } elseif (-not $Load) { 1, 2 } elseif ($Online) { 2 } else { 1 })) {
                     $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\pad_duel.ps1`"", '-Pad', "$n", '-PadsDir', "`"$script:PadsDir`"",
-                              '-Log', "`"$(if ($n -eq 1) { "$root\acfa\run.log" } else { "$profB\b.log" })`"") +
+                              '-Log', "`"$(if ($n -eq 1) { $logA } else { $logB })`"") +
                             $(if ($Load) { '-Fire', 'RightShoulder', '-Every', '2.5', '-Boost', '-Alone', '-Near', '22', '-Far', '45' } else { '-Fire', 'A,X', '-First', 'LeftShoulder' }) + $(if ($Shooter -and -not $Load) { '-Alone' }) + @('-Behind', "$($behind[$n - 1])") + $(if ($Late) { $(if ($Shooter -eq 'AB'[$n - 1]) { '-Stop' } else { '-Wait' }), "$Late" }) + $(if ($n -eq 1) { '-Finish' })
                     Start-Process powershell -WindowStyle Hidden -ArgumentList $argv | Out-Null
                 }
@@ -335,10 +329,10 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
             }
             if ($Result) {   # (the match to its end: both must have played it, with one winner; tools\fa_match_check.ps1)
                 . "$PSScriptRoot\fa_match_check.ps1"
-                $bad = @(Fa-MatchResult "$root\acfa\run.log" "$profB\b.log" -Minutes 6 -Pids $a.Id, $b.Id -OneSided:$Load)
+                $bad = @(Fa-MatchResult $logA $logB -Minutes 6 -Pids $a.Id, $b.Id -OneSided:$Load)
                 if (-not $bad.Count -and -not (Both 'lobby')) { $bad = @('not both copies came back to the lobby') }
                 if ($Again -and -not $bad.Count) {   # (another match in the same room, until each has fired: the shots are counted from 0 again)
-                    $logs = @{ 1 = "$root\acfa\run.log"; 2 = "$profB\b.log" }; $from = @{}; foreach ($n in 1, 2) { $from[$n] = @(Get-Content $logs[$n]).Count }
+                    $logs = @{ 1 = $logA; 2 = $logB }; $from = @{}; foreach ($n in 1, 2) { $from[$n] = @(Get-Content $logs[$n]).Count }
                     function New-Lines([int]$n, [string]$rx) { @(Get-Content $logs[$n] | Select-Object -Skip $from[$n]) -match $rx }
                     if (-not (Both 'ready')) { $bad += 'READY for the second match failed' }
                     $end = (Get-Date).AddSeconds(60); while ((Get-Date) -lt $end -and -not ((New-Lines 1 'state: match AP') -and (New-Lines 2 'state: match AP'))) { Start-Sleep -Milliseconds 300 }
@@ -358,7 +352,7 @@ if (-not $Mouse) {   # --- with the pads ---------------------------------------
             }
         }
     }
-    Nav-Shot 'fa_mp2_a' | Out-Null
+    Nav-Shot "fa_mp2_a$tag" | Out-Null
     return
 }
 foreach ($which in 'A', 'B') {
@@ -367,7 +361,7 @@ foreach ($which in 'A', 'B') {
     if (-not (Fa-MouseTitle -NoLaunch)) { "${which}: the title menu did not come up"; return }
     Fa-Click 640 508                       # MULTIPLAYER
     Start-Sleep -Seconds 6
-    if ($Load) { Nav-Shot "fa_mp2_load_$which" | Out-Null; "${which}: at the question"; continue }   # (-Load: answer it yourself)
+    if ($Load) { Nav-Shot "fa_mp2_load_$which$tag" | Out-Null; "${which}: at the question"; continue }   # (-Load: answer it yourself)
     Fa-Click 745 473                       # NO on "Load game progress?" (the preset AC is used)
     Start-Sleep -Seconds 3
     "${which}: at MULTI (highlight $(Fa-Focus))"
@@ -376,12 +370,12 @@ if ($Online -and $Create) {
     Use-Copy 'A'
     . "$PSScriptRoot\fa_nav.ps1"
     Fa-Click 218 133; Start-Sleep -Seconds 8      # ONLINE
-    Nav-Shot 'fa_mp2_online' | Out-Null
+    Nav-Shot "fa_mp2_online$tag" | Out-Null
     Fa-Click 218 186; Start-Sleep -Seconds 4      # PLAYER MATCH
     Fa-Click 218 239; Fa-Form 'host' $Server; Start-Sleep -Seconds 5      # CREATE MATCH, and its form
-    Nav-Shot 'fa_mp2_a_form' | Out-Null
+    Nav-Shot "fa_mp2_a_form$tag" | Out-Null
     Fa-Click 175 607; Start-Sleep -Seconds 8      # OK
-    Nav-Shot 'fa_mp2_a' | Out-Null
+    Nav-Shot "fa_mp2_a$tag" | Out-Null
     "A: ONLINE, CREATE MATCH pressed (highlight $(Fa-Focus); 1B8A is the lobby's READY)"
     if ($Join) {
         Use-Copy 'B'
@@ -392,12 +386,12 @@ if ($Online -and $Create) {
             Fa-Click 218 133; Fa-Form 'connect' $Server; Start-Sleep -Seconds 12   # QUICK MATCH
         } else {
             Fa-Click 218 186; Fa-Form 'connect' $Server; Start-Sleep -Seconds 5    # CUSTOM MATCH
-            Nav-Shot 'fa_mp2_b_conditions' | Out-Null
+            Nav-Shot "fa_mp2_b_conditions$tag" | Out-Null
             Fa-Click 175 607; Start-Sleep -Seconds 8    # OK: the list of rooms
-            Nav-Shot 'fa_mp2_b_rooms' | Out-Null
+            Nav-Shot "fa_mp2_b_rooms$tag" | Out-Null
             Fa-Click 612 145; Start-Sleep -Seconds 10   # the first one
         }
-        Nav-Shot 'fa_mp2_b' | Out-Null
+        Nav-Shot "fa_mp2_b$tag" | Out-Null
         "B: $(if ($Quick) { 'QUICK' } else { 'CUSTOM' }) MATCH pressed (highlight $(Fa-Focus))"
     }
     return
@@ -424,13 +418,13 @@ if ($Join) {
         Fa-MouseTo 640 690
         Nav-Strokes '1,2,7,period,0,period,0,period,2,enter'
         Start-Sleep -Seconds 1
-        Nav-Shot 'fa_mp2_network' | Out-Null
+        Nav-Shot "fa_mp2_network$tag" | Out-Null
         Fa-Click 175 607; Start-Sleep -Seconds 3      # OK
         Fa-RightClick; Start-Sleep -Seconds 5         # back to the SYSTEM LINK menu
         "B: NETWORK set (highlight $(Fa-Focus))"
     }
     Fa-Click 218 133; Start-Sleep -Seconds 10     # ENTER MATCH
     Fa-MouseTo 640 690
-    Nav-Shot 'fa_mp2_b' | Out-Null
+    Nav-Shot "fa_mp2_b$tag" | Out-Null
     "B: ENTER MATCH pressed (highlight $(Fa-Focus); 1B8A is the lobby's READY)"
 }
