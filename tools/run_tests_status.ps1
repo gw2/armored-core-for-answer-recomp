@@ -4,8 +4,9 @@
 #     own output (work\run_tests\menus.txt: "ok / FAIL / skip" lines, "[group]" lines) against the number of its cases
 #     (the suite's -List, read once)
 #   - passes and failures so far (tests, and the suite's cases)
-#   - the time so far and about how long is left: the suite from its pace so far, the other tests from their times in earlier
-#     runs (work\run_tests\times.txt, written by run_tests.ps1)
+#   - the time so far and about how long is left, as the test queue works it out (left.txt beside the status file: X360 decomp\tools\test_queue.ps1,
+#     Get-TimeLeft): from the times of earlier runs, with what runs side by side and the other game's tests. "At least" when some tests have no
+#     time yet, "not known yet" when none has
 #   - every test's state and time
 #   - what each game copy of this game is doing (up to four at once), a line for each
 # It reads the files every second, opens on a screen other than the main one when there is one (the game windows are on the
@@ -21,7 +22,17 @@ $dir = Split-Path $StatusFile -Parent
 
 # The number of cases of the menu suite: the indented lines of its -List (both games' suites list "[group]" and "    case").
 . "$PSScriptRoot\test_counts.ps1"   # (Read-Totals, Read-Suite, Get-Counts: the same counting as tools\run_tests.ps1)
-function Read-Times { $t = @{}; foreach ($l in @(Get-Content "$dir\times.txt" -ErrorAction SilentlyContinue)) { $p = $l -split '\s+'; if ($p.Count -ge 2) { $t[$p[0]] = [double]$p[1] } }; $t }
+# What left.txt says, counted on from when it was written; $null when there is none (the run is only starting, or the queue does not tell).
+function Read-Left {
+    try { $l = Get-Content "$dir\left.txt" -Raw -ErrorAction Stop | ConvertFrom-Json; $ago = [math]::Max(0.0, ((Get-Date) - [datetime]::Parse($l.Time, [Globalization.CultureInfo]::InvariantCulture)).TotalMinutes) } catch { return $null }
+    $tests = @{}; if ($l.Tests) { foreach ($x in $l.Tests.PSObject.Properties) { $tests[$x.Name] = if ($x.Value -lt 0) { -1 } else { [math]::Max(0.0, $x.Value - $ago) } } }
+    @{ Minutes = $(if ($l.Minutes -lt 0) { -1 } else { [math]::Max(0.0, $l.Minutes - $ago) }); Unknown = @($l.Unknown | Where-Object { $_ }).Count; Tests = $tests }
+}
+function Say-Left($l) {
+    if (-not $l -or $l.Minutes -lt 0) { return 'time left not known yet' }
+    if ($l.Unknown) { return "at least $(Fmt $l.Minutes) left ($($l.Unknown) test$(if ($l.Unknown -ne 1) { 's' }) not timed yet)" }
+    "about $(Fmt $l.Minutes) left"
+}
 $script:TableRow = '{0,-16} {1,-8} {2,-23} {3,-8}  {4}'
 $script:TableHead = $script:TableRow -f 'TEST', 'STATUS', 'PASSED / FAILED / TOTAL', 'TIME', 'NOTE'
 function Fmt([double]$min) { if ($min -lt 0) { return '?' }; $s = [int]($min * 60); '{0}:{1:00}' -f [math]::Floor($s / 60), ($s % 60) }
@@ -41,9 +52,9 @@ function Get-View {
     $copies = [ordered]@{}
     if ($now.Count) { foreach ($l in @(Get-Content "$dir\copies.txt" -Encoding UTF8 -ErrorAction SilentlyContinue)) { $p = $l -split "`t", 3; if ($p.Count -lt 3) { continue }; $k = if ($p[1] -eq 'menus') { $p[0] } else { $p[1] }; if ($copies.Contains($k)) { $copies[$k].At += " and $($p[0])" } else { $copies[$k] = @{ At = $p[0]; Test = $p[1]; Text = $p[2] } } } }
     $copies = @($copies.Values | ForEach-Object { "copy $($_.At): $($_.Test) $($_.Text)" })
-    $times = Read-Times
+    $left = Read-Left; $leftText = if ($st[1] -eq 'done') { 'finished' } else { Say-Left $left }
     $totals = Read-Totals $dir   # (counted before the run began: never changed during it)
-    $lines = @(); $part = -1; $frac = 0.0; $left = 0.0; $known = $true
+    $lines = @(); $part = -1
     $n = $finished + $now.Count
     if ($st[1] -eq 'done') { $lines += "${Title}: finished, $m tests" }
     elseif ($running) { $lines += "${Title}: test $n of ${m}: $(@($now | ForEach-Object Name) -join ', ')" } else { $lines += "${Title}: $($st[1])" }
@@ -51,22 +62,16 @@ function Get-View {
         $s = Read-Suite "$dir\menus.txt"
         $tot = if ($totals['menus']) { $totals['menus'].Total } else { 0 }
         $part = if ($tot) { [int](1000 * $s.Done / $tot) } else { 0 }
-        $frac = if ($tot) { $s.Done / $tot } else { 0 }
         $lines += "  group: $($s.Group)"
         $lines += "  case $($s.Done) of $(if ($tot) { $tot } else { '?' }) : $($s.Last)"
         $lines += "  cases ok $($s.Ok)   FAIL $($s.Fail)   skip $($s.Skip)"
-        $since = if ($st[1] -match '\((\d+(?:\.\d+)?) min\)') { [double]$Matches[1] } else { 0 }
-        if ($s.Done -gt 3 -and $tot) { $left += $since / $s.Done * ($tot - $s.Done) } elseif ($times['menus']) { $left += [math]::Max(0, $times['menus'] - $since) } else { $known = $false }
     } elseif ($running) {
         $lines += "  $($st[1] -replace '^running \S+ ', '')"
-        $since = if ($st[1] -match '\((\d+(?:\.\d+)?) min\)') { [double]$Matches[1] } else { 0 }
-        if ($times[$running.Name]) { $left += [math]::Max(0, $times[$running.Name] - $since) } else { $known = $false }
     }
-    $rest = 0.0; foreach ($r in $rows | Where-Object { $_.State -eq 'waiting' -or ($_.State -eq 'running' -and $_ -ne $running) }) { if ($times[$r.Name]) { $rest += $times[$r.Name] } else { $known = $false } }
-    $left = if ($now.Count -gt 1) { [math]::Max($left, $rest) } else { $left + $rest }   # (side by side, the longer of the two counts)
+    $since = if ($st[1] -match '\((\d+(?:\.\d+)?) min\)') { [double]$Matches[1] } else { 0 }
     $p = @($rows | Where-Object State -eq 'PASS').Count; $f = @($rows | Where-Object State -eq 'FAIL').Count; $k = @($rows | Where-Object State -eq 'SKIP').Count
     $lines += "tests: passed $p   failed $f   skipped $k   of $m"
-    $lines += "time: $(Fmt $elapsed) so far$(if ($st[1] -ne 'done') { ", about $(Fmt $left)$(if (-not $known) { '+' }) left" })"
+    $lines += "time: $(Fmt $elapsed) so far$(if ($st[1] -ne 'done') { ", $leftText" })"
     foreach ($c in $copies) { $lines += "  $c" }
     $lines += ''
     # The list's PASSED / FAILED / TOTAL: TOTAL as counted before the run (totals.txt, from each test itself; "?" if it was not), from
@@ -126,11 +131,12 @@ function Get-View {
     $whole = if ($sumT) { [int](1000 * [math]::Min(1.0, $sumD / $sumT)) } else { 0 }
     if ($st[1] -eq 'done') { $whole = 1000 }
     # The two bars' labels.
-    $leftText = if ($st[1] -eq 'done') { 'finished' } else { "about $(Fmt $left)$(if (-not $known) { '+' }) left" }
+    $one = if ($running -and $left -and $left.Tests.ContainsKey($running.Name)) { $left.Tests[$running.Name] } else { -1 }
+    $oneText = if ($one -ge 0) { "about $(Fmt $one) left" } elseif ($running.Name -eq 'menus') { 'time left not known yet' } else { "$(Fmt $since) so far, time left not known yet" }
     $allLabel = "ALL TESTS: test $n of $m - $([int]($whole / 10))% - $leftText"
     $curLabel = if (-not $running) { 'CURRENT: none' }
-        elseif ($running.Name -eq 'menus') { "CURRENT: Menu suite - group '$($s.Group)' - case $($s.Done) of $(if ($tot) { $tot } else { '?' }) - $([int]($part / 10))% - $(if ($s.Done -gt 3 -and $tot) { "about $(Fmt ($since / $s.Done * ($tot - $s.Done))) left" } else { 'time left not known yet' })" }
-        elseif ($part -ge 0) { "CURRENT: $($running.Name) - $([int]($part / 10))% of its checks - $(if ($times[$running.Name]) { "about $(Fmt ([math]::Max(0, $times[$running.Name] - $since))) left" } else { "$(Fmt $since) so far" })" }
+        elseif ($running.Name -eq 'menus') { "CURRENT: Menu suite - group '$($s.Group)' - case $($s.Done) of $(if ($tot) { $tot } else { '?' }) - $([int]($part / 10))% - $oneText" }
+        elseif ($part -ge 0) { "CURRENT: $($running.Name) - $([int]($part / 10))% of its checks - $oneText" }
         else { "CURRENT: $($running.Name) - $(Fmt $since) so far (no total counted for it)" }
     $lines += "bar: $allLabel"; $lines += "bar: $curLabel"
     return @{ Lines = $lines; Whole = $whole; Part = $part; AllLabel = $allLabel; Copies = $copies; CurLabel = $curLabel; Rows = $shown; Head = $lines[0]

@@ -6,7 +6,7 @@
 #   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
 # $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
 param([switch]$Count)
-$Declared = 369
+$Declared = 371
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -224,7 +224,8 @@ Remove-Item $sd -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemTyp
 # (a pretend suite with 8 cases, and its output so far: both games' ways of writing results)
 @('param([switch]$List)', '"[g1]"', '1..5 | % { "    case $_" }', '"[g2]"', '1..3 | % { "    other $_" }') | Set-Content "$sd\suite.ps1"
 @('[g1]', '    ok  case 1', '    FAIL  case 2', 'ok    [g2] other 1', 'skip  [g2] other 2') | Set-Content "$sd\menus.txt"
-'https 3.00' | Set-Content "$sd\times.txt"
+# (how long is left, as the test queue writes it: written half a minute ago, so the window counts on from there)
+@{ Time = "$((Get-Date).AddSeconds(-30).ToString('o'))"; Minutes = 5.5; Unknown = @(); Tests = @{ menus = 2.5 } } | ConvertTo-Json | Set-Content "$sd\left.txt"
 @('ok    one', 'FAIL  two', '10 checks, 2 failed') | Set-Content "$sd\tunnel.txt"   # (a test's results, read from its output by its rule)
 # (the totals, counted before the run: the window shows these and no other)
 @("selftest`t1`tstate", "tunnel`t10`tlines", "menus`t8`tsuite", "https`t3`tunittest") | Set-Content "$sd\totals.txt"
@@ -234,7 +235,7 @@ Check 'status: the suite''s group' ($v -contains '  group: g2') ($v -join ' | ')
 Check 'status: "case n of m" and the case''s name' ($v -contains '  case 4 of 8 : other 2') ($v -join ' | ')
 Check 'status: the suite''s ok / FAIL / skip so far' ($v -contains '  cases ok 2   FAIL 1   skip 1') ($v -join ' | ')
 Check 'status: passes and failures of the tests so far' ($v -contains 'tests: passed 1   failed 1   skipped 0   of 4') ($v -join ' | ')
-Check 'status: time so far and time left (the suite at its pace, the rest from earlier runs)' ($v -contains 'time: 5:00 so far, about 5:00 left') ($v -join ' | ')
+Check 'status: time so far and time left, counted on from when the queue worked it out' ([bool]($v -match '^time: 5:00 so far, about (5:00|4:5\d) left$')) ($v -join ' | ')
 Check 'status: the bar of the whole run counts checks: 14 of the 22 counted before the run (1 + 10 finished, 3 of 8 running)' ($v -contains 'whole 636') ($v -join ' | ')
 Check 'status: the bar of the test running (4 of 8 cases)' ($v -contains 'part 500') ($v -join ' | ')
 Check 'status: the test list has its heading row' ($v -contains ('{0,-16} {1,-8} {2,-23} {3,-8}  {4}' -f 'TEST', 'STATUS', 'PASSED / FAILED / TOTAL', 'TIME', 'NOTE')) ($v -join ' | ')
@@ -249,15 +250,22 @@ $gd = "$sd\rows"; New-Item -ItemType Directory -Force $gd | Out-Null
 $gv = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$gd\status.txt" -Title 'T' -Once)
 Check 'status: one row per row of totals.txt, adding up its tests (Core: selftest + ownpad running; Multiplayer: online passed + lan failed)' ((@($gv | Where-Object { $_ -match '^Core\s+running\s+1 / 1 / 165\s' }).Count -eq 1) -and (@($gv | Where-Object { $_ -match '^Multiplayer\s+FAIL\s+1 / 1 / 2\s+2 min\s+lan: B did not reach the lobby' }).Count -eq 1) -and (@($gv | Where-Object { $_ -match '^(selftest|ownpad|online|lan)\s' }).Count -eq 0)) ($gv -join ' | ')
 Check 'status: no list of the menu suite''s groups (the window stays short, no scroll bar)' (-not ($v -match 'MENU SUITE GROUP')) ($v -join ' | ')
-Check 'status: the bar of the whole run is labelled (test N of M, percent, time left)' ($v -contains 'bar: ALL TESTS: test 3 of 4 - 64% - about 5:00 left') ($v -join ' | ')
-Check 'status: the bar of the test running is labelled (group, case n of m, percent, time left)' ($v -contains "bar: CURRENT: Menu suite - group 'g2' - case 4 of 8 - 50% - about 2:00 left") ($v -join ' | ')
+Check 'status: the bar of the whole run is labelled (test N of M, percent, time left)' ([bool]($v -match '^bar: ALL TESTS: test 3 of 4 - 64% - about (5:00|4:5\d) left$')) ($v -join ' | ')
+Check 'status: the bar of the test running is labelled (group, case n of m, percent, time left)' ([bool]($v -match "^bar: CURRENT: Menu suite - group 'g2' - case 4 of 8 - 50% - about (2:00|1:5\d) left$")) ($v -join ' | ')
 # (a group played twice counts once, its last try: the cases done never outgrow the total)
 @('[g1]', '    ok  case 1', '    FAIL  case 2', '[g1]  (second try)', '    ok  case 1', '    ok  case 2', '[g2]', '    FAIL  (could not enter the screen)  state: x', 'ok    [g3] (enter)', 'ok    [g3] other 1', 'FAIL  [g3] other 1 (afterwards) : x', 'FAIL  [g3] (leave) : y', '[g4]', '    KNOWN  case k   (a written-down bug)') | Set-Content "$sd\menus.txt"
 $v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Suite "$sd\suite.ps1" -Once)
 Check 'status: what is no case never counts as one (a second try once, AC4 "could not enter", For Answer enter / leave / afterwards; an afterwards failure fails its case; a KNOWN case is done and failed): case 4 of 8, ok 2, FAIL 4' (($v -contains '  cases ok 2   FAIL 4   skip 0') -and @($v | Where-Object { $_ -match '^  case 4 of 8 : ' }).Count -eq 1) ($v -join ' | ')
 @('Tests', 'running tunnel (1.0 min): y', 'passed 0   failed 0   of 1   elapsed 1:00', '', 'tunnel           running') | Set-Content "$sd\status.txt"
+@{ Time = "$(Get-Date -Format o)"; Minutes = -1; Unknown = @('tunnel'); Tests = @{ tunnel = -1 } } | ConvertTo-Json | Set-Content "$sd\left.txt"
 $v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Once)
-Check 'status: a test with no earlier time: its bar is its results of its own total (2 of 10), the time left is "?"-ish' (($v -contains 'part 200') -and ($v -match 'left$' | Where-Object { $_ -match '\+ left' })) ($v -join ' | ')
+Check 'status: a test with no earlier time: its bar is its results of its own total (2 of 10), and the time left is said to be not known, never 0:00' (($v -contains 'part 200') -and ($v -contains 'time: 1:00 so far, time left not known yet') -and ($v -match '^bar: ALL TESTS: .* - time left not known yet$') -and ($v -match '^bar: CURRENT: tunnel .* time left not known yet$') -and -not ($v -match '0:00 left')) ($v -join ' | ')
+@{ Time = "$(Get-Date -Format o)"; Minutes = 4; Unknown = @('tunnel', 'lan'); Tests = @{ tunnel = -1 } } | ConvertTo-Json | Set-Content "$sd\left.txt"
+$v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Once)
+Check 'status: some tests with no earlier time: "at least", and how many, in the line and on the bar' (($v -match '^time: 1:00 so far, at least (4:00|3:5\d) left \(2 tests not timed yet\)$') -and ($v -match '^bar: ALL TESTS: .* at least (4:00|3:5\d) left \(2 tests not timed yet\)$')) ($v -join ' | ')
+Remove-Item "$sd\left.txt"
+$v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Once)
+Check 'status: nothing worked out yet (the run is only starting): not known, no error' ($v -contains 'time: 1:00 so far, time left not known yet') ($v -join ' | ')
 @('Tests', 'done', 'passed 1   failed 0   of 1   elapsed 2:00', '', 'tunnel           PASS     2.0 min') | Set-Content "$sd\status.txt"
 $v = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\run_tests_status.ps1" -StatusFile "$sd\status.txt" -Title 'T' -Once)
 Check 'status: a finished run fills the bar' (($v -contains 'whole 1000') -and $v[0] -eq 'T: finished, 1 tests') ($v -join ' | ')
@@ -414,7 +422,7 @@ $script:fails += @($ms | Where-Object { $_ -match '^FAIL' }).Count
 
 
 # --- every test runs the game from the same fixed folders, so Windows' firewall asks about them once (tools\test_build.ps1, the same in both games) ---
-$fb = "$root\work\run_tests_selftest_builds"; Remove-Item $fb -Recurse -Force -ErrorAction SilentlyContinue
+$fb = "$(& { . "$root\tools\test_build.ps1"; Real-Path $root })\work\run_tests_selftest_builds"; Remove-Item $fb -Recurse -Force -ErrorAction SilentlyContinue
 $wasLogs = $env:RUN_TESTS_LOGS; $wasFolders = $env:TEST_FOLDERS; Remove-Item Env:TEST_FOLDERS -ErrorAction SilentlyContinue; $env:TEST_GAMES_DIR = "$fb\games"; $env:RUN_TESTS_LOGS = "$fb\logs"
 foreach ($n in 1..5) { New-Item -ItemType Directory -Force "$fb\branch$n" | Out-Null; Set-Content "$fb\branch$n\acfa.exe" "game of branch $n"; Set-Content "$fb\branch$n\rt.dll" 'the same library'; Set-Content "$fb\branch$n\acfa.pdb" 'symbols' }
 # (a test of its own, in a program of its own, that uses a build until it is stopped)
