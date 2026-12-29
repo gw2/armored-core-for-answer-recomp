@@ -42,6 +42,12 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   fly at the nearest enemy, no longer at a partner, and do not fire through one. A blade hit measured from more than 100 m is logged with
   where both pilots were.
 
+## Not released yet (branch roadmap-current)
+
+- Tests: PLAYING.md is checked against the game (`-Documents`, `playing`): every setting, key, mouse button, menu name and file in it has to be
+  in the port's source or in the game's own menu texts. It found one: PRESS START is PRESS START BUTTON in the game.
+- Roadmap: the server's update of 2026-12-12 is a plain note without a box.
+
 ## Not released yet (branch auto-regulations)
 
 - Regulations 1.30 and 1.40 are downloaded when they are not there, as Armored Core 4 does with its own. The file is the console's
@@ -190,7 +196,8 @@ The last things in the menus that needed the pad, with the mouse:
 
 - The host's game tells the server who is in the match being played, and only they can report it. Each report also says what the copy saw of the
   others (result and AP left), and the server compares.
-- The rules themselves are in the server (Armored Core 4 repository).
+- The rules themselves are in the server (Armored Core 4 repository). One of them ends an entry of BUGS.md: a name is given once, a second "Heero"
+  becomes "Heero 2", so a pilot's page no longer shows only one of two pilots with the same name. Test: `samesave-online`.
 - Tested 2026-12-23 in the game, through the matchmaking server over HTTPS: matches of two, three and four, ranked matches, two copies on one
   save, and the new `ranked-address` (1 VS 1 between two players on one address: counted, not rated)
   and `ranked-points` (four ranked matches against the same opponent: the fourth gives half the points). The security tests passed too.

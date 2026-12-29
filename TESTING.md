@@ -39,10 +39,11 @@ server. Do not attach files of the game.
   between copies on one PC.
 - **ONLINE between two PCs**, through a matchmaking server (the only way ONLINE connects): matches, co-op (PARTNERSHIP)
   including story missions, TRADE and the LEADERBOARD. Nobody forwards a port: please say what kind of internet connection
-  each player has, and what the log's `[tunnel]` lines say ("reached directly" or only "through the server"). No earlier
-  ONLINE test counts: they ran on one PC, not as players play (marked invalid on 2026-12-15). The matchmaking server is the Armored Core 4 port's:
+  each player has, and what the log's `[tunnel]` lines say ("reached directly" or only "through the server"). So far it has
+  only run between copies on one PC. The matchmaking server is the Armored Core 4 port's:
   [how to run it](https://github.com/gw2/armored-core-4-recomp/blob/main/server/README.md).
-- **Four or more players, and team matches.** The players of a room are
+- **More than four players, and team matches.** Three and four players have been
+  tested, as copies on one PC. The players of a room are
   connected to each other, so they stay together when the host leaves.
 - Everybody in an ONLINE match needs the same version, 0.5.30 or later: earlier
   ones do not find it.
@@ -50,29 +51,29 @@ server. Do not attach files of the game.
 ## Also wanted
 
 - **Importing from Armored Core 4.** SYSTEM, IMPORT DATA brings the AC4 port's
-  schematics and paint data in. Building and sortieing with an imported
-  schematic, and an emblem made in AC4, have not been tried.
-- **Keyboard in missions.** The keys have not been checked in a mission (MOUSE
-  LOOK has).
+  schematics and paint data in. A mission has been started with an imported
+  schematic; an emblem made in AC4 has not been put on an AC.
+- **Keyboard and mouse in missions.** The test tools have tried every standard
+  key and MOUSE LOOK in a mission; nobody has played one through with them.
 - **Controllers other than Xbox pads.** PS4 (DualShock 4), PS5 (DualSense),
   Switch Pro and others. They should work through SDL but have not been tried.
 - **Displays and graphics cards.** FULLSCREEN, WINDOWED and resolution changes
   from VIDEO OPTIONS, ultrawide and high refresh displays, and AMD or Intel
   graphics (only an NVIDIA card has been used).
-- **FRAME RATE above 60.** Does the game run at the right speed in a fight and
-  in a SYSTEM LINK match?
-- **Regulations 1.30 / 1.40** (downloaded when the game starts without them) in a
-  single-player mission.
-- **French and Spanish.** Only the US English text has been looked at.
+- **FRAME RATE above 90**, and above 60 in a SYSTEM LINK match. At 90 a mission
+  and an ONLINE fight ran at the right speed.
+- **Regulations 1.30 / 1.40** (downloaded when the game starts without them) in
+  whole single-player missions; so far one was only started, with 1.30.
+- **French and Spanish.** They start, load a save and show the port's own rows;
+  their other screens have not been looked at.
 
 ## Known, and not worth reporting
 
-- RANKED MATCH is not available: its classes and seasons were kept on Xbox Live.
 - SYSTEM LINK has no voice chat (its traffic is not encrypted). ONLINE has: SYSTEM, NETWORK, VOICE CHAT.
 
 ## The tests there are
 
-**All of them, or a few: `tools\run_tests.ps1`.** Switches pick the tests (`-SelfTest -OwnPad -Menus -SkipIntro -Startup -DefaultServer -Split -NewGame -MousePlay -ConsoleSaves -Video -PlayerData -Language -PilotPage -Rooms -ByAddress -FastFight -Rematch -SavePlace -Online -Coop -MouseMatch -Voice -Lan -LinkTypes -SameSave -Fuzz -Cheats -Tunnel -Https -Server`, `-All`, `-Only <name>`); with none, all run. The menu suite's mouse and keyboard groups run only with `-Mouse` / `-Keyboard`; both use each copy's own mouse and keyboard, never the real ones. The keyboard groups walk every screen of the menu map with the keys and test INPUT DEVICE, KEY CONFIGURATION (every key changed, kept and put back), the game played from PRESS START with the keys alone, typing (HOST ADDRESS, the pilot name, the ONLINE forms) and every standard key in a mission. A small status window (on the second screen, never made the active window) shows the test running, the results so far and the time; at the end there is one table with each test's result and time (also in `work\run_tests\results.txt`). `-List` shows what would run. A multiplayer test passes only when the match was fought to its end on both copies: one winner, with the kill, and the hits in both copies' logs (`tools\fa_match_check.ps1`; a draw, or a pilot who only left the battlefield, fails). The two test pilots are flown by `tools\pad_duel.ps1`, each with its own test controller, by what the game logs with `acfa_log_state`: the armour points (`state: match AP`) and where the other pilot is (`sight:`). What a test gets past without failing is counted and shown with its result: `RETRY` (a press the game did not answer, sent again) and `SLOW` (a late answer, or the game standing still for a second or more), each one in `work\run_tests\notes.txt`. A failed test's logs are kept: `work\run_tests\failed\<date>_<time>_<test>` has the log of every game copy it started, its output and why it failed. No later run deletes such a folder (a Full menu suite's can be large: delete old ones by hand); a passed test's logs are not kept (`tools\keep_logs.ps1`). Every game copy the tests start listens to a virtual pad of its own and to no other controller; the online tests go through the matchmaking server (`-ServerName`, default acmp.duckdns.org) only.
+**All of them, or a few: `tools\run_tests.ps1`.** Switches pick the tests (`-SelfTest -Documents -OwnPad -Menus -SkipIntro -Startup -DefaultServer -Split -NewGame -MousePlay -ConsoleSaves -Video -PlayerData -Language -PilotPage -Rooms -ByAddress -FastFight -Rematch -SavePlace -Online -Coop -MouseMatch -Voice -Lan -LinkTypes -SameSave -Fuzz -Cheats -Tunnel -Https -Server`, `-All`, `-Only <name>`); with none, all run. The menu suite's mouse and keyboard groups run only with `-Mouse` / `-Keyboard`; both use each copy's own mouse and keyboard, never the real ones. The keyboard groups walk every screen of the menu map with the keys and test INPUT DEVICE, KEY CONFIGURATION (every key changed, kept and put back), the game played from PRESS START with the keys alone, typing (HOST ADDRESS, the pilot name, the ONLINE forms) and every standard key in a mission. A small status window (on the main screen, never made the active window) shows the test running, the results so far and the time; at the end there is one table with each test's result and time (also in `work\run_tests\results.txt`). `-List` shows what would run. A multiplayer test passes only when the match was fought to its end on both copies: one winner, with the kill, and the hits in both copies' logs (`tools\fa_match_check.ps1`; a draw, or a pilot who only left the battlefield, fails). The two test pilots are flown by `tools\pad_duel.ps1`, each with its own test controller, by what the game logs with `acfa_log_state`: the armour points (`state: match AP`) and where the other pilot is (`sight:`). What a test gets past without failing is counted and shown with its result: `RETRY` (a press the game did not answer, sent again) and `SLOW` (a late answer, or the game standing still for a second or more), each one in `work\run_tests\notes.txt`. A failed test's logs are kept: `work\run_tests\failed\<date>_<time>_<test>` has the log of every game copy it started, its output and why it failed. No later run deletes such a folder (a Full menu suite's can be large: delete old ones by hand); a passed test's logs are not kept (`tools\keep_logs.ps1`). Every game copy the tests start listens to a virtual pad of its own and to no other controller; the online tests go through the matchmaking server (`-ServerName`, default acmp.duckdns.org) only.
 
 Every test runs the game from a fixed folder, `work\test_games\acfa\1` to `4` beside the repositories, to which it copies its own branch's build first (`tools\test_build.ps1`). Windows' firewall asks about a program once for each place it lies in, so it asks once for each of these folders and not again for a new build. A folder in use by another branch's test is never written over; that build goes to the next one. In a full run each copy has a folder of its own: 1 and 2 for a match, 3 and 4 for a second match beside it.
 
@@ -106,6 +107,7 @@ Every test runs the game from a fixed folder, `work\test_games\acfa\1` to `4` be
 | A pilot's page in the ONLINE ranking | `tools\run_tests.ps1 -PilotPage` | the game, the matchmaking server |
 | Rooms and CUSTOM MATCH's conditions; the lobby's RULES, TRADE and KICK OUT; what co-op says to a pilot who has finished no mission, or not that mission, or who has another regulation | `tools\run_tests.ps1 -Rooms` (`-Only '^lobby$'`: one of `rooms`, `lobby`, `coop-asks`, `coop-unfinished`, `coop-regulation`) | the game, the matchmaking server |
 | A SYSTEM LINK match found by a typed address, and the pilots' names in its lobby | `tools\run_tests.ps1 -ByAddress` | the game |
+| [PLAYING.md](acfa/PLAYING.md) against the game: every setting, key, menu name and file in it | `tools\run_tests.ps1 -Documents` | Python, the game's files (it is not started) |
 | Two ONLINE matches one after the other in the same room, each counted by the server | `tools\run_tests.ps1 -Rematch` | the game, the matchmaking server |
 | Where the player's files go when no folder is given; a folder of the test stands in for Windows' Saved Games, so the player's own saves are not touched | `tools\run_tests.ps1 -SavePlace` | the game |
 | A match with one copy at 90 pictures a second and one at 60 | `tools\run_tests.ps1 -FastFight` | the game, the matchmaking server |
