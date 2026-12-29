@@ -40,14 +40,14 @@ try {
     if (-not (Fa-WaitFocus @('1C2A') 15)) { throw "no SPLIT-SCREEN menu (highlight on $(Fa-Focus))" }; Start-Sleep -Seconds 1
     $not = Not-Pointed '1C2B', '1C2F', '1C2E', '1C2A'
     Result 'SPLIT-SCREEN''s four buttons take the pointer' (-not $not.Count) "not under the pointer: $($not -join ', ')"
-    $f = Fa-LogCount; $on = Begin
+    $f = Fa-LogCount; $on = Begin; $fight = Fa-LogCount
     Result 'START and YES with clicks: the match begins with both ACs' $on "$(Said $f 'state: match.*'), highlight on $(Fa-Focus)"; if (-not $on) { throw 'no match' }
     # (this pilot's heavy gun, as in tests\fa_mouse_match_test.ps1; player 2 stands where they are)
     Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$root\tools\pad_duel.ps1`"", '-Pad', '1', '-PadsDir', "`"$script:PadsDir`"", '-Log', "`"$script:FaLog`"", '-Fire', 'RightShoulder', '-Every', '2.5', '-Boost', '-Alone', '-Near', '22', '-Far', '45'
     $over = Fa-WaitLog 'state: match AP [1-9]\d* (0|-\d+)\s*$' 330 $f
     Result 'player 1 destroys player 2''s AC, which ends the match' ([bool]$over) "$(Said $f 'state: match AP.*')"
     $up = Fa-WaitLog 'has its dialog' 60 $f; $results = Fa-LogCount; $null = Fa-WaitFocus @('0001') 5
-    $free = Get-Content $script:FaLog | Select-Object -Skip $f | Select-String 'state: dialog [0-9A-F]*[1-9A-F][0-9A-F]* focus (?!0006|0001|1C2A)[0-9A-F]*[1-9A-F]' | Select-Object -First 1
+    $free = Get-Content $script:FaLog | Select-Object -Skip $fight | Select-String 'state: dialog [0-9A-F]*[1-9A-F][0-9A-F]* focus (?!0006|0001|1C2A)[0-9A-F]*[1-9A-F]' | Select-Object -First 1
     Result 'no menu is taken for open while they fight, and then MATCH RESULTS is' ([bool]$up -and -not $free) "results: $([bool]$up), $free"
     if (-not $up) { throw 'no MATCH RESULTS' }
     Start-Sleep -Seconds 3; Press '0001' (On '1C2A') 45

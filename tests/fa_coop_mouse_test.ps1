@@ -38,14 +38,6 @@ function On-List { $m = Select-String -LiteralPath (Log-Of 1) -Pattern 'server: 
     $key = [regex]::Match((Get-Content "$(Fa-TestFolder $names[0])\online_key.txt" -Raw), '[A-Za-z0-9_-]{32}').Value
     Invoke-RestMethod -Uri "https://$Server/v1/matches?version=6&game=acfa" -Headers @{ 'X-Key' = $key } -TimeoutSec 15 | ForEach-Object { $_ } | Where-Object { $_.id -eq $m.Matches[0].Groups[1].Value } }
 function Wait-List([int]$want) { $end = (Get-Date).AddSeconds(20); do { $o = On-List; if ($(if ($want) { $o -and $o.players -eq $want } else { -not $o })) { break }; Start-Sleep -Milliseconds 500 } while ((Get-Date) -lt $end); $o }
-# MISSION SELECT's list: a row is under the pointer where the list selects it. The last one shown only scrolls with the arrow below the list.
-function Point-Mission([int]$Row) {
-    for ($page = 0; $page -lt 4; $page++) {
-        for ($y = 146; $y -le 370; $y += 43) { Fa-MouseTo 400 $y; Start-Sleep -Milliseconds 400; $at = Select-String -LiteralPath $script:FaLog -Pattern 'state: grid 0BBA selected 0,(\d+)' | Select-Object -Last 1; if ([int]$at.Matches[0].Groups[1].Value -eq $Row) { return $y } }
-        Fa-Click 478 383; Start-Sleep -Milliseconds 600
-    }
-    throw "MISSION SELECT: the pointer did not find row $Row"
-}
 function Form-Sent([string]$Kind, [double]$Y) {   # (the form comes with the server the pilot was on last: this test's)
     if (-not (Fa-WaitLog "overlay: $Kind form, row" 10 $script:from)) { throw "$($script:who): no $Kind form ($(Fa-Overlay))" }
     if ((Fa-FormServer) -cne $Server) { throw "$($script:who): the $Kind form has the server '$(Fa-FormServer)', not $Server" }
@@ -70,7 +62,7 @@ try {
     Result 'CREATE: every row of the conditions takes the pointer' (-not $not.Count) "not under the pointer: $($not -join ', ')"
     $p = Middle '1B80'; $said = @(foreach ($x in 793, 475) { $f = Fa-LogCount; Fa-Click $x $p[1]; $null = Fa-WaitLog 'state: value 1B80 ' 3 $f; Start-Sleep -Milliseconds 500; "$(Get-Content $script:FaLog | Select-Object -Skip $f | Select-String 'state: value 1B80 (.*\S)' | Select-Object -Last 1 | ForEach-Object { $_.Matches[0].Groups[1].Value })" })
     Result 'STATUS''s right arrow changes it, and its left one changes it back' ($said[0] -and $said[1] -and $said[0] -cne $said[1]) "'$($said -join "', then '")'"
-    Press '1B7B' (On '0BBA'); Start-Sleep -Seconds 1; $y = Point-Mission 5; Click-For 400 $y (On '1BB7') 10 'the sixth mission'
+    Press '1B7B' (On '0BBA'); Start-Sleep -Seconds 1; Click-For 400 361 (On '1BB7') 10 'the sixth mission'
     $f = Fa-LogCount; Press '1BB7' (On '1B8A') 30; $listed = Fa-WaitLog 'server: room listed as' 60 $f; $l = Wait-List 1
     Result 'MISSION SELECT: a click chooses a mission, and OK makes a room for it, which is on the server''s list' ([bool]$listed -and $l -and $l.players -eq 1 -and [bool](Said 1 'state: partnership mission 7\b')) "$(Said 1 'state: partnership mission.*'), the list has: $($l | ConvertTo-Json -Compress)"
     # --- the partner ---

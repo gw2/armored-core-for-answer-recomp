@@ -26,6 +26,8 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
 
 - The keyboard of an ONLINE form's SERVER has a ":" key, so that an address with a port (192.168.1.20:8444) can be typed with the controller
   alone. The keyboards for names and passwords have none.
+- Fixed: in MISSION SELECT and other lists of that kind, pointing at a lower row moved the list on with every movement of the mouse, down to
+  its end. A row that would move the list is now chosen with a click, as the last one shown was before.
 - New tests (for them a test copy's log says where TUNE's bar is when it is clicked): whole
   paths with the mouse alone (`run_tests -MousePlay`: a NEW GAME to its first mission's report, PARTNERSHIP, a SPLIT-SCREEN match to MATCH
   RESULTS), an Xbox 360's own saves (`-ConsoleSaves`), and nine groups in the menu suite's mouse part (every value of the settings, KEY

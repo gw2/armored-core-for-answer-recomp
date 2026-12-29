@@ -35,7 +35,7 @@ function Answer([string]$Id, [string]$Then = '', [double]$Seconds = 20, [switch]
             $script:from = Fa-LogCount; Fa-Click 640 $y; if (-not (Fa-WaitLog "mouse menu: press $Id" 1 $script:from)) { continue }
         } else {
             Fa-MouseTo $(if ($left) { 745 } else { 535 }) $y; if (-not (Fa-WaitFocus @($other) 0.8)) { continue }
-            Fa-MouseTo $(if ($left) { 535 } else { 745 }) $y; if (-not (Fa-WaitFocus @($Id) 2)) { throw "$($script:who): the question's $Id does not take the pointer (highlight on $(Fa-Focus))" }
+            Fa-MouseTo $(if ($left) { 535 } else { 745 }) $y; if (-not (Fa-WaitFocus @($Id) 1)) { continue }   # (the other one may have had the highlight from the start)
             $script:from = Fa-LogCount; Fa-Click
             if (-not (Fa-WaitLog "mouse menu: press $Id" 3 $script:from)) { throw "$($script:who): a click on the question's $Id did not press it (highlight on $(Fa-Focus))" }
         }

@@ -28,7 +28,7 @@ try {
     $p = Middle '233D'; $script:from = Fa-LogCount; Fa-Click 764 $p[1]; $set = Fa-WaitLog 'state: slider \w+ value (49|50|51)\b' 3 $script:from
     Result 'a click on NEW GAME asks for the game settings, and a click on MUSIC''s slider sets it' ([bool]$set) "$(Said $script:from 'state: slider.*')"
     Press '2339' (On '2333')
-    $p = Middle '2336'; Click-For 791 $p[1] $purge 5 'AUTO PURGE''s right arrow'; $p1 = "$((Said $script:from $purge).Groups[1].Value)"
+    $p = Middle '2336'; Click-For 549 $p[1] $purge 5 'AUTO PURGE''s right arrow'; $p1 = "$((Said $script:from $purge).Groups[1].Value)"
     Result 'then for the control options, and AUTO PURGE''s arrow changes it' ($p1 -in 'ON', 'OFF') "it is '$p1'"
     Press '23B4' 'press 23B4'
     Result 'a click on OK, and the training begins' (Fa-WaitLog 'state: mission begins' 60 $script:from)
@@ -47,7 +47,8 @@ try {
     Press '02C6' (On '0384'); Start-Sleep -Seconds 1; Click-For 200 462 (On '2396') 15 'OPTION'; Click-For 200 295 (On '2333') 15 'CONTROL OPTIONS'; Start-Sleep -Seconds 1
     Click-For 791 378 $purge 5 'AUTO PURGE''s right arrow'; $p2 = "$((Said $script:from $purge).Groups[1].Value)"
     Result 'CONTROL OPTIONS has the value chosen at the start' ($p2 -in 'ON', 'OFF' -and $p2 -ne $p1) "AUTO PURGE goes from $p1 to $p2"
-    foreach ($to in '2399', '038C', '02C6') { if (-not (Back (On $to) 12)) { throw "a right click did not go back to $to (highlight on $(Fa-Focus))" }; Start-Sleep -Seconds 1 }
+    if (-not (Back (On '0002'))) { throw "nothing asked whether to drop the change (highlight on $(Fa-Focus))" }; Answer '0001' (On '2399'); Start-Sleep -Seconds 1
+    foreach ($to in '038C', '02C6') { if (-not (Back (On $to) 12)) { throw "a right click did not go back to $to (highlight on $(Fa-Focus))" }; Start-Sleep -Seconds 1 }
     # --- the first mission ---
     $f = Fa-LogCount; Press '02BC' 'movie open: .*brf_' 15; Click-Past '0001' 25; Start-Sleep -Milliseconds 1500; Answer '0001'; Fa-MousePark
     if (-not (Fa-WaitLog 'state: mission AP [1-9]\d* ' 60 $f)) { throw 'the mission did not begin' }

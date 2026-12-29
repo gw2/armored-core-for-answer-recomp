@@ -852,13 +852,13 @@ $toOnline = "$toMulti; click 218,133 5000"
         @{ Name = 'host form: a click on PORT opens the numpad'; Steps = 'click 640,304 1500'; LogRx = "editing PORT on the numpad" ; Shot = 'form_port' }
         @{ Name = 'numpad: a right click closes it, and the form stays'; Steps = 'hover 640,640 300; right 1200'; LogRx = 'overlay: host form, row 1 col 0'; NoLogRx = 'overlay: closed' }
         @{ Name = 'host form: a click on SERVER opens the keyboard, and a right click closes it'; Steps = 'click 640,240 1500; hover 640,680 300; right 1200'; LogRx = '(?s)editing SERVER on the keyboard.*overlay: host form, row 0 col 0'; NoLogRx = 'overlay: closed' }
-        @{ Name = 'host form: SERVER''s keyboard has a ":", and a click types it; a right click leaves the server as it was'; Steps = 'click 640,240 1500; click 536,553 700; hover 640,680 300; right 1200'; LogRx = "(?s)overlay: host form, row 0 col 0, server '([^']*)'.*editing SERVER on the keyboard, key :, text '\1:'.*overlay: host form, row 0 col 0, server '\1'" }
+        @{ Name = 'host form: SERVER''s keyboard has a ":", and a click types it; a right click leaves the server as it was'; Steps = 'click 640,240 1500; click 536,553 700; hover 640,680 300; right 1200'; LogRx = "(?s)editing SERVER on the keyboard, key \S+, text '([^']*)'.*editing SERVER on the keyboard, key :, text '\1:'.*overlay: host form, row 0 col 0, server '\1'" }
         @{ Name = 'host form: a right click closes it'; Steps = 'hover 640,640 300; right 2500'; LogRx = 'overlay: closed \(cancelled\)'; Focus = '1B77' }
         @{ Name = 'CUSTOM MATCH brings up the connect form, and CANCEL closes it'; Steps = 'click 218,186 4000; click 564,333 2500'; LogRx = '(?s)overlay: connect form.*overlay: closed \(cancelled\)'; Focus = '1B76'; Shot = 'form_connect' }
         @{ Name = 'connect form: SERVER LIST lists the servers, and a right click goes back to the form'; Steps = 'click 218,186 4000; click 784,333 5000; hover 1200,680 300; right 2500'; LogRx = "(?s)overlay: SERVER LIST, .*overlay: connect form"; After = 'hover 640,680 300; right 2500'; AfterFocus = '1B76' }
         @{ Name = 'a right click leaves PLAYER MATCH'; Steps = 'hover 640,680 300; right 3000'; Focus = '1B6D' }
         @{ Name = 'PARTNERSHIP opens, its two buttons under the pointer, and a right click leaves it'; Steps = 'click 218,239 3000; hover 243,191 600; hover 243,138 600; hover 640,680 300; right 3000'; LogRx = '(?s)press 1B71.*focus 1B77.*focus 1B76'; Focus = '1B71' }
-        @{ Name = 'SYSTEM opens, and a right click goes back to ONLINE'; Steps = 'click 218,398 4000; hover 640,690 300; right 4000'; LogRx = '(?s)press 1B5C.*focus 2328'; Focus = '1B5C' }
+        @{ Name = 'SYSTEM opens, and a right click goes back to ONLINE'; Steps = 'click 218,398 4000; hover 640,690 300; right 4000'; LogRx = '(?s)press 1B5C.*focus 2329'; Focus = '1B5C' }
         @{ Name = 'RANKED MATCH brings up its form; a click on MATCH steps it on'; Steps = 'click 218,133 4000; click 640,304 800'; LogRx = "(?s)overlay: ranked form.*match '1 VS 1'.*match '4 PILOTS'"; Shot = 'form_ranked' }
         @{ Name = 'ranked form: a right click closes it, and nothing is searched for'; Steps = 'hover 640,680 300; right 2500'; LogRx = 'overlay: closed \(cancelled\)'; NoLogRx = 'waiting for a ranked match'; Focus = '1B6C' }
         @{ Name = 'LEADERBOARDS asks which ranking; a click on 1 VS 1 opens it'; Steps = 'click 218,292 4000; click 640,236 5000'; LogRx = "overlay: LEADERBOARDS, row 0", $boardCame; Shot = 'form_boards' }
@@ -898,6 +898,7 @@ $toOnline = "$toMulti; click 218,133 5000"
         @{ Name = 'HARD, ORDER MATCH and NORMAL under the pointer'; Steps = 'hover 233,194 600; hover 233,256 600; hover 233,132 600'; LogRx = '(?s)focus 07D1.*focus 07D2.*focus 07D0' }
         @{ Name = 'a click on NORMAL opens its missions'; Steps = 'click 233,132 2500'; LogRx = 'press 07D0'; Focus = '0BBA'; Shot = 'free_list' }
         @{ Name = 'missions: pointing at the fourth selects it'; Steps = 'hover 400,275 1200'; LogRx = 'grid 0BBA selected 0,3' }
+        @{ Name = 'missions: pointing at the fifth and sixth does not run the list on'; Steps = 'hover 400,318 500; hover 400,361 500; hover 400,330 700'; NoLogRx = 'list grid 0BBA by' }
         @{ Name = 'missions: the arrow below the list brings up the next ones'; Steps = 'click 478,383 900; click 478,383 900; click 478,383 900; click 478,383 900'; LogRx = 'grid 0BBA selected 0,[4-9]'; Shot = 'free_arrow' }
         @{ Name = 'missions: the wheel goes back up'; Steps = 'hover 400,345 300; wheel 6 1500'; LogRx = 'grid 0BBA selected 0,\d' }
         @{ Name = 'missions: a click plays the briefing, a click skips it, and the question comes up'; Steps = 'click 400,275 3000; click 640,560 3000'; LogRx = 'movie open: .*brf_', 'dialog \w+ focus 0001'; Focus = '0001'; Shot = 'free_ask' }
@@ -1623,27 +1624,29 @@ function ValueCases($Rows, [int]$Right = $rightArrow) { @($Rows | ForEach-Object
     Enter = "$toAcsis; click 200,133 8000; hover 640,690 500"
     Leave = 'hover 640,690 300; right 6000; right 5000'; LeaveFocus = '02C6'
     Cases = @(
-        @{ Name = 'a click on the next part, and one more to take it'; Steps = 'click 140,461 1500; click 140,404 2500'; LogRx = '(?s)grid 0000 selected 0,63\s.*click on the selected part' }
+        @{ Name = 'a click on the next part, and one more to take it'; Steps = 'click 140,461 1500; click 140,461 2500'; LogRx = '(?s)grid 0000 selected 0,63\s.*click on the selected part' }
         @{ Name = 'ASSEMBLE left with a right click and opened again is on the new part'; Steps = 'hover 640,690 300; right 6000; click 200,133 8000'; LogRx = '(?m)grid 0000 selected 0,63\s*$'; NoLogRx = '(?m)grid 0000 selected 0,62\s*$' }
     )
 }
-# ("TUNE's bar was at n": the value the game has when the bar is clicked)
-$tuneBar = 'click 305,155 1500; hover 140,275 1500; click 442,276 1500'
+# ("TUNE's bar was at n": the value the game has when the bar is clicked. The test AC has no memory left, so a full bar is taken: ACQUISITION's first)
+$tuneBar = 'click 305,155 1500; click 442,276 1500'
 @{
     Input = 'Mouse'; Name = 'TUNE: a value kept with clicks'; New = $true; Fresh = $true; NextFresh = $true
     Enter = "$toAcsis; click 200,180 8000; hover 640,690 500"
-    Leave = 'hover 640,690 300; right 6000; right 5000'; LeaveFocus = '02C6'
+    Leave = 'hover 640,690 300; right 6000; right 5000; right 5000'; LeaveFocus = '02C6'
     Cases = @(
-        @{ Name = 'a click in the middle of the bar tunes to there'; Steps = $tuneBar; LogRx = "TUNE's bar was at (\d+), asked to (?!\1\s)\d+" }
-        @{ Name = 'a click on the row keeps it; TUNE left and opened again, the bar is where it was put'; Steps = "click 140,275 2500; hover 640,690 300; right 3000; right 3000; right 3000; right 3000; $toAcsis; click 200,180 8000; $tuneBar"; LogRx = "TUNE's bar was at (\d+), asked to \1\s" }
+        @{ Name = 'a click in the middle of the bar tunes to there, and one further right goes on from it'; Steps = "$tuneBar; click 460,276 1500"; LogRx = "(?s)TUNE's bar was at 50, asked to 25\s.*TUNE's bar was at 25, asked to 27\s" }
+        @{ Name = 'a click on the row keeps it; TUNE left and opened again, the bar is where it was put'; Steps = "click 140,220 2500; hover 640,690 300; right 3000; right 3000; right 3000; right 3000; $toAcsis; click 200,180 8000; $tuneBar"; LogRx = "TUNE's bar was at 27, asked to 25\s" }
     )
 }
 # DESIGN's LOAD for real, and AC NAME ENTRY: the AC gets another name first, so that the schematic's own is seen to come back.
 @{
     Input = 'Mouse'; Name = 'AC NAME ENTRY, and a schematic loaded in DESIGN, with clicks'; New = $true; Fresh = $true; NextFresh = $true
-    Enter = "$toAcsis; click 200,462 7000"
+    Enter = "$toAcsis; click 200,368 8000"
     Leave = 'hover 640,695 300; right 4000; right 4000; right 4000'; LeaveFocus = '02C8'
     Cases = @(
+        # (the test save's schematic has parts that were never bought: the AC is put in its place first)
+        @{ Name = 'DESIGN: OVERWRITE on the player''s schematic, and a click on OK'; Steps = 'hover 640,233 800; click 640,233 2500; click 640,274 2500; click 535,383 6000'; LogRx = '(?s)press 138E.*press 0001'; NotFocus = '0001'; After = "hover 640,695 300; right 5000; right 5000; right 5000; $toAcsis; click 200,462 7000" }
         @{ Name = 'AC NAME ENTRY: a name typed with clicks and kept'; Steps = "click 200,187 2000; $('click 730,553 250; ' * 32)click 760,491 400; click 680,317 600; click 981,553 1500"; LogRx = @("text ''", "text 'm6'", 'overlay: closed \(accepted\)'); Focus = '2397' }
         @{ Name = 'SYSTEM shows the AC''s new name'; Steps = 'hover 640,695 300; right 5000; right 5000; click 1050,177 3500'; LogRx = "state: AC 'm6'"; Focus = '2328'; After = 'hover 640,690 300; right 4000' }
         @{ Name = 'DESIGN: LOAD on the player''s schematic, and a click on OK loads it'; Steps = "$toAcsis; click 200,368 8000; hover 640,233 800; click 640,233 2500; click 640,327 2500; click 535,443 6000"; LogRx = '(?s)press 1389.*press 0001'; NotFocus = '0001' }
