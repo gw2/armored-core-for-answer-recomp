@@ -92,7 +92,9 @@ function Set-Team([int]$n, [string]$To) {
     Use-Copy $n; if ((Fa-Focus) -notin '1B8A', '1B8B', '1B8C', '1B95', '1B96', '1B94') { Not-Ready $n }
     Go '1B8B' @($team.Values) 10; $was = Fa-Focus
     if (-not (Fa-FocusTo $team[$To] 's' 5) -and -not (Fa-FocusTo $team[$To] 'w' 5)) { throw "copy ${n}: TEAM CHANGE has no $To (highlight on $(Fa-Focus))" }
-    Go '' $lobby 10; "  copy ${n}: from $(@($team.Keys | Where-Object { $team[$_] -eq $was })[0]) to $To"
+    if ($was -eq $team[$To]) { Nav-Keys 'backspace' } else { Nav-Keys 'space' }   # (A on the team the player is in already does nothing: B shuts the window)
+    if (-not (Fa-WaitFocus $lobby 10)) { throw "copy ${n}: TEAM CHANGE stays open (highlight on $(Fa-Focus))" }; Start-Sleep -Milliseconds 700
+    "  copy ${n}: from $(@($team.Keys | Where-Object { $team[$_] -eq $was })[0]) to $To"
 }
 function Ready([int[]]$who) { foreach ($n in $who) { Use-Copy $n; if ((Fa-Focus) -in '1BA0', '1B9F') { continue }; Go '1B8A'; $null = Fa-WaitFocus @('1BA0', '1B9F') 3; "  copy $n after READY: highlight on $(Fa-Focus)" } }
 # All READY and the host's START, which the game answers with this message instead of a match.

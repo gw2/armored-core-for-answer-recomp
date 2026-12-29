@@ -161,6 +161,10 @@ REX_HOOK_RAW(sub_82679EC0) {
     if (const uint32_t ac = Load32(base, acs + 4 + 8 * hit); ac && Watching(Now()) && PilotAt(place).heard()) {
       const double away = std::hypot(at.x - LoadFloat(base, ac + kPosition), at.y - LoadFloat(base, ac + kPosition + 4), at.z - LoadFloat(base, ac + kPosition + 8));
       if (std::isfinite(away)) PilotAt(place).Blade(away);
+      if (away > 100) {  // (farther than a blade reaches: where the two were, and with what AP, tells why)
+        REXLOG_INFO("[acfa] watch: blade hit by the pilot at {} on number {} from {:.0f} m: they say {:.0f} {:.0f} {:.0f}, the AC hit is at {:.0f} {:.0f} {:.0f} with AP {:.0f}", place, hit,
+                    away, at.x, at.y, at.z, LoadFloat(base, ac + kPosition), LoadFloat(base, ac + kPosition + 4), LoadFloat(base, ac + kPosition + 8), LoadFloat(base, ac + kApNow));
+      }
     }
   }
   __imp__sub_82679EC0(ctx, base);
