@@ -14,13 +14,6 @@ Each one says when it was found, what was run, and what was seen. Fixed ones are
   %USERPROFILE%\acfa_test_goto\B13EBABEBABEBABE): SELL, RB, then LB after 0, 0.1, 0.3, 0.6, 1, 1.5, 2.5 and 4 s, and RB/LB
   again; 2 on the current test save. hr0091 was shown each time; no crash.
 - Watched from now on: the menu suite's pad group "pad: SHOP > SELL, RB and LB through every page" (tests\fa_menu_cases.ps1).
-## Server: a pilot's page by name shows only one of two pilots with the same name
-
-- Found 2026-12-15 (see BUGS.md of the Armored Core 4 repository, where the server is). For Answer's leaderboard (`game=acfa`) has
-  the same two "Heero" pilots after `tools\fa_same_save_test.ps1 -Server acmp.duckdns.org`; a pilot's page by name reaches only one.
-- Left as it was on 2026-12-15. Fixed 2026-12-23 (branch anti-cheat of the Armored Core 4 repository): a name is given
-  once, a second "Heero" becomes "Heero 2". Checked in the game by `samesave-online`.
-
 ## ONLINE: a match can end at once as a DRAW (0:00, AP 0 / 0) when the direct path drops at the start
 
 - Found 2026-12-15 by `tools\fa_same_save_test.ps1 -Server acmp.duckdns.org` (two copies on one PC on the same save, through the real

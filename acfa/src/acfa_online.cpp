@@ -1702,8 +1702,15 @@ REX_HOOK_RAW(sub_829BB9E8) {
 // sub_826C9F08, sub_826CA028). Every change is told, at most twice a second and always the last: "state: match AP <pilot 0> <pilot 1>", as
 // in Armored Core 4. The tests see by it that shots decided the match, on both copies. Only read, and only with the setting.
 // And five times a second what tools\pad_duel.ps1 flies by: "sight: <metres> <degrees>", where the other pilot (of several, the nearest still flying)
-// is for this copy's own (the first): a pilot's axes are at +0x10 (left), +0x20 (up) and +0x30 (backward), the place at +0x40.
+// is for this copy's own (the first): a pilot's axes are at +0x10 (left), +0x20 (up) and +0x30 (backward), the place at +0x40. In a TEAM MATCH that is
+// the nearest enemy, and each partner still flying follows: " partner <metres> <degrees>".
+// And what is played, once a match and when it changes: "state: match rules BATTLE ROYALE|TEAM MATCH, ALL ENEMIES|LEADER, SURVIVAL|RESPAWNING, LIMITED|UNLIMITED BULLETS, sides
+// <the side of each place>, slots <this copy's slot of each place>, own place <n>": a side is 0 (none), 1 or 2, with an L for its leader. The places are the
+// same on every copy, the slots (the order of the AP) are not. The judge has it at +0x166 (its first byte 1: battle royale), +0x16C (1: leader), +0x178
+// (1: respawning), +0x180 (a byte for each slot: its side), +0x18C and +0x190 (the slots of the two leaders); the match it is in (at -0xBC) has
+// the BULLETS at +0x7E0 (1: unlimited), as it gives them to each AC (sub_823DACB0).
 REX_EXTERN(__imp__sub_826CADD0);
+static std::atomic<bool> g_rules_untold{true};  // (of the match that has begun)
 REX_HOOK_RAW(sub_826CADD0) {
   const uint32_t judge = ctx.r3.u32;
   {
@@ -1715,6 +1722,7 @@ REX_HOOK_RAW(sub_826CADD0) {
     std::memcpy(&now, &w, 4);
     if (now < 1.0f && s_time >= 1.0f) {
       g_shots = {};
+      g_rules_untold = true;
       if (REXCVAR_GET(acfa_log_state)) REXLOG_INFO("[acfa] state: a match begins, the shots are counted from 0");
     }
     s_time = now;
@@ -1730,6 +1738,26 @@ REX_HOOK_RAW(sub_826CADD0) {
   if (!REXCVAR_GET(acfa_log_state)) return;
   const AcfaKeepRegisters keep(ctx);
   const uint32_t pilots = Load32(base, judge + 0x5C);
+  const bool teams = base[judge + 0x166] != 1;
+  auto side = [&](uint32_t slot) { return teams ? base[judge + 0x180 + slot] : uint8_t(0); };
+  if (uint32_t own = 0; pilots >= 2 && pilots <= 8) {
+    static std::string s_rules;
+    const bool leader = teams && Load32(base, judge + 0x16C) == 1;
+    std::string sides, order;
+    for (const uint32_t slot : AcfaWatchSlots(base, pilots, &own)) {
+      const bool leads = leader && (Load32(base, judge + 0x18C) == slot || Load32(base, judge + 0x190) == slot);
+      sides += fmt::format(" {}{}", side(slot), leads ? "L" : "");
+      order += fmt::format(" {}", slot);
+    }
+    const std::string rules = fmt::format("{}, {}, {}, {} BULLETS, sides{}, slots{}, own place {}", teams ? "TEAM MATCH" : "BATTLE ROYALE", leader ? "LEADER" : "ALL ENEMIES",
+                                          Load32(base, judge + 0x178) == 1 ? "RESPAWNING" : "SURVIVAL",
+                                          Load32(base, judge - 0xBC + 0x7E0) == 1 ? "UNLIMITED" : "LIMITED", sides, order, own);
+    if (g_rules_untold.exchange(false)) s_rules.clear();
+    if (!order.empty() && rules != s_rules) {
+      s_rules = rules;
+      REXLOG_INFO("[acfa] state: match rules {}", rules);
+    }
+  }
   std::string line;
   bool down = false;
   std::vector<int32_t> left;
@@ -1757,17 +1785,27 @@ REX_HOOK_RAW(sub_826CADD0) {
     const uint32_t me = Load32(base, judge + 0x0C);
     uint32_t other = pilots == 2 ? Load32(base, judge + 0x10) : 0;
     float nearest = 0.0f;
+    std::vector<uint32_t> partners;
     for (uint32_t i = 1; pilots > 2 && i < pilots; ++i) {
       if (left[i] <= 0) continue;
       const uint32_t p = Load32(base, judge + 0x0C + 4 * i);
+      if (side(i) && side(i) == side(0)) {
+        partners.push_back(p);
+        continue;
+      }
       const float x = number(p + 0x40) - number(me + 0x40), z = number(p + 0x48) - number(me + 0x48), away = x * x + z * z;
       if (!other || away < nearest) other = p, nearest = away;
     }
     s_sight = std::chrono::steady_clock::now();
+    auto seen = [&](uint32_t p) {
+      const float dx = number(p + 0x40) - number(me + 0x40), dz = number(p + 0x48) - number(me + 0x48);
+      const float right = -(dx * number(me + 0x10) + dz * number(me + 0x18)), ahead = -(dx * number(me + 0x30) + dz * number(me + 0x38));
+      return fmt::format("{:.0f} {:.0f}", std::sqrt(dx * dx + dz * dz), std::atan2(right, ahead) * 57.29578f);
+    };
     if (other) {  // (none: this copy's pilot is the last)
-    const float dx = number(other + 0x40) - number(me + 0x40), dz = number(other + 0x48) - number(me + 0x48);
-    const float right = -(dx * number(me + 0x10) + dz * number(me + 0x18)), ahead = -(dx * number(me + 0x30) + dz * number(me + 0x38));
-    REXLOG_INFO("[acfa] sight: {:.0f} {:.0f}", std::sqrt(dx * dx + dz * dz), std::atan2(right, ahead) * 57.29578f);
+      std::string beside;
+      for (const uint32_t p : partners) beside += " partner " + seen(p);
+      REXLOG_INFO("[acfa] sight: {}{}", seen(other), beside);
     }
   }
   static std::string s_last;

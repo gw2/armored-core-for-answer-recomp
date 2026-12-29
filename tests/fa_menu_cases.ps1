@@ -346,8 +346,7 @@ $leftArrow = 476; $rightArrow = 1058
         # scene (AcfaNoteDialog). EDIT IMAGE comes first: it makes an image (one piece on layer 15), which EMBLEM and
         # DECAL then have in their lists. The suite puts the paint data back afterwards.
         # Log lines: "state: layers <id> row n" (the layer selected), "state: piece at x,y size w,h turned r colour c".
-        # NOT tested: turning a piece and sizing one side of it (Shift, Ctrl or Alt with the wheel: the tests do not
-        # touch the keyboard), DECAL's APPLY DECAL screen (the mouse does not work there).
+        # (DECAL's APPLY DECAL screen has a group of its own, below.)
         Input = 'Mouse'; Name = 'PAINT: EDIT IMAGE'
         Enter = "$toAcsis; click 200,274 8000; click 200,349 5000"; EnterFocus = '2EE0'
         Leave = 'hover 640,695 300; right 3000; right 3000; click 640,383 6000; hover 640,695 300; right 5000'; LeaveFocus = '02C6'
@@ -379,6 +378,10 @@ $leftArrow = 476; $rightArrow = 1058
             @{ Name = 'piece: a click on the first colour'; Steps = 'click 871,570 3000'; LogRx = 'turned 0 colour 0' }
             @{ Name = 'piece: the middle button flips it (Y)'; Steps = 'middle 1000'; LogRx = 'colour 0 flip 2' }
             @{ Name = 'piece: the side button flips it (X)'; Steps = 'side 1000'; LogRx = 'colour 0 flip 3' }
+            @{ Name = 'piece: Shift and the wheel turn it, and leave its size'; Steps = 'with shift wheel 2 900'; LogRx = 'size 26,26 turned 128 colour 0' }
+            @{ Name = 'piece: the other way it turns back'; Steps = 'with shift wheel -2 900'; LogRx = 'size 26,26 turned 0 colour 0' }
+            @{ Name = 'piece: Ctrl and the wheel change its width alone'; Steps = 'with ctrl wheel 2 900'; LogRx = 'size 28,26 turned 0' }
+            @{ Name = 'piece: Alt and the wheel change its height alone'; Steps = 'with alt wheel 3 900'; LogRx = 'size 28,29 turned 0' }
             @{ Name = 'piece: a click on Back in the list of keys goes back to the pieces'; Steps = 'click 1000,481 3000'; LogRx = 'piece editor, Back'; Focus = '2F08' }
             @{ Name = 'piece: a right click goes back too'; Steps = 'click 968,229 4000; hover 640,695 300; right 3000'; LogRx = 'piece at'; Focus = '2F08' }
             @{ Name = 'piece: a click on OK puts it on the layer'; Steps = 'click 968,229 4000; drag 500,300 600,400 800; click 957,570 2000; click 1000,434 4000'; LogRx = 'piece at 50,50', 'colour 2', 'piece editor, OK'; Focus = '2EF4'; Shot = 'image_layer_set' }
@@ -849,10 +852,13 @@ $toOnline = "$toMulti; click 218,133 5000"
         @{ Name = 'host form: a click on PORT opens the numpad'; Steps = 'click 640,304 1500'; LogRx = "editing PORT on the numpad" ; Shot = 'form_port' }
         @{ Name = 'numpad: a right click closes it, and the form stays'; Steps = 'hover 640,640 300; right 1200'; LogRx = 'overlay: host form, row 1 col 0'; NoLogRx = 'overlay: closed' }
         @{ Name = 'host form: a click on SERVER opens the keyboard, and a right click closes it'; Steps = 'click 640,240 1500; hover 640,680 300; right 1200'; LogRx = '(?s)editing SERVER on the keyboard.*overlay: host form, row 0 col 0'; NoLogRx = 'overlay: closed' }
+        @{ Name = 'host form: SERVER''s keyboard has a ":", and a click types it; a right click leaves the server as it was'; Steps = 'click 640,240 1500; click 536,553 700; hover 640,680 300; right 1200'; LogRx = "(?s)editing SERVER on the keyboard, key \S+, text '([^']*)'.*editing SERVER on the keyboard, key :, text '\1:'.*overlay: host form, row 0 col 0, server '\1'" }
         @{ Name = 'host form: a right click closes it'; Steps = 'hover 640,640 300; right 2500'; LogRx = 'overlay: closed \(cancelled\)'; Focus = '1B77' }
         @{ Name = 'CUSTOM MATCH brings up the connect form, and CANCEL closes it'; Steps = 'click 218,186 4000; click 564,333 2500'; LogRx = '(?s)overlay: connect form.*overlay: closed \(cancelled\)'; Focus = '1B76'; Shot = 'form_connect' }
         @{ Name = 'connect form: SERVER LIST lists the servers, and a right click goes back to the form'; Steps = 'click 218,186 4000; click 784,333 5000; hover 1200,680 300; right 2500'; LogRx = "(?s)overlay: SERVER LIST, .*overlay: connect form"; After = 'hover 640,680 300; right 2500'; AfterFocus = '1B76' }
         @{ Name = 'a right click leaves PLAYER MATCH'; Steps = 'hover 640,680 300; right 3000'; Focus = '1B6D' }
+        @{ Name = 'PARTNERSHIP opens, its two buttons under the pointer, and a right click leaves it'; Steps = 'click 218,239 3000; hover 243,191 600; hover 243,138 600; hover 640,680 300; right 3000'; LogRx = '(?s)press 1B71.*focus 1B77.*focus 1B76'; Focus = '1B71' }
+        @{ Name = 'SYSTEM opens, and a right click goes back to ONLINE'; Steps = 'click 218,398 4000; hover 640,690 300; right 4000'; LogRx = '(?s)press 1B5C.*focus 2329'; Focus = '1B5C' }
         @{ Name = 'RANKED MATCH brings up its form; a click on MATCH steps it on'; Steps = 'click 218,133 4000; click 640,304 800'; LogRx = "(?s)overlay: ranked form.*match '1 VS 1'.*match '4 PILOTS'"; Shot = 'form_ranked' }
         @{ Name = 'ranked form: a right click closes it, and nothing is searched for'; Steps = 'hover 640,680 300; right 2500'; LogRx = 'overlay: closed \(cancelled\)'; NoLogRx = 'waiting for a ranked match'; Focus = '1B6C' }
         @{ Name = 'LEADERBOARDS asks which ranking; a click on 1 VS 1 opens it'; Steps = 'click 218,292 4000; click 640,236 5000'; LogRx = "overlay: LEADERBOARDS, row 0", $boardCame; Shot = 'form_boards' }
@@ -892,6 +898,7 @@ $toOnline = "$toMulti; click 218,133 5000"
         @{ Name = 'HARD, ORDER MATCH and NORMAL under the pointer'; Steps = 'hover 233,194 600; hover 233,256 600; hover 233,132 600'; LogRx = '(?s)focus 07D1.*focus 07D2.*focus 07D0' }
         @{ Name = 'a click on NORMAL opens its missions'; Steps = 'click 233,132 2500'; LogRx = 'press 07D0'; Focus = '0BBA'; Shot = 'free_list' }
         @{ Name = 'missions: pointing at the fourth selects it'; Steps = 'hover 400,275 1200'; LogRx = 'grid 0BBA selected 0,3' }
+        @{ Name = 'missions: pointing at the fifth and sixth does not run the list on'; Steps = 'hover 400,318 500; hover 400,361 500; hover 400,330 700'; NoLogRx = 'list grid 0BBA by' }
         @{ Name = 'missions: the arrow below the list brings up the next ones'; Steps = 'click 478,383 900; click 478,383 900; click 478,383 900; click 478,383 900'; LogRx = 'grid 0BBA selected 0,[4-9]'; Shot = 'free_arrow' }
         @{ Name = 'missions: the wheel goes back up'; Steps = 'hover 400,345 300; wheel 6 1500'; LogRx = 'grid 0BBA selected 0,\d' }
         @{ Name = 'missions: a click plays the briefing, a click skips it, and the question comes up'; Steps = 'click 400,275 3000; click 640,560 3000'; LogRx = 'movie open: .*brf_', 'dialog \w+ focus 0001'; Focus = '0001'; Shot = 'free_ask' }
@@ -912,11 +919,11 @@ $toOnline = "$toMulti; click 218,133 5000"
     )
 }
 
-# NOT covered yet with the mouse (so "every control on every screen" is not reached; see acfa\ROADMAP.md): the boot prompts beyond the boot
-# itself; NEW GAME after GAME SETTINGS (the training, the name, the client); saving and deleting for real; every value of every setting;
-# KEY CONFIGURATION; equipping a part in ASSEMBLE; SHOP with a save that has other parts than the test save's; a tuned value kept; DESIGN's LOAD
-# answered with OK; the two NAME ENTRY keyboards of OPTION; the Mission Report; PARTNERSHIP's screens; SPLIT-SCREEN. The ONLINE match, the lobby
-# with another player in it and TRADE are tests\fa_mouse_match_test.ps1's.
+# The mouse's other tests: the last groups of this file (every value of every setting, KEY CONFIGURATION, a part equipped, a tuning kept, a schematic
+# loaded, a game saved, deleted and loaded); a NEW GAME to its first mission's report, tests\fa_new_game_mouse_test.ps1; PARTNERSHIP's screens,
+# tests\fa_coop_mouse_test.ps1; SPLIT-SCREEN, tests\fa_split_results_test.ps1; an ONLINE match, the lobby with another player in it and TRADE,
+# tests\fa_mouse_match_test.ps1. NOT tried: DISPLAY MODE's arrows (they go full screen, which no test does) and RESOLUTION's (they change the
+# size of the window the clicks are measured in).
 
 # --- the pad -----------------------------------------------------------------------------------------------------
 # One group for every screen of the menu map (tests\fa_menu_map.ps1), made from the map: the screen is reached by pad
@@ -1160,6 +1167,9 @@ $focusLine = 'state: dialog [0-9A-F]+ focus [0-9A-F]+'
         @{ Name = 'keyboard: a key types into the entry'; Steps = 'padkey:a; pad:space,wait:1'; LogRx = "editing SERVER on the keyboard, key a, text '[^']*a'" }
         @{ Name = 'keyboard: DELETE removes it again'; Steps = 'padkey:DELETE; pad:space,wait:1'; LogRx = "editing SERVER on the keyboard, key DELETE, text '([^']*[^a'])?'" }
         @{ Name = 'keyboard: B closes it and leaves the form as it was'; Steps = 'pad:backspace,wait:1.8'; LogRx = 'overlay: connect form, row 0 col 0' }
+        @{ Name = 'an address with a port, 192.168.1.20:8444, typed with the pad alone; OK puts it on the form'
+           Steps = ('padovl:w,row 0 ; pad:space,wait:1.5; padkey:DELETE; pad:' + ((@('space,wait:0.2') * 24) -join ',') + '; ' + ((@('192.168.1.20:8444'.ToCharArray() | ForEach-Object { "padkey:$_; pad:space,wait:0.4" })) -join '; ') + '; padkey:OK; pad:space,wait:1.5')
+           LogRx = @("editing SERVER on the keyboard, key :, text '192\.168\.1\.20:'", "overlay: connect form, row 0 col 0, server '192\.168\.1\.20:8444'") }
         # (the form starts with the server it was last given: it is emptied first, on the keys, as a player would)
         @{ Name = 'connect form: CONNECT with no server does not leave the form'; Steps = ('padovl:w,row 0 ; pad:space,wait:1.5; padkey:DELETE; pad:' + ((1..24 | ForEach-Object { 'space,wait:0.2' }) -join ',') + '; padkey:OK; pad:space,wait:1.5; padovl:s,row 1 ; padovl:a,col 0; pad:space,wait:2.5'); LogRx = "overlay: connect form, row 1 col 0, server '', port \d+, error '.+'" }
         @{ Name = 'connect form: SERVER LIST shows the servers, each with its ping'; Steps = 'padovl:d,col 2; pad:space,wait:6'; LogRx = "overlay: SERVER LIST, row 0, button -?\d+, of [1-9]\d*: '[^']+' '[^']+' '\d+ ms'" }
@@ -1210,6 +1220,7 @@ $focusLine = 'state: dialog [0-9A-F]+ focus [0-9A-F]+'
         @{ Short = $true; Name = 'PILOT NAME ENTRY: A opens the on-screen keyboard'; Steps = 'wait 1000; pad:space,wait:1.5'; LogRx = "overlay: keyboard, key \S+, text '" }
         @{ Short = $true; Name = 'DELETE empties the name'; Steps = "padkey:DELETE; padovl:space,text ''"; LogRx = "overlay: keyboard, key DELETE, text ''" }
         @{ Short = $true; Name = 'SHIFT and the keys type a name'; Steps = 'padkey:SHIFT; pad:space,wait:0.4; padkey:p; pad:space,wait:0.4; padkey:a; pad:space,wait:0.4; padkey:d; pad:space,wait:0.4; padkey:7; pad:space,wait:0.6'; LogRx = "overlay: keyboard, key 7, text 'Pad7'" }
+        @{ Name = 'the last row of keys, all the way round: a name''s keyboard has no ":"'; Steps = 'padkey:SHIFT; padovl:d,key SPACE; padovl:d,key DELETE; padovl:d,key CANCEL; padovl:d,key OK; padovl:d,key SHIFT'; LogRx = '(?s)key SPACE,.*key DELETE,.*key CANCEL,.*key OK,.*key SHIFT,'; NoLogRx = 'key :,' }
         @{ Short = $true; Name = 'CANCEL closes it and keeps nothing'; Steps = 'padkey:CANCEL; pad:space,wait:1.5'; LogRx = 'overlay: closed \(cancelled\)'; Focus = '2396' }
         @{ Short = $true; Name = 'a name typed and kept with OK'; Steps = "pad:space,wait:1.5; padkey:DELETE; padovl:space,text ''; padkey:k; pad:space,wait:0.4; padkey:9; pad:space,wait:0.6; padkey:OK; pad:space,wait:1.5"; LogRx = @("text 'k9'", 'overlay: closed \(accepted\)') }
         @{ Short = $true; Name = 'opened again it is the new name'; Steps = 'wait 1000; focus 2396; pad:space,wait:1.5'; LogRx = "overlay: keyboard, key \S+, text 'k9'"; After = 'padkey:CANCEL; pad:space,wait:1.5'; AfterFocus = '2396' }
@@ -1551,5 +1562,107 @@ $missionKeys = @(
             @{ Name = "$($mk[0]) is $($mk[4])"; Steps = "kb:$($mk[1]),wait:0.4"; LogRx = (InOrder $want, (PadIs '0000')) }
         }
         @{ Name = 'W and Space together: the left stick up with the left trigger'; Steps = 'kb:w+space,wait:0.8'; LogRx = (PadIs '0000' 'lt=1 rt=0 l=0,1 r=0,0') }
+    )
+}
+
+# --- the mouse alone: every value of every setting, and what is done for real ------------------------------------------------
+# A row's right arrow, once for each value it has: as many values, none of them twice (so it went through all of them), and the last is the one it
+# began with, so a page is left as it was found and closes without a question. $Rx: the row's log line, up to the value.
+function AllValues([string]$Rx, [int]$Count) {
+    $seen = @(for ($i = 1; $i -le $Count; $i++) { "$Rx $(-join (1..$i | Where-Object { $_ -lt $i } | ForEach-Object { "(?!\$_\s*[\r\n])" }))(\S[^\r\n]*?)\s*[\r\n]" })
+    '(?s)' + ($seen -join '.*?')
+}
+function Clicks([int]$X, [int]$Y, [int]$Count, [int]$Wait = 700) { (@("click $X,$Y $Wait") * $Count) -join '; ' }
+function ValueCases($Rows, [int]$Right = $rightArrow) { @($Rows | ForEach-Object { @{ Name = "$($_[0]): its right arrow goes through all its $($_[3]) values and round"; Steps = (Clicks $Right $_[2] $_[3]); LogRx = (AllValues $_[1] $_[3]) } }) }
+@{
+    Input = 'Mouse'; Name = 'VIDEO OPTIONS: every value with clicks'; New = $true; Fresh = $true   # (without DISPLAY MODE and RESOLUTION: see "The mouse's other tests" above)
+    Enter = "$toSystem; click 250,368 2500; hover 640,690 500"
+    Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
+    Cases = @(ValueCases @(@('ASPECT RATIO', 'row 2 value', 211, 2), @('FIELD OF VIEW', 'row 3 value', 252, 5), @('RENDER SCALE', 'row 4 value', 293, 4), @('ANTI-ALIASING', 'row 5 value', 334, 3),
+                           @('TEXTURE FILTERING', 'row 6 value', 375, 6), @('VSYNC', 'row 7 value', 416, 2), @('VARIABLE REFRESH', 'row 9 value', 498, 2), @('PERFORMANCE OVERLAY', 'row 10 value', 539, 4))) + @(
+        @{ Name = 'FRAME RATE: right arrow, then left arrow (back to where it was)'; Steps = "click $rightArrow,457 900; click $leftArrow,457 900"; LogRx = (ArrowPair '2418' 'row 8 value') }
+        @{ Name = 'every row is as it was: a right click closes the page without a question'; Steps = 'hover 640,690 300; right 3000'; Focus = '2401'; NoLogRx = 'focus 000[12]\s*$'; After = 'click 250,368 2500' }
+    )
+}
+@{
+    Input = 'Mouse'; Name = 'KEYBOARD / MOUSE: every value with clicks'; New = $true
+    Enter = "$toSystem; click 250,415 2500; hover 640,690 500"
+    Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
+    Cases = @(ValueCases @($kmRows | ForEach-Object { ,@($_[2], "row $($_[0]) value", (129 + 41 * $_[0]), $_[3].Count) }))
+}
+@{
+    Input = 'Mouse'; Name = 'KEY CONFIGURATION with clicks'; New = $true
+    Enter = "$toSystem; click 250,415 2500; click 200,334 2500"; EnterFocus = '2410'
+    Leave = 'hover 640,690 300; right 3000; right 3000; right 4000'; LeaveFocus = '02C8'
+    Cases = @(
+        @{ Name = 'KEY GROUP: its right arrow goes through all six groups and round, each with its keys'; Steps = (Clicks $rightArrow 129 6); LogRx = (InOrder @(@($keyGroups[1..5]) + $keyGroups[0] | ForEach-Object { StandardKeys $_ })) }
+        @{ Name = 'KEY GROUP: its left arrow goes back one'; Steps = "click $leftArrow,129 700"; LogRx = (StandardKeys $keyGroups[5]); After = "click $rightArrow,129 700" }
+        @{ Name = 'MOVE: every key under the pointer'; Steps = 'hover 200,170 500; hover 200,211 500; hover 200,252 500; hover 200,293 500; hover 200,334 500'; LogRx = '(?s)focus 2411.*focus 2412.*focus 2413.*focus 2414.*focus 2415' }
+        @{ Name = 'a click on LEFT STICK UP asks for its key'; Steps = 'click 200,170 900'; LogRx = 'LEFT STICK UP = PRESS A KEY; LEFT STICK DOWN = S;' }
+        @{ Name = 'a click on another one asks for that one''s instead'; Steps = 'click 200,211 900'; LogRx = 'LEFT STICK UP = W; LEFT STICK DOWN = PRESS A KEY;' }
+        @{ Name = 'a click on KEY GROUP''s arrow stops the asking, and no key has changed'; Steps = "click $rightArrow,129 700; click $leftArrow,129 700"; LogRx = (InOrder (StandardKeys $keyGroups[1]), (StandardKeys $keyGroups[0])); NoLogRx = 'keys: keybind' }
+        @{ Name = 'a click on OK keeps the keys'; Steps = 'click 175,607 2500'; LogRx = "page 'KEY CONFIGURATION': settings kept and saved"; After = 'click 200,334 2500' }
+    )
+}
+@{
+    Input = 'Mouse'; Name = 'NETWORK: every value with clicks'; New = $true
+    Enter = "$toSystem; click 250,462 2500; hover 640,690 500"
+    Leave = 'hover 640,690 300; right 3000; right 4000'; LeaveFocus = '02C8'
+    Cases = @(ValueCases @(@('FIND MATCHES', 'row 0 value', 129, 2), @('VOICE CHAT', 'row 3 value', 252, 3), @('TALK BUTTON', 'row 4 value', 293, 9)))
+}
+@{
+    Input = 'Mouse'; Name = 'OPTION: every value with clicks'; New = $true
+    Enter = "$toAcsis; click 200,462 7000"
+    Leave = 'hover 640,695 300; right 5000; right 5000'; LeaveFocus = '02C6'
+    Cases = @(@{ Name = 'COCKPIT opens'; Steps = 'click 200,241 6000'; Focus = '23A0' }) + (ValueCases @(@('COCKPIT COLOR', 'selector 23A0 value', 133, 22), @('RADAR TYPE', 'selector 23A1 value', 181, 2)) 791) + @(
+        @{ Name = 'COCKPIT closes, and CONTROL OPTIONS opens'; Steps = 'hover 640,695 300; right 5000; click 200,295 6000'; Focus = '2333' }) + (ValueCases @(@('KEY TYPE', 'value 2333', 148, 3), @('AUTO SIGHTING', 'value 2334', 272, 2), @('AUTO BOOST', 'value 2335', 325, 2), @('AUTO PURGE', 'value 2336', 378, 2)) 791) + @(
+        @{ Name = 'CONTROL OPTIONS closes, and REGULATIONS opens'; Steps = 'hover 640,695 300; right 5000; click 200,349 6000'; Focus = '23AA' }) + (ValueCases (,@('REGULATIONS', 'selector 23AA value', 148, 6)) 791) + @(
+        @{ Name = 'REGULATIONS closes'; Steps = 'hover 640,695 300; right 5000'; Focus = '239A' })
+}
+@{
+    Input = 'Mouse'; Name = 'ASSEMBLE: a part changed with clicks'; New = $true; Fresh = $true; NextFresh = $true
+    Enter = "$toAcsis; click 200,133 8000; hover 640,690 500"
+    Leave = 'hover 640,690 300; right 6000; right 5000'; LeaveFocus = '02C6'
+    Cases = @(
+        @{ Name = 'a click on the next part, and one more to take it'; Steps = 'click 140,461 1500; click 140,461 2500'; LogRx = '(?s)grid 0000 selected 0,63\s.*click on the selected part' }
+        @{ Name = 'ASSEMBLE left with a right click and opened again is on the new part'; Steps = 'hover 640,690 300; right 6000; click 200,133 8000'; LogRx = '(?m)grid 0000 selected 0,63\s*$'; NoLogRx = '(?m)grid 0000 selected 0,62\s*$' }
+    )
+}
+# ("TUNE's bar was at n": the value the game has when the bar is clicked. The test AC has no memory left, so a full bar is taken: ACQUISITION's first)
+$tuneBar = 'click 305,155 1500; click 442,276 1500'
+@{
+    Input = 'Mouse'; Name = 'TUNE: a value kept with clicks'; New = $true; Fresh = $true; NextFresh = $true
+    Enter = "$toAcsis; click 200,180 8000; hover 640,690 500"
+    Leave = 'hover 640,690 300; right 6000; right 5000; right 5000'; LeaveFocus = '02C6'
+    Cases = @(
+        @{ Name = 'a click in the middle of the bar tunes to there, and one further right goes on from it'; Steps = "$tuneBar; click 460,276 1500"; LogRx = "(?s)TUNE's bar was at 50, asked to 25\s.*TUNE's bar was at 25, asked to 27\s" }
+        @{ Name = 'a click on the row keeps it; TUNE left and opened again, the bar is where it was put'; Steps = "click 140,220 2500; hover 640,690 300; right 3000; right 3000; right 3000; right 3000; $toAcsis; click 200,180 8000; $tuneBar"; LogRx = "TUNE's bar was at 27, asked to 25\s"; After = 'click 140,220 2500' }   # (kept too: a change that is not is asked about on the way out)
+    )
+}
+# DESIGN's LOAD for real, and AC NAME ENTRY: the AC gets another name first, so that the schematic's own is seen to come back.
+@{
+    Input = 'Mouse'; Name = 'AC NAME ENTRY, and a schematic loaded in DESIGN, with clicks'; New = $true; Fresh = $true; NextFresh = $true
+    Enter = "$toAcsis; click 200,368 8000"
+    Leave = 'hover 640,695 300; right 4000; right 4000; right 4000'; LeaveFocus = '02C8'
+    Cases = @(
+        # (the test save's schematic has parts that were never bought: the AC is put in its place first)
+        @{ Name = 'DESIGN: OVERWRITE on the player''s schematic, and a click on OK'; Steps = 'hover 640,233 800; click 640,233 2500; click 640,274 2500; click 535,383 6000'; LogRx = '(?s)press 138E.*press 0001'; NotFocus = '0001'; After = "hover 640,695 300; right 5000; right 5000; right 5000; $toAcsis; click 200,462 7000" }
+        @{ Name = 'AC NAME ENTRY: a name typed with clicks and kept'; Steps = "click 200,187 2000; $('click 730,553 250; ' * 32)click 760,491 400; click 680,317 600; click 981,553 1500"; LogRx = @("text ''", "text 'm6'", 'overlay: closed \(accepted\)'); Focus = '2397' }
+        @{ Name = 'SYSTEM shows the AC''s new name'; Steps = 'hover 640,695 300; right 5000; right 5000; click 1050,177 3500'; LogRx = "state: AC 'm6'"; Focus = '2328'; After = 'hover 640,690 300; right 4000' }
+        @{ Name = 'DESIGN: LOAD on the player''s schematic, and a click on OK loads it'; Steps = "$toAcsis; click 200,368 8000; hover 640,233 800; click 640,233 2500; click 640,327 2500; click 535,443 6000"; LogRx = '(?s)press 1389.*press 0001'; NotFocus = '0001' }
+        @{ Name = 'SYSTEM shows the AC of the schematic'; Steps = 'hover 640,695 300; right 5000; right 5000; right 5000; click 1050,177 3500'; LogRx = "state: AC '(?!m6')[^']+'"; Focus = '2328' }
+    )
+}
+# As the pad's "player paths" above, with clicks. (Last: LOAD GAME goes on from the save.)
+@{
+    Input = 'Mouse'; Name = 'player paths with clicks: save, delete, load'; New = $true; Fresh = $true; NextFresh = $true
+    Enter = "$toSystem; click 250,133 4000"; EnterFocus = '23F0'
+    Cases = @(
+        @{ Name = 'SAVE GAME: clicks on slot 2 and OK save there (GAMEDAT0001 is written)'; Steps = 'click 640,310 2500; click 535,383 4000'; LogRx = 'click on list 23F0 row 1', 'press 0001'; Exists = 'GAMEDAT0001'; Focus = '0001' }
+        @{ Name = 'SAVE GAME: a click on the notice''s OK goes back to the list'; Steps = 'click 640,383 2500'; Focus = '23F0' }
+        @{ Name = 'DELETE GAME: clicks on slot 2 and OK delete it (GAMEDAT0001 is gone)'; Steps = 'hover 1240,400 300; right 4000; click 250,227 4000; click 640,310 2500; click 535,383 4000'; LogRx = 'click on list 23F0 row 1', 'press 0001'; Missing = 'GAMEDAT0001'; Focus = '0001' }
+        @{ Name = 'DELETE GAME: a click on the notice''s OK goes back to the list'; Steps = 'click 640,383 2500'; Focus = '23F0' }
+        @{ Name = 'LOAD GAME: clicks on slot 1 and OK load it (the save is read, then a notice)'; Steps = 'hover 1240,400 300; right 4000; click 250,180 4000; click 640,200 2500; click 535,383 5000'; LogRx = 'press 0001', 'Registered symbolic link: con:', 'help 0001 Game progress loaded'; Focus = '0001' }
+        @{ Name = 'LOAD GAME: a click on the notice''s OK, and the game goes on'; Steps = 'click 640,383 4000'; NotFocus = '0001' }
     )
 }

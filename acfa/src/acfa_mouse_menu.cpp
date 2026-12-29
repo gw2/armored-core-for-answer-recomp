@@ -356,7 +356,7 @@ struct Hit {
   Rect rect;
   bool list = false;  // a row of a scrolling list (the save slots): rect is the row's
   int row = 0;        // which row of the whole list
-  bool edge = false;  // a row at the edge of a list that would scroll if it were selected
+  bool edge = false;  // a row of a list that would scroll if it were selected
   bool selector = false;  // a value between two arrows (class 0x82068F30): rect takes the arrows in
   bool grid = false;  // a cell of a grid (the parts and their categories): rect is the cell's
   int dx = 0, dy = 0; // how far the cell is from the selected one
@@ -379,6 +379,7 @@ struct Hit {
 // + 4 the selected one, + 8 how many show, + 0xC how many there are, + 0x10
 // the first shown. The cells share the control's rectangle evenly, and a
 // list longer than it shows goes round (the cell after the last is the first).
+// + 0x1C and + 0x20 say which cells show for a selection (see FirstFor).
 constexpr uint32_t kGridClass = 0x82068938;
 // (PAINT's EMBLEM and EDIT IMAGE list their images in a grid of a class of its own, made from that one.)
 constexpr uint32_t kImageGridClass = 0x8204DB88;
@@ -396,12 +397,14 @@ bool IsGridClass(uint32_t cls) {
 constexpr uint32_t kSelectorClass = 0x82068F30;
 constexpr uint32_t kButtonClass = 0x82068E30;
 struct Axis {
-  int selected = 0, shown = 1, total = 1, first = 0;
+  int selected = 0, shown = 1, total = 1, first = 0, place = 0, mode = 0;
   bool Load(const uint8_t* base, uint32_t a) {
     selected = int(Load32(base, a + 4));
     shown = int(Load32(base, a + 8));
     total = int(Load32(base, a + 0xC));
     first = int(Load32(base, a + 0x10));
+    place = int(Load32(base, a + 0x1C));
+    mode = int(Load32(base, a + 0x20));
     if (first == -1 && total <= shown) first = 0;  // (TUNE's grids, which never scroll, keep -1 there)
     return shown >= 1 && shown <= 32 && total >= 1 && total <= 4000 && selected >= 0 && selected < total && first >= 0 && first < total;
   }
@@ -417,6 +420,17 @@ struct Axis {
     d = at - from_first;
     return true;
   }
+  // The first cell shown when `at` is the selected one, as the game works it out (sub_82429688): a list keeps its selection at the top
+  // (place 0), in the middle (1) or at the bottom (2) of what shows, as far as its ends let it; or it goes round (mode 1) or by whole
+  // pages (mode 2). MISSION SELECT's is of the middle kind: six show, and the fifth selected is the list a row further.
+  int FirstFor(int at) const {
+    if (mode == 2) return at / shown * shown;
+    if (place < 0 || place > 2) return 0;
+    const int first_cell = at - (place == 0 ? 0 : place == 1 ? std::min(shown / 2, total / 2) : std::min(shown - 1, total - 1));
+    return mode == 1 ? first_cell : std::clamp(first_cell, 0, std::max(total - shown, 0));
+  }
+  // Whether selecting the cell `by` from the selected one moves the list under the pointer.
+  bool Scrolls(int by) const { return total > shown && FirstFor(((selected + by) % total + total) % total) != FirstFor(selected); }
 };
 
 // A scrolling list (the save slots) is one control that keeps its own rows, as
@@ -603,8 +617,8 @@ bool HitTestAt(PPCContext& ctx, uint8_t* base, uint32_t dialog, float x, float y
       // puts the chosen group first: it never follows the pointer, only a click.)
       h.scrolls = h.across || ax.total > ax.shown || ay.total > ay.shown;
       h.rect = {r.l + cx * cw, r.t + cy * ch, r.l + (cx + 1) * cw, r.t + (cy + 1) * ch};
-      // (a cell at the edge of a column that has more beyond it: selecting it would scroll)
-      h.edge = (cy == ay.shown - 1 && ay.first + ay.shown < ay.total) || (cy == 0 && ay.first > 0);
+      // (a cell whose selection moves the column: with every move of the pointer it would run on)
+      h.edge = ay.Scrolls(h.dy);
       h.dialog = dialog;
       h.ox = dx;
       h.oy = dy;
@@ -1173,6 +1187,12 @@ bool AcfaMouseMenuScriptRequest(uint32_t request) {
     g_tune_to = -1;
     return false;
   }
+  // (for the tests: where TUNE's bar is when a click on it is taken: the setting the script asks about first)
+  static std::atomic<int> tune_from{-1};
+  if (request >= kAcfaScriptTuneUp && request <= kAcfaScriptTuneDown + kAcfaTuneMost && g_tune_to.load() >= 0) {
+    int none = -1;
+    tune_from.compare_exchange_strong(none, int(request - (request >= kAcfaScriptTuneDown ? kAcfaScriptTuneDown : kAcfaScriptTuneUp)));
+  }
   if (request >= kAcfaScriptTuneDown) return g_tune_to.load() >= 0 && g_tune_to.load() < int(request - kAcfaScriptTuneDown);
   if (request >= kAcfaScriptTuneUp) return g_tune_to.load() > int(request - kAcfaScriptTuneUp);
   auto step = [](std::atomic<int>& n, int way) {
@@ -1189,7 +1209,11 @@ bool AcfaMouseMenuScriptRequest(uint32_t request) {
     case kAcfaScriptAsmPrevPlace: return step(g_asm_place, -1);
     case kAcfaScriptAsmPress: return g_asm_press.exchange(false);
     case kAcfaScriptColSkip: return g_col_skip.exchange(false);
-    case kAcfaScriptTuneTaken: g_tune_to = -1; return false;
+    case kAcfaScriptTuneTaken: {
+      const int from = tune_from.exchange(-1), to = g_tune_to.exchange(-1);
+      if (from >= 0 && to >= 0 && REXCVAR_GET(acfa_log_mouse_menu)) REXLOG_INFO("[acfa] state: TUNE's bar was at {}, asked to {}", from, to);
+      return false;
+    }
   }
   return false;
 }
@@ -2045,8 +2069,8 @@ void AcfaMouseMenuTick(PPCContext& ctx, uint8_t* base) {
     // (0x238C), whose script is told by the grid when its selection moves
     // (message 0x104, "OnList_SelChanged"). There the grid itself is moved,
     // with its own function (what its key handler calls with one step) and
-    // the notice to its owner. Pointing selects, except on a row at the edge
-    // of the view with more beyond it (that would scroll on); a click selects
+    // the notice to its owner. Pointing selects, except on a row that would
+    // move the list when it is selected (it would run on); a click selects
     // any row, and on the row's arrows (at about 0.70 and 0.955 of its width)
     // it is Left or Right, which the screen takes as the previous or next
     // button for that action.

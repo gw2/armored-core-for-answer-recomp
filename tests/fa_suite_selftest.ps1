@@ -6,7 +6,7 @@
 #   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
 # $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
 param([switch]$Count)
-$Declared = 371
+$Declared = 387
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -60,6 +60,39 @@ Check 'a match without one lost point fails' (@(Fa-JudgeFight @{ Own = @(39016);
 . "$root\tools\pad_duel.ps1" -Library
 Check 'the duel turns to the side the other pilot is on, and not when straight ahead' ((Duel-Turn 40) -gt 0 -and (Duel-Turn -40) -lt 0 -and (Duel-Turn 1) -eq 0)
 Check 'and no further than the stick goes' ((Duel-Turn 180) -eq 32767 -and (Duel-Turn -180) -eq -32767)
+# --- a match of four with sides (Fa-ReadSides, Fa-JudgeSides), with made-up logs: one text for each copy, its own pilot first, as the game writes them ---
+# $r: the result of each place: outcome, AP, kills, deaths. $ap: the AP of each place, over the match.
+function Side-Logs([string]$rules, [string]$sides, $r, $ap, [int]$sec) {
+    foreach ($me in 0..3) {
+        $order = @($me) + @(0..3 | Where-Object { $_ -ne $me }); $slots = @(0..3 | ForEach-Object { [array]::IndexOf($order, $_) }) -join ' '
+        $t = @("[acfa] state: match rules $rules, sides $sides, slots $slots, own place $me") + @($ap | ForEach-Object { $a = $_; "[acfa] state: match AP $(@($order | ForEach-Object { $a[$_] }) -join ' ')" })
+        $t += "[acfa] match over: the others: $(@($order | Select-Object -Skip 1 | ForEach-Object { "$($r[$_][0]) $($r[$_][1])" }) -join ', ')"
+        ($t + "[acfa] match over (SYSTEM LINK or split screen: nothing reported): pilot 1 of 4: $($r[$me][0]), AP $($r[$me][1]), kills $($r[$me][2]), deaths $($r[$me][3]), $sec s") -join "`n"
+    }
+}
+function Side-Match { @(Side-Logs @args | ForEach-Object { , (Fa-ReadSides $_) }) }
+$full = 100, 100, 100, 100; $w = { param($ap, $k, $d) , @('win', $ap, $k, $d) }; $l = { param($ap, $k, $d) , @('loss', $ap, $k, $d) }
+$ts = 'TEAM MATCH, ALL ENEMIES, SURVIVAL, UNLIMITED BULLETS'; $tr = $ts -replace 'SURVIVAL', 'RESPAWNING'; $ls = 'TEAM MATCH, LEADER, SURVIVAL, UNLIMITED BULLETS'; $lr = $ls -replace 'SURVIVAL', 'RESPAWNING'; $bs = 'BATTLE ROYALE, ALL ENEMIES, SURVIVAL, LIMITED BULLETS'
+$won = @((& $w 50 2 0), (& $w 0 0 1), (& $l 0 1 1), (& $l 0 0 1)); $apWon = @(@($full), @(50, 0, 60, 100), @(50, 0, 0, 0))
+$m = @(Side-Match $ts '1 1 2 2' $won $apWon 60)
+Check 'a team match is read by place, the same from every copy' ($m.Count -eq 4 -and -not @($m | Where-Object { "$($_.Outcomes)" -ne 'win win loss loss' -or "$($_.Falls)" -ne '0 1 1 1' -or "$($_.Last)" -ne '50 0 0 0' }).Count -and "$($m.Place)" -eq '0 1 2 3') (@($m | ForEach-Object { "$($_.Outcomes) / $($_.Falls) / $($_.Last)" }) -join '; ')
+Check 'a team that destroyed the other one has won, a partner lost on the way' (-not @(Fa-JudgeSides $m 'TEAM MATCH' 'ALL ENEMIES' 'SURVIVAL' 'UNLIMITED' 5).Count) (@(Fa-JudgeSides $m 'TEAM MATCH' 'ALL ENEMIES' 'SURVIVAL' 'UNLIMITED' 5) -join '; ')
+Check 'other rules than those chosen fail' (@(Fa-JudgeSides $m 'TEAM MATCH' 'ALL ENEMIES' 'SURVIVAL' 'LIMITED' 5).Count -eq 4 -and @(Fa-JudgeSides $m 'BATTLE ROYALE' 'ALL ENEMIES' 'SURVIVAL' 'UNLIMITED' 5).Count -ge 4)
+Check 'a copy without a result fails' (@(Fa-JudgeSides @($m[0], $null, $m[2], $m[3]) 'TEAM MATCH' 'ALL ENEMIES' 'SURVIVAL' 'UNLIMITED' 5).Count -eq 1)
+Check 'partners with different results fail' (@(Fa-JudgeSides @(Side-Match $ts '1 2 1 2' $won $apWon 60) 'TEAM MATCH' 'ALL ENEMIES' 'SURVIVAL' 'UNLIMITED' 5).Count -ge 1)
+Check 'a losing side with a pilot still flying fails, and so does a match the clock ended' (@(Fa-JudgeSides @(Side-Match $ts '1 1 2 2' @((& $w 50 1 0), (& $w 0 0 1), (& $l 0 1 1), (& $l 70 0 0)) $apWon 60) 'TEAM MATCH' 'ALL ENEMIES' 'SURVIVAL' 'UNLIMITED' 5).Count -eq 1 -and @(Fa-JudgeSides @(Side-Match $ts '1 1 2 2' $won $apWon 300) 'TEAM MATCH' 'ALL ENEMIES' 'SURVIVAL' 'UNLIMITED' 5).Count -eq 1)
+$apLead = @(@($full), @(50, 0, 0, 100)); $led = @((& $w 50 1 0), (& $w 0 0 1), (& $l 0 1 1), (& $l 100 0 0))
+Check 'with leaders a side is beaten with its leader, whoever else flies' (-not @(Fa-JudgeSides @(Side-Match $ls '1L 1 2L 2' $led $apLead 40) 'TEAM MATCH' 'LEADER' 'SURVIVAL' 'UNLIMITED' 5).Count -and @(Fa-JudgeSides @(Side-Match $ls '1L 1 2 2L' $led $apLead 40) 'TEAM MATCH' 'LEADER' 'SURVIVAL' 'UNLIMITED' 5).Count -eq 1)
+$apBack = @(@($full), @(0, 100, 0, 100), @(100, 100, 100, 100), @(100, 0, 90, 80), @(100, 100, 90, 80)); $re = @((& $w 100 2 1), (& $w 100 1 1), (& $l 90 1 1), (& $l 80 1 2))
+$m = @(Side-Match $tr '1 1 2 2' $re $apBack 180)
+Check 'destroyed pilots who fly again are counted' ("$($m[2].Falls)" -eq '1 1 1 0' -and "$($m[2].Returns)" -eq '1 1 1 0') "$($m[2].Falls) / $($m[2].Returns)"
+Check 'with RESPAWNING the side with fewer deaths wins, at the end of the time' (-not @(Fa-JudgeSides $m 'TEAM MATCH' 'ALL ENEMIES' 'RESPAWNING' 'UNLIMITED' 3).Count -and @(Fa-JudgeSides @(Side-Match $tr '1 1 2 2' $re $apBack 100) 'TEAM MATCH' 'ALL ENEMIES' 'RESPAWNING' 'UNLIMITED' 3).Count -eq 1) (@(Fa-JudgeSides $m 'TEAM MATCH' 'ALL ENEMIES' 'RESPAWNING' 'UNLIMITED' 3) -join '; ')
+Check 'the side with more deaths as the winner fails' (@(Fa-JudgeSides @(Side-Match $tr '1 1 2 2' @((& $w 100 2 3), (& $w 100 1 1), (& $l 90 1 1), (& $l 80 1 2)) $apBack 180) 'TEAM MATCH' 'ALL ENEMIES' 'RESPAWNING' 'UNLIMITED' 3).Count -eq 1)
+Check 'with leaders only the leaders'' deaths count, then their AP' (-not @(Fa-JudgeSides @(Side-Match $lr '1L 1 2L 2' @((& $w 100 2 1), (& $w 100 1 5), (& $l 90 1 1), (& $l 80 1 0)) $apBack 180) 'TEAM MATCH' 'LEADER' 'RESPAWNING' 'UNLIMITED' 3).Count)
+Check 'nobody who flies again fails' (@(Fa-JudgeSides @(Side-Match $tr '1 1 2 2' $re @(@($full), @(0, 0, 0, 100)) 180) 'TEAM MATCH' 'ALL ENEMIES' 'RESPAWNING' 'UNLIMITED' 3).Count -eq 4)
+$one = @((& $l 0 0 1), (& $w 30 3 0), (& $l 0 0 1), (& $l 0 0 1)); $apOne = @(@($full), @(0, 30, 0, 0))
+Check 'in BATTLE ROYALE one wins and the others are destroyed; two winners fail' (-not @(Fa-JudgeSides @(Side-Match $bs '0 0 0 0' $one $apOne 60) 'BATTLE ROYALE' 'ALL ENEMIES' 'SURVIVAL' 'LIMITED' 5).Count -and @(Fa-JudgeSides @(Side-Match $bs '0 0 0 0' @((& $w 10 0 0), (& $w 30 3 0), (& $l 0 0 1), (& $l 0 0 1)) $apOne 60) 'BATTLE ROYALE' 'ALL ENEMIES' 'SURVIVAL' 'LIMITED' 5).Count -eq 1)
+Check 'a partner in the line of fire is stepped away from, one behind the target or off to the side is not' ((Duel-Clear @(, @(80.0, 5.0)) 100) -eq -1 -and (Duel-Clear @(, @(80.0, -5.0)) 100) -eq 1 -and (Duel-Clear @(, @(300.0, 0.0)) 100) -eq 0 -and (Duel-Clear @(, @(80.0, 70.0)) 100) -eq 0 -and (Duel-Clear @() 100) -eq 0)
 Check 'the game''s result line is read' ($mr -and $mr.Outcome -eq 'win' -and $mr.Ap -eq 31692 -and $mr.Seconds -eq 142 -and $mr.Pilots -eq 2)
 Check 'a Keyboard group takes the keyboard steps and the pad''s' (-not (Test-InputRule @{ Input = 'Keyboard'; Name = 'x'; Enter = 'keyson; usekeys; goto SYSTEM'; Cases = @(@{ Name = 'c'; Steps = 'kb:s,wait:0.5; kbto:w,2402; step a=2410; usepad; restart keys' }) }))
 foreach ($st in 'keyson', 'usekeys', 'kbto:s,2402', 'restart keys') { Check "a Pad group refuses '$st'" ([bool](Test-InputRule @{ Input = 'Pad'; Name = 'x'; Cases = @(@{ Name = 'c'; Steps = $st }) })) }
@@ -78,7 +111,7 @@ Check 'by default only Pad groups run' ($padOnly.Count -gt 0 -and -not @($padOnl
 Check 'no Mouse group runs unless asked for' (-not @($padOnly | Where-Object { $_.Input -eq 'Mouse' }).Count)
 Check '-Mouse runs the Mouse groups' (@(Select-Groups $groups @('Mouse')).Count -eq @($groups | Where-Object Input -eq 'Mouse').Count)
 Check '-All runs every group' (@(Select-Groups $groups @('Pad', 'Mouse', 'Keyboard')).Count -eq $groups.Count)
-Check 'the Mouse groups are all still there (42)' (@($groups | Where-Object Input -eq 'Mouse').Count -eq 42)
+Check 'the Mouse groups are all still there (51)' (@($groups | Where-Object Input -eq 'Mouse').Count -eq 51)
 Check 'the suite''s own variable $inputs does not hide the known inputs (case-insensitive names): Mouse groups are left out, not refused' (& { $inputs = @('Pad'); -not (Test-InputRule @{ Input = 'Mouse'; Name = 'x'; Cases = @() }) -and @(Select-Groups @(@{ Input = 'Mouse'; Name = 'm'; Cases = @() }) $inputs).Count -eq 0 })
 Check 'a group with no Input is still picked, to be reported as refused' (@(Select-Groups @(@{ Name = 'x'; Cases = @() }) @('Pad')).Count -eq 1)
 
@@ -184,15 +217,19 @@ $rt = "$root\tools\run_tests.ps1"
 $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"   # (never the files of a run going on)
 $env:RUN_TESTS_CHANGED = '-'   # (these checks do not depend on what this branch changes: tests\menu_scope_selftest.ps1 checks Short / Full)
 $all = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -List | Where-Object { $_ -notmatch '^menu suite:' })
-Check 'run_tests with no switch runs every test but the clean build (65)' ($all.Count -eq 65 -and -not ($all -match '^cleanbuild ')) ($all -join ' | ')
+Check 'run_tests with no switch runs every test but the clean build (73)' ($all.Count -eq 73 -and -not ($all -match '^cleanbuild ')) ($all -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Menus runs the menu suite only, on copies of the shared queue''s (no -NoBoot)' ($one.Count -eq 1 -and $one[0] -match '^menus\s+powershell -File tools\\fa_menu_suite.ps1 \s*$') ($one -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Garage -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Garage runs the garage test only (2026-12-22: a switch the script did not count as one started every test)' ($one.Count -eq 1 -and $one[0] -match '^garage\s') ($one -join ' | ')
+$one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Documents -List | Where-Object { $_ -notmatch '^menu suite:' })
+Check 'run_tests -Documents checks the player instructions only' ($one.Count -eq 1 -and $one[0] -match '^playing\s.*playing_test\.py$') ($one -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -DefaultServer -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -DefaultServer runs the default-server test only' ($one.Count -eq 1 -and $one[0] -match '^default-server\s') ($one -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Coop -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Coop runs the five co-op tests only' ($one.Count -eq 5 -and -not @($one | Where-Object { $_ -notmatch '^coop-(win|failure|lost|story|private)\s' }).Count) ($one -join ' | ')
+$one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -MousePlay -ConsoleSaves -List | Where-Object { $_ -notmatch '^menu suite:' })
+Check 'run_tests -MousePlay -ConsoleSaves runs the three paths of the mouse and the console''s saves only' ($one.Count -eq 4 -and -not @($one | Where-Object { $_ -notmatch '^(new-game-mouse|split-results|console-saves|coop-mouse)\s' }).Count) ($one -join ' | ')
 $m = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Mouse -Keyboard -Copies 2 -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Mouse -Keyboard hand those to the menu suite; -Copies is the shared queue''s' ($m[0] -match '-Mouse -Keyboard\s*$') ($m -join ' | ')
 $sh = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Short -List)
@@ -343,13 +380,15 @@ $hl = "$root\work\selftest_host.log"; Set-Content $hl 'server: room listed as aa
 $got = & { $script:FaLog = $rl; $script:pressed = 0; function Nav-Keys { $script:pressed++ }; $r = Fa-ToRoom (Fa-RoomOf $hl) 2 2; "$($r.Row) $($r.Name) $($r.Ping) pressed $script:pressed"; try { $null = Fa-ToRoom 'zzz9' 2 0.3 } catch { "$_" }; "$((Fa-RoomRows @(Get-Content $rl))[2].Ping)" }; Remove-Item $rl, $hl
 Check 'a room is found in the list by its number on the server, not by its host''s name' (($got -join ' | ') -eq "1 Un'known 0 ms pressed 1 | room zzz9 is not on the list, which has: 0 Unknown bbb2, 1 Un'known ccc3, 2 Unknown aaa1 | -, but the row has no place for the ping") ($got -join ' | ')
 # (which matches may run at once: the runner's keys, by the queue's own rule)
-$rtText = Get-Content "$root\tools\run_tests.ps1" -Raw; $keyed = & { . ([scriptblock]::Create([regex]::Match($rtText, '(?s)\$script:needs = @\{.*?\r?\nfunction Match-Key[^\r\n]*').Value)); $out = @{}; foreach ($n in 'online', 'lan', 'samesave-lan', 'voice-link', 'by-address', 'ranked', 'private-room', 'messages', 'quick', 'mouse-match', 'coop-win', 'fuzz', 'cheats') { $out[$n] = Match-Key $n }; $out }
+$rtText = Get-Content "$root\tools\run_tests.ps1" -Raw; $keyed = & { . ([scriptblock]::Create([regex]::Match($rtText, '(?s)\$script:needs = @\{.*?\r?\nfunction Match-Key[^\r\n]*').Value)); $out = @{}; foreach ($n in 'online', 'lan', 'samesave-lan', 'voice-link', 'by-address', 'ranked', 'private-room', 'messages', 'quick', 'mouse-match', 'coop-win', 'fuzz', 'cheats', 'link-teams', 'link-leaders', 'link-battle') { $out[$n] = Match-Key $n }; $out }
 $beside = { param($a, $b) $busy = @{}; Hold-Keys $a $busy; Test-KeysFree $b $busy }
 $queue = @("$root\..\top_twomatches\tools\test_queue.ps1", "$root\..\..\tools\test_queue.ps1" | Where-Object { (Test-Path $_) -and (Select-String -LiteralPath $_ -SimpleMatch 'function Test-KeysFree' -Quiet) }) | Select-Object -First 1
 $may = if ($queue) { & { . $queue; foreach ($c in @('online', 'coop-win'), @('online', 'lan'), @('lan', 'ranked'), @('ranked', 'cheats'), @('mouse-match', 'lan'), @('lan', 'by-address'), @('voice-link', 'samesave-lan'), @('ranked', 'messages'), @('quick', 'online'), @('mouse-match', 'coop-win'), @('messages', 'private-room'), @('fuzz', 'cheats')) { & $beside $keyed[$c[0]] $keyed[$c[1]] }; & $beside $keyed['online'] 'acfa-match' } }
 Check 'matches run beside each other, but not two on the test LAN, two for the ranked queue or the same build, one that enters any room, or an older branch''s' ("$may" -eq 'True True True True True False False False False False False False False') "$may ($queue)"
-$ac4 = @(Select-String "$root\tools\*.ps1", "$root\tests\*.ps1" -Pattern "127\.0\.0\.[12]\b|10\.250\.0\.[12]\b|port=5003" | Where-Object { $_.Line -notmatch '^\s*#' -and $_.Path -notmatch 'fa_suite_selftest' })
-Check 'no test script of For Answer uses Armored Core 4''s addresses or port' ($ac4.Count -eq 0) (($ac4 | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ')
+$ac4 = @(Select-String "$root\tools\*.ps1", "$root\tests\*.ps1" -Pattern "127\.0\.0\.[12]\b|10\.250\.0\.[12]\b|port=5003" | Where-Object { $_.Line -notmatch '^\s*#' -and $_.Path -notmatch 'fa_suite_selftest' -and $_.Filename -ne 'fa_link_types_test.ps1' -and $_.Line -notmatch '^\$noLan4 = ' })
+# (the one with four copies on the test LAN needs all of its four addresses: it holds Armored Core 4's name for them too, so none of that game's runs beside it)
+$four = @('link-teams', 'link-leaders', 'link-battle' | Where-Object { -not $queue -or -not $keyed[$_] -or (& { . $queue; & $beside $keyed[$_] 'ac4-lan' }) })
+Check 'no test script of For Answer uses Armored Core 4''s addresses or port, but the one that keeps that game off the test LAN' ($ac4.Count -eq 0 -and -not $four.Count) ((@($four) + @($ac4 | ForEach-Object { "$($_.Filename):$($_.LineNumber)" })) -join ', ')
 Check 'run_tests has no network lock (both games'' network tests may run at the same time)' (-not ((Get-Content "$root\tools\run_tests.ps1" -Raw) -match 'NetLock|ac_test_network\.lock'))
 # --- pads never left holding a controller slot; only test copies of the game are ever closed ---
 $kills = @(Select-String "$root\tools\*.ps1" -Pattern 'Get-Process (acfa|\$script:Game)[^|#]*\|\s*Stop-Process' | Where-Object { $_.Line -notmatch '^\s*#' })

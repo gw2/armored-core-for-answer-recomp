@@ -1,7 +1,8 @@
 # Flies one test copy's AC in a two-pilot match until the match is over: turns to the other pilot, goes near, and fires, through the copy's own
 # test controller (tools\pads.ps1, its .hold file), as a player does with the picture. What the picture would show comes from the copy's log
 # (acfa_log_state, acfa\src\acfa_online.cpp): "sight: <metres> <degrees>" (in a co-op mission also "<metres above> <degrees looked up>", acfa_mission_log.cpp), five times a second, the other pilot's distance and how far to the
-# right (or left, negative) of straight ahead they are; and "state: match AP <own> <other>".
+# right (or left, negative) of straight ahead they are, in a TEAM MATCH the nearest enemy, and then " partner <metres> <degrees>" for each partner; and
+# "state: match AP <own> <others>". A pilot who was destroyed and flies again (RESPAWNING) goes on, with the -First button pressed once more.
 # (Until 2026-12-19 the pads were held the same way all through a match. In For Answer the pilots start on a ring, anywhere on it, looking at
 # its middle: they passed each other, pushed walls or left the battlefield, and no shot was ever fired.)
 #
@@ -27,6 +28,12 @@ function Duel-Turn([double]$deg) {
     $a = [math]::Abs($deg)
     if ($a -le 1.5) { return 0 }
     return [int]([math]::Sign($deg) * [math]::Min(32767, 20000 + 400 * $a))   # (13500 did not turn the AC at all)
+}
+# Whether a partner is where the shots go ($partners: metres and degrees of each): -1 or 1, the side to step to for a free line, else 0. (As in Armored
+# Core 4's pad_duel.ps1: shots hit partners too, and two of a team in each other's line destroyed each other there.)
+function Duel-Clear($partners, [double]$dist) {
+    foreach ($p in @($partners)) { if ($p -and $p[0] -lt $dist + 60 -and [math]::Abs($p[1]) -le [math]::Min(60, 6 + 1200 / [math]::Max(1, $p[0]))) { if ($p[1] -ge 0) { return -1 } else { return 1 } } }
+    return 0
 }
 # -Blade: where the target is on the ground, seen from this AC but along the ground's own axes (metres), so that its turning does not count, and how fast
 # that changes (m/s). $legs: how far it is along each axis, and in which direction from straight ahead (degrees).
@@ -64,6 +71,7 @@ function Off-Side {
     if ([math]::Abs($script:dist - $script:offAt) -lt 20) { $script:offTimes++; $script:offSide = -$script:offSide; $script:offUntil = (Get-Date).AddSeconds([math]::Min(9, 1 + 2 * $script:offTimes)); Say "stuck at $script:dist m again: off to one side" } else { $script:offTimes = 0 }
     $script:offAt = $script:dist
 }
+$partners = @(); $blocked = $false; $others = ''   # (of a TEAM MATCH; $others: the AP of all the other pilots)
 $legs = $null; $leg = 0; $legsLeft = 0   # (the way round something in a co-op mission: along one of the ground's axes, then the other)
 $tilt = 0.0   # (how much higher than the middle of the picture the target is, degrees)
 $guns = @($Fire -split '\|'); $gun = 0; $above = 0.0; $climb = $null; $climbFrom = 0.0; $climbUntil = Get-Date; $noClimb = Get-Date; $climbs = 0; $climbHad = -1; $highAt = $null; $highHad = ''; $highWay = 0; $highSaid = $false; $highFrom = 0.0; $highJump = $true; $outs = 0; $spot = $null; $outSpot = $null; $ways = $null; $way = $null   # ('|' in -Fire: one after the other)
@@ -94,8 +102,12 @@ for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over
                 if ($dist -ge 0 -and $t -gt $at) { $degRate = if ([math]::Abs($deg - $was) -lt 60) { 0.5 * $degRate + 0.5 * ($deg - $was) / ($t - $at) } else { 0.0 } }   # (degrees a second)
                 if ($Blade -and $legs) { Duel-Track $track $legs $t }
                 $dist = $d; $at = $t
+                $partners = @([regex]::Matches($l, ' partner (\d+) (-?\d+)') | ForEach-Object { , @([double]$_.Groups[1].Value, [double]$_.Groups[2].Value) })
             }
-            elseif ($l -match 'state: match AP (-?\d+) (-?\d+)') { $ap = @([int]$Matches[1], [int]$Matches[2]); if (-not $full) { $full = $ap }; Say "AP $($ap -join ' / ')" }
+            elseif ($l -match 'state: match AP (-?\d+) (-?\d+)((?: -?\d+)*)') {
+                if ($ap -and $ap[0] -le 0 -and [int]$Matches[1] -gt 0) { $firstLeft = [bool]$First; $begun = $null; Say 'flies again' }
+                $ap = @([int]$Matches[1], [int]$Matches[2]); $others = "$($Matches[2])$($Matches[3])"; if (-not $full) { $full = $ap }; Say "AP $($ap[0]) / $others"
+            }
             # (a co-op mission: this pilot's AP, and how many targets are left instead of the other pilot's AP; its end is the mission's)
             elseif ($l -match 'state: mission AP (-?\d+) (-?\d+) targets (\d+) \(this copy flies (\d+)\)') { $ap = @([int]$Matches[1 + ([int]$Matches[4] - 1000)], [int]$Matches[3]); if (-not $full) { $full = $ap }; Say "AP $($ap[0]), targets $($ap[1])" }
             elseif ($l -match 'state: mission enemy AP (-?\d+)') { $new = [int]$Matches[1]; if ($foe -ge 0 -and $new -lt $foe -and $new -ne $foeHad) { $hits++ }; $foeHad = $foe; $foe = $new; Say "enemy AP $foe" }
@@ -196,10 +208,15 @@ for ($end = (Get-Date).AddSeconds($Seconds); (Get-Date) -lt $end -and -not $over
     $shoot = $shoot -and (-not $Wait -or ($inRange -and ($now - $inRange).TotalSeconds -ge $Wait))
     $iHit = $ap -and $ap[1] -lt $full[1]; $wasHit = $ap -and $ap[0] -lt $full[0]
     $shoot = $shoot -and ($Alone -or -not $iHit -or ($wasHit -and $Finish))
+    # (a partner in the line of fire: no shot, and a step to the side)
+    $step = if ($dist -le $Far + 60) { Duel-Clear $partners $dist } else { 0 }
+    if ([bool]$step -ne $blocked) { $blocked = [bool]$step; Say $(if ($blocked) { "a partner is in the line of fire: $(@($partners | ForEach-Object { "$($_[0]) m, $($_[1]) degrees" }) -join '; ')" } else { 'the line is free' }) }
+    if ($step) { $pressed = $false; $hitAt = $now; Hold (32767 * $step) 0 (Duel-Turn $deg) 0; continue }
     if (-not $shoot) { $hitAt = $now }
     if ($shoot -and -not $Blade) {
         # (the shots do nothing: a wall or a hill is between)
-        if ($ap -and "$($ap[1]) $hits" -ne $hitAp) { $hitAp = "$($ap[1]) $hits"; $hitAt = $now }
+        # (with more than one other pilot, a hit on any of them counts: which of them the nearest is, the log does not say)
+        $has = "$(if ($others) { $others } elseif ($ap) { $ap[1] }) $hits"; if ($ap -and $has -ne $hitAp) { $hitAp = $has; $hitAt = $now }
         if (-not $hitAt) { $hitAt = $now }
         if (($now - $hitAt).TotalSeconds -gt $Hitless) { Say "$Hitless s of fire without a hit at $dist m: round it"; $aside = $now.AddSeconds($(if ($legs) { 4 } else { 2 })); $legsLeft = 2; Off-Side; continue }
     }

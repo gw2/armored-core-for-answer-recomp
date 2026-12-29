@@ -35,10 +35,10 @@ Nothing of that port is here; the notes compare the two games in places.
   and QUIT TO TITLE in the game's own System menu.
 - Keyboard and mouse: mouse look in missions, and the mouse in most menus.
 - A frame rate above 60 in missions.
-- ONLINE through the game's own Xbox Live menus, through the matchmaking server
+- ONLINE through the game's own Xbox Live menus, through the matchmaking
   server: matches, co-op missions (the story's too), trading, leaderboards.
-  Tested with up to three copies on one PC, and through a server over HTTPS
-  without a forwarded port (0.5.29) between two copies on one PC. Never tested: two PCs on
+  Tested with up to four copies on one PC, through a server over HTTPS
+  without a forwarded port. Never tested: two PCs on
   two internet connections.
 - SYSTEM LINK between copies by address, and SPLIT-SCREEN with each player's
   own saves.

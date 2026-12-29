@@ -22,6 +22,32 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch test-gaps)
+
+- The keyboard of an ONLINE form's SERVER has a ":" key, so that an address with a port (192.168.1.20:8444) can be typed with the controller
+  alone. The keyboards for names and passwords have none.
+- Fixed: in MISSION SELECT and other lists of that kind, pointing at a lower row moved the list on with every movement of the mouse, down to
+  its end. A row that would move the list is now chosen with a click, as the last one shown was before.
+- New tests (for them a test copy's log says where TUNE's bar is when it is clicked): whole
+  paths with the mouse alone (`run_tests -MousePlay`: a NEW GAME to its first mission's report, PARTNERSHIP, a SPLIT-SCREEN match to MATCH
+  RESULTS), an Xbox 360's own saves (`-ConsoleSaves`), and nine groups in the menu suite's mouse part (every value of the settings, KEY
+  CONFIGURATION, a part changed, a tuning kept, a schematic loaded, AC NAME ENTRY, a game saved, deleted and loaded).
+
+## Not released yet (branch link-match-types)
+
+- Tests for SYSTEM LINK's other match types and rules, four copies on one LAN through the real menus: TEAM MATCH with ALL ENEMIES
+  (`link-teams`) and with LEADER (`link-leaders`), and BATTLE ROYALE with LIMITED BULLETS (`link-battle`), each fought once with SURVIVAL
+  and once with RESPAWNING. All of them pass; the game itself needed no change.
+- With `acfa_log_state` the log says what a match is played by: the type, the rules, each pilot's side and the leaders. The test pilots
+  fly at the nearest enemy, no longer at a partner, and do not fire through one. A blade hit measured from more than 100 m is logged with
+  where both pilots were.
+
+## Not released yet (branch roadmap-current)
+
+- Tests: PLAYING.md is checked against the game (`-Documents`, `playing`): every setting, key, mouse button, menu name and file in it has to be
+  in the port's source or in the game's own menu texts. It found one: PRESS START is PRESS START BUTTON in the game.
+- Roadmap: the server's update of 2026-12-12 is a plain note without a box.
+
 ## Not released yet (branch auto-regulations)
 
 - Regulations 1.30 and 1.40 are downloaded when they are not there, as Armored Core 4 does with its own. The file is the console's
@@ -170,7 +196,8 @@ The last things in the menus that needed the pad, with the mouse:
 
 - The host's game tells the server who is in the match being played, and only they can report it. Each report also says what the copy saw of the
   others (result and AP left), and the server compares.
-- The rules themselves are in the server (Armored Core 4 repository).
+- The rules themselves are in the server (Armored Core 4 repository). One of them ends an entry of BUGS.md: a name is given once, a second "Heero"
+  becomes "Heero 2", so a pilot's page no longer shows only one of two pilots with the same name. Test: `samesave-online`.
 - Tested 2026-12-23 in the game, through the matchmaking server over HTTPS: matches of two, three and four, ranked matches, two copies on one
   save, and the new `ranked-address` (1 VS 1 between two players on one address: counted, not rated)
   and `ranked-points` (four ranked matches against the same opponent: the fourth gives half the points). The security tests passed too.

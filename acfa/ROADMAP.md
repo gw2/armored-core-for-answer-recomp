@@ -4,7 +4,7 @@ Where the For Answer Windows port is and what is left, measured against what
 the Armored Core 4 port has (see the [AC4 roadmap](https://github.com/gw2/armored-core-4-recomp/blob/main/ROADMAP.md)). Updated
 whenever a piece of work lands; history is in [CHANGELOG.md](CHANGELOG.md).
 
-**Current version: 0.5.30.** Last updated: 2026-12-21.
+**Current version: 0.5.30.** Last updated: 2026-12-28.
 
 Version numbers follow the same scheme as AC4's: `RELEASE.MAJOR.MINOR`.
 
@@ -14,21 +14,21 @@ yet.
 
 **Ticks.** A ticked item has a test in the suite (`tools\run_tests.ps1`) that covers it and passed in its latest run; the test is named
 beside it. `menus: X` is group X of the menu suite. An unticked item that says "built" is in the game but has no such test.
-Latest results used here: the whole suite on 2026-12-19 (all passed), and since then `online`, `lan`, `fuzz` and the two new "one press is one step"
-groups (2026-12-20), all passed.
-Online tests go through acmp.duckdns.org over HTTPS, two copies on one PC.
+Results used here: each test's latest run up to 2026-12-28, all passed. The whole menu suite, mouse and keyboard included, last ran on 2026-12-28
+(1,160 checks), most match tests on 2026-12-27.
+Online tests go through acmp.duckdns.org over HTTPS, two to four copies on one PC.
 **Mouse and keyboard tests** (`-Mouse`, `-Keyboard`) run only when a feature that depends on the mouse or the keyboard is tested.
 
 ## Status at a glance
 
 | AC4 milestone | Feature | For Answer |
 |---|---|---|
-| 0.1 | Playable base port | Done as far as watched: title, new game, tutorial, first mission start, garage, save and load |
+| 0.1 | Playable base port | Done: title, new game, tutorial, the first mission won, garage, save and load |
 | 0.2 | Saves in the Saved Games folder, regulations | Done; regulations 1.30 / 1.40 are downloaded when they are not there |
 | 0.3 | In-game video settings | Done: VIDEO OPTIONS, QUIT TO DESKTOP |
 | 0.4 | Graphical enhancements | Field of view and the performance overlay carried over and watched. FRAME RATE above 60 works in missions (measured: 90 gives 90.0; 120 gives about 104, this PC's limit in the first mission); menus and videos stay 60 |
 | 0.4.9x | Keyboard, mouse look, mouse menus | Keyboard and mouse settings and key configuration done; mouse look watched in a mission, the keyboard's keys in a mission tested. Mouse in the menus: done for most screens (list below), PAINT, DESIGN, AC TEST and MATCH RESULTS included |
-| 0.5 | Multiplayer | SYSTEM LINK between two copies works (lobby, match, results, back to the lobby); its search can be sent to an address from the NETWORK page; SPLIT-SCREEN works, each player with saves of their own. ONLINE (the game's Xbox Live menus through one UDP port, a matchmaking server over HTTPS, encrypted, no port forwarding; leaderboards, co-op, trading) works between copies on one PC; two PCs and the internet not tried |
+| 0.5 | Multiplayer | SYSTEM LINK between two copies works (lobby, match, results, back to the lobby); its search can be sent to an address from the NETWORK page; SPLIT-SCREEN works, each player with saves of their own. ONLINE (the game's Xbox Live menus through one UDP port, a matchmaking server over HTTPS, encrypted, no port forwarding; leaderboards, co-op, trading) works between copies on one PC, with two, three and four players; two PCs, the internet and more than four players not tried |
 
 ## To do (2026-12-14)
 
@@ -47,25 +47,24 @@ and owed", of this roadmap or the other game's; this section says when it is don
 "parity".
 
 1. **Decisions:** the two PCs, who and when. (The go for the security re-runs is no longer open: they ran, see "Testing owed".)
-2. **Prove what is already built**, as a player through acmp.duckdns.org: what is left of the security re-runs (a hostile client);
-   two PCs: ONLINE over the internet, SYSTEM LINK on one LAN (the real broadcast), three or more players. The **merge to main** (the
+2. **Prove what is already built**, as a player through acmp.duckdns.org: two PCs: ONLINE over the internet, SYSTEM LINK on one LAN (the real broadcast), more than four players (three and four are tested, on one PC). The **merge to main** (the
    encryption, ONLINE through the server only, the SYSTEM LINK fixes) is done.
    Beside it, waiting on nothing: parity: For Answer catches up with AC4; parity: AC4 catches up with For Answer, then
    parity, both games: menus and settings.
-3. **Anti-cheat on the server**, before anything ranked counts (host vouching, unique pilot names, same-IP matches unrated, fewer
+3. **Done: anti-cheat on the server**, before anything ranked counts (host vouching, unique pilot names, same-IP matches unrated, fewer
    points for the same opponent, length and AP cross-checks, admin tools), then the security tests again on the new server, and the
    private matches. Beside it: parity (AC4): TRADE over ONLINE, check SYSTEM LINK pilot names.
-4. **What counts, and what is shown:** RANKED MATCH and PLAYER MATCH, then the leaderboard for more than two pilots and the
-   statistics. A decision on where the server for everybody runs, then the server directory.
-5. **Harder, using what came before:** cheat detection inside the match.
+4. **Done: what counts, and what is shown:** RANKED MATCH and PLAYER MATCH, then the leaderboard for more than two pilots and the
+   statistics. The server for everybody is acmp.duckdns.org (decided 2026-12-24); the server directory.
+5. **Done: harder, using what came before:** cheat detection inside the match.
 6. **Release at parity:** parity tested in both games, as a player (all parity work from steps 2 and 3); the "in parallel" work done
-   (BUGS.md list, campaign testing, controllers and GPUs, documents; shared code stays an idea, not a required step); then the
+   (BUGS.md list, campaign testing, controllers and GPUs, documents); then the
    whole test list on the release versions, as a player, and **both games 0.6.0 together** (then every release bumps both alike).
 7. **Last:** the flow chart of every menu in both games; after it, 0.7 modding framework; far future: the leaderboard
    name from Steam.
 8. **The very last thing before 1.0:** hide the F-key developer overlays by default, in both games.
 
-## Planned and owed (checked 2026-12-21)
+## Planned and owed (checked 2026-12-28)
 
 Everything planned so far: what concerns both games is in both ports' roadmaps, what concerns one game only in that game's. **All multiplayer testing before 2026-12-15 is invalid** (two copies
 on one PC, by address or a local server: not as players play). A test counts only through the menus, as a player, against the real
@@ -117,7 +116,7 @@ server (acmp.duckdns.org over HTTPS).
       not play is refused)
 - [x] Matches between players on the same IP address are not rated. Test: `ranked-address`
 - [x] Fewer points for playing the same opponent again and again. Test: `ranked-points` (four matches: the points of each)
-- [x] Unique pilot names (also fixes the bug in BUGS.md: a pilot's page shows only one of two pilots with the same name).
+- [x] Unique pilot names (this also fixed a pilot's page showing only one of two pilots with the same name).
       Test: `samesave-online`
 - [x] Reports cross-checked: match length and AP. Test: `ranked`, `online-4` (reports that agree count), `server` (others do not)
 - [x] Admin tools: ban a pilot, remove a result, reset a lost key. Test: `server`; each used on the running server 2026-12-23
@@ -158,16 +157,14 @@ For Answer behind Armored Core 4:
 - [x] Mouse in the menus, the rest: the part's roll on APPLY DECAL (Shift and the wheel), scroll bars and their arrows, the tabs of TRADE's list, opening a mission's or AC TEST's pause menu (the forward side button), and dragging sliders and scroll bars. Test: `menus` with `-Mouse` (the groups `scroll bar: ...`, `slot row arrows`, `GAME SETTINGS: the sliders`, `PAINT: DECAL, the view on APPLY DECAL`, `the forward side button: ...`), `mouse-match`. Two kinds of grid exist (class 0x82068938): one with an id, which tells its script when its selection moves (KEY ASSIGN: move the grid with sub_8242B488), and one without, whose selection the script keeps (ASSEMBLE, SHOP, STABILIZER, TUNE: the script is given lines that ask the port, `kAssembleScript` in `acfa_scripts.cpp`).
 - [x] SPLIT-SCREEN, the rest: a schematic of player 2's loaded and taken into a match; saving as player 2 (progress, a schematic, paint data), by pressing START with the second controller at PRESS START, as on the console; a mouse click on a row of P2's LOAD GAME list. Test: `split`. (SPLIT-SCREEN's own menus have no SAVE GAME and no PAINT for either player, and no place for players 3 and 4: the original game's)
 - [ ] The menu test suite as wide as AC4's (AC4: 934 cases on 2026-12-20): every control of every screen with a check of what it did. The end of `tests\fa_menu_cases.ps1` lists what is not covered
-- [ ] Check still owed: the release build past the mission menu
+- [x] The release build past the mission menu: a save loaded, SYSTEM, a mission started. Test: `cleanbuild` (2026-12-26). More tests of the
+      release build come once the daily build is finished (decided 2026-12-28)
 
 Both, so that the two stay alike from then on:
-- [ ] An idea, not a required step: one shared core for both ports (input, performance overlay, relaunch, user data, crash log
-      and notices), with a module of its own in each game for that game's differences. Most of it is shared already, except where the
-      games differ: the network code is the same files in both, the rest separate copies
 - [ ] The very last thing before 1.0: hide the F-key developer overlays by default (left over from 0.3)
-- [ ] Decide the defaults of the logo and intro skips for the release (`ac4_skip_logos` / `acfa_skip_logos`, on for now while testing;
-      `ac4_skip_intro` / `acfa_skip_intro`, off). The logos are part of the original games, so a release should play them unless the
-      player turns the skip on
+- [x] The logos and the opening movie play by default (decided 2026-12-28). A click skips the logos (`ac4_skip_logos` / `acfa_skip_logos`,
+      on); only a player who sets `ac4_skip_intro` / `acfa_skip_intro` starts at the title screen without them (off). Test: `skipintro-off`
+      (the movie plays and nothing is skipped by itself; not the click)
 
 How to get there: the gaps in both ports' roadmaps, For Answer's mouse and SPLIT-SCREEN first (the most player-visible), each closed with a test
 in both games, as a player.
@@ -199,12 +196,13 @@ together. The modding framework is 0.7.
 - [x] SYSTEM LINK between two copies: CREATE MATCH, ENTER MATCH, lobby, READY, the match on both, a fight, MATCH RESULTS, back to the lobby. Test: `lan`
 - [x] SPLIT-SCREEN with two controllers: works as the game is; each controller is its own player. Test: `split`
 - [x] The console's storage device choices are gone: the save lists' and REGULATIONS' CHANGE STORAGE hints, GAME SETTINGS' two buttons, the third button of PAINT's and DESIGN's question, the wording of PAINT's and DESIGN's "no data" messages (English; the hints' and the messages' wording is not in the test). X on the save lists does nothing any more. Test: `player-data`
-- [ ] SPLIT-SCREEN: each player's own saves (player 2's folder is `B13EBABEBABEBABF`); "Load P2 data?" and DESIGN for PLAYER 02 read them; `tools\fa_console_save.py` puts a console's saves in. Test: `split` (the script for a console's saves has none)
+- [x] SPLIT-SCREEN: each player's own saves (player 2's folder is `B13EBABEBABEBABF`); "Load P2 data?" and DESIGN for PLAYER 02 read them; `tools\fa_console_save.py` puts a console's saves in. Test: `split`, `console-saves` (a console's own packages: progress, money, AC, schematics, paint)
 - [x] PAINT makes its paint data without asking. Test: `player-data`
 - [x] DESIGN makes its schematic data without asking. Test: `player-data`
 - [x] FRAME RATE above 60 in missions (`acfa_frame_rate`). Test: `video` (90 against 60 in one mission: the rate, the game's time against a clock, the AC's speed), `fast-fight` (a match with one copy at 90 and one at 60), `menus: pad: FRAME RATE 144 or more, one press is one step in a mission`
-- [x] A menu test suite, `tools\fa_menu_suite.ps1`, run through `tools\run_tests.ps1 -Menus`. Test: `menus` (last run whole, mouse and keyboard included, on 2026-12-21)
-- [ ] A lobby test, `tools\fa_lobby.ps1` (10 checks), and player instructions ([PLAYING.md](PLAYING.md)) (built; not in the suite)
+- [x] A menu test suite, `tools\fa_menu_suite.ps1`, run through `tools\run_tests.ps1 -Menus`. Test: `menus` (last run whole, mouse and keyboard included, on 2026-12-28)
+- [ ] A lobby test, `tools\fa_lobby.ps1` (10 checks) (built; not in the suite)
+- [x] Player instructions ([PLAYING.md](PLAYING.md)). Test: `playing` (every setting, key and menu name in them is in the game)
 - [x] Builds from a clean clone by the README's steps (code generation 89 s, build 137 s on this PC), and that build runs. Test: `cleanbuild`
 
 Mouse in the menus (tested only when a feature that depends on the mouse is tested):
@@ -219,8 +217,8 @@ Mouse in the menus (tested only when a feature that depends on the mouse is test
 - [x] DESIGN: the list of schematics, the folders' tabs, a schematic's sheet, its menu, FILE SETTINGS. Test: `menus: DESIGN`
 - [x] AC TEST: needed nothing new (the click on it starts the test field; its pause menu, TARGET SETTING and their questions are buttons the port knew). Over a mission the menus are drawn about 1.32 times wider than in the garage, about the middle of the screen: a test's positions there are the screen's, not the garage's. Test: `menus: AC TEST`
 - [x] SHOP's SELL and the buy / sell questions: needed nothing new (a spare part of the test save is sold and bought back). Test: `menus: SHOP: SELL and BUY`
-- [x] MATCH RESULTS (its OK). Test: `mouse-match` (after a split-screen match: `tools\fa_match_results.ps1`, 6 checks, not in the suite)
-- [ ] The Mission Report (built, no test). For a screen whose dialog is on none of the lists the port reads: with `--acfa_log_state=true` the game's log names the dialog and its scene when the dialog is given its highlight ("not a scene the port takes dialogs from"); the scene's class goes into `SceneWithOwnDialog` (`acfa_hooks.cpp`), and the port then finds where the scene keeps the dialog.
+- [x] MATCH RESULTS (its OK). Test: `mouse-match` (after an ONLINE match), `split-results` (after a split-screen one)
+- [x] The Mission Report. Test: `new-game-mouse`, `coop-mouse` (the report after a co-op mission). For a screen whose dialog is on none of the lists the port reads: with `--acfa_log_state=true` the game's log names the dialog and its scene when the dialog is given its highlight ("not a scene the port takes dialogs from"); the scene's class goes into `SceneWithOwnDialog` (`acfa_hooks.cpp`), and the port then finds where the scene keeps the dialog.
 
 ## Matchmaking
 
@@ -236,7 +234,7 @@ repository).
 - [x] Three players in one room, the two who joined reaching each other through the host. Test: `online-3`
 - [x] Four players in one room. Test: `online-4`
 - [ ] More than four players, a team match
-- [ ] The server updated on the NAS (2026-12-12; its database backed up first) (done, nothing to test)
+- Note: the server was updated on the NAS on 2026-12-12, its database backed up first.
 - [x] The server over HTTPS (0.5.29): a whole match between two copies on one PC through a server on the NAS, the result counted. Test: `online`, `samesave-online`, `https`
 - [x] Hosting without forwarding a port: the server introduces the two players to each other, and passes the match on where that does not work (0.5.29). Test: `online`, `security-relay`, `tunnel`
 - [x] ONLINE no longer connects directly by a host's IP address or DNS name, through the server only (0.5.30). Test: `tunnel`, `security-strangers`
@@ -253,14 +251,15 @@ in MULTIPLAYER's ONLINE.
 - [x] A co-op mission fought to a win (the one watched had its end forced). Tests: `coop-win`, `coop-story`
 - [x] What the game asks of both players (the mission finished before, the same regulation) and what it says when that is missing. Test: `coop-asks` (no mission finished), `coop-unfinished` (that mission not finished), `coop-regulation` (another version of the regulations file, which the game compares even for a room whose regulation both have; needs the regulation save)
 - [x] Co-op rooms and versus rooms do not get mixed up: a search says what it looks for, and only rooms of that kind answer. Test: `rooms`
-- [ ] The mouse on the co-op screens (built, no test)
+- [x] The mouse on the co-op screens: the conditions, MISSION SELECT, the list, the lobby, the report, leaving. Test: `coop-mouse`
 - [ ] Co-op between two PCs on two networks, through the server; nobody forwards a port
 
 ## Not done yet
 
 - [x] Voice chat over ONLINE, the game's own: the microphone OFF (as it starts), OPEN MIC or PUSH TO TALK, MUTE on a pilot's record, in the lobbies, a match and a co-op mission; none over SYSTEM LINK, whose traffic is not encrypted. Tests: `voice-lobby`, `voice-off`, `voice-fight`, `voice-coop`, `voice-link`, `voice-speech`, `menus: VOICE CHAT on NETWORK`
 - [ ] Voice chat with a real microphone and headset, and between two PCs
-- [ ] SYSTEM LINK, the rest: the other match types.
+- [x] SYSTEM LINK, the other match types, with four players: TEAM MATCH with ALL ENEMIES and with LEADER, TEAM CHANGE, BATTLE ROYALE with LIMITED BULLETS, each with SURVIVAL and RESPAWNING. Tests: `link-teams`, `link-leaders`, `link-battle`
+- [ ] SYSTEM LINK with five to eight players (needs more than one PC: this one has room for four copies)
 - [ ] ONLINE (0.5.22, `acfa_online.cpp`, `tunnel.cpp`, `acfa_match_server.cpp`), the rest: suite cases for its pages (the title menu and the forms have some). One thing to know from 0.5.0: the library takes the address 127.0.0.1 for "no address" and its session start then waits for ever.
 - [ ] FRAME RATE, the rest (a rate cannot be changed in the middle of a mission: PAUSE has no VIDEO OPTIONS). Why 120 gives about 104 here: the frame's start waits about 6 ms for the graphics thread (the swap callback, sub_823FA1C0, which Direct3D calls from sub_82753688 when the graphics processor reaches the swap); whether that is drawing cost or a wait inside the SDK is not known.
 
@@ -286,8 +285,8 @@ in MULTIPLAYER's ONLINE.
 - The exact render-target path (`rov`) is no longer used, except on Intel's graphics, where it is the SDK's own choice: ACSIS keeps its menu without it (2026-12-22). It cost the card about a fifth more in a fight.
 - French and Spanish start, load the save and have the port's rows and texts (test: `language`); their other screens are unwatched.
 - FULLSCREEN and WINDOWED, and a resolution change from VIDEO OPTIONS, are not watched in For Answer (two windowed copies at 1280x720 are, from the command line).
-- A single-player mission with regulation 1.40 chosen has not been tried.
-- With INPUT DEVICE on KEYBOARD (pads ignored) the test pad stops working, so that mode is unwatched beyond the menu.
+- A single-player mission starts with regulation 1.30 chosen (test: `regulation`); 1.40 has not been tried in one, and none has been played to its end with either.
+- INPUT DEVICE on KEYBOARD (pads ignored) is tested in the menus and from PRESS START to the mission menu; the mission tests with the keys use KEY + CON.
 - Windows Security: creating or searching a SYSTEM LINK match on the PC's own address makes Windows Firewall ask about `acfa.exe`, once, until the user answers (answered on this PC on 2026-12-06). While such a question is open the test tools send no input (`Fa-Guard` in `tools\fa_nav.ps1`). Tests that stay on 127.0.0.2 / 127.0.0.3 (`tools\fa_mp2.ps1`, `tools\fa_lobby.ps1`) do not raise it.
 - A dialog keeps its own rectangle at +0x70 (left, top, right, bottom): 0, 0, 1280, 720 for one over the whole screen, the box for a message, the corner beside its button for the lobby's MEMBERS list. Its controls' rectangles are relative to that corner.
 
