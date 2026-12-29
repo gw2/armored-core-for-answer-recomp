@@ -199,7 +199,7 @@ together. The modding framework is 0.7.
 - [x] SYSTEM LINK between two copies: CREATE MATCH, ENTER MATCH, lobby, READY, the match on both, a fight, MATCH RESULTS, back to the lobby. Test: `lan`
 - [x] SPLIT-SCREEN with two controllers: works as the game is; each controller is its own player. Test: `split`
 - [x] The console's storage device choices are gone: the save lists' and REGULATIONS' CHANGE STORAGE hints, GAME SETTINGS' two buttons, the third button of PAINT's and DESIGN's question, the wording of PAINT's and DESIGN's "no data" messages (English; the hints' and the messages' wording is not in the test). X on the save lists does nothing any more. Test: `player-data`
-- [ ] SPLIT-SCREEN: each player's own saves (player 2's folder is `B13EBABEBABEBABF`); "Load P2 data?" and DESIGN for PLAYER 02 read them; `tools\fa_console_save.py` puts a console's saves in. Test: `split` (the script for a console's saves has none)
+- [x] SPLIT-SCREEN: each player's own saves (player 2's folder is `B13EBABEBABEBABF`); "Load P2 data?" and DESIGN for PLAYER 02 read them; `tools\fa_console_save.py` puts a console's saves in. Test: `split`, `console-saves` (a console's own packages: progress, money, AC, schematics, paint)
 - [x] PAINT makes its paint data without asking. Test: `player-data`
 - [x] DESIGN makes its schematic data without asking. Test: `player-data`
 - [x] FRAME RATE above 60 in missions (`acfa_frame_rate`). Test: `video` (90 against 60 in one mission: the rate, the game's time against a clock, the AC's speed), `fast-fight` (a match with one copy at 90 and one at 60), `menus: pad: FRAME RATE 144 or more, one press is one step in a mission`
@@ -219,8 +219,8 @@ Mouse in the menus (tested only when a feature that depends on the mouse is test
 - [x] DESIGN: the list of schematics, the folders' tabs, a schematic's sheet, its menu, FILE SETTINGS. Test: `menus: DESIGN`
 - [x] AC TEST: needed nothing new (the click on it starts the test field; its pause menu, TARGET SETTING and their questions are buttons the port knew). Over a mission the menus are drawn about 1.32 times wider than in the garage, about the middle of the screen: a test's positions there are the screen's, not the garage's. Test: `menus: AC TEST`
 - [x] SHOP's SELL and the buy / sell questions: needed nothing new (a spare part of the test save is sold and bought back). Test: `menus: SHOP: SELL and BUY`
-- [x] MATCH RESULTS (its OK). Test: `mouse-match` (after a split-screen match: `tools\fa_match_results.ps1`, 6 checks, not in the suite)
-- [ ] The Mission Report (built, no test). For a screen whose dialog is on none of the lists the port reads: with `--acfa_log_state=true` the game's log names the dialog and its scene when the dialog is given its highlight ("not a scene the port takes dialogs from"); the scene's class goes into `SceneWithOwnDialog` (`acfa_hooks.cpp`), and the port then finds where the scene keeps the dialog.
+- [x] MATCH RESULTS (its OK). Test: `mouse-match` (after an ONLINE match), `split-results` (after a split-screen one)
+- [x] The Mission Report. Test: `new-game-mouse`, `coop-mouse` (the report after a co-op mission). For a screen whose dialog is on none of the lists the port reads: with `--acfa_log_state=true` the game's log names the dialog and its scene when the dialog is given its highlight ("not a scene the port takes dialogs from"); the scene's class goes into `SceneWithOwnDialog` (`acfa_hooks.cpp`), and the port then finds where the scene keeps the dialog.
 
 ## Matchmaking
 
@@ -253,7 +253,7 @@ in MULTIPLAYER's ONLINE.
 - [x] A co-op mission fought to a win (the one watched had its end forced). Tests: `coop-win`, `coop-story`
 - [x] What the game asks of both players (the mission finished before, the same regulation) and what it says when that is missing. Test: `coop-asks` (no mission finished), `coop-unfinished` (that mission not finished), `coop-regulation` (another version of the regulations file, which the game compares even for a room whose regulation both have; needs the regulation save)
 - [x] Co-op rooms and versus rooms do not get mixed up: a search says what it looks for, and only rooms of that kind answer. Test: `rooms`
-- [ ] The mouse on the co-op screens (built, no test)
+- [x] The mouse on the co-op screens: the conditions, MISSION SELECT, the list, the lobby, the report, leaving. Test: `coop-mouse`
 - [ ] Co-op between two PCs on two networks, through the server; nobody forwards a port
 
 ## Not done yet
