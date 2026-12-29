@@ -87,7 +87,7 @@
         Name = 'REGULATIONS'; Parent = 'OPTION'; From = '239A'; Arrive = '23AA'
         Rows = @('23AA REGULATION')
         ValueRows = @('23AA state: selector 23AA value')
-        Ranges = @{ '23AA' = '0|3|round' }   # (the test save, ...BF, 2026-12-17: four regulations, 0 to 3, going round; it opens on 3, the one in use, as the log of a run showed)
+        Ranges = @{ '23AA' = '0|5|round' }   # (six regulations, 1.00 to 1.40: the disc's four and the two of the downloaded file, which every test copy has)
     }
     @{
         Name = 'SYSTEM'; Parent = 'MISSION'; From = '02C8'; Arrive = '2328'

@@ -22,6 +22,16 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch auto-regulations)
+
+- Regulations 1.30 and 1.40 are downloaded when they are not there, as Armored Core 4 does with its own. The file is the console's
+  regulation save as the Internet Archive has it, checked by its size and MD5. It is fetched while the game starts, for 5 seconds at most;
+  a notice says how it went, and the game uses it from the next LOAD GAME on. Every player gets it in their own saves. A console's save put
+  in place by hand is taken instead of a download. `acfa_auto_regulations = false` switches it off. (The code copied from Armored Core 4
+  looked for a file at an address that does not exist, and was switched off.)
+- Tests: `regulation-download` (a server that never answers, a wrong file, archive.org itself, the next start), `split` (both players have
+  it). Every test copy has the file from the start, so REGULATIONS has six versions in the menu tests.
+
 ## Not released yet (branch lost-menu)
 
 - PAINT's EMBLEM took no mouse now and then. The port remembers the game's lists of menus; one of them was gone, its memory in use for

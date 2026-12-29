@@ -9,7 +9,7 @@
 #   powershell -File tools\run_tests.ps1 -Split        (this file is run by it)
 #   ... -Count   prints how many results it gives, and runs nothing
 param([switch]$Count)
-$Declared = 15
+$Declared = 16
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -19,7 +19,7 @@ function Lines([int]$From) { @(Get-Content $script:FaLog | Select-Object -Skip $
 function Said([int]$From, [string]$Pattern) { Lines $From | Select-String $Pattern | Select-Object -Last 1 | ForEach-Object { $_.Matches[0] } }
 function By([int]$Player) { $env:NAV_PAD = "$Player" }   # (whose controller presses from here on)
 function Expect([string[]]$Ids, [string]$What, [int]$Seconds = 12) { if (-not (Fa-WaitFocus $Ids $Seconds)) { throw "${What}: the highlight is on $(Fa-Focus), not on $Ids" }; Start-Sleep -Milliseconds 600 }
-function Files([string]$Of) { @(Get-ChildItem "$dir\$Of\465307DA" -File -Recurse | Sort-Object FullName | ForEach-Object { "$($_.FullName.Substring($dir.Length)) $((Get-FileHash $_.FullName).Hash)" }) }
+function Files([string]$Of) { @(Get-ChildItem "$dir\$Of\465307DA" -File -Recurse | Where-Object FullName -notmatch 'REGULAT0000' | Sort-Object FullName | ForEach-Object { "$($_.FullName.Substring($dir.Length)) $((Get-FileHash $_.FullName).Hash)" }) }
 function Changed($Was, $Is) { @(Compare-Object $Was $Is | ForEach-Object { ($_.InputObject -split ' ')[0] } | Sort-Object -Unique) }
 function Wait-Changed($Was, [string]$Of, [string]$What) { $e = (Get-Date).AddSeconds(10); do { Start-Sleep -Milliseconds 400; $c = @(Changed $Was (Files $Of) | Where-Object { $_ -match $What }) } while (-not $c.Count -and (Get-Date) -lt $e); $c.Count -gt 0 }
 $acLine = "state: AC '(.*)'"
@@ -47,6 +47,7 @@ try {
     if (-not (Test-Path "$script:FaSeed\$one")) { Fa-LaunchTest -Copy 'split' -Pad 1 | Out-Null; Fa-StopTests 'split' }   # (the first test in this folder: it makes the test save)
     Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $dir | Out-Null
     Copy-Item "$script:FaSeed\$one" "$dir\$one" -Recurse; Copy-Item $other "$dir\$two" -Recurse
+    Remove-Item "$dir\$two\465307DA\00000001\REGULAT0000", "$dir\$two\465307DA\Headers\00000001\REGULAT0000.header" -Recurse -Force -ErrorAction SilentlyContinue   # (nor the regulations: the game puts them there)
     Remove-Item "$dir\$two\465307DA\00000001\PAINT0000", "$dir\$two\465307DA\Headers\00000001\PAINT0000.header" -Recurse -Force -ErrorAction SilentlyContinue   # (player 2 has no paint data yet)
     $p1 = Files $one
 
@@ -117,6 +118,8 @@ try {
     if (-not (Fa-FocusTo '1C2A' 'w')) { throw 'START was not reached' }
     $f = Fa-LogCount; Nav-Keys 'space'; Expect '0006', '0007' 'Begin match?'; if (-not (Fa-FocusTo '0006' 'a')) { throw 'YES was not reached' }; Nav-Keys 'space'
     Result 'the match begins with both ACs' (Fa-WaitLog 'state: match AP( \S*[1-9]\S*){2}' 60 $f) "$(Said $f 'state: match.*'), highlight on $(Fa-Focus)"
+    $regu = @($one, $two | ForEach-Object { "$((Get-FileHash "$dir\$_\465307DA\00000001\REGULAT0000\REGU.DAT" -Algorithm MD5 -ErrorAction SilentlyContinue).Hash)" })
+    Result 'both players have the downloaded regulations in saves of their own' (-not @($regu -ne '3A5D39B14131F217BD0DF107C942D7DD').Count) "REGU.DAT: $($regu -join ', ')"
     Result 'nobody''s save changed but by the player who saved' (-not (Changed $p1 (Files $one)).Count) "changed: $(Changed $p1 (Files $one))"
     Result 'nothing crashed' ((Nav-Game) -and -not (Select-String -LiteralPath $script:FaLog -Pattern '\[acfa\] crash:|\[critical\]' -Quiet))
 } catch { "stopped: $_"; Nav-Shot 'fa_split_stuck' | Out-Null } finally { Copy-Item $script:FaLog "$root\work\fa_split.log" -ErrorAction SilentlyContinue; Fa-StopTests 'split'; Nav-PadsStop }

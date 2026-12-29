@@ -1,5 +1,5 @@
-# Armored Core: For Answer: the first starts with a bad network, with nothing downloaded yet (For Answer downloads one file, the controllers' mapping
-# list; its regulation updates are not handled yet): 1, the list's server never answers; 2, it sends a byte now and then and never ends. The game must
+# Armored Core: For Answer: the first starts with a bad network, with nothing downloaded yet (the controllers' mapping
+# list; the regulations' download has a test of its own, fa_regulation_download_test.ps1): 1, the list's server never answers; 2, it sends a byte now and then and never ends. The game must
 # not wait for it: it loads its files and reaches the title menu, gives the download up after 5 seconds (acfa_regulations_timeout, the limit of every
 # download) and keeps nothing half downloaded. (Until 2026-12-21 a server that never answered held a download for 8 seconds.) One copy of its
 # own, on its own folder and pad; the two servers are this script's, on this PC.

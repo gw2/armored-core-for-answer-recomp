@@ -336,7 +336,7 @@ function Fa-PadSlot([int]$Pad) {
     return $slots[$Pad - 1]
 }
 . "$PSScriptRoot\keep_logs.ps1"
-function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B')][string]$Spot = 'B', [string[]]$GameArgs = @(), [switch]$KeepData, [switch]$DefaultPlace) {   # (-KeepData: the copy's folder as the last launch left it, for a planned restart; -DefaultPlace: no save and no folder given, the copy's own stands in for Windows' Saved Games)
+function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B')][string]$Spot = 'B', [string[]]$GameArgs = @(), [switch]$KeepData, [switch]$DefaultPlace, [switch]$NoRegulations) {   # (-NoRegulations: without the downloaded regulations, as on a first start; -KeepData: the copy's folder as the last launch left it, for a planned restart; -DefaultPlace: no save and no folder given, the copy's own stands in for Windows' Saved Games)
     $slot = Fa-PadSlot $Pad
     if ($slot -lt 0) { throw "no copy is started without a pad of its own: pad $Pad has no slot in $script:PadsDir\slots.txt (Nav-PadsStart first)" }
     if (@($GameArgs | Where-Object { $_ -match '^--acfa_test_pad=' }).Count) { throw 'the pad is given by Fa-LaunchTest, not in -GameArgs' }
@@ -367,6 +367,14 @@ function Fa-LaunchTest([string]$Copy = 'a', [int]$Pad = 0, [ValidateSet('A', 'B'
         Copy-Item "$script:FaSeed\B13EBABEBABEBABE" "$dir\B13EBABEBABEBABE" -Recurse
         # (a player who has been ONLINE before: the game keeps the server of its form here. A player's first time, and typing one, is tests\fa_default_server_test.ps1's)
         Set-Content "$dir\online.txt" "port=$($FaPair.Port)`nserver=acmp.duckdns.org" -Encoding ascii
+    }
+    # (the regulations the game downloads when they are not there, 1.30 and 1.40: given to every copy, from the player's own files (read only), so that no
+    # test but the download's own, tests\fa_regulation_download_test.ps1, asks archive.org for them)
+    if (-not $DefaultPlace) {
+        $mine = "$env:USERPROFILE\Saved Games\Armored Core For Answer"
+        $has = @("$mine\regulations\REGU.DAT", "$mine\B13EBABEBABEBABE\465307DA\00000001\REGULAT0000\REGU.DAT" | Where-Object { Test-Path $_ })[0]
+        if ($NoRegulations) { Remove-Item "$dir\regulations" -Recurse -Force -ErrorAction SilentlyContinue }
+        elseif ($has -and -not (Test-Path "$dir\regulations\REGU.DAT")) { New-Item -ItemType Directory -Force "$dir\regulations" | Out-Null; Copy-Item $has "$dir\regulations\REGU.DAT" }
     }
     # (a kept folder can still have another port than this pair's: one Armored Core 4's test copies host on, or the other pair's. A host of each at once, and one of them has none)
     if (($Copy -like 'team*' -or $env:TEST_PAIR) -and (Test-Path "$dir\online.txt")) { (Get-Content "$dir\online.txt") -replace '^port=\d+$', "port=$($FaPair.Port)" | Set-Content "$dir\online.txt" -Encoding ascii }

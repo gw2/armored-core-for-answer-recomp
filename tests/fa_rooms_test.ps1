@@ -129,7 +129,8 @@ try {
             $file = Doc-Of $n; $bytes = [IO.File]::ReadAllBytes($file); [Array]::Clear($bytes, 0x148, 48); $letters = [Text.Encoding]::BigEndianUnicode.GetBytes($gives[$n]); [Array]::Copy($letters, 0, $bytes, 0x148, $letters.Length); [IO.File]::WriteAllBytes($file, $bytes)
         }
         if ($Kind -eq 'regulation' -and $n -eq 1) { "  $(& python -I "$root\tools\fa_regulation.py" "$(Split-Path (Split-Path $root -Parent) -Parent)\downloads\fa_reg\REGULAT0000" (Fa-TestFolder $names[0]) 2>&1)" }
-        $p = Fa-LaunchTest -Copy $names[$n - 1] -Pad $n -Spot 'AB'[$n - 1] -KeepData -GameArgs @("--acfa_online_name=$called$n", '--acfa_log_net=true', "--acfa_net_ip=127.0.0.$($FaPair.Ip1 - 1 + $n)"); $id[$n] = $p.Id
+        $bare = $Kind -eq 'regulation' -and $n -eq 2   # (a player whose download did not work)
+        $p = Fa-LaunchTest -Copy $names[$n - 1] -Pad $n -Spot 'AB'[$n - 1] -KeepData -NoRegulations:$bare -GameArgs (@("--acfa_online_name=$called$n", '--acfa_log_net=true', "--acfa_net_ip=127.0.0.$($FaPair.Ip1 - 1 + $n)") + @(if ($bare) { '--acfa_auto_regulations=false' })); $id[$n] = $p.Id
     }
     $run = @(foreach ($n in $all) { $w = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput "$work\${Kind}_boot$n.txt" -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Kind', $Kind, '-Worker', $n, '-CopyPid', $id[$n]; $null = $w.Handle; $w })
     $run | Wait-Process -Timeout $(if ($Kind -eq 'unfinished') { 1200 } else { 420 }) -ErrorAction SilentlyContinue

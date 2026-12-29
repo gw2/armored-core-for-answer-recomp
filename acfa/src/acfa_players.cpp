@@ -41,6 +41,7 @@
 
 #include "acfa_ac4_saves.h"
 #include "acfa_keep_registers.h"
+#include "acfa_regulations.h"
 
 REXCVAR_DEFINE_BOOL(acfa_player_saves, true, "ACFA",
                     "Players 2 to 4 keep saves of their own, in folders beside player 1's (false: everyone uses player 1's)");
@@ -123,6 +124,13 @@ void PublishSharedContent(uint32_t content_type) {
   if (const uint64_t* xuid = ProfileXuidField()) AcfaPublishAc4Saves(*xuid);
 }
 
+// The downloaded regulations are read from the asking player's save: it is put there before the game opens it or lists the
+// saves. (Inside AsPlayer too.)
+void PublishRegulations(uint32_t content_type) {
+  if (content_type != uint32_t(rex::system::XContentType::kSavedGame)) return;
+  if (const uint64_t* xuid = ProfileXuidField()) AcfaPublishRegulations(*xuid);
+}
+
 }  // namespace
 
 REX_HOOK_RAW(sub_82735570) {
@@ -131,6 +139,7 @@ REX_HOOK_RAW(sub_82735570) {
   {
     AsPlayer as(user);
     if (data) PublishSharedContent(Load32(base, data + 4));
+    if (ContentName(base, data) == "REGULAT0000") PublishRegulations(Load32(base, data + 4));
     __imp__sub_82735570(ctx, base);
   }
   if (REXCVAR_GET(acfa_log_users)) {
@@ -145,6 +154,7 @@ REX_HOOK_RAW(sub_82735600) {
   {
     AsPlayer as(user);
     PublishSharedContent(ctx.r5.u32);
+    PublishRegulations(ctx.r5.u32);
     __imp__sub_82735600(ctx, base);
   }
   if (REXCVAR_GET(acfa_log_users)) REXLOG_INFO("[acfa] users: ContentEnumerate(user {}) -> {:X} (lr {:08X})", user, ctx.r3.u32, lr);
