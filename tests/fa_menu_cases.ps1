@@ -1636,7 +1636,7 @@ $tuneBar = 'click 305,155 1500; click 442,276 1500'
     Leave = 'hover 640,690 300; right 6000; right 5000; right 5000'; LeaveFocus = '02C6'
     Cases = @(
         @{ Name = 'a click in the middle of the bar tunes to there, and one further right goes on from it'; Steps = "$tuneBar; click 460,276 1500"; LogRx = "(?s)TUNE's bar was at 50, asked to 25\s.*TUNE's bar was at 25, asked to 27\s" }
-        @{ Name = 'a click on the row keeps it; TUNE left and opened again, the bar is where it was put'; Steps = "click 140,220 2500; hover 640,690 300; right 3000; right 3000; right 3000; right 3000; $toAcsis; click 200,180 8000; $tuneBar"; LogRx = "TUNE's bar was at 27, asked to 25\s" }
+        @{ Name = 'a click on the row keeps it; TUNE left and opened again, the bar is where it was put'; Steps = "click 140,220 2500; hover 640,690 300; right 3000; right 3000; right 3000; right 3000; $toAcsis; click 200,180 8000; $tuneBar"; LogRx = "TUNE's bar was at 27, asked to 25\s"; After = 'click 140,220 2500' }   # (kept too: a change that is not is asked about on the way out)
     )
 }
 # DESIGN's LOAD for real, and AC NAME ENTRY: the AC gets another name first, so that the schematic's own is seen to come back.
