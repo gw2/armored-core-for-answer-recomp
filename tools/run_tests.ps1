@@ -19,7 +19,8 @@
 #     -Startup    a first start with a bad network: it is not held up, and each download is given up after 5 s (tests\fa_startup_test.ps1)
 #     -DefaultServer  the server for everybody is on every ONLINE form and in LEADERBOARDS until the player names or picks another, which is
 #                 kept (tests\fa_default_server_test.ps1)
-#     -Regulation  regulations 1.30 and 1.40 from a console's regulation save: installed, chosen, kept, used (tests\fa_regulation_test.ps1)
+#     -Regulation  regulations 1.30 and 1.40: from a console's regulation save, installed, chosen, kept, used (tests\fa_regulation_test.ps1); and downloaded
+#                 from archive.org when they are not there, with a bad network, a wrong file and the real one (tests\fa_regulation_download_test.ps1)
 #     -Split      SPLIT-SCREEN with two controllers: each player's own saves, schematics and paint data (tests\fa_split_test.ps1)
 #     -NewGame    a NEW GAME alone, with the pad: its settings, the training, a name, the first mission won, saved, started again (tests\fa_new_game_test.ps1)
 #     -Video      FRAME RATE and ASPECT RATIO in the menus, a movie and a mission: the rate, the game's time against the clock, the picture's shape (tests\fa_video_test.ps1)
@@ -151,6 +152,7 @@ $tests = @(
     @{ Name = 'startup'; Row = 'Core'; On = $Startup; File = 'tests\fa_startup_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_startup_test.ps1' } }
     @{ Name = 'default-server'; Row = 'Multiplayer'; On = $DefaultServer; File = 'tests\fa_default_server_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_default_server_test.ps1' } }
     @{ Name = 'garage'; Row = 'Menus'; On = $Garage; File = 'tests\fa_garage_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Total = { Count-Of 'tests\fa_garage_test.ps1' } }
+    @{ Name = 'regulation-download'; Row = 'Core'; On = $Regulation; File = 'tests\fa_regulation_download_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_regulation_download_test.ps1' } }
     @{ Name = 'regulation'; Row = 'Core'; On = $Regulation; File = 'tests\fa_regulation_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_regulation_test.ps1' }
        Skip = { if (-not (Test-Path "$(Split-Path (Split-Path $root -Parent) -Parent)\downloads\fa_reg\REGULAT0000")) { 'no regulation save off a console (downloads\fa_reg\REGULAT0000)' } } }
     @{ Name = 'split'; Row = 'Core'; On = $Split; File = 'tests\fa_split_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Rule = 'lines'; Total = { Count-Of 'tests\fa_split_test.ps1' } }

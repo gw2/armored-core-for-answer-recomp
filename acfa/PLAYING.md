@@ -40,10 +40,16 @@ left out, as the game says. Importing again adds the schematics a second time.
 
 ## Regulations
 
-The disc has regulations 1.00 to 1.20. The later ones (1.30, 1.40) were kept on
-the console as a save. If you have yours,
+The disc has regulations 1.00 to 1.20. The later ones (1.30, 1.40) came from
+Xbox Live. The game downloads them from the Internet Archive when it starts
+without them, checks the file, and keeps it in your player folder
+(`regulations`); a notice says how it went. Choose one in OPTION > REGULATIONS.
+Without a connection the game starts with the disc's and tries again next time.
+`acfa_auto_regulations = false` in `acfa.toml` switches the download off.
+
+If you have the save of your own console,
 `python tools/fa_regulation.py <the REGULAT0000 package or a zip of it>` puts
-it where the game finds it, and the game then starts with it.
+it where the game finds it, and nothing is downloaded.
 
 ## Controller
 

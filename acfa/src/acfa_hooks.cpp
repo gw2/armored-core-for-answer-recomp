@@ -35,6 +35,7 @@
 #include "acfa_mission_log.h"
 #include "acfa_mouse_menu.h"
 #include "acfa_online.h"
+#include "acfa_regulations.h"
 #include "acfa_userdata.h"
 #include "acfa_video_menu.h"
 #include "acfa_voice.h"
@@ -199,10 +200,11 @@ REX_HOOK_RAW(sub_821DD3A8) {
 // 1.20), 0 = the downloaded file, which the console kept as a save
 // ("Regulations Data vX.XX", content REGULAT0000 holding REGU.DAT) and which
 // brings 1.30 and 1.40. The game reads that save when a game is loaded and on
-// OPTION > REGULATIONS > X. If the player has put the save in their folder
-// (tools/fa_regulation.py does it from a console's copy) the flag is cleared
-// so that it is used; if not, it is set, so that the game does not complain
-// about a missing file. Seen 2026-12-06: with the save present and X pressed
+// OPTION > REGULATIONS > X. If the port has downloaded it, or the player has
+// put the save in their folder (tools/fa_regulation.py does it from a console's
+// copy), the flag is cleared so that it is used; if not, it is set, so that the
+// game does not complain about a missing file. A download that ends after the
+// title clears it too, before the game's next load (sub_824027C0 below). Seen 2026-12-06: with the save present and X pressed
 // on REGULATIONS, the list gained 1.40.
 // The "+0x188" flag (latest file downloaded from Xbox Live, which gates the
 // online menus) is left alone unless ONLINE is on.
@@ -210,11 +212,22 @@ REXCVAR_DECLARE(bool, acfa_online);
 REX_EXTERN(sub_823DFB50);  // TitleScene::SetState(this, state)
 
 namespace {
-// Is there a regulation save in any profile of the player's folder?
+constexpr uint32_t kRegulationManagerPtr = 0x82C98960;
+constexpr uint32_t kUseStandardFlagOffset = 0x190;
+std::atomic<bool> g_title_passed{false};
+std::atomic<bool> g_regulations_landed{false};
+
+uint32_t RegulationManager(const uint8_t* base) {
+  const uint8_t* p = base + kRegulationManagerPtr;
+  return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | uint32_t(p[3]);
+}
+
+// Is there a downloaded regulation file, or a regulation save in any profile of the player's folder?
 bool RegulationSaveInstalled() {
   std::error_code ec;
   const std::filesystem::path root = AcfaPlayerFolder();
   if (root.empty()) return false;
+  if (std::filesystem::is_regular_file(AcfaRegulationDir(root) / "REGU.DAT", ec)) return true;
   for (const auto& profile : std::filesystem::directory_iterator(root, ec)) {
     if (std::filesystem::is_regular_file(profile.path() / "465307DA" / "00000001" / "REGULAT0000" / "REGU.DAT", ec)) {
       return true;
@@ -224,12 +237,25 @@ bool RegulationSaveInstalled() {
 }
 }  // namespace
 
+void AcfaRegulationsLanded() { g_regulations_landed.store(true); }
+
+// The start of every load of the regulations after the title (LOAD GAME, OPTION, a match): it looks at the flag to choose between
+// the disc's and the downloaded file. A download that ended after the title is used from here on.
+REX_EXTERN(__imp__sub_824027C0);
+REX_HOOK_RAW(sub_824027C0) {
+  if (g_title_passed.load() && g_regulations_landed.exchange(false)) {
+    if (const uint32_t manager = RegulationManager(base)) {
+      std::memset(base + manager + kUseStandardFlagOffset, 0, 4);
+      REXLOG_INFO("[acfa] regulations: the downloaded file is used from now on (it came while running)");
+    }
+  }
+  __imp__sub_824027C0(ctx, base);
+}
+
 REX_HOOK_RAW(sub_823E05C0) {
-  constexpr uint32_t kRegulationManagerPtr = 0x82C98960;
-  constexpr uint32_t kUseStandardFlagOffset = 0x190;
-  const uint8_t* p = base + kRegulationManagerPtr;
-  const uint32_t manager = (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) |
-                           (uint32_t(p[2]) << 8) | uint32_t(p[3]);
+  const uint32_t manager = RegulationManager(base);
+  g_regulations_landed.store(false);   // (before the look at the folder: one that lands after it is not missed)
+  g_title_passed.store(true);
   const bool downloaded = RegulationSaveInstalled();
   if (manager != 0) {
     const uint8_t one_be[4] = {0, 0, 0, 1}, zero_be[4] = {0, 0, 0, 0};

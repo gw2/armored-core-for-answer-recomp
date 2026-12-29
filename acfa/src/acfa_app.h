@@ -189,24 +189,6 @@ class AcfaApp : public rex::ReXApp {
         fs->RegisterSymbolicLink("cache:", kCacheMount);
       }
     }
-
-    // Regulations live in the player's folder, not the game folder. The game
-    // always asks for game:\param\regulation.bin: its own file layer rejects
-    // device names it doesn't know, so the path can't be changed, and the VFS
-    // resolves the folder before the file, so a per-file link is never
-    // consulted. Instead, swap that one file entry in the mounted game folder
-    // for one backed by the player's copy. If the player's folder has no file
-    // (nothing could be downloaded), nothing is swapped and the game reads its
-    // disc copy.
-    const auto user_regulation = AcfaRegulationDir(user_data_root()) / "regulation.bin";
-    if (std::filesystem::is_regular_file(user_regulation, ec)) {
-      if (RedirectGameFile(fs, "game:\\param\\regulation.bin", user_regulation)) {
-        REXLOG_INFO("[acfa] regulations: loading from {}", user_regulation.string());
-      } else {
-        REXLOG_WARN("[acfa] regulations: could not redirect to {}; using the disc file",
-                    user_regulation.string());
-      }
-    }
   }
 
   // Makes an existing file in a mounted host folder read from a different
@@ -417,8 +399,10 @@ class AcfaApp : public rex::ReXApp {
 
     // Normal launch: the files are in place. Local checks only, no network,
     // nothing on screen.
-    // For Answer's regulation updates are not handled yet (see ROADMAP).
-    const bool want_regulations = false;
+    const bool want_regulations = !AcfaRegulationsInstalled(regulation_dir);
+    if (!want_regulations) {
+      REXLOG_INFO("[acfa] regulations: Regulations 1.00 - 1.40 are already installed.");
+    }
     if (!want_regulations && !want_controller_db) {
       return defaults;
     }
@@ -426,41 +410,31 @@ class AcfaApp : public rex::ReXApp {
     // Otherwise the check touches the network. Run it on a worker thread, in
     // parallel with the game starting up, so the launch never waits on it (a
     // stalled download on the UI thread gets the process flagged as hung and
-    // closed by Windows). The game starts on its disc regulation file; when
-    // the download lands, the file is swapped in underneath it and the game
-    // picks it up the next time it reloads regulations.
+    // closed by Windows). The game starts on its disc's regulations; when the
+    // download lands, the game picks it up the next time it loads regulations
+    // (LOAD GAME, OPTION > REGULATIONS).
     //
     // The controller mapping list is fetched the same way, quietly: it only
     // matters for pads SDL doesn't know, and it is read when input starts, so
     // a fresh copy is used from the next launch.
     if (want_regulations) {
       AcfaToast::Show(imgui_drawer(), AcfaToast::Kind::kInfo, "Regulation files",
-                     "Downloading regulation files 1.10 - 1.60...", 120.0);
+                     "Downloading regulation files 1.30 - 1.40...", 120.0);
     }
     if (regulation_worker_.joinable()) {
       regulation_worker_.join();
     }
-    regulation_worker_ = std::thread([this, game_root = defaults.game_data_root, regulation_dir,
-                                      controller_db, want_regulations] {
+    regulation_worker_ = std::thread([this, regulation_dir, controller_db, want_regulations] {
       if (!want_regulations) {
         AcfaEnsureControllerDb(controller_db);
         return;
       }
-      AcfaRegulationResult result = AcfaEnsureRegulations(game_root, regulation_dir);
-      app_context().CallInUIThread([this, regulation_dir, result = std::move(result)] {
-        ShowRegulationResult(result);
-        // If the game folder is already mounted, redirect now. If not, the
-        // file is on disk and OnPostLoadXexImage will redirect when it runs.
-        if (result.status == AcfaRegulationStatus::kInstalled && runtime() &&
-            runtime()->file_system()) {
-          const auto user_regulation = regulation_dir / "regulation.bin";
-          if (RedirectGameFile(runtime()->file_system(), "game:\\param\\regulation.bin",
-                               user_regulation)) {
-            REXLOG_INFO("[acfa] regulations: now loading from {} (swapped in while running)",
-                        user_regulation.string());
-          }
-        }
-      });
+      AcfaRegulationResult result = AcfaEnsureRegulations(regulation_dir);
+      if (result.status == AcfaRegulationStatus::kInstalled) {
+        AcfaRegulationsLanded();
+      }
+      app_context().CallInUIThread(
+          [this, result = std::move(result)] { ShowRegulationResult(result); });
       AcfaEnsureControllerDb(controller_db);
     });
     return defaults;

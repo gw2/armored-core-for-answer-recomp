@@ -61,7 +61,7 @@ server. Do not attach files of the game.
   graphics (only an NVIDIA card has been used).
 - **FRAME RATE above 60.** Does the game run at the right speed in a fight and
   in a SYSTEM LINK match?
-- **Regulations 1.30 / 1.40** (from your own console regulation save) in a
+- **Regulations 1.30 / 1.40** (downloaded when the game starts without them) in a
   single-player mission.
 - **French and Spanish.** Only the US English text has been looked at.
 

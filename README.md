@@ -60,9 +60,10 @@ components, Python 3, and ReXGlue SDK v0.10.1 unpacked to
    (add `release` to both for the Release build).
 4. Run `run_acfa.bat`.
 
-The disc has regulations 1.00 to 1.20. The later ones were kept on the console
-as a save: if you have yours, `python tools/fa_regulation.py <the REGULAT0000
-package or a zip of it>` puts it where the game finds it.
+The disc has regulations 1.00 to 1.20. The game downloads the later ones, 1.30
+and 1.40, when it starts without them. If you have your console's regulation
+save, `python tools/fa_regulation.py <the REGULAT0000 package or a zip of it>`
+puts it where the game finds it instead.
 
 ## What's in here
 

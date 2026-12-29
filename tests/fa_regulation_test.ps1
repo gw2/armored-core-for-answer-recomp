@@ -23,11 +23,12 @@ function Take-It { for ($i = 0; $i -lt 5 -and (Fa-Focus) -ne '23AB'; $i++) { Nav
 try {
     Nav-PadsStart 1 | Out-Null
     $dir = Fa-TestFolder 'regulation'
-    Fa-LaunchTest -Copy 'regulation' -Pad 1 | Out-Null   # (makes the copy's folder, with the test save; closed again at once)
+    # (without the download, and with nothing downloaded: the player's own save alone)
+    Fa-LaunchTest -Copy 'regulation' -Pad 1 -NoRegulations -GameArgs '--acfa_auto_regulations=false' | Out-Null   # (makes the copy's folder, with the test save; closed again at once)
     Fa-StopTests 'regulation'
     $said = "$(& python -I "$root\tools\fa_regulation.py" $package $dir 2>&1)"
     Check 'fa_regulation.py puts the console''s regulation save into the player''s folder' ($said -match "installed '.*1\.40.*REGU\.DAT" -and (Test-Path "$dir\B13EBABEBABEBABE\465307DA\00000001\REGULAT0000\REGU.DAT")) $said
-    Fa-LaunchTest -Copy 'regulation' -Pad 1 -KeepData | Out-Null
+    Fa-LaunchTest -Copy 'regulation' -Pad 1 -KeepData -NoRegulations -GameArgs '--acfa_auto_regulations=false' | Out-Null
     $r = Fa-PadBoot
     Check 'the game starts and loads the save' ($r -eq 'at the mission menu') $r
     Check 'it takes the regulations from that save' (Fa-WaitLog "regulations: the downloaded file in the player's folder" 1 0)

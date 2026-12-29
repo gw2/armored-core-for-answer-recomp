@@ -80,7 +80,7 @@ function On-List { $m = Select-String -LiteralPath (Log-Of 1) -Pattern 'server: 
     Invoke-RestMethod -Uri "https://$Server/v1/matches?version=6&game=acfa" -Headers @{ 'X-Key' = $key } -TimeoutSec 15 | ForEach-Object { $_ } | Where-Object { $_.id -eq $m.Matches[0].Groups[1].Value } }
 function Wait-List([int]$want) { $end = (Get-Date).AddSeconds(15); do { $o = On-List; if ($(if ($want) { $o -and $o.players -eq $want } else { -not $o })) { break }; Start-Sleep -Milliseconds 500 } while ((Get-Date) -lt $end); $o }
 function Json($o) { "the list has: $($o | ConvertTo-Json -Compress)" }
-function Save-Of([int]$n) { @(Get-ChildItem "$(Fa-TestFolder $names[$n - 1])\B13EBABEBABEBABE" -Recurse -File -Filter *.DAT | ForEach-Object { "$($_.Name) $((Get-FileHash $_.FullName).Hash)" }) -join '; ' }
+function Save-Of([int]$n) { @(Get-ChildItem "$(Fa-TestFolder $names[$n - 1])\B13EBABEBABEBABE" -Recurse -File -Filter *.DAT | Where-Object Name -ne 'REGU.DAT' | ForEach-Object { "$($_.Name) $((Get-FileHash $_.FullName).Hash)" }) -join '; ' }
 # CREATE, the mission $Row rows down MISSION SELECT's list, OK.
 function Host-Room([int]$Row) {
     Use-Copy 1 $id[1]; Go '1B77'; Fa-Form 'host' $Server

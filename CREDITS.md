@@ -75,9 +75,10 @@ Both can be switched off in `acfa.toml`, and neither file is in this repository.
   **[SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB)** (zlib
   licence), fetched into the player's own folder when it is missing
   (`acfa_auto_controller_db`, `acfa_controller_db_url`).
-- A regulation archive, looked for at an archive.org address when only the disc's first
-  regulation file is present (`acfa_auto_regulations`, `acfa_regulations_url`). The
-  regulation files belong to the game's owners.
+- Regulations 1.30 and 1.40, the console's regulation save as the Internet Archive has it
+  (item `armored-core-for-answer-dlc`), fetched into the player's own folder when only the
+  disc's are present (`acfa_auto_regulations`, `acfa_regulations_url`). The regulation files
+  belong to the game's owners.
 
 ## This project
 
