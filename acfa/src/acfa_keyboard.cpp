@@ -255,24 +255,32 @@ void BuildKeysNum() {
   g_keys_num.push_back({"OK", Key::kOk, 0, kLeft0 + 260.0f, y, 120.0f, 46.0f, 4});
 }
 
-// The full keyboard of an address request: the same keys with a 123 key (back to the numpad) in place of part of SPACE.
-std::vector<Key> g_keys_ip;
-void BuildKeysIp() {
-  if (!g_keys_ip.empty()) return;
+// The full keyboard of an address request: the same keys with a 123 key (back to the numpad) in place of part of SPACE. A server's address
+// (the ONLINE forms' SERVER) can have a port behind it, so its keyboard has a ":" too, in place of more of SPACE; names and passwords have none.
+std::vector<Key> g_keys_ip, g_keys_server;
+void BuildKeysIp(std::vector<Key>& keys, bool colon) {
+  if (!keys.empty()) return;
   BuildKeys();
-  for (const Key& k : g_keys) if (k.row < 4) g_keys_ip.push_back(k);
+  for (const Key& k : g_keys) if (k.row < 4) keys.push_back(k);
   const float y = 292.0f + 4 * 58.0f + 6.0f;
   float x = 244.0f;
-  auto add = [&](const char* label, Key::Kind kind, float w) {
-    g_keys_ip.push_back({label, kind, 0, x, y, w, 46.0f, 4});
+  auto add = [&](const char* label, Key::Kind kind, float w, char ch = 0) {
+    keys.push_back({label, kind, ch, x, y, w, 46.0f, 4});
     x += w + 8.0f;
   };
   add("SHIFT", Key::kShift, 140.0f);
   add("123", Key::kMode, 100.0f);
-  add("SPACE", Key::kSpace, 152.0f);
+  if (colon) add(":", Key::kChar, 72.0f, ':');
+  add("SPACE", Key::kSpace, colon ? 72.0f : 152.0f);
   add("DELETE", Key::kDelete, 140.0f);
   add("CANCEL", Key::kCancel, 110.0f);
   add("OK", Key::kOk, 110.0f);
+}
+
+// The keys on show: the name keyboard, or for an address request the numpad / the full keyboard with a switch key between them.
+const std::vector<Key>& KeysOf(const Session& ses) {
+  if (!ses.callback && !ses.is_connect) return g_keys;
+  return ses.numeric ? g_keys_num : ses.is_connect ? g_keys_server : g_keys_ip;
 }
 
 // Typing an IPv4 address: the dots go in by themselves. An octet is closed (a dot follows) when it is three digits, a 0, or cannot
@@ -390,7 +398,7 @@ void Complete(Session s) {
 void LogOverlayState(const Session& ses) {
   if (!REXCVAR_GET(acfa_log_state)) return;
   std::string st;
-  const std::vector<Key>& keys = (ses.callback || ses.is_connect) ? (ses.numeric ? g_keys_num : g_keys_ip) : g_keys;
+  const std::vector<Key>& keys = KeysOf(ses);
   const std::string key = ses.selected >= 0 && ses.selected < int(keys.size()) && keys[ses.selected].label ? keys[ses.selected].label : "-";
   if (!ses.active) st = "closed";
   else if (ses.is_connect && ses.view == 0)
@@ -430,7 +438,8 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
     }
     BuildKeys();
     BuildKeysNum();
-    BuildKeysIp();
+    BuildKeysIp(g_keys_ip, false);
+    BuildKeysIp(g_keys_server, true);
     const float W = io.DisplaySize.x, H = io.DisplaySize.y;
     const float sc = std::min(W / 1280.0f, H / 720.0f);
     const float ox = (W - 1280.0f * sc) * 0.5f, oy = (H - 720.0f * sc) * 0.5f;
@@ -440,8 +449,7 @@ class KeyboardOverlay : public rex::ui::ImGuiDialog {
     std::lock_guard<std::mutex> lock(g_mutex);
     Session& ses = g_session;
     LogOverlayState(ses);
-    // The keys on show: the name keyboard, or for an address request the numpad / the full keyboard with a switch key between them.
-    auto layout = [&]() -> const std::vector<Key>& { return (ses.callback || ses.is_connect) ? (ses.numeric ? g_keys_num : g_keys_ip) : g_keys; };
+    auto layout = [&]() -> const std::vector<Key>& { return KeysOf(ses); };
     const bool form = ses.is_connect && ses.view == 0;  // the connect form (not an edit with the keyboard)
     auto move = [&](int dx, int dy) {
       const std::vector<Key>& g_keys = layout();
