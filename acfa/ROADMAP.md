@@ -24,7 +24,7 @@ Online tests go through acmp.duckdns.org over HTTPS, two copies on one PC.
 | AC4 milestone | Feature | For Answer |
 |---|---|---|
 | 0.1 | Playable base port | Done as far as watched: title, new game, tutorial, first mission start, garage, save and load |
-| 0.2 | Saves in the Saved Games folder, regulations | Done; regulations 1.30 / 1.40 need the player's own copy of the regulation save |
+| 0.2 | Saves in the Saved Games folder, regulations | Done; regulations 1.30 / 1.40 are downloaded when they are not there |
 | 0.3 | In-game video settings | Done: VIDEO OPTIONS, QUIT TO DESKTOP |
 | 0.4 | Graphical enhancements | Field of view and the performance overlay carried over and watched. FRAME RATE above 60 works in missions (measured: 90 gives 90.0; 120 gives about 104, this PC's limit in the first mission); menus and videos stay 60 |
 | 0.4.9x | Keyboard, mouse look, mouse menus | Keyboard and mouse settings and key configuration done; mouse look watched in a mission, the keyboard's keys in a mission tested. Mouse in the menus: done for most screens (list below), PAINT, DESIGN, AC TEST and MATCH RESULTS included |
@@ -148,7 +148,7 @@ server (acmp.duckdns.org over HTTPS).
 - [ ] A flow chart of every menu in both games, once the multiplayer, security and anti-cheat work is done
 - [ ] Finish the Facebook post
 - [ ] Known bugs are in [BUGS.md](../BUGS.md)
-- [ ] CREDITS.md wrongly says that the game downloads a regulation file
+- [x] CREDITS.md says what the game downloads: the controller list and, since 2026-12-28, regulations 1.30 and 1.40. Test: `regulation-download`
 ### Parity between Armored Core 4 and For Answer (2026-12-15)
 
 Both ports should offer the same things, wherever both games have them. Compared from the code on 2026-12-15 (branch
@@ -191,6 +191,7 @@ together. The modding framework is 0.7.
 - [x] VIDEO OPTIONS (saved to `acfa.toml`, restart offered when needed). Test: `menus: pad: VIDEO OPTIONS`, `menus: pad: player paths: VIDEO OPTIONS, a change that needs a restart`, `menus: pad: player paths: an option kept after a restart`
 - [x] On-screen keyboard for name entry, in the game's font; it takes clicks. Test: `menus: KEYBOARD: typing a pilot name`, `menus: pad: typing a pilot name`, `menus: OPTION: typing a pilot name with clicks`
 - [ ] The mission AC's textures (`readback_resolve`) and the ACSIS menu (`execute_unclipped_draw_vs_on_cpu`) (built; `startup` checks that the game has both settings, no test sees the picture)
+- [x] Regulations 1.30 / 1.40 are downloaded from the Internet Archive when they are not there, for every player. Test: `regulation-download`, `split` (both players)
 - [x] Regulations 1.30 / 1.40 from a console's regulation save (`tools\fa_regulation.py`); 1.40 can be chosen in OPTION and was used in the SYSTEM LINK matches. Test: `regulation` (the tool, the choice, kept by a save, a mission started), `menus: pad: REGULATIONS`
 - [x] KEYBOARD / MOUSE (INPUT DEVICE, MOUSE LOOK and its speeds) and KEY CONFIGURATION in the System menu; mouse look in a mission. Test: `menus: pad: KEYBOARD / MOUSE`, `menus: KEYBOARD / MOUSE: every value with the keys`, `menus: KEY CONFIGURATION: every key changed, and DEFAULT`, `menus: KEYBOARD: the mouse turns the view in a mission`
 - [x] The keyboard's keys in a mission. Test: `menus: KEYBOARD: every standard key in a mission`
