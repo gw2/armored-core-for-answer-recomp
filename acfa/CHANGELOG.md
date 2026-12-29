@@ -22,6 +22,14 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch link-match-types)
+
+- Tests for SYSTEM LINK's other match types and rules, four copies on one LAN through the real menus: TEAM MATCH with ALL ENEMIES
+  (`link-teams`) and with LEADER (`link-leaders`), and BATTLE ROYALE with LIMITED BULLETS (`link-battle`), each fought once with SURVIVAL
+  and once with RESPAWNING. They have not been run yet.
+- With `acfa_log_state` the log says what a match is played by: the type, the rules, each pilot's side and the leaders. The test pilots
+  fly at the nearest enemy, no longer at a partner, and do not fire through one.
+
 ## Not released yet (branch auto-regulations)
 
 - Regulations 1.30 and 1.40 are downloaded when they are not there, as Armored Core 4 does with its own. The file is the console's

@@ -187,6 +187,21 @@ void AcfaWatchMatch(PPCContext& ctx, uint8_t* base, uint32_t judge) {
   g_watch.own_ap = ap;
 }
 
+std::vector<uint32_t> AcfaWatchSlots(const uint8_t* base, uint32_t pilots, uint32_t* own_place) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  if (!g_watch.match) return {};
+  std::vector<uint32_t> slots;
+  uint32_t seen = 0;
+  for (uint32_t place = 0; place < pilots; ++place) {
+    const uint32_t slot = Load32(base, g_watch.match + kSlots + 4 * place);
+    if (slot >= pilots || seen >> slot & 1) return {};
+    seen |= 1u << slot;
+    slots.push_back(slot);
+  }
+  *own_place = Load32(base, g_watch.match + kOwnPlace);
+  return slots;
+}
+
 AcfaWatched AcfaWatchOver(uint8_t* base, const std::vector<AcfaWatchedResult>& results, uint32_t seconds, uint32_t match, uint32_t own_slot) {
   constexpr uint32_t kRecords = 0x24C, kRecordSize = 0x1EC8, kNoAc = 0x80, kTuning = 0xA0 + 0x4E, kTuningSize = 32;  // of the match's data
   AcfaWatched out;
