@@ -260,7 +260,8 @@ in MULTIPLAYER's ONLINE.
 
 - [x] Voice chat over ONLINE, the game's own: the microphone OFF (as it starts), OPEN MIC or PUSH TO TALK, MUTE on a pilot's record, in the lobbies, a match and a co-op mission; none over SYSTEM LINK, whose traffic is not encrypted. Tests: `voice-lobby`, `voice-off`, `voice-fight`, `voice-coop`, `voice-link`, `voice-speech`, `menus: VOICE CHAT on NETWORK`
 - [ ] Voice chat with a real microphone and headset, and between two PCs
-- [ ] SYSTEM LINK, the rest: the other match types.
+- [x] SYSTEM LINK, the other match types, with four players: TEAM MATCH with ALL ENEMIES and with LEADER, TEAM CHANGE, BATTLE ROYALE with LIMITED BULLETS, each with SURVIVAL and RESPAWNING. Tests: `link-teams`, `link-leaders`, `link-battle`
+- [ ] SYSTEM LINK with five to eight players (needs more than one PC: this one has room for four copies)
 - [ ] ONLINE (0.5.22, `acfa_online.cpp`, `tunnel.cpp`, `acfa_match_server.cpp`), the rest: suite cases for its pages (the title menu and the forms have some). One thing to know from 0.5.0: the library takes the address 127.0.0.1 for "no address" and its session start then waits for ever.
 - [ ] FRAME RATE, the rest (a rate cannot be changed in the middle of a mission: PAUSE has no VIDEO OPTIONS). Why 120 gives about 104 here: the frame's start waits about 6 ms for the graphics thread (the swap callback, sub_823FA1C0, which Direct3D calls from sub_82753688 when the graphics processor reaches the swap); whether that is drawing cost or a wait inside the SDK is not known.
 

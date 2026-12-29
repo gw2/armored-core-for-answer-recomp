@@ -33,6 +33,15 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   RESULTS), an Xbox 360's own saves (`-ConsoleSaves`), and nine groups in the menu suite's mouse part (every value of the settings, KEY
   CONFIGURATION, a part changed, a tuning kept, a schematic loaded, AC NAME ENTRY, a game saved, deleted and loaded).
 
+## Not released yet (branch link-match-types)
+
+- Tests for SYSTEM LINK's other match types and rules, four copies on one LAN through the real menus: TEAM MATCH with ALL ENEMIES
+  (`link-teams`) and with LEADER (`link-leaders`), and BATTLE ROYALE with LIMITED BULLETS (`link-battle`), each fought once with SURVIVAL
+  and once with RESPAWNING. All of them pass; the game itself needed no change.
+- With `acfa_log_state` the log says what a match is played by: the type, the rules, each pilot's side and the leaders. The test pilots
+  fly at the nearest enemy, no longer at a partner, and do not fire through one. A blade hit measured from more than 100 m is logged with
+  where both pilots were.
+
 ## Not released yet (branch auto-regulations)
 
 - Regulations 1.30 and 1.40 are downloaded when they are not there, as Armored Core 4 does with its own. The file is the console's

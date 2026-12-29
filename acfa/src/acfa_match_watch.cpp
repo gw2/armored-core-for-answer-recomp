@@ -161,6 +161,10 @@ REX_HOOK_RAW(sub_82679EC0) {
     if (const uint32_t ac = Load32(base, acs + 4 + 8 * hit); ac && Watching(Now()) && PilotAt(place).heard()) {
       const double away = std::hypot(at.x - LoadFloat(base, ac + kPosition), at.y - LoadFloat(base, ac + kPosition + 4), at.z - LoadFloat(base, ac + kPosition + 8));
       if (std::isfinite(away)) PilotAt(place).Blade(away);
+      if (away > 100) {  // (farther than a blade reaches: where the two were, and with what AP, tells why)
+        REXLOG_INFO("[acfa] watch: blade hit by the pilot at {} on number {} from {:.0f} m: they say {:.0f} {:.0f} {:.0f}, the AC hit is at {:.0f} {:.0f} {:.0f} with AP {:.0f}", place, hit,
+                    away, at.x, at.y, at.z, LoadFloat(base, ac + kPosition), LoadFloat(base, ac + kPosition + 4), LoadFloat(base, ac + kPosition + 8), LoadFloat(base, ac + kApNow));
+      }
     }
   }
   __imp__sub_82679EC0(ctx, base);
@@ -185,6 +189,21 @@ void AcfaWatchMatch(PPCContext& ctx, uint8_t* base, uint32_t judge) {
   if (!Watching(Now())) return;
   if (g_watch.own_ap == 0 && ap > 0) g_watch.came_back = true;
   g_watch.own_ap = ap;
+}
+
+std::vector<uint32_t> AcfaWatchSlots(const uint8_t* base, uint32_t pilots, uint32_t* own_place) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  if (!g_watch.match) return {};
+  std::vector<uint32_t> slots;
+  uint32_t seen = 0;
+  for (uint32_t place = 0; place < pilots; ++place) {
+    const uint32_t slot = Load32(base, g_watch.match + kSlots + 4 * place);
+    if (slot >= pilots || seen >> slot & 1) return {};
+    seen |= 1u << slot;
+    slots.push_back(slot);
+  }
+  *own_place = Load32(base, g_watch.match + kOwnPlace);
+  return slots;
 }
 
 AcfaWatched AcfaWatchOver(uint8_t* base, const std::vector<AcfaWatchedResult>& results, uint32_t seconds, uint32_t match, uint32_t own_slot) {

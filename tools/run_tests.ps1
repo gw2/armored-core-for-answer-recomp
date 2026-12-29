@@ -10,6 +10,8 @@
 #     -Menus      the menu suite with the pad (tools\fa_menu_suite.ps1); its groups are shared by as many copies as there are free spots
 #     -Online     two copies through ONLINE and the matchmaking server (tools\fa_mp2.ps1 -Online -Join -Ready; once by CUSTOM MATCH and once by QUICK MATCH)
 #     -Lan        two copies through SYSTEM LINK on the test LAN adapter (tools\fa_mp2.ps1 -Lan -Join -Ready -Fight)
+#     -LinkTypes  SYSTEM LINK's match types and rules, four copies on the test LAN adapter: TEAM MATCH with ALL ENEMIES and with LEADER, BATTLE ROYALE, each in
+#                 SURVIVAL and RESPAWNING, the last with LIMITED BULLETS (tests\fa_link_types_test.ps1, once for each -Kind): all four window spots
 #     -SameSave   two identical pilots, over SYSTEM LINK and over ONLINE (tools\fa_same_save_test.ps1)
 #     -Security   the sealed ONLINE match against others, in the real game through the server (tests\fa_security_test.ps1):
 #                 a stranger flooding the host, somebody on the way changing or replaying datagrams, and the server-only path
@@ -80,7 +82,7 @@
 #
 # Every game copy these tests start listens to a virtual pad of its own (tools\pads.ps1), plays from copies of the
 # saves, writes its own log and is muted. The online tests go through the matchmaking server only.
-param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Startup, [switch]$DefaultServer, [switch]$Regulation, [switch]$Split, [switch]$NewGame, [switch]$MousePlay, [switch]$ConsoleSaves, [switch]$Video, [switch]$PlayerData, [switch]$Language, [switch]$PilotPage, [switch]$Rooms, [switch]$ByAddress, [switch]$FastFight, [switch]$Rematch, [switch]$SavePlace, [switch]$CleanBuild, [switch]$MorePlayers, [switch]$NewHost, [switch]$Ranked, [switch]$Messages, [switch]$Coop, [switch]$MouseMatch, [switch]$Voice, [switch]$Fuzz, [switch]$Cheats, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
+param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Startup, [switch]$DefaultServer, [switch]$Regulation, [switch]$Split, [switch]$NewGame, [switch]$MousePlay, [switch]$ConsoleSaves, [switch]$Video, [switch]$PlayerData, [switch]$Language, [switch]$PilotPage, [switch]$Rooms, [switch]$ByAddress, [switch]$FastFight, [switch]$Rematch, [switch]$SavePlace, [switch]$CleanBuild, [switch]$MorePlayers, [switch]$NewHost, [switch]$Ranked, [switch]$Messages, [switch]$Coop, [switch]$MouseMatch, [switch]$Voice, [switch]$Fuzz, [switch]$Cheats, [switch]$Online, [switch]$Lan, [switch]$LinkTypes, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
       [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [string]$Cheat = '', [string]$MenuOnly = '', [switch]$MenuRead, [switch]$Full, [switch]$Short, [switch]$Mouse, [switch]$Keyboard,
       [ValidateRange(1, 4)][int]$Copies = 4, [string]$ServerName = 'acmp.duckdns.org', [string]$GameArgs = '', [switch]$Garage, [switch]$List, [switch]$ShowTotals, [switch]$NoWindow, [switch]$Demo, [int]$DemoSeconds = 20)
 $root = Split-Path $PSScriptRoot -Parent
@@ -140,6 +142,7 @@ $inviteSays = { param($code, $text)
     $why -join '; ' }
 $ac4Root = [IO.Path]::GetFullPath("$root\..\ac4_gh")
 $noAc4 = { if (-not (Test-Path "$ac4Root\server\test_server.py")) { "the Armored Core 4 repository is not beside this one ($ac4Root\server)" } }
+$noLan4 = { if (@(1..4 | Where-Object { -not (Get-NetIPAddress -IPAddress "10.250.0.$_" -ErrorAction SilentlyContinue) }).Count) { 'the test LAN adapter does not have all of 10.250.0.1 to .4' } }
 $menuArgs = @(); if ($Mouse) { $menuArgs += '-Mouse' }; if ($Keyboard) { $menuArgs += '-Keyboard' }
 $tests = @(
     # (Total: how many results the test gives, counted from the test itself before the run starts; Rule: how its results are read
@@ -209,6 +212,9 @@ $tests = @(
     @{ Name = 'voice-speech'; Row = 'Multiplayer'; On = $Voice; File = 'tests\fa_voice_test.ps1'; Args = @('-Kind', 'speech', '-Server', $ServerName); Pass = $byExit; Game = $true; Copies = 2; Rule = 'lines'; Total = { Count-Of 'tests\fa_voice_test.ps1' @('-Kind', 'speech') } }
     @{ Name = 'lan'; Row = 'Multiplayer'; On = $Lan; File = 'tools\fa_mp2.ps1'; Args = @('-Lan', '-Join', '-Ready', '-Fight', '-Result', '-Again'); Pass = $bothInLobby; Game = $true; Copies = 2; Rule = 'state'; Total = { 1 }
        Skip = { if (-not (Get-NetIPAddress -IPAddress 10.250.0.4 -ErrorAction SilentlyContinue)) { 'the test LAN adapter has no 10.250.0.3/.4 (For Answer''s addresses on the AC Test LAN adapter)' } } }
+    @{ Name = 'link-teams'; Row = 'Multiplayer'; On = $LinkTypes; File = 'tests\fa_link_types_test.ps1'; Args = @('-Kind', 'teams'); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Skip = $noLan4; Total = { Count-Of 'tests\fa_link_types_test.ps1' @('-Kind', 'teams') } }
+    @{ Name = 'link-leaders'; Row = 'Multiplayer'; On = $LinkTypes; File = 'tests\fa_link_types_test.ps1'; Args = @('-Kind', 'leaders'); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Skip = $noLan4; Total = { Count-Of 'tests\fa_link_types_test.ps1' @('-Kind', 'leaders') } }
+    @{ Name = 'link-battle'; Row = 'Multiplayer'; On = $LinkTypes; File = 'tests\fa_link_types_test.ps1'; Args = @('-Kind', 'battle'); Pass = $byExit; Game = $true; Copies = 4; Rule = 'lines'; Skip = $noLan4; Total = { Count-Of 'tests\fa_link_types_test.ps1' @('-Kind', 'battle') } }
     @{ Name = 'samesave-lan'; Row = 'Multiplayer'; On = $SameSave; File = 'tools\fa_same_save_test.ps1'; Args = @('-Lan'); Pass = $passLines; Game = $true; Copies = 2; Rule = 'state'; Total = { 1 }
        Skip = { if (-not (Get-NetIPAddress -IPAddress 10.250.0.4 -ErrorAction SilentlyContinue)) { 'the test LAN adapter has no 10.250.0.3/.4' } } }
     @{ Name = 'samesave-online'; Row = 'Multiplayer'; On = $SameSave; File = 'tools\fa_same_save_test.ps1'; Args = @('-Server', $ServerName); Pass = $passLines; Game = $true; Copies = 2; Rule = 'state'; Total = { 1 } }
@@ -326,6 +332,7 @@ if (@($run | Where-Object { $_.Game }).Count -and -not $pretend) { Start-Process
 #   acfa-fuzzbuild  the test's own build (tools\fuzz_build.ps1), made by the test itself
 #   acfa-<test>     its two pilots' folders are the same for every branch
 $script:needs = @{ 'lan' = 'acfa-lan'; 'samesave-lan' = 'acfa-lan'; 'voice-link' = 'acfa-lan'; 'by-address' = 'acfa-lan'
+    'link-teams' = 'acfa-lan,ac4-lan'; 'link-leaders' = 'acfa-lan,ac4-lan'; 'link-battle' = 'acfa-lan,ac4-lan'   # (they use Armored Core 4's two addresses too)
     'ranked' = 'acfa-ranked'; 'ranked-address' = 'acfa-ranked'; 'ranked-points' = 'acfa-ranked'; 'private-room' = 'acfa-ranked,~acfa-rooms'; 'messages' = 'acfa-ranked,acfa-rooms'
     'quick' = 'acfa-rooms'; 'mouse-match' = 'acfa-rooms'; 'coop-mouse' = 'acfa-rooms'; 'fuzz' = 'acfa-fuzzbuild,~acfa-rooms'; 'cheats' = 'acfa-fuzzbuild,~acfa-rooms'
     'rooms' = 'acfa-rooms-test,~acfa-rooms'; 'lobby' = 'acfa-lobby,~acfa-rooms'; 'coop-asks' = 'acfa-coop-asks,~acfa-rooms'; 'coop-unfinished' = 'acfa-coop-unfinished,~acfa-rooms'; 'coop-regulation' = 'acfa-coop-regulation,~acfa-rooms' }
