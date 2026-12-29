@@ -89,10 +89,10 @@ function Not-Ready([int]$n) { Use-Copy $n; if ((Fa-FocusTo '1BA0' 's' 8)) { Go '
 # TEAM CHANGE on a copy: RED 1B97, BLUE 1B98, RED LEADER 1B99, BLUE LEADER 1B9A. The window opens on the team the player is in.
 $team = @{ RED = '1B97'; BLUE = '1B98'; 'RED LEADER' = '1B99'; 'BLUE LEADER' = '1B9A' }
 function Set-Team([int]$n, [string]$To) {
-    Use-Copy $n; if ((Fa-Focus) -notin '1B8A', '1B8B', '1B8C', '1B95', '1B96', '1B94') { Not-Ready $n }
+    Use-Copy $n; if ((Fa-Focus) -eq '0001') { Clear-Notes $n 5 }; if ((Fa-Focus) -notin '1B8A', '1B8B', '1B8C', '1B95', '1B96', '1B94') { Not-Ready $n }
     Go '1B8B' @($team.Values) 10; $was = Fa-Focus
     if (-not (Fa-FocusTo $team[$To] 's' 5) -and -not (Fa-FocusTo $team[$To] 'w' 5)) { throw "copy ${n}: TEAM CHANGE has no $To (highlight on $(Fa-Focus))" }
-    if ($was -eq $team[$To]) { Nav-Keys 'backspace' } else { Nav-Keys 'space' }   # (A on the team the player is in already does nothing: B shuts the window)
+    if ($was -ne $team[$To]) { Nav-Keys 'space'; Start-Sleep -Milliseconds 700 }; Nav-Keys 'backspace'   # (A joins the team and leaves the window open: B shuts it)
     if (-not (Fa-WaitFocus $lobby 10)) { throw "copy ${n}: TEAM CHANGE stays open (highlight on $(Fa-Focus))" }; Start-Sleep -Milliseconds 700
     "  copy ${n}: from $(@($team.Keys | Where-Object { $team[$_] -eq $was })[0]) to $To"
 }
@@ -104,7 +104,7 @@ function Refused([int]$Message) {
         $f = Fa-Focus; if ($f -in '0002', '0007') { Nav-Keys 'left'; Start-Sleep -Milliseconds 400; Nav-Keys 'space' } elseif ($f -in '1B9F', '0001') { Nav-Keys 'space' }; Start-Sleep -Milliseconds 700
     }
     $ok = Said 1 $from[1] "message: $Message '" 1; $said = @([regex]::Matches((Text 1 $from[1]), "message: (\d+) '") | ForEach-Object { $_.Groups[1].Value }) -join ', '
-    Shots "refused"; Clear-Notes 1 4
+    Shots "refused"; Clear-Notes 1, 2, 3, 4 4   # (every copy may be told)
     [pscustomobject]@{ Ok = $ok -and (Text 1 $from[1]) -notmatch 'state: match AP'; Says = "the host's messages: $said; highlight on $(Fa-Focus)" }
 }
 # All READY, START, the fight to its end, and back to the lobby. $script:from: where the match begins in each log.
@@ -164,11 +164,11 @@ try {
     if ($Kind -eq 'teams') {
         foreach ($n in $all) { Set-Team $n 'RED' }; $r = Refused 50040
         Result 'with all of them in one team the game does not begin, and says why' $r.Ok $r.Says
-        $want = 'RED', 'RED', 'BLUE', 'BLUE'; Set-Team 3 'BLUE'; Set-Team 4 'BLUE'
+        $want = 'RED', 'RED', 'BLUE', 'BLUE'; foreach ($n in $all) { Set-Team $n $want[$n - 1] }   # (all of them: the game had shared them out between the teams again)
     } elseif ($Kind -eq 'leaders') {
         Set-Team 1 'RED'; Set-Team 2 'RED'; Set-Team 3 'BLUE'; Set-Team 4 'BLUE'; $r = Refused 50101
         Result 'without a leader in each team the game does not begin, and says why' $r.Ok $r.Says
-        $want = 'RED LEADER', 'RED', 'BLUE LEADER', 'BLUE'; Set-Team 1 'RED LEADER'; Set-Team 3 'BLUE LEADER'
+        $want = 'RED LEADER', 'RED', 'BLUE LEADER', 'BLUE'; foreach ($n in $all) { Set-Team $n $want[$n - 1] }
     }
     Shots 'lobby'
     # --- the first match: SURVIVAL (the time as the page has it, 5 MIN) ---
@@ -179,7 +179,8 @@ try {
     $away = @(Back-To-Lobby); Result 'all four are in the lobby again' (-not $away.Count) "not back: copies $($away -join ', ')"; if ($away.Count) { throw 'no second match' }
     # --- the second: RESPAWNING, 3 MIN ---
     Set-Rules @(@('1B7F', 'RESPAWNING', 4), @('1B86', '3 MIN', 6))
-    if ($Kind -eq 'teams') { Set-Team 2 'BLUE'; $want = 'RED', 'BLUE', 'BLUE', 'BLUE' } elseif ($Kind -eq 'leaders') { Set-Team 1 'RED'; Set-Team 2 'RED LEADER'; $want = 'RED', 'RED LEADER', 'BLUE LEADER', 'BLUE' }
+    if ($Kind -eq 'teams') { $want = 'RED', 'BLUE', 'BLUE', 'BLUE' } elseif ($Kind -eq 'leaders') { $want = 'RED', 'RED LEADER', 'BLUE LEADER', 'BLUE' }
+    if ($want) { foreach ($n in $all) { Set-Team $n $want[$n - 1] } }
     Play 'the RESPAWNING match' 3
     $bad = @(Fa-JudgeSides $script:M $type $target 'RESPAWNING' $bullets 3) + @(@(if ($want) { Sides-Are $want }) | Where-Object { $_ })
     Result 'every copy tells the same match, by these rules: destroyed pilots fly again, and it goes on for its 3 minutes' (-not $bad.Count) ($bad -join '; ')

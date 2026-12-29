@@ -26,9 +26,10 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
 
 - Tests for SYSTEM LINK's other match types and rules, four copies on one LAN through the real menus: TEAM MATCH with ALL ENEMIES
   (`link-teams`) and with LEADER (`link-leaders`), and BATTLE ROYALE with LIMITED BULLETS (`link-battle`), each fought once with SURVIVAL
-  and once with RESPAWNING. They have not been run yet.
+  and once with RESPAWNING. All of them pass; the game itself needed no change.
 - With `acfa_log_state` the log says what a match is played by: the type, the rules, each pilot's side and the leaders. The test pilots
-  fly at the nearest enemy, no longer at a partner, and do not fire through one.
+  fly at the nearest enemy, no longer at a partner, and do not fire through one. A blade hit measured from more than 100 m is logged with
+  where both pilots were.
 
 ## Not released yet (branch auto-regulations)
 
