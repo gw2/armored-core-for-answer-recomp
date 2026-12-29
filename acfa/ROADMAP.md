@@ -201,7 +201,8 @@ together. The modding framework is 0.7.
 - [x] DESIGN makes its schematic data without asking. Test: `player-data`
 - [x] FRAME RATE above 60 in missions (`acfa_frame_rate`). Test: `video` (90 against 60 in one mission: the rate, the game's time against a clock, the AC's speed), `fast-fight` (a match with one copy at 90 and one at 60), `menus: pad: FRAME RATE 144 or more, one press is one step in a mission`
 - [x] A menu test suite, `tools\fa_menu_suite.ps1`, run through `tools\run_tests.ps1 -Menus`. Test: `menus` (last run whole, mouse and keyboard included, on 2026-12-28)
-- [ ] A lobby test, `tools\fa_lobby.ps1` (10 checks), and player instructions ([PLAYING.md](PLAYING.md)) (built; not in the suite)
+- [ ] A lobby test, `tools\fa_lobby.ps1` (10 checks) (built; not in the suite)
+- [x] Player instructions ([PLAYING.md](PLAYING.md)). Test: `playing` (every setting, key and menu name in them is in the game)
 - [x] Builds from a clean clone by the README's steps (code generation 89 s, build 137 s on this PC), and that build runs. Test: `cleanbuild`
 
 Mouse in the menus (tested only when a feature that depends on the mouse is tested):
@@ -233,7 +234,7 @@ repository).
 - [x] Three players in one room, the two who joined reaching each other through the host. Test: `online-3`
 - [x] Four players in one room. Test: `online-4`
 - [ ] More than four players, a team match
-- [ ] The server updated on the NAS (2026-12-12; its database backed up first) (done, nothing to test)
+- Note: the server was updated on the NAS on 2026-12-12, its database backed up first.
 - [x] The server over HTTPS (0.5.29): a whole match between two copies on one PC through a server on the NAS, the result counted. Test: `online`, `samesave-online`, `https`
 - [x] Hosting without forwarding a port: the server introduces the two players to each other, and passes the match on where that does not work (0.5.29). Test: `online`, `security-relay`, `tunnel`
 - [x] ONLINE no longer connects directly by a host's IP address or DNS name, through the server only (0.5.30). Test: `tunnel`, `security-strangers`

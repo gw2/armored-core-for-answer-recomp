@@ -22,6 +22,12 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch roadmap-current)
+
+- Tests: PLAYING.md is checked against the game (`-Documents`, `playing`): every setting, key, mouse button, menu name and file in it has to be
+  in the port's source or in the game's own menu texts. It found one: PRESS START is PRESS START BUTTON in the game.
+- Roadmap: the server's update of 2026-12-12 is a plain note without a box.
+
 ## Not released yet (branch auto-regulations)
 
 - Regulations 1.30 and 1.40 are downloaded when they are not there, as Armored Core 4 does with its own. The file is the console's

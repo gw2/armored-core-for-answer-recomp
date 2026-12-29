@@ -6,6 +6,8 @@
 #
 #   powershell -File tools\run_tests.ps1 [switches]
 #     -SelfTest   the suite's own tests, no game (tests\fa_suite_selftest.ps1)
+#     -Documents  every setting, key and menu name in acfa\PLAYING.md is really there: looked up in the port's source and the game's files,
+#                 no game started (tests\playing_test.py)
 #     -OwnPad     a copy hears its own virtual pad and no other (tools\fa_own_pad_test.ps1)
 #     -Menus      the menu suite with the pad (tools\fa_menu_suite.ps1); its groups are shared by as many copies as there are free spots
 #     -Online     two copies through ONLINE and the matchmaking server (tools\fa_mp2.ps1 -Online -Join -Ready; once by CUSTOM MATCH and once by QUICK MATCH)
@@ -75,7 +77,7 @@
 #
 # Every game copy these tests start listens to a virtual pad of its own (tools\pads.ps1), plays from copies of the
 # saves, writes its own log and is muted. The online tests go through the matchmaking server only.
-param([switch]$SelfTest, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Startup, [switch]$DefaultServer, [switch]$Regulation, [switch]$Split, [switch]$NewGame, [switch]$Video, [switch]$PlayerData, [switch]$Language, [switch]$PilotPage, [switch]$Rooms, [switch]$ByAddress, [switch]$FastFight, [switch]$Rematch, [switch]$SavePlace, [switch]$CleanBuild, [switch]$MorePlayers, [switch]$NewHost, [switch]$Ranked, [switch]$Messages, [switch]$Coop, [switch]$MouseMatch, [switch]$Voice, [switch]$Fuzz, [switch]$Cheats, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
+param([switch]$SelfTest, [switch]$Documents, [switch]$OwnPad, [switch]$TestInput, [switch]$Menus, [switch]$SkipIntro, [switch]$Startup, [switch]$DefaultServer, [switch]$Regulation, [switch]$Split, [switch]$NewGame, [switch]$Video, [switch]$PlayerData, [switch]$Language, [switch]$PilotPage, [switch]$Rooms, [switch]$ByAddress, [switch]$FastFight, [switch]$Rematch, [switch]$SavePlace, [switch]$CleanBuild, [switch]$MorePlayers, [switch]$NewHost, [switch]$Ranked, [switch]$Messages, [switch]$Coop, [switch]$MouseMatch, [switch]$Voice, [switch]$Fuzz, [switch]$Cheats, [switch]$Online, [switch]$Lan, [switch]$SameSave, [switch]$Security, [switch]$Tunnel,
       [switch]$Https, [switch]$Server, [switch]$All, [string]$Only = '', [string]$Cheat = '', [string]$MenuOnly = '', [switch]$MenuRead, [switch]$Full, [switch]$Short, [switch]$Mouse, [switch]$Keyboard,
       [ValidateRange(1, 4)][int]$Copies = 4, [string]$ServerName = 'acmp.duckdns.org', [string]$GameArgs = '', [switch]$Garage, [switch]$List, [switch]$ShowTotals, [switch]$NoWindow, [switch]$Demo, [int]$DemoSeconds = 20)
 $root = Split-Path $PSScriptRoot -Parent
@@ -140,6 +142,7 @@ $tests = @(
     # (Total: how many results the test gives, counted from the test itself before the run starts; Rule: how its results are read
     # as it runs; Row: the status window's row it is shown in. tools\test_counts.ps1, the same in both games)
     @{ Name = 'selftest'; Row = 'Core'; On = $SelfTest; File = 'tests\fa_suite_selftest.ps1'; Args = @(); Pass = $byExit; Rule = 'lines'; Total = { Count-Of 'tests\fa_suite_selftest.ps1' } }
+    @{ Name = 'playing'; Row = 'Core'; On = $Documents; File = 'tests\playing_test.py'; Args = @(); Pass = $byExit; Rule = 'unittest'; Total = { Count-Of 'tests\playing_test.py' } }
     # (ownpad: the one test with controllers in Windows, kept short)
     @{ Name = 'ownpad'; Row = 'Core'; On = $OwnPad; File = 'tools\fa_own_pad_test.ps1'; Args = @(); Pass = $byExit; Game = $true; Key = 'real-pads'; Rule = 'lines'; Total = { Count-Of 'tools\fa_own_pad_test.ps1' } }
     @{ Name = 'skipintro'; Row = 'Menus'; On = $SkipIntro; File = 'tools\fa_skip_intro_on_test.ps1'; Args = @(); Pass = $passLines; Game = $true; Rule = 'state'; Total = { 1 } }
