@@ -1173,6 +1173,12 @@ bool AcfaMouseMenuScriptRequest(uint32_t request) {
     g_tune_to = -1;
     return false;
   }
+  // (for the tests: where TUNE's bar is when a click on it is taken: the setting the script asks about first)
+  static std::atomic<int> tune_from{-1};
+  if (request >= kAcfaScriptTuneUp && request <= kAcfaScriptTuneDown + kAcfaTuneMost && g_tune_to.load() >= 0) {
+    int none = -1;
+    tune_from.compare_exchange_strong(none, int(request - (request >= kAcfaScriptTuneDown ? kAcfaScriptTuneDown : kAcfaScriptTuneUp)));
+  }
   if (request >= kAcfaScriptTuneDown) return g_tune_to.load() >= 0 && g_tune_to.load() < int(request - kAcfaScriptTuneDown);
   if (request >= kAcfaScriptTuneUp) return g_tune_to.load() > int(request - kAcfaScriptTuneUp);
   auto step = [](std::atomic<int>& n, int way) {
@@ -1189,7 +1195,11 @@ bool AcfaMouseMenuScriptRequest(uint32_t request) {
     case kAcfaScriptAsmPrevPlace: return step(g_asm_place, -1);
     case kAcfaScriptAsmPress: return g_asm_press.exchange(false);
     case kAcfaScriptColSkip: return g_col_skip.exchange(false);
-    case kAcfaScriptTuneTaken: g_tune_to = -1; return false;
+    case kAcfaScriptTuneTaken: {
+      const int from = tune_from.exchange(-1), to = g_tune_to.exchange(-1);
+      if (from >= 0 && to >= 0 && REXCVAR_GET(acfa_log_mouse_menu)) REXLOG_INFO("[acfa] state: TUNE's bar was at {}, asked to {}", from, to);
+      return false;
+    }
   }
   return false;
 }

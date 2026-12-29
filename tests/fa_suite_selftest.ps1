@@ -6,7 +6,7 @@
 #   ... -Count   prints how many checks it makes, and runs none (tools\run_tests.ps1 counts every test's total before a run)
 # $Declared is that number: a run that makes another number of checks says so and fails, so it is kept right.
 param([switch]$Count)
-$Declared = 371
+$Declared = 372
 if ($Count) { $Declared; exit 0 }
 $root = Split-Path $PSScriptRoot -Parent
 . "$root\tools\fa_nav.ps1"
@@ -78,7 +78,7 @@ Check 'by default only Pad groups run' ($padOnly.Count -gt 0 -and -not @($padOnl
 Check 'no Mouse group runs unless asked for' (-not @($padOnly | Where-Object { $_.Input -eq 'Mouse' }).Count)
 Check '-Mouse runs the Mouse groups' (@(Select-Groups $groups @('Mouse')).Count -eq @($groups | Where-Object Input -eq 'Mouse').Count)
 Check '-All runs every group' (@(Select-Groups $groups @('Pad', 'Mouse', 'Keyboard')).Count -eq $groups.Count)
-Check 'the Mouse groups are all still there (42)' (@($groups | Where-Object Input -eq 'Mouse').Count -eq 42)
+Check 'the Mouse groups are all still there (51)' (@($groups | Where-Object Input -eq 'Mouse').Count -eq 51)
 Check 'the suite''s own variable $inputs does not hide the known inputs (case-insensitive names): Mouse groups are left out, not refused' (& { $inputs = @('Pad'); -not (Test-InputRule @{ Input = 'Mouse'; Name = 'x'; Cases = @() }) -and @(Select-Groups @(@{ Input = 'Mouse'; Name = 'm'; Cases = @() }) $inputs).Count -eq 0 })
 Check 'a group with no Input is still picked, to be reported as refused' (@(Select-Groups @(@{ Name = 'x'; Cases = @() }) @('Pad')).Count -eq 1)
 
@@ -184,7 +184,7 @@ $rt = "$root\tools\run_tests.ps1"
 $env:RUN_TESTS_DIR = "$root\work\run_tests_selftest"   # (never the files of a run going on)
 $env:RUN_TESTS_CHANGED = '-'   # (these checks do not depend on what this branch changes: tests\menu_scope_selftest.ps1 checks Short / Full)
 $all = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -List | Where-Object { $_ -notmatch '^menu suite:' })
-Check 'run_tests with no switch runs every test but the clean build (65)' ($all.Count -eq 65 -and -not ($all -match '^cleanbuild ')) ($all -join ' | ')
+Check 'run_tests with no switch runs every test but the clean build (69)' ($all.Count -eq 69 -and -not ($all -match '^cleanbuild ')) ($all -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Menus runs the menu suite only, on copies of the shared queue''s (no -NoBoot)' ($one.Count -eq 1 -and $one[0] -match '^menus\s+powershell -File tools\\fa_menu_suite.ps1 \s*$') ($one -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Garage -List | Where-Object { $_ -notmatch '^menu suite:' })
@@ -193,6 +193,8 @@ $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -DefaultServe
 Check 'run_tests -DefaultServer runs the default-server test only' ($one.Count -eq 1 -and $one[0] -match '^default-server\s') ($one -join ' | ')
 $one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Coop -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Coop runs the five co-op tests only' ($one.Count -eq 5 -and -not @($one | Where-Object { $_ -notmatch '^coop-(win|failure|lost|story|private)\s' }).Count) ($one -join ' | ')
+$one = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -MousePlay -ConsoleSaves -List | Where-Object { $_ -notmatch '^menu suite:' })
+Check 'run_tests -MousePlay -ConsoleSaves runs the three paths of the mouse and the console''s saves only' ($one.Count -eq 4 -and -not @($one | Where-Object { $_ -notmatch '^(new-game-mouse|split-results|console-saves|coop-mouse)\s' }).Count) ($one -join ' | ')
 $m = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Mouse -Keyboard -Copies 2 -List | Where-Object { $_ -notmatch '^menu suite:' })
 Check 'run_tests -Mouse -Keyboard hand those to the menu suite; -Copies is the shared queue''s' ($m[0] -match '-Mouse -Keyboard\s*$') ($m -join ' | ')
 $sh = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $rt -Menus -Short -List)

@@ -22,6 +22,13 @@ scripts. Wrong or unproven ones were corrected in place; those lines say "Correc
   Screenshots from most of those days are kept, but they were not compared with each line. Read these lines as what was written at the
   time, not as proof.
 
+## Not released yet (branch test-gaps)
+
+- Tests only; the game itself is unchanged, but for one line in the log of a test copy (where TUNE's bar is when it is clicked). New: whole
+  paths with the mouse alone (`run_tests -MousePlay`: a NEW GAME to its first mission's report, PARTNERSHIP, a SPLIT-SCREEN match to MATCH
+  RESULTS), an Xbox 360's own saves (`-ConsoleSaves`), and nine groups in the menu suite's mouse part (every value of the settings, KEY
+  CONFIGURATION, a part changed, a tuning kept, a schematic loaded, AC NAME ENTRY, a game saved, deleted and loaded).
+
 ## Not released yet (branch auto-regulations)
 
 - Regulations 1.30 and 1.40 are downloaded when they are not there, as Armored Core 4 does with its own. The file is the console's
